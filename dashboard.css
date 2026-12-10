@@ -1,0 +1,98 @@
+/* Escrito por Matías Hernán */
+
+.viz-root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink2: #666666; --grid: #e7e7e7;
+  --border: rgba(11,11,11,0.10); --good: #006c10; --bad: #dc3c3d; --accent: #257de0;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c; --grid: #303030;
+    --border: rgba(255,255,255,0.10); --good: #53c556; --bad: #dc3c3d; --accent: #338ced;
+  }
+}
+:root[data-theme="dark"] .viz-root {
+  color-scheme: dark;
+  --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c; --grid: #303030;
+  --border: rgba(255,255,255,0.10); --good: #53c556; --bad: #dc3c3d; --accent: #338ced;
+}
+html, body { margin: 0; }
+.viz-root { min-height: 100vh; background: var(--page); color: var(--ink);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 14px; line-height: 1.45; }
+.wrap { max-width: 1280px; margin: 0 auto; padding: 24px 20px 40px; }
+header h1 { font-size: 22px; margin: 0 0 2px; font-weight: 600; }
+header p, .muted { color: var(--ink2); margin: 0; }
+.kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin: 20px 0 16px; }
+@media (max-width: 1100px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tile, .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+.tile { padding: 12px 14px; }
+.tile .label { color: var(--ink2); font-size: 13px; }
+.tile .value { font-size: 28px; font-weight: 600; margin: 2px 0; }
+.tile .value small { font-size: 14px; font-weight: 500; color: var(--ink2); }
+.tile .sub { color: var(--ink2); font-size: 12.5px; }
+.up-good { color: var(--good); } .down-bad { color: var(--bad); }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 18px; font-weight: 600; margin: 6px 0 4px; }
+.swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; flex: none;
+  box-shadow: inset 0 0 0 1px var(--border); }
+.filters { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin: 4px 0 12px; }
+.filters .group { display: flex; gap: 6px; align-items: center; }
+.filters button { font: inherit; font-size: 13px; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+.filters button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }
+.card { padding: 12px 12px 8px; margin-bottom: 16px; }
+.card h2 { font-size: 17px; margin: 4px 4px 2px; }
+.card h3 { font-size: 14px; margin: 2px 4px 0; }
+.card > p, .card h3 + p { margin: 0 4px 6px; color: var(--ink2); }
+.strips { display: flex; flex-wrap: wrap; gap: 6px 22px; padding: 6px 6px 2px; color: var(--ink2); font-size: 12.5px; }
+.strips span.key { display: inline-flex; align-items: center; gap: 5px; margin-right: 8px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 16px; }
+.grid2 .card { margin: 0; }
+.explain { columns: 2 380px; column-gap: 28px; padding: 4px 6px; }
+.explain section { break-inside: avoid; margin-bottom: 14px; }
+.explain h3 { margin: 0 0 4px; }
+.explain p, .explain li { color: var(--ink2); margin: 0 0 4px; }
+.explain code { color: var(--ink); font-size: 12.5px; }
+details.card summary { cursor: pointer; font-weight: 600; padding: 4px; }
+.table-wrap { overflow-x: auto; max-height: 520px; overflow-y: auto; margin-top: 8px; }
+table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+th, td { padding: 4px 8px; border-bottom: 1px solid var(--grid); text-align: right; white-space: nowrap; }
+th { position: sticky; top: 0; background: var(--surface); color: var(--ink2); font-weight: 600; }
+td.text, th.text { text-align: left; }
+td { font-variant-numeric: tabular-nums; }
+footer { color: var(--ink2); font-size: 12.5px; margin-top: 24px; text-align: center; }
+
+.guide { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 14px 28px; padding: 4px 6px; }
+.guide section { border-top: 1px solid var(--grid); padding-top: 10px; }
+.guide h3 { margin: 0 0 2px; font-size: 14.5px; }
+.guide .q { color: var(--ink); margin: 0 0 4px; font-weight: 500; }
+.guide p { color: var(--ink2); margin: 0 0 6px; }
+.guide .today { color: var(--ink); font-size: 13px; }
+.note { color: var(--ink2); font-size: 12.5px; margin: 10px 6px 2px; }
+
+.today { padding: 16px 18px 14px; margin: 18px 0 14px; }
+.today-head { display: flex; gap: 16px; justify-content: space-between; align-items: flex-start; }
+.today .eyebrow { color: var(--ink2); font-size: 12.5px; margin: 0 0 2px; }
+.today h2 { display: flex; align-items: center; gap: 10px; font-size: 24px; line-height: 1.2; margin: 0 0 6px; }
+.today h2 .swatch { width: 16px; height: 16px; border-radius: 4px; }
+.today .lead { color: var(--ink); font-size: 15px; margin: 0; max-width: 72ch; }
+.answers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 14px 24px; margin-top: 16px; }
+.answer { border-top: 1px solid var(--grid); padding-top: 10px; }
+.answer h3 { font-size: 13px; color: var(--ink2); font-weight: 500; margin: 0 0 4px; }
+.answer .verdict { display: flex; align-items: center; gap: 7px; font-size: 16px; font-weight: 600; margin: 0 0 4px; }
+.answer p { margin: 0 0 6px; color: var(--ink); }
+.answer .figures { color: var(--ink2); font-size: 12.5px; }
+.howto { padding: 14px 18px 16px; }
+.howto ol { margin: 6px 4px 10px; padding-left: 22px; }
+.howto li { margin: 0 0 6px; }
+.howto code { font-size: 12.5px; }
+.pill { font: inherit; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--border);
+  border-radius: 999px; padding: 5px 14px; cursor: pointer; white-space: nowrap; }
+.today .howto-open { display: none; }
+.guia-vista .howto { display: none; }
+.guia-vista .today .howto-open { display: inline-block; }
+.section-title { font-size: 16px; font-weight: 600; margin: 26px 2px 2px; }
+.section-sub { color: var(--ink2); margin: 0 2px 10px; }
+.section-title + .kpis { margin-top: 10px; }
+.tile .help { color: var(--ink2); font-size: 12px; }
