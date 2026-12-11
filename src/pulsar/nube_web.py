@@ -58,6 +58,7 @@ INDEX = """<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="author" content="Matías Hernán">
+<meta name="pulsar-build" content="{build}">
 <meta http-equiv="Content-Security-Policy" content="{csp}">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
@@ -151,14 +152,18 @@ def site_files(*, owner: str, repo: str, public_key: str, site_repo: str = "puls
     def versioned(name: str) -> str:  # cada cambio cambia el nombre, así el iPhone no usa una copia vieja
         return f"{name}?v={hashlib.sha256(assets[name]).hexdigest()[:10]}"
 
+    # La versión de la página entera. El iPhone deja la app abierta por días: al volver a ella, la página
+    # compara la suya con la de config.json y, si se publicó otra, se recarga sola (nube.js).
+    build = hashlib.sha256("\n".join([INDEX, *(versioned(name) for name in sorted(assets))]).encode("utf-8"))
+    build = build.hexdigest()[:10]
     index = INDEX.format(
-        csp=escape(csp(api.rstrip("/")), quote=True), tema=versioned("tema.js"),
+        build=build, csp=escape(csp(api.rstrip("/")), quote=True), tema=versioned("tema.js"),
         dashboard_css=versioned("dashboard.css"), app_css=versioned("app.css"), nube_css=versioned("nube.css"),
         plotly=versioned("plotly.min.js"), graficos=versioned("graficos.js"), sello=versioned("sello.js"),
         nube=versioned("nube.js"),
     )
     config: dict[str, object] = {"owner": owner, "repo": repo, "clave": public_key, "api": api.rstrip("/"),
-                                 "version": __version__, "privado": PRIVATE_REPO}
+                                 "version": __version__, "privado": PRIVATE_REPO, "build": build}
     files = dict(assets)
     if code:
         config["codigo"] = {"repo": code, "rama": CODE_BRANCH}
