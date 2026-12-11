@@ -264,10 +264,12 @@ def _day_panel(a: Analysis) -> str:
 
 def _periods(a: Analysis) -> str:
     span = len(a.days)
-    options = [(30, "1 mes"), (91, "3 meses"), (182, "6 meses"), (365, "1 año")]
-    buttons = "".join(f"<button type='button' data-range='{days}' aria-pressed='false'>{label}</button>"
-                      for days, label in options if days < span)
-    buttons += "<button type='button' data-range='0' aria-pressed='true'>Todo</button>"
+    options = [(days, label) for days, label in ((30, "1 mes"), (91, "3 meses"), (182, "6 meses"), (365, "1 año"))
+               if days < span]
+    start = 182 if any(days == 182 for days, _ in options) else 0  # al abrir, a lo más 6 meses (graficos.js)
+    buttons = "".join(f"<button type='button' data-range='{days}' aria-pressed='{str(days == start).lower()}'>"
+                      f"{label}</button>" for days, label in options)
+    buttons += f"<button type='button' data-range='0' aria-pressed='{str(start == 0).lower()}'>Todo</button>"
     return (f"<div class='explore-bar'><div class='seg' role='group' aria-label='Período de los gráficos'>{buttons}"
             "</div><p class='explore-hint'>Toca o desliza un gráfico para ver ese día · "
             f"<span class='kbd'>⤢</span> para ampliarlo</p></div>")
