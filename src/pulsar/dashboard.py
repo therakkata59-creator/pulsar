@@ -753,11 +753,13 @@ def _explain_gym(a: Analysis) -> str:
     typical = gym.typical_rpe(a.gym)
     return f"""<section><h3>Gimnasio con Hevy</h3>
 <p>En las pesas el pulso sube poco aunque llegues al fallo, así que la carga de cada sesión anotada en Hevy se calcula
-con tu esfuerzo (método del esfuerzo de la sesión): <code>esfuerzo = RPE promedio de tus series efectivas</code>, sin
-calentamiento ni cardio. Una serie sin RPE vale 10 si la marcaste «al fallo» o «drop set» y, si no, tu RPE habitual
-({fmt(typical, 1)}). Ese esfuerzo se lleva a la escala del pulso con la tabla de intensidades del ACSM,
-<code>x = (esfuerzo + 3) / 13</code>, y entra a la misma fórmula del TRIMP: <code>carga = minutos × x ×
-{fmt(a.model.a, 2)}·e^({fmt(a.model.b, 2)}·x)</code>. Se usa la mayor entre esta carga y la de tu pulso.</p>
+con tu esfuerzo, serie por serie: cada serie efectiva (sin calentamiento ni cardio) usa su RPE. Una serie sin RPE
+vale 10 si la marcaste «al fallo» o «drop set» y, si no, tu RPE habitual ({fmt(typical, 1)}). Ese esfuerzo se lleva a
+la escala del pulso con la tabla de intensidades del ACSM, <code>x = (esfuerzo + 3) / 13</code>, y entra a la misma
+fórmula del TRIMP por lo que dura la serie (40 s si no anotaste tiempo): <code>carga = minutos × x ×
+{fmt(a.model.a, 2)}·e^({fmt(a.model.b, 2)}·x)</code>. El resto de la sesión, descansos y calentamiento, cuenta como
+esfuerzo suave (40% de tu FC de reserva): el RPE dice qué tan cerca del fallo quedó cada serie, no qué tan dura fue la
+hora entera. Se usa la mayor entre esta carga y la de tu pulso.</p>
 <p>Cada entrenamiento de Hevy se une a la sesión del reloj que comparte al menos la mitad de su horario y usa la
 duración del reloj; si no hay ninguna, a la sesión de fuerza del reloj de ese mismo día (un día con Hevy es un día de
 gimnasio) y, si tampoco hay, cuenta solo, con su propia duración (hasta 3 horas). Las sesiones de fuerza del reloj que

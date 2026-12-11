@@ -9,7 +9,10 @@ Carga de cada sesión de fuerza (método del esfuerzo de la sesión, Foster 2001
                a la sesión completa (Egan y cols., 2006).
     x        = (esfuerzo + 3) / 13: la fracción de la FC de reserva que corresponde a ese esfuerzo según la
                tabla de intensidades del ACSM (moderado ≈ 3 → 46%, muy duro ≈ 7 → 77%, máximo 10 → 100%).
-    carga    = minutos × x·a·e^(b·x): el TRIMP que habría sumado tu corazón en una sesión igual de dura.
+    carga    = cada serie efectiva suma lo que dura (40 s si no tiene tiempo) × x·a·e^(b·x), con x según su
+               esfuerzo, y el resto de la sesión (descansos, calentamiento) cuenta como esfuerzo suave, al 40% de
+               la FC de reserva. Es el TRIMP que habría sumado tu corazón: el RPE mide qué tan cerca del fallo
+               quedó cada serie, no la hora entera.
 
 Así la carga del gimnasio queda en la misma escala que la del resto y entra a tu Fitness, tu Fatiga y tu
 Frescura. Si el pulso de la sesión da una carga mayor (un circuito, por ejemplo), se usa esa.
@@ -286,9 +289,33 @@ def effort_load(minutes: float, effort: float, model: load.HeartRateModel) -> fl
     return max(minutes, 0.0) * model.per_reserve(reserve_for(effort))
 
 
+SET_SECONDS = 40.0  # lo que dura una serie sin tiempo anotado
+REST_RESERVE = 0.40  # entre series el pulso sigue algo arriba: esfuerzo suave
+
+
+def workout_load(w: GymWorkout, minutes: float, default: float, model: load.HeartRateModel) -> float | None:
+    """Carga de una sesión: cada serie con su esfuerzo, por lo que dura; el resto del tiempo, como descanso.
+
+    Tu RPE de Hevy dice qué tan cerca del fallo quedó cada serie, no qué tan dura fue la hora entera: aplicarlo a
+    todos los minutos contaba 2 horas de gimnasio como 2 horas corriendo en umbral.
+    """
+    active, total = 0.0, 0.0
+    for s in w.sets:
+        effort = set_effort(s, default)
+        if effort is None:
+            continue
+        seconds = s.duration_s if s.duration_s else SET_SECONDS
+        active += seconds / 60
+        total += seconds / 60 * model.per_reserve(reserve_for(effort))
+    if not active:
+        return None
+    return total + max(minutes - active, 0.0) * model.per_reserve(REST_RESERVE)
+
+
 def typical_per_minute(workouts: Sequence[GymWorkout], model: load.HeartRateModel, default: float) -> float | None:
     """Tu carga por minuto típica en Hevy: para las sesiones de fuerza del reloj que no anotaste."""
-    rates = [model.per_reserve(reserve_for(e)) for w in workouts if (e := session_effort(w, default)) is not None]
+    rates = [x / w.minutes for w in workouts
+             if w.minutes > 0 and (x := workout_load(w, w.minutes, default, model)) is not None]
     return float(median(rates)) if len(rates) >= MIN_TYPICAL else None
 
 
