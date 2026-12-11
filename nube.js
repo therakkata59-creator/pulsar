@@ -1,7 +1,7 @@
 // Escrito por Matías Hernán
 // Pulsar en el iPhone (o en cualquier navegador). Esta página no trae datos de nadie: cada persona la
 // conecta con SU repositorio privado de GitHub (con una llave que queda guardada solo en su dispositivo),
-// y le pide cada acción (actualizar, agregar una cuenta, carreras...) al servidor de Pulsar que corre en
+// y le pide cada acción (actualizar, agregar una cuenta, carreras, Hevy...) al servidor de Pulsar que corre en
 // SU GitHub Actions. La primera vez, la página misma deja Pulsar instalado en ese repositorio: crea la
 // llave de cifrado en el navegador, la guarda en los secretos de GitHub y escribe el flujo de trabajo.
 // Tu contraseña de Garmin y los códigos de verificación viajan cifrados con la llave pública de tu
@@ -76,13 +76,13 @@
   }
 
   let toastTimer = null;
-  function toast(message) {
+  function toast(message, ms = 4000) {
     const element = $("#toast");
     if (!element) return;
     element.textContent = message;
     element.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { element.hidden = true; }, 4000);
+    toastTimer = setTimeout(() => { element.hidden = true; }, ms);
   }
 
   function showError(element, message) {
@@ -184,7 +184,13 @@
     return index?.clave || local.get(KEY_PUBLIC) || legacy || "";
   }
 
-  async function seal(value) {
+  const b64uLong = bytes => b64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+  function seal(value) {
+    return sealBytes(new TextEncoder().encode(JSON.stringify(value)));
+  }
+
+  async function sealBytes(plain) {
     const text = currentPublicKey();
     if (!text) throw new Error("Pulsar todavía se está preparando en tu GitHub. Espera unos minutos y vuelve a intentar.");
     if (!publicKey || publicKeyB64 !== text) {
@@ -194,11 +200,10 @@
     const secret = crypto.getRandomValues(new Uint8Array(32));
     const nonce = crypto.getRandomValues(new Uint8Array(12));
     const aes = await crypto.subtle.importKey("raw", secret, "AES-GCM", false, ["encrypt"]);
-    const data = new Uint8Array(await crypto.subtle.encrypt({name: "AES-GCM", iv: nonce}, aes,
-      new TextEncoder().encode(JSON.stringify(value))));
+    const data = new Uint8Array(await crypto.subtle.encrypt({name: "AES-GCM", iv: nonce}, aes, plain));
     const wrapped = new Uint8Array(await crypto.subtle.encrypt({name: "RSA-OAEP"}, publicKey, secret));
     secret.fill(0);
-    return ["p1", b64u(wrapped), b64u(nonce), b64u(data)].join(".");
+    return ["p1", b64u(wrapped), b64u(nonce), b64uLong(data)].join(".");
   }
 
   // ------------------------------------------------------- pantalla: llave
@@ -589,6 +594,7 @@
       <div class="actions">
         <button type="button" class="primary" data-action="sync">${REFRESH}<span>Actualizar</span></button>
         <button type="button" data-action="races">Carreras</button>
+        <button type="button" data-action="hevy" title="Tu gimnasio anotado en Hevy">Hevy</button>
         <div class="menu">
           <button type="button" class="icon" data-action="menu" aria-haspopup="menu" aria-expanded="false"
             aria-label="Más opciones">⋯</button>
@@ -824,7 +830,7 @@
 
   function setBusy(on) {
     $$("[data-action=sync]").forEach(b => { b.disabled = on; b.classList.toggle("is-busy", on); });
-    $$("[data-action=races], [data-action=rename], [data-action=delete], [data-action=sync-all]")
+    $$("[data-action=races], [data-action=rename], [data-action=delete], [data-action=sync-all], [data-action=hevy]")
       .forEach(b => { b.disabled = on; });
   }
 
@@ -841,7 +847,7 @@
   }
 
   // Pide una acción al servidor y la sigue hasta el final. Devuelve {estado, mensaje, perfil, nuevas}.
-  async function runTask(accion, {perfil = "", datos = null, label = "", onNote = null} = {}) {
+  async function runTask(accion, {perfil = "", datos = null, label = "", onNote = null, prepare = null} = {}) {
     if (task) {
       toast("Espera a que termine lo que está en curso.");
       return null;
@@ -853,12 +859,13 @@
     banner({label: label || "Pidiendo al servidor…", detail: "", percent: 2});
     try {
       if (datos) inputs.datos = await seal(datos);
+      if (prepare) await prepare(id);
       await gh(repo(`/actions/workflows/${WORKFLOW}/dispatches`), {method: "POST", body: {ref: home.branch || "main", inputs}});
     } catch (e) {
       task = null;
       setBusy(false);
       if (e.status === 401) { tokenProblem(); return null; }
-      const message = e.status === 403 || e.status === 404
+      const message = e.prepared ? e.message : e.status === 403 || e.status === 404
         ? "La llave no tiene permiso para pedir actualizaciones (falta «Actions: Read and write»)."
         : e.message;
       banner({state: "error", label: "No se pudo pedir.", detail: message});
@@ -926,7 +933,8 @@
     if (!note) return null;
     hideBanner();
     await refreshIndex();
-    return {estado: note.estado, mensaje: note.mensaje || "", perfil: note.perfil || "", nuevas: note.nuevas || 0};
+    return {estado: note.estado, mensaje: note.mensaje || "", perfil: note.perfil || "", nuevas: note.nuevas || 0,
+      hevy: note.hevy || ""};
   }
 
   async function runSync(profileId, {all = false} = {}) {
@@ -938,7 +946,8 @@
     if (!result) return;
     if (result.estado === "listo") {
       const n = Number(result.nuevas || 0);
-      toast(n ? `Listo: ${n} actividad${n === 1 ? "" : "es"} nueva${n === 1 ? "" : "s"}` : "Todo al día");
+      if (result.hevy) toast(result.hevy, 9000);  // Garmin anduvo, pero Hevy no
+      else toast(n ? `Listo: ${n} actividad${n === 1 ? "" : "es"} nueva${n === 1 ? "" : "s"}` : "Todo al día");
     } else {
       const after = profileById(profileId) || profile;
       banner({state: result.estado === "login" ? "login" : "error",
@@ -1029,6 +1038,42 @@
         <p class="form-error" role="alert" hidden></p>
         <div class="form-actions"><button type="button" data-close>Listo</button></div>
       </dialog>
+      <dialog id="dlg-hevy" class="dlg wide" aria-labelledby="dlg-hevy-title">
+        <h2 id="dlg-hevy-title">Hevy: tu gimnasio en Pulsar</h2>
+        <p class="muted">Si anotas tus series en Hevy, Pulsar cuenta tu esfuerzo real en el gimnasio (series, peso y
+        RPE) y no solo tu pulso, que en las pesas sube poco. Si no usas Hevy, no necesitas hacer nada.</p>
+        <div class="hevy-state" data-hevy-state></div>
+        <section class="hevy-way">
+          <h3 data-hevy-key-title>Con Hevy Pro: se actualiza solo</h3>
+          <p class="muted small">Entra a hevy.com → Settings → Developer, crea tu llave (API key) y pégala aquí. Viaja
+          cifrada: solo el servidor de Pulsar puede leerla, y solo lee tus entrenamientos.</p>
+          <form data-hevy-key class="race-add" novalidate>
+            <label class="grow">Llave de Hevy <input type="password" name="key" autocomplete="off" spellcheck="false"
+              autocapitalize="off" placeholder="Pega tu llave"></label>
+            <button type="submit" class="primary"><span class="label">Conectar</span></button>
+          </form>
+        </section>
+        <section class="hevy-way">
+          <h3>Sin Hevy Pro: importa tu archivo</h3>
+          <p class="muted small">En la app de Hevy: Perfil → Ajustes → Exportar e importar datos → Exportar
+          entrenamientos, y guárdalo en Archivos. Elígelo aquí (.csv). Para sumar lo nuevo, vuelve a importarlo:
+          reemplaza al anterior.</p>
+          <form data-hevy-file class="race-add" novalidate>
+            <label class="grow">Archivo de Hevy <input type="file" name="file" accept=".csv,text/csv,text/plain"></label>
+            <button type="submit" class="primary"><span class="label">Importar</span></button>
+          </form>
+        </section>
+        <section class="hevy-way" data-hevy-manage hidden>
+          <h3>Desconectar</h3>
+          <p class="muted small"><span data-hevy-keep-text>Sin la llave, Pulsar deja de traer lo nuevo y mantiene lo
+          que ya trajo. </span>Borrar todo quita de Pulsar los entrenamientos de Hevy de este perfil; en Hevy no se
+          borra nada.</p>
+          <div class="row-actions"><button type="button" data-hevy-off="keep">Quitar la llave</button>
+            <button type="button" class="danger-soft" data-hevy-off="forget">Borrar todo lo de Hevy…</button></div>
+        </section>
+        <p class="form-error" role="alert" hidden></p>
+        <div class="form-actions"><button type="button" data-close>Listo</button></div>
+      </dialog>
       <dialog id="dlg-disconnect" class="dlg" aria-labelledby="dlg-disconnect-title">
         <form data-disconnect>
           <h2 id="dlg-disconnect-title">¿Desconectar este dispositivo?</h2>
@@ -1054,6 +1099,9 @@
     $("form[data-rename]").addEventListener("submit", submitRename);
     $("form[data-delete]").addEventListener("submit", submitDelete);
     $("form[data-race-add]").addEventListener("submit", submitRace);
+    $("form[data-hevy-key]").addEventListener("submit", submitHevyKey);
+    $("form[data-hevy-file]").addEventListener("submit", submitHevyFile);
+    $$("[data-hevy-off]").forEach(b => b.addEventListener("click", () => hevyOff(b)));
     $("form[data-disconnect]").addEventListener("submit", disconnect);
     if (globalWired) return;  // los manejadores de la página entera se registran una sola vez
     globalWired = true;
@@ -1077,6 +1125,7 @@
       else if (action === "sync") runSync(currentId);
       else if (action === "sync-all") runSync(currentId, {all: true});
       else if (action === "races") openRaces();
+      else if (action === "hevy") openHevy();
       else if (action === "rename") openRename();
       else if (action === "delete") $("#dlg-delete").showModal();
       else if (action === "disconnect") $("#dlg-disconnect").showModal();
@@ -1320,6 +1369,133 @@
       toast("Carrera guardada");
       await paintRaces();
     }
+  }
+
+  // -------------------------------------------------------------------- Hevy
+  const shortDate = iso => new Date(`${iso}T12:00:00`).toLocaleDateString("es", {day: "numeric", month: "short",
+    year: iso.slice(0, 4) === String(new Date().getFullYear()) ? undefined : "numeric"});
+
+  function paintHevy() {
+    const info = profileById(currentId)?.hevy || {};
+    const dialog = $("#dlg-hevy");
+    const state = $("[data-hevy-state]", dialog);
+    const n = Number(info.entrenamientos || 0);
+    if (!info.conectado && !n) {
+      state.innerHTML = "<p>Todavía no hay entrenamientos de Hevy en este perfil.</p>";
+    } else {
+      let count = `${n} entrenamiento${n === 1 ? "" : "s"}`;
+      if (info.primero && info.ultimo) count += `, del ${shortDate(info.primero)} al ${shortDate(info.ultimo)}`;
+      const head = info.conectado ? "<b>Conectado con tu llave</b>: se actualiza solo cada vez que se actualiza Pulsar."
+        : `<b>Importado del archivo</b>${info.importado ? ` ${esc(ago(info.importado))}` : ""}.`;
+      state.innerHTML = `<p>${head} ${esc(count)}.</p>` +
+        (info.problema ? `<p class="hevy-problem">${esc(info.problema)}</p>` : "");
+    }
+    $("[data-hevy-key-title]", dialog).textContent = info.conectado ? "Cambiar la llave" : "Con Hevy Pro: se actualiza solo";
+    $("[data-hevy-manage]", dialog).hidden = !info.conectado && !n;
+    $("[data-hevy-off=keep]", dialog).hidden = !info.conectado;
+    $("[data-hevy-keep-text]", dialog).hidden = !info.conectado;
+    const forget = $("[data-hevy-off=forget]", dialog);
+    forget.setAttribute("data-armed", "0");
+    forget.textContent = "Borrar todo lo de Hevy…";
+  }
+
+  function openHevy() {
+    const dialog = $("#dlg-hevy");
+    showError($(".form-error", dialog), "");
+    $$("form", dialog).forEach(form => form.reset());
+    paintHevy();
+    dialog.showModal();
+  }
+
+  async function hevyDone(result) {
+    if (!result) return;
+    if (result.estado === "listo") {
+      $("#dlg-hevy").close();
+      toast(result.mensaje || "Listo", 7000);
+    } else {
+      showError($("#dlg-hevy .form-error"), result.mensaje || "No se pudo.");
+      if ($("#dlg-hevy").open) paintHevy();
+    }
+  }
+
+  async function submitHevyKey(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const key = form.key.value.trim();
+    if (!key) return showError($("#dlg-hevy .form-error"), "Pega tu llave de Hevy.");
+    form.key.value = "";  // la llave no queda en la página
+    showError($("#dlg-hevy .form-error"), "");
+    await hevyDone(await simpleTask(form, "hevy", {llave: key}, "Conectando con Hevy…"));
+  }
+
+  // El archivo no cabe en los datos de la solicitud: va comprimido y cifrado al buzón, y el servidor lo lee de ahí.
+  async function packHevyFile(file) {
+    let bytes = new Uint8Array(await file.arrayBuffer());
+    if (typeof CompressionStream !== "undefined") {
+      const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("gzip"));
+      bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+    }
+    return sealBytes(bytes);
+  }
+
+  async function submitHevyFile(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const error = $("#dlg-hevy .form-error");
+    const file = form.file.files[0];
+    if (!file) return showError(error, "Elige el archivo que exportaste de Hevy.");
+    if (file.size > 40 * 1024 * 1024) return showError(error, "El archivo es demasiado grande (más de 40 MB).");
+    showError(error, "");
+    const submit = $("button[type=submit]", form);
+    busy(submit, true, "Preparando…");
+    let sealed;
+    try {
+      sealed = await packHevyFile(file);
+    } catch (e) {
+      busy(submit, false);
+      return showError(error, e.message && e.message.startsWith("Pulsar") ? e.message : "No se pudo leer el archivo.");
+    }
+    busy(submit, false);
+    busy(submit, true, "Enviando a tu GitHub…");
+    const result = await runTask("hevy-archivo", {
+      perfil: currentId, label: "Importando tu archivo de Hevy…",
+      prepare: async id => {
+        try {
+          // el nombre lleva el número de esta solicitud: nunca existe antes, así que se escribe directo
+          await gh(repo(`/contents/buzon/${id}-hevy.txt`), {method: "PUT",
+            body: {message: "Pulsar: archivo de Hevy", content: btoa(sealed), branch: "buzon"}});
+        } catch (e) {
+          const problem = new Error(e.status === 404 || e.status === 422
+            ? "No se pudo dejar el archivo en tu GitHub. Toca «Actualizar» una vez y vuelve a intentar."
+            : e.message);
+          problem.prepared = true;
+          throw problem;
+        }
+      },
+    });
+    busy(submit, false);
+    form.reset();
+    await hevyDone(result);
+  }
+
+  async function hevyOff(button) {
+    const forget = button.dataset.hevyOff === "forget";
+    if (forget && button.getAttribute("data-armed") !== "1") {  // borrar pide un segundo toque
+      button.setAttribute("data-armed", "1");
+      button.textContent = "Toca de nuevo para borrar";
+      setTimeout(() => {
+        if (button.disabled) return;
+        button.setAttribute("data-armed", "0");
+        button.textContent = "Borrar todo lo de Hevy…";
+      }, 4000);
+      return;
+    }
+    showError($("#dlg-hevy .form-error"), "");
+    busy(button, true, forget ? "Borrando…" : "Quitando…");
+    const result = await runTask("hevy", {perfil: currentId, datos: {quitar: true, borrar: forget},
+      label: forget ? "Borrando lo de Hevy…" : "Quitando la llave de Hevy…"});
+    busy(button, false);
+    await hevyDone(result);
   }
 
   // ----------------------------------------------------------------- inicio

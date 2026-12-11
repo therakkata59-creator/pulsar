@@ -427,21 +427,29 @@ window.PulsarGraficos = (() => {
       const acts = D.acts[iso] || [];
       out += `<h4>Actividades${acts.length > 1 ? ` · ${acts.length}` : ""}</h4>`;
       if (page) out += '<div class="dc-chips">' + (acts.map(a => {
-        const what = a.km !== null ? `${fmt(a.km, 2)} km` : clock(a.t);
+        const what = a.km !== null ? `${fmt(a.km, 2)} km` : a.g && a.g.s ? `${a.g.s} series` : clock(a.t);
         const flag = a.spike ? scaleSwatch(SPIKES[a.spike[1]] || 3) : "";
         return `<button type="button" class="chip act-chip" data-act-open aria-label="${esc(`${a.n}: ${what}. Ver el día completo`)}">` +
           `${flag}<b>${esc(a.k)}</b><span>${what}</span></button>`;
       }).join("") || '<span class="chip chip-none">Descanso</span>') + "</div>";
       if (!acts.length) return out + '<p class="muted dc-rest">Sin actividades: día de descanso.</p>';
       return out + '<ul class="dc-acts">' + acts.map(a => {
+        const g = a.g;  // lo anotado en Hevy
         const stats = [a.km !== null ? `${fmt(a.km, 2)} km` : "", clock(a.t), a.p || "", a.hr ? `${a.hr} lpm` : "",
+          g ? `${g.s} series duras` : "", g && g.e !== null ? `RPE ${fmt(g.e, 1)}` : "",
+          g && g.f ? `${g.f} al fallo` : "",
           a.trimp !== null ? `carga ${a.trimp}` : ""].filter(Boolean).map(s => `<span>${s}</span>`).join("");
         const spike = a.spike ? `<p class="act-warn">${scaleSwatch(SPIKES[a.spike[1]] || 3)}${fmt(a.spike[0], 0, true)}% sobre ` +
           `tu salida más larga del mes anterior (${fmt(a.spike[2])} km): pico ${esc(a.spike[1])}</p>` : "";
         const drift = a.drift !== null ? `<p class="act-note">Desacople del pulso: ${fmt(a.drift, 1)}%` +
           `${a.drift >= 5 ? " · tu pulso se despegó en la segunda mitad" : ""}</p>` : "";
+        const note = g && g.m ? '<p class="act-note">Carga según tu esfuerzo anotado en Hevy</p>'
+          : a.est ? '<p class="act-note">Sin Hevy: carga estimada con tu esfuerzo típico en Hevy</p>' : "";
+        const lifts = g && g.x.length ? '<ul class="act-gym">' + g.x.map(([name, sets, best]) =>
+          `<li><span>${esc(name)}</span><small>${sets} ${sets === 1 ? "serie" : "series"}${best ? ` · ${esc(best)}` : ""}</small></li>`
+        ).join("") + "</ul>" : "";
         return `<li><div class="act-top"><b>${esc(a.n)}</b><span>${esc(a.k)}</span></div>` +
-          `<div class="act-stats">${stats}</div>${spike}${drift}</li>`;
+          `<div class="act-stats">${stats}</div>${spike}${drift}${note}${lifts}</li>`;
       }).join("") + "</ul>";
     }
 
