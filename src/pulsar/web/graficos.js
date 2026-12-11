@@ -166,7 +166,8 @@ window.PulsarGraficos = (() => {
     const N = D.dates.length, LAST = N - 1, T0 = ms(D.dates[0]);
     const FULL = [ms(SPAN.first) - DAY, ms(SPAN.last) + DAY];
     const WEEK0 = D.w && D.w.start.length ? ms(D.w.start[0]) : T0;
-    const S = {theme: saved(KEYS.theme, "auto"), sel: LAST, peek: null, range: FULL.slice(), frame: 0};
+    const S = {theme: saved(KEYS.theme, "auto"), sel: LAST, peek: null, range: FULL.slice(), frame: 0,
+      anchor: null, anchorTop: null};  // anchor: el gráfico que estás tocando, que no debe moverse
     if (!["auto", "light", "dark"].includes(S.theme)) S.theme = "auto";
     const views = new Map();  // gráficos dibujados en la página: id -> vista
     const hidden = {};  // trazos apagados desde la leyenda: id -> Set
@@ -318,6 +319,56 @@ window.PulsarGraficos = (() => {
     }
     function resolveToken(token, theme) { return resolver(THEMES[theme])(token); }
 
+    // Cada valor de la leyenda ocupa siempre lo mismo que el más ancho que puede mostrar en todo el historial:
+    // así la leyenda no pasa de una línea a dos al cambiar de día y el gráfico de abajo no salta.
+    const legendEm = {};  // id -> ancho (en em) reservado para cada valor
+    function legendForms(entry) {
+      const forms = new Set(["—"]);
+      for (let i = 0; i <= LAST; i++) forms.add(legendText(entry, i).replace(/[0-9]/g, "0"));  // números de igual ancho
+      return forms;
+    }
+    function sizeLegends() {
+      const boxes = $$("[data-chart]").map(c => [c.querySelector("[data-legend]"), c.dataset.chart])
+        .filter(([box, id]) => box && CHARTS[id] && (CHARTS[id].legend || []).length);
+      const todo = boxes.filter(([, id]) => !legendEm[id]);
+      if (todo.length) {
+        const probe = document.createElement("div");  // se mide todo de una vez, sin que se vea
+        probe.className = "legend lg-probe";
+        probe.setAttribute("aria-hidden", "true");
+        const jobs = [];
+        for (const [, id] of todo) {
+          legendEm[id] = [];
+          CHARTS[id].legend.forEach((entry, n) => {
+            for (const text of legendForms(entry)) {
+              const item = document.createElement("span");
+              const v = document.createElement("b");
+              item.className = "lg";
+              v.className = "lg-v";
+              v.textContent = text;
+              item.append(v);
+              probe.append(item);
+              jobs.push([id, n, v]);
+            }
+          });
+        }
+        todo[0][0].before(probe);  // junto a una leyenda de verdad: mismas letras y mismo tamaño
+        for (const [id, n, v] of jobs) {
+          const em = v.getBoundingClientRect().width / (parseFloat(getComputedStyle(v).fontSize) || 13);
+          legendEm[id][n] = Math.max(legendEm[id][n] || 0, em);
+        }
+        probe.remove();
+      }
+      for (const [box, id] of boxes) applyLegendWidths(box, id);
+    }
+    function applyLegendWidths(box, id) {
+      const widths = legendEm[id];
+      if (!box || !widths) return;
+      box.querySelectorAll("[data-lg]").forEach(el => {
+        const v = el.querySelector("[data-v]"), em = widths[+el.dataset.lg];
+        if (v && em) v.style.minWidth = `${(em + 0.05).toFixed(3)}em`;
+      });
+    }
+
     function toggleTrace(id, n) {
       const entry = (CHARTS[id].legend || [])[n];
       if (!entry || !entry.i) return;
@@ -397,9 +448,30 @@ window.PulsarGraficos = (() => {
       if (today) today.hidden = S.sel === LAST;
     }
 
+    // Lo que estás mirando no se mueve. En el teléfono la tarjeta del día va arriba de los gráficos y su alto
+    // cambia con cada día: si cambia, la página se corre lo mismo y el gráfico que tocas (o el primero que se
+    // ve) queda quieto. Chrome lo hace solo; Safari, no.
+    function anchorNow() {
+      if (S.anchor && S.anchor.isConnected) return S.anchor;
+      const h = window.innerHeight || html.clientHeight;
+      if (card) {
+        const r = card.getBoundingClientRect();
+        if (r.height && r.top >= 0 && r.top < h) return card;  // estás leyendo la tarjeta: su comienzo no se corre
+      }
+      for (const el of $$("[data-chart] .chart-plot")) {
+        const r = el.getBoundingClientRect();
+        if (r.height && r.bottom > 0 && r.top < h) return el;
+      }
+      return null;
+    }
+
     function paint() {
       S.frame = 0;
       const i = shown();
+      const anchor = anchorNow();
+      // mientras arrastras, el gráfico vuelve siempre a donde empezaste: los redondeos no se acumulan
+      const before = !anchor ? 0 : anchor === S.anchor && S.anchorTop !== null ? S.anchorTop
+        : anchor.getBoundingClientRect().top;
       for (const view of views.values()) if (view.drawn) place(view);
       $$("[data-chart]").forEach(c => fillLegend(c.querySelector("[data-legend]"), c.dataset.chart, i));
       paintBar(i);
@@ -416,6 +488,10 @@ window.PulsarGraficos = (() => {
         viewer.el.querySelectorAll("[data-vstep]").forEach(b => {
           b.disabled = +b.dataset.vstep < 0 ? S.sel <= 0 : S.sel >= LAST;
         });
+      }
+      if (anchor && anchor.isConnected) {
+        const shift = anchor.getBoundingClientRect().top - before;
+        if (Math.abs(shift) >= 0.5) (document.scrollingElement || html).scrollTop += shift;
       }
     }
     const schedule = () => { if (!S.frame) S.frame = requestAnimationFrame(paint); };
@@ -488,7 +564,13 @@ window.PulsarGraficos = (() => {
       gd.tabIndex = 0;
       let touch = null;
       const tip = show => { if (view.tip) { view.tip.hidden = !show; } };
+      // El gráfico que tocas queda quieto; mientras arrastras, en el mismo lugar donde empezó el arrastre.
+      const hold = (fixed = false) => { S.anchor = gd; S.anchorTop = fixed ? gd.getBoundingClientRect().top : null; };
+      const release = () => requestAnimationFrame(() => {  // después del último dibujo
+        if (S.anchor === gd) { S.anchor = null; S.anchorTop = null; }
+      });
       on(gd, "pointerdown", e => {
+        hold();
         if (e.pointerType === "mouse") {
           if (e.button === 0) select(indexAt(view, e.clientX));
           return;
@@ -498,6 +580,7 @@ window.PulsarGraficos = (() => {
       on(gd, "pointermove", e => {
         if (e.pointerType === "mouse") {
           if (!view.tip) return;
+          hold();
           tip(true);
           if (e.buttons & 1) select(indexAt(view, e.clientX));  // arrastrar con el botón apretado también elige
           else preview(indexAt(view, e.clientX));
@@ -508,6 +591,7 @@ window.PulsarGraficos = (() => {
         if (!touch.live) {
           if (Math.abs(dx) < 6 || Math.abs(dx) < Math.abs(dy)) return;
           touch.live = true;
+          hold(true);
           try { gd.setPointerCapture(e.pointerId); } catch (err) { /* nada */ }
           tip(true);
         }
@@ -525,6 +609,7 @@ window.PulsarGraficos = (() => {
         }
         touch = null;
         schedule();
+        release();
       };
       on(gd, "pointerup", end);
       on(gd, "pointercancel", end);
@@ -532,6 +617,7 @@ window.PulsarGraficos = (() => {
         if (e.pointerType !== "mouse") return;
         tip(false);
         preview(null);
+        release();
       });
       on(gd, "keydown", e => {
         const step = {ArrowLeft: -1, ArrowRight: 1}[e.key];
@@ -546,6 +632,7 @@ window.PulsarGraficos = (() => {
       const v = viewer;
       v.title.textContent = CHARTS[id].title;
       v.legend.innerHTML = legendHtml(id);
+      applyLegendWidths(v.legend, id);
       v.legend.querySelectorAll("button[data-lg]").forEach(b => b.addEventListener("click", () => toggleTrace(id, +b.dataset.lg)));
       v.range = S.range.slice();
       v.view = {
@@ -848,6 +935,7 @@ window.PulsarGraficos = (() => {
 
     // ------------------------------------------------------------------ arranque
     applyTheme();
+    sizeLegends();
     const remembered = saved(KEYS.period, null);
     const options = $$("[data-range]").map(b => +b.dataset.range);
     const fallback = window.innerWidth < NARROW && options.includes(91) ? 91 : 0;

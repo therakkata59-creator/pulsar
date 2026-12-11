@@ -154,7 +154,9 @@ details.group > summary p { color: var(--ink2); margin: 0 0 12px; }
 .viz-root .legend button.lg:hover { background: none; color: var(--ink); }
 .viz-root .legend button.lg[aria-pressed="false"] { opacity: 0.42; }
 .viz-root .legend button.lg[aria-pressed="false"] .lg-t { text-decoration: line-through; }
-.lg-v { color: var(--ink); font-weight: 650; white-space: nowrap; }
+.lg-v { display: inline-block; color: var(--ink); font-weight: 650; white-space: nowrap; }
+.legend.lg-probe { position: absolute; display: block; width: 0; height: 0; margin: 0; overflow: hidden;
+  visibility: hidden; pointer-events: none; }  /* mide los valores de la leyenda sin mostrarse */
 .mk { display: inline-block; flex: none; background: var(--c); }
 .mk-line { width: 14px; height: 3px; border-radius: 2px; }
 .mk-dot { width: 8px; height: 8px; border-radius: 50%; }

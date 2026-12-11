@@ -412,7 +412,7 @@ def _instructions(out: Callable[[str], None], site: str, login: str, options: Op
     if shared:
         out("")
         out("Para que otra persona lo use con SU GitHub: que abra la misma página, elija «Es mi primera vez» y")
-        out("siga los pasos. Sus datos quedan en su cuenta; tú no ves nada de ella ni ella de ti.")
+        out("siga los pasos. Sus datos quedan en su cuenta: tú no ves los suyos, y esa persona tampoco ve los tuyos.")
     if uploaded:
         out("")
         out("Las sesiones de Garmin de esos perfiles se mudaron a la nube. Si vuelves a usar Pulsar en este PC,")

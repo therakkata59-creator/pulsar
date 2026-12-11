@@ -228,13 +228,16 @@ def _legend(chart: charts.Chart) -> str:
 def _chart_card(chart: charts.Chart) -> str:
     zoom = (f"<button type='button' class='icon-btn' data-zoom='{chart.id}' aria-label='Ampliar «{_esc(chart.title)}»'>"
             f"{ICONS['zoom']}</button>") if chart.time else ""
+    height = chart.layout.get("height")
+    # el alto del gráfico queda reservado antes de dibujarlo: la página no salta cuando aparece
+    reserve = f" style='min-height:{int(height)}px'" if height else ""
     return f"""<section class="card chart" data-chart="{chart.id}" aria-labelledby="{chart.id}-t">
 <header class="chart-head"><div class="chart-titles"><h3 id="{chart.id}-t">{_esc(chart.title)}</h3>
 <p>{_esc(chart.sub)}</p></div><div class="chart-tools">
 <button type="button" class="icon-btn" data-info="{chart.id}-i" aria-expanded="false" aria-label="Qué muestra «{_esc(chart.title)}»">{ICONS['info']}</button>{zoom}</div></header>
 <p class="chart-info" id="{chart.id}-i" hidden>{_esc(chart.info)}</p>
 {_legend(chart)}
-<div class="chart-plot{' scrub' if chart.time else ''}" id="{chart.id}" role="img" aria-label="Gráfico: {_esc(chart.title)}"></div>
+<div class="chart-plot{' scrub' if chart.time else ''}" id="{chart.id}"{reserve} role="img" aria-label="Gráfico: {_esc(chart.title)}"></div>
 </section>"""
 
 
