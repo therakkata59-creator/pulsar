@@ -14,7 +14,7 @@ window.PulsarGraficos = (() => {
   const WEEKDAYS_SHORT = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
   const MINUS = "−";
   const NARROW = 720;
-  const KEYS = {guide: "pulsar-guia-uso", theme: "pulsar-theme", period: "pulsar-periodo"};
+  const KEYS = {guide: "pulsar-guia-uso", theme: "pulsar-theme", period: "pulsar-periodo", routine: "pulsar-rutina"};
   const dark = window.matchMedia("(prefers-color-scheme: dark)");
   const BASE_CONFIG = {displaylogo: false, displayModeBar: false, responsive: true, locale: "es"};
   const SPIKES = {"pequeño": 3, "moderado": 3, "grande": 4};
@@ -445,8 +445,9 @@ window.PulsarGraficos = (() => {
           `${a.drift >= 5 ? " · tu pulso se despegó en la segunda mitad" : ""}</p>` : "";
         const note = g && g.m ? '<p class="act-note">Carga según tu esfuerzo anotado en Hevy</p>'
           : a.est ? '<p class="act-note">Sin Hevy: carga estimada con tu esfuerzo típico en Hevy</p>' : "";
-        const lifts = g && g.x.length ? '<ul class="act-gym">' + g.x.map(([name, sets, best]) =>
-          `<li><span>${esc(name)}</span><small>${sets} ${sets === 1 ? "serie" : "series"}${best ? ` · ${esc(best)}` : ""}</small></li>`
+        const lifts = g && g.x.length ? '<ul class="act-gym">' + g.x.map(([name, sets, best, detail]) =>
+          `<li><div class="gym-row"><span>${esc(name)}</span><small>${sets} ${sets === 1 ? "serie" : "series"}` +
+          `${best ? ` · ${esc(best)}` : ""}</small></div>${detail ? `<p class="gym-sets">${esc(detail)}</p>` : ""}</li>`
         ).join("") + "</ul>" : "";
         return `<li><div class="act-top"><b>${esc(a.n)}</b><span>${esc(a.k)}</span></div>` +
           `<div class="act-stats">${stats}</div>${spike}${drift}${note}${lifts}</li>`;
@@ -958,6 +959,30 @@ window.PulsarGraficos = (() => {
         guide.scrollIntoView({behavior: "smooth", block: "start"});
       }));
     }
+
+    // «Tu próxima sesión»: eliges la rutina que harás hoy; la elección se recuerda durante el día.
+    const plan = $("[data-plan]");
+    if (plan) {
+      const pick = plan.querySelector("[data-plan-pick]");
+      const panels = Array.from(plan.querySelectorAll("[data-plan-id]"));
+      const now = new Date();
+      const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      const show = key => panels.forEach(p => { p.hidden = p.dataset.planId !== key; });
+      let remembered = null;
+      try { remembered = JSON.parse(saved(KEYS.routine, "null")); } catch (e) { remembered = null; }
+      if (pick && remembered && remembered.day === day && panels.some(p => p.dataset.planId === remembered.key)) {
+        pick.value = remembered.key;
+        show(remembered.key);
+      }
+      if (pick) on(pick, "change", () => {
+        show(pick.value);
+        store(KEYS.routine, JSON.stringify({day, key: pick.value}));
+      });
+    }
+    $$("[data-goto]").forEach(b => on(b, "click", () => {
+      const target = root.querySelector("#" + CSS.escape(b.dataset.goto));
+      if (target) target.scrollIntoView({behavior: "smooth", block: "start"});
+    }));
 
     // ------------------------------------------------------------------ arranque
     applyTheme();
