@@ -13,7 +13,6 @@ window.PulsarGraficos = (() => {
   const WEEKDAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
   const WEEKDAYS_SHORT = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
   const MINUS = "−";
-  const NARROW = 720;
   const KEYS = {guide: "pulsar-guia-uso", theme: "pulsar-theme", period: "pulsar-periodo", routine: "pulsar-rutina"};
   const dark = window.matchMedia("(prefers-color-scheme: dark)");
   const BASE_CONFIG = {displaylogo: false, displayModeBar: false, responsive: true, locale: "es"};
@@ -165,7 +164,6 @@ window.PulsarGraficos = (() => {
     const CHARTS = P.charts || {}, D = P.days, THEMES = P.themes, SPAN = P.span;
     const N = D.dates.length, LAST = N - 1, T0 = ms(D.dates[0]);
     const FULL = [ms(SPAN.first) - DAY, ms(SPAN.last) + DAY];
-    const MIN_SPAN = 14 * DAY;  // un gráfico con pocos días de datos igual muestra dos semanas
     const WEEK0 = D.w && D.w.start.length ? ms(D.w.start[0]) : T0;
     const S = {theme: saved(KEYS.theme, "auto"), sel: LAST, peek: null, range: FULL.slice(), frame: 0,
       anchor: null, anchorTop: null};  // anchor: el gráfico que estás tocando, que no debe moverse
@@ -201,46 +199,6 @@ window.PulsarGraficos = (() => {
         figures[key] = {data: walk(CHARTS[id].data), layout: walk(CHARTS[id].layout)};
       }
       return figures[key];
-    }
-
-    // Desde qué día tiene datos cada gráfico. Tu historial puede empezar antes en una fuente que en otra (Hevy antes
-    // que el reloj, por ejemplo): cada gráfico parte en su primer dato y así ninguno muestra meses vacíos.
-    // [inicio, fin, primer día con datos]
-    const extents = {};
-    function extentOf(id) {
-      if (extents[id]) return extents[id];
-      let lo = Infinity, first = Infinity;
-      for (const t of CHARTS[id].data || []) {
-        if (!Array.isArray(t.x) || !Array.isArray(t.y)) continue;
-        const xs = msOf(t.x);
-        const pad = t.type === "bar" && typeof t.width === "number" ? t.width / 2 + DAY / 2 : DAY;
-        const week = t.type === "bar" && t.width > 2 * DAY ? t.width / 2 : 0;  // barra semanal: su día es el lunes
-        for (let k = 0; k < xs.length && xs[k] - pad < lo; k++) {
-          const y = t.y[k];
-          if (y === null || y === undefined || y === 0 || Number.isNaN(y)) continue;  // al comienzo, 0 es «sin datos»
-          lo = xs[k] - pad;
-          first = Math.min(first, xs[k] - week);
-          break;
-        }
-      }
-      let start = Number.isFinite(lo) ? clamp(lo, FULL[0], FULL[1]) : FULL[0];
-      start = Math.min(start, Math.max(FULL[0], FULL[1] - MIN_SPAN));
-      const day = Number.isFinite(first) ? clamp(Math.floor((first - T0) / DAY), 0, LAST) : 0;
-      return (extents[id] = [start, FULL[1], day]);
-    }
-
-    // El período de la página, ajustado a donde el gráfico tiene datos: si empieza antes de su primer dato, el gráfico
-    // parte en ese dato y conserva el largo del período, sin pasar de hoy («Todo» queda en sus propios datos).
-    // Devuelve siempre el mismo objeto mientras el período no cambie.
-    const fits = new Map();
-    function fitted(id, base) {
-      const hit = fits.get(id);
-      if (hit && hit.base === base) return hit.range;
-      const [e0, e1] = extentOf(id);
-      let range = base;
-      if (base[0] < e0) range = [e0, Math.min(e1, Math.max(base[1], e0 + Math.max(base[1] - base[0], MIN_SPAN)))];
-      fits.set(id, {base, range});
-      return range;
     }
 
     function render(view) {
@@ -310,7 +268,7 @@ window.PulsarGraficos = (() => {
       const rect = view.gd.getBoundingClientRect();
       const [r0, r1] = view.range();
       const t = r0 + clamp((clientX - rect.left - box.l) / box.w, 0, 1) * (r1 - r0);
-      return clamp(Math.round((t - T0) / DAY), CHARTS[view.id].time ? extentOf(view.id)[2] : 0, LAST);
+      return clamp(Math.round((t - T0) / DAY), 0, LAST);
     }
 
     function shortLabel(i) {
@@ -555,9 +513,8 @@ window.PulsarGraficos = (() => {
         place(viewer.view);
         fillLegend(viewer.legend, viewer.view.id, i);
         viewer.date.textContent = shortLabel(i);
-        const firstDay = extentOf(viewer.view.id)[2];
         viewer.el.querySelectorAll("[data-vstep]").forEach(b => {
-          b.disabled = +b.dataset.vstep < 0 ? S.sel <= firstDay : S.sel >= LAST;
+          b.disabled = +b.dataset.vstep < 0 ? S.sel <= 0 : S.sel >= LAST;
         });
       }
       if (anchor && anchor.isConnected) {
@@ -612,13 +569,13 @@ window.PulsarGraficos = (() => {
       if (!gd || !window.Plotly) return;
       let view = views.get(id);
       if (!view) {
-        view = {id, gd, range: () => CHARTS[id].time ? fitted(id, S.range) : null};
+        view = {id, gd, range: () => CHARTS[id].time ? S.range : null};
         views.set(id, view);
         if (CHARTS[id].time) bindScrub(view);
       }
       render(view).then(() => {
         view.drawn = true;
-        if (CHARTS[id].time && view.lastRange !== view.range()) render(view);  // el período cambió mientras dibujaba
+        if (CHARTS[id].time && view.lastRange !== S.range) render(view);  // el período cambió mientras dibujaba
         schedule();
       });
     }
@@ -705,9 +662,7 @@ window.PulsarGraficos = (() => {
       v.legend.innerHTML = legendHtml(id);
       applyLegendWidths(v.legend, id);
       v.legend.querySelectorAll("button[data-lg]").forEach(b => b.addEventListener("click", () => toggleTrace(id, +b.dataset.lg)));
-      const [, , firstDay] = extentOf(id);
-      if (S.sel < firstDay) select(firstDay, {reveal: true});  // el día elegido es de antes de que este gráfico tuviera datos
-      v.range = fitted(id, S.range).slice();
+      v.range = S.range.slice();
       v.view = {
         id, gd: v.plot, range: () => v.range, bound: false,
         decorate(layout) {
@@ -721,8 +676,6 @@ window.PulsarGraficos = (() => {
           layout.annotations = (layout.annotations || []).filter(a => a.text !== "🏁").concat(notes);
         },
       };
-      const [e0, e1] = extentOf(id);
-      v.chips.forEach(b => { const d = +b.dataset.vrange; b.hidden = d > 0 && d * DAY >= e1 - e0; });
       markChips(v);  // el período con el que se abrió: el mismo de la página
       html.classList.add("pulsar-lock");
       v.el.showModal();
@@ -762,15 +715,15 @@ window.PulsarGraficos = (() => {
         v.plot.innerHTML = "";
       });
       el.querySelectorAll("[data-vstep]").forEach(b => bindRepeat(b, () => {
-        select(clamp(S.sel + +b.dataset.vstep, v.view ? extentOf(v.view.id)[2] : 0, LAST));
+        select(S.sel + +b.dataset.vstep);
         keepInView(v, S.sel);
       }));
       v.chips.forEach(b => b.addEventListener("click", () => {
-        const days = +b.dataset.vrange, E = bounds(v);
-        const span = days ? Math.min(days * DAY, E[1] - E[0]) : E[1] - E[0];
+        const days = +b.dataset.vrange;
+        const span = days ? days * DAY : FULL[1] - FULL[0];
         const center = dayMs(S.sel);
-        let start = days ? center - span / 2 : E[0];
-        start = clamp(start, E[0], E[1] - span);
+        let start = days ? center - span / 2 : FULL[0];
+        start = clamp(start, FULL[0], FULL[1] - span);
         setViewerRange(v, [start, start + span]);
       }));
       bindViewerGestures(v);
@@ -784,22 +737,19 @@ window.PulsarGraficos = (() => {
       return v;
     }
 
-    const bounds = v => v.view ? extentOf(v.view.id) : FULL;  // de dónde a dónde se puede mover la vista ampliada
-
     function keepInView(v, i) {
-      const t = dayMs(i), [r0, r1] = v.range, E = bounds(v);
+      const t = dayMs(i), [r0, r1] = v.range;
       if (t >= r0 && t <= r1) return;
       const span = r1 - r0;
-      const start = clamp(t - span / 2, E[0], E[1] - span);
+      const start = clamp(t - span / 2, FULL[0], FULL[1] - span);
       setViewerRange(v, [start, start + span]);
     }
 
     let pending = null;
     // Ilumina el botón de período que coincide con lo que se ve (ninguno si se acercó a mano).
     function markChips(v) {
-      const E = bounds(v);
       const spanDays = Math.round((v.range[1] - v.range[0]) / DAY);
-      const fullDays = Math.round((E[1] - E[0]) / DAY);
+      const fullDays = Math.round((FULL[1] - FULL[0]) / DAY);
       v.chips.forEach(b => {
         const d = +b.dataset.vrange;
         b.setAttribute("aria-pressed", String(d ? d === spanDays : spanDays >= fullDays));
@@ -807,10 +757,10 @@ window.PulsarGraficos = (() => {
     }
 
     function setViewerRange(v, range) {
-      const E = bounds(v), minSpan = 7 * DAY, full = E[1] - E[0];
+      const minSpan = 7 * DAY, full = FULL[1] - FULL[0];
       let [a, b] = range;
       let span = clamp(b - a, Math.min(minSpan, full), full);
-      a = clamp(a, E[0], E[1] - span);
+      a = clamp(a, FULL[0], FULL[1] - span);
       v.range = [a, a + span];
       markChips(v);
       if (pending) return;
@@ -899,9 +849,9 @@ window.PulsarGraficos = (() => {
     }
 
     function toggleZoom(v) {
-      const E = bounds(v), full = E[1] - E[0];
+      const full = FULL[1] - FULL[0];
       const zoomed = v.range[1] - v.range[0] < full * 0.9;
-      if (zoomed) setViewerRange(v, [E[0], E[1]]);
+      if (zoomed) setViewerRange(v, FULL.slice());
       else {
         const t = dayMs(S.sel), span = Math.min(30 * DAY, full);
         setViewerRange(v, [t - span / 2, t + span / 2]);
@@ -1038,10 +988,14 @@ window.PulsarGraficos = (() => {
     // ------------------------------------------------------------------ arranque
     applyTheme();
     sizeLegends();
-    const remembered = saved(KEYS.period, null);
+    // Al abrir se ven a lo más 6 meses. El historial de una fuente puede partir mucho antes que el de otra (Hevy antes
+    // que el reloj, por ejemplo) y con todo el historial esos gráficos partirían vacíos. «1 año» y «Todo» muestran
+    // todo, vacío incluido, hasta que vuelvas a abrir; un período más corto que elijas se recuerda.
+    const OPEN_MAX = 182;
     const options = $$("[data-range]").map(b => +b.dataset.range);
-    const fallback = window.innerWidth < NARROW && options.includes(91) ? 91 : 0;
-    const start = remembered !== null && options.includes(+remembered) ? +remembered : fallback;
+    const daysOf = d => d || Math.round((FULL[1] - FULL[0]) / DAY);  // «Todo» = todo tu historial
+    let start = +saved(KEYS.period, String(OPEN_MAX));
+    if (!options.includes(start) || daysOf(start) > OPEN_MAX) start = options.includes(OPEN_MAX) ? OPEN_MAX : 0;
     setPeriod(start, {persist: false});
     for (const id of Object.keys(CHARTS)) {
       const gd = root.querySelector("#" + CSS.escape(id));
