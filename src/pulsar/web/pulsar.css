@@ -211,15 +211,17 @@ details.group > summary p { color: var(--ink2); margin: 0 0 12px; }
 .viz-root .db-pill[hidden] { display: none; }
 .db-open { display: none !important; }
 
-.day-card { margin: 0; padding: 16px 18px 14px; overflow-y: auto; overscroll-behavior: contain; }
+.day-card { --pad-x: 18px; margin: 0; padding: 16px var(--pad-x) 14px; overflow-y: auto; overscroll-behavior: contain; }
 .dc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.dc-when { min-width: 0; }
 .dc-head h3 { font-size: 19px; margin: 0; font-weight: 700; }
 .dc-head .eyebrow { margin: 0 0 1px; text-transform: capitalize; }
 .badge { font-size: 12px; font-weight: 650; color: var(--accent); background: var(--accent-soft); padding: 3px 9px;
   border-radius: 999px; white-space: nowrap; }
 .dc-race { margin: 8px 0 0; font-weight: 650; }
 .dc-states { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 4px; }
-.dc-states .chip { background: var(--surface2); border-radius: 999px; padding: 4px 10px 4px 8px; font-size: 13px; }
+:is(.dc-states, .dc-chips) .chip { background: var(--surface2); border-radius: 999px; padding: 5px 11px 5px 9px;
+  font-size: 13px; line-height: 18px; }
 .dc-states .chip small { color: var(--ink2); font-weight: 500; }
 .day-card h4 { font-size: 12.5px; font-weight: 600; color: var(--ink2); text-transform: uppercase;
   letter-spacing: 0.05em; margin: 16px 0 6px; }
@@ -237,6 +239,13 @@ details.group > summary p { color: var(--ink2); margin: 0 0 12px; }
   font-variant-numeric: tabular-nums; }
 .act-warn, .act-note { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; font-size: 12.5px; color: var(--ink2); }
 .act-warn { color: var(--ink); }
+/* los entrenamientos como etiquetas, cuando «Tu día» va arriba de los gráficos (ver «pantallas medianas») */
+.dc-chips { display: none; gap: 6px; }
+.viz-root .act-chip { min-height: 0; margin: 0; border: 0; font: inherit; font-size: 13px; line-height: 18px;
+  color: var(--ink); cursor: pointer; -webkit-appearance: none; appearance: none; -webkit-tap-highlight-color: transparent; }
+.act-chip b { min-width: 0; max-width: 11em; overflow: hidden; text-overflow: ellipsis; font-weight: 650; }
+.act-chip span { color: var(--ink2); font-weight: 500; }
+.chip-none { color: var(--ink2); font-weight: 500; }
 
 /* --------------------------------------------------------------- vista ampliada */
 dialog.viewer { position: fixed; inset: 0; width: 100%; height: 100%; max-width: 100%; max-height: 100%;
@@ -292,6 +301,17 @@ footer { color: var(--ink2); font-size: 12.5px; margin-top: 24px; text-align: ce
   .day-panel { grid-column: 1; grid-row: 1; position: static; max-height: none; }
   .explore-charts { grid-row: 2; }
   .day-card { overflow: visible; }
+  /* «Tu día» va arriba de los gráficos: la misma forma todos los días (un renglón por dato y los entrenamientos en
+     una fila de etiquetas), así mide siempre lo mismo y los gráficos no se mueven al recorrer los días */
+  [data-day-card] :is(.dc-acts, .dc-rest) { display: none; }
+  [data-day-card] .dc-chips { display: flex; }
+  [data-day-card] :is(.dc-states, .dc-chips) { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain;
+    scrollbar-width: none; margin-left: calc(-1 * var(--pad-x)); margin-right: calc(-1 * var(--pad-x));
+    padding: 2px var(--pad-x); scroll-padding: 0 var(--pad-x); }
+  [data-day-card] :is(.dc-states, .dc-chips)::-webkit-scrollbar { display: none; }
+  [data-day-card] :is(.dc-states, .dc-chips) > * { flex: none; }
+  [data-day-card] :is(.dc-when .eyebrow, .dc-when h3, .dc-grid dt, .dc-grid dd, .dc-grid dd small) {
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
 
 /* ------------------------------------------------------------------ teléfono */
@@ -325,6 +345,7 @@ footer { color: var(--ink2); font-size: 12.5px; margin-top: 24px; text-align: ce
   .viz-root .db-pill { padding: 8px 10px; }
   .db-open span { display: none; }
   .explore { padding-bottom: 8px; }
+  .day-card { --pad-x: 14px; }  /* el borde de la tarjeta en el teléfono (.card) */
   .dc-grid dd { font-size: 16px; }
   .rows .bar { width: 56px; }
   .rows .when { min-width: 52px; }
