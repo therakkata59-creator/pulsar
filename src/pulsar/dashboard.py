@@ -1,0 +1,643 @@
+# Escrito por Matías Hernán
+"""Dashboard de Pulsar: el resumen de hoy, tus números y los gráficos para explorar cada día.
+
+Lo arman tres piezas: el HTML (este módulo), los gráficos y los datos de cada día (charts.py) y el
+script que los dibuja y permite recorrerlos (web/graficos.js). Sirve igual para la app del PC, el
+archivo exportado y el iPhone.
+"""
+
+from __future__ import annotations
+
+import html
+import json
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from statistics import mean
+from typing import Any
+
+from plotly.offline import get_plotlyjs
+from plotly.utils import PlotlyJSONEncoder
+
+from . import charts, coach, efficiency, insights, load, states
+from .analysis import Analysis, Day
+from .charts import comparison, pearson, split_by_sign  # noqa: F401  (se usan desde fuera)
+from .formats import fmt, fmt_date, fmt_short
+
+WEB = Path(__file__).with_name("web")
+CSS = (WEB / "pulsar.css").read_text(encoding="utf-8")
+# Gráficos, día elegido, vista ampliada y guía: el mismo archivo lo usan la app del PC, el HTML
+# exportado y el iPhone.
+CHARTS_JS = (WEB / "graficos.js").read_text(encoding="utf-8")
+
+THEME_BOOT = """try { const t = localStorage.getItem("pulsar-theme");
+  if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+  if (localStorage.getItem("pulsar-guia-uso") === "vista") document.documentElement.classList.add("guia-vista");
+} catch (e) {}"""
+
+ICONS = {
+    "prev": '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
+    "next": '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
+    "zoom": '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg>',
+    "info": '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>',
+    "day": '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>',
+}
+
+
+# ------------------------------------------------------------------ piezas chicas
+
+
+def _esc(text: object) -> str:
+    return html.escape(str(text), quote=True)
+
+
+def _colors(token: str) -> str:
+    """Un color de los gráficos como variables CSS para los dos temas (--c-l y --c-d)."""
+    return f"--c-l:{charts.resolve(token, 'light')};--c-d:{charts.resolve(token, 'dark')}"
+
+
+def _swatch(scale: int | None) -> str:
+    if scale is None:
+        return ""
+    return f"<span class='swatch' style='{_colors(f'@div{scale}')}' aria-hidden='true'></span>"
+
+
+def _chip(key: str | None, classes: Sequence[tuple[str, str]]) -> str:
+    if key is None:
+        return "<span class='chip'>—</span>"
+    index = [k for k, _ in classes].index(key)
+    return f"<span class='chip'>{_swatch(index)}{_esc(states.LABELS[key])}</span>"
+
+
+def _delta(value: float | None, *, good_when_up: bool | None, suffix: str, period: str, decimals: int = 1) -> str:
+    if value is None:
+        return f"<p class='sub'>sin dato {period}</p>"
+    value = round(value, decimals)  # un −0,00 no es una baja
+    arrow = "▲" if value > 0 else ("▼" if value < 0 else "■")
+    css = ""
+    if good_when_up is not None and value:
+        css = "up-good" if (value > 0) == good_when_up else "down-bad"
+    return f"<p class='sub'><span class='{css}'>{arrow} {fmt(abs(value), decimals)}{suffix}</span> {period}</p>"
+
+
+def _spark(values: Sequence[float | None], *, zero: bool = False) -> str:
+    """Mini gráfico de las últimas semanas, para las tarjetas de números."""
+    points = [(i, v) for i, v in enumerate(values) if v is not None]
+    if len(points) < 2:
+        return ""
+    low, high = min(v for _, v in points), max(v for _, v in points)
+    if zero:
+        low, high = min(low, 0.0), max(high, 0.0)
+    span = (high - low) or 1.0
+    last = max(len(values) - 1, 1)
+
+    def y(v: float) -> float:
+        return 25.0 - (v - low) / span * 22.0
+
+    line = " ".join(f"{i / last * 100:.1f},{y(v):.1f}" for i, v in points)
+    base = f"<line class='zero' x1='0' x2='100' y1='{y(0):.1f}' y2='{y(0):.1f}'/>" if zero else ""
+    return (f"<svg class='spark' viewBox='0 0 100 28' preserveAspectRatio='none' aria-hidden='true'>{base}"
+            f"<polyline points='{line}'/></svg>")
+
+
+def _tile(label: str, value: str, extra: str = "", *, spark: str = "", help_text: str = "") -> str:
+    help_html = f"<p class='help'>{_esc(help_text)}</p>" if help_text else ""
+    value_html = f"<p class='value'>{value}</p>" if value else ""
+    return f"<div class='tile'><p class='label'>{_esc(label)}</p>{help_html}{value_html}{extra}{spark}</div>"
+
+
+def _recent(a: Analysis, attr: str, days: int = 42) -> list[float | None]:
+    return [getattr(d, attr) for d in a.days[-days:]]
+
+
+def _level_change(a: Analysis) -> float | None:
+    today = a.today
+    six = a.day(today.date - timedelta(days=42))
+    if today.level and six and six.level:
+        return (today.level / six.level - 1) * 100
+    return None
+
+
+def _hours(h: float | None) -> str:
+    if h is None:
+        return "—"
+    hours, minutes = divmod(round(h * 60), 60)
+    return f"{hours} h {minutes:02d}"
+
+
+# ------------------------------------------------------------------ resumen y números
+
+
+def _today_panel(r: coach.Reading) -> str:
+    """Lo primero que se ve: qué hacer hoy y las respuestas en palabras simples."""
+    answers = "".join(
+        f"<section class='answer'><h3>{_esc(x.question)}</h3>"
+        f"<p class='verdict'>{_swatch(x.scale)}{_esc(x.verdict)}</p><p>{_esc(x.text)}</p>"
+        + (f"<p class='figures'>{_esc(x.figures)}</p>" if x.figures else "")
+        + "</section>"
+        for x in r.answers
+    )
+    return f"""
+<section class="card today" aria-labelledby="hoy-titulo">
+<div class="today-head">
+<div><p class="eyebrow">Tu resumen de hoy · {fmt_date(r.day)}</p>
+<h2 id="hoy-titulo">{_swatch(r.answers[0].scale)}{_esc(r.headline)}</h2>
+<p class="lead">{_esc(r.summary)}</p></div>
+<button type="button" class="pill howto-open" data-howto-open>¿Cómo uso Pulsar?</button>
+</div>
+<div class="answers">{answers}</div>
+</section>"""
+
+
+def _howto(in_app: bool) -> str:
+    races = ("márcala con el botón «Carreras»" if in_app
+             else 'márcala con <code>.\\pulsar.cmd carrera AAAA-MM-DD "Nombre"</code>')
+    update = ("aprieta «Actualizar» después de entrenar" if in_app
+              else "corre <code>.\\pulsar.cmd sync</code> después de entrenar")
+    return f"""
+<section class="card howto" id="como-usar">
+<h2>Cómo sacarle provecho</h2>
+<ol>
+<li><b>Cada día, 10 segundos.</b> Lee el resumen de arriba: te dice si hoy toca entrenar fuerte, suave o
+descansar, y si tu cuerpo amaneció recuperado.</li>
+<li><b>Antes de una salida larga.</b> Mira «{coach.Q_DISTANCE}»: no corras de una vez más de un 10% por sobre tu
+salida más larga del último mes.</li>
+<li><b>Cada semana.</b> Mira «{coach.Q_TRAINING}»: sube la carga de a poco y cada 3 o 4 semanas haz una semana más
+suave.</li>
+<li><b>Para revisar un día.</b> Toca o desliza el dedo sobre cualquier gráfico, o elige la fecha abajo: verás todo
+lo de ese día. Con <span class="kbd">⤢</span> abres un gráfico en grande y haces zoom con dos dedos.</li>
+<li><b>Antes de una carrera.</b> {races} (sirve para fechas futuras): Pulsar te dice cuándo empezar a bajar la carga
+y con qué frescura llegarías.</li>
+<li><b>Para que sea preciso.</b> Usa el reloj también para dormir y {update}.</li>
+</ol>
+<p>Cada gráfico tiene su explicación en <span class="kbd">i</span>. No necesitas entenderlos todos para usar Pulsar.</p>
+<button type="button" class="pill" data-howto-close>Entendido</button>
+</section>"""
+
+
+def _tiles(a: Analysis) -> str:
+    today = a.today
+    week = a.day(today.date - timedelta(days=7))
+    trends = [(d.trend, d.date) for d in a.days if d.trend is not None]
+    lowest = min(trends) if trends else None
+    stale = coach.stale_runs(a)
+    if stale:
+        trend_sub = f"<p class='sub'>sin carreras al aire libre desde el {fmt_short(stale, today.date)}</p>"
+    elif lowest:
+        trend_sub = f"<p class='sub'>mínimo {fmt(lowest[0], 2, signed=True)} el {fmt_short(lowest[1], today.date)}</p>"
+    else:
+        trend_sub = "<p class='sub'>faltan carreras al aire libre</p>"
+    return "".join([
+        _tile("Fitness", fmt(today.ctl),
+              _delta(today.ctl - week.ctl if week else None, good_when_up=True, suffix="", period="en 7 días"),
+              spark=_spark(_recent(a, "ctl")), help_text="tu base: carga de 6 semanas"),
+        _tile("Fatiga", fmt(today.atl),
+              _delta(today.atl - week.atl if week else None, good_when_up=None, suffix="", period="en 7 días"),
+              spark=_spark(_recent(a, "atl")), help_text="tu carga de la última semana"),
+        _tile("Frescura", fmt(today.tsb, signed=True),
+              f"<p class='sub'>{_chip(today.fatigue, states.FATIGUE_STATES)} {fmt(today.form, 0, signed=True)}% de tu "
+              "Fitness</p>", spark=_spark(_recent(a, "tsb"), zero=True), help_text="Fitness − Fatiga"),
+        _tile("Tendencia al correr", "—" if stale else fmt(today.trend, 2, signed=True), trend_sub,
+              spark=_spark(_recent(a, "trend"), zero=True), help_text="eficiencia: 2 semanas vs 6"),
+        _tile("Nivel de corredor", f"{fmt(today.level, 3)} <small>m/latido</small>",
+              _delta(_level_change(a), good_when_up=True, suffix="%", period="en 6 semanas"),
+              spark=_spark(_recent(a, "level")), help_text="metros por latido sobre tu reposo"),
+        _tile("Fase", "", f"<p class='value small'>{_chip(today.phase, states.PHASES)}</p>"
+              f"<p class='sub'>Fitness {fmt(today.ramp, 1, signed=True)}% en 7 días</p>",
+              spark=_spark(_recent(a, "ramp"), zero=True), help_text="hacia dónde va tu Fitness"),
+    ])
+
+
+# ------------------------------------------------------------------ explorar los días
+
+
+def _legend(chart: charts.Chart) -> str:
+    items = []
+    for i, entry in enumerate(chart.legend):
+        mark = "" if entry["m"] == "none" else (
+            f"<i class='mk mk-{entry['m']}' style='{_colors(entry['c'])}' aria-hidden='true'></i>")
+        body = f"{mark}<span class='lg-t'>{_esc(entry['t'])}</span> <b class='lg-v' data-v>—</b>"
+        if "i" in entry:
+            items.append(f"<button type='button' class='lg' data-lg='{i}' aria-pressed='true'>{body}</button>")
+        else:
+            items.append(f"<span class='lg' data-lg='{i}'>{body}</span>")
+    return f"<div class='legend' data-legend>{''.join(items)}</div>" if items else ""
+
+
+def _chart_card(chart: charts.Chart) -> str:
+    zoom = (f"<button type='button' class='icon-btn' data-zoom='{chart.id}' aria-label='Ampliar «{_esc(chart.title)}»'>"
+            f"{ICONS['zoom']}</button>") if chart.time else ""
+    return f"""<section class="card chart" data-chart="{chart.id}" aria-labelledby="{chart.id}-t">
+<header class="chart-head"><div class="chart-titles"><h3 id="{chart.id}-t">{_esc(chart.title)}</h3>
+<p>{_esc(chart.sub)}</p></div><div class="chart-tools">
+<button type="button" class="icon-btn" data-info="{chart.id}-i" aria-expanded="false" aria-label="Qué muestra «{_esc(chart.title)}»">{ICONS['info']}</button>{zoom}</div></header>
+<p class="chart-info" id="{chart.id}-i" hidden>{_esc(chart.info)}</p>
+{_legend(chart)}
+<div class="chart-plot{' scrub' if chart.time else ''}" id="{chart.id}" role="img" aria-label="Gráfico: {_esc(chart.title)}"></div>
+</section>"""
+
+
+def _day_panel(a: Analysis) -> str:
+    first, last = a.days[0].date.isoformat(), a.days[-1].date.isoformat()
+    return f"""<aside class="day-panel" aria-label="El día elegido">
+<div class="daybar" data-daybar>
+<button type="button" class="db-btn" data-step="-1" aria-label="Día anterior">{ICONS['prev']}</button>
+<div class="db-date"><span class="db-dot" data-day-dot aria-hidden="true"></span>
+<span class="db-text"><b data-day-label>Hoy</b><small data-day-sub>{fmt_date(a.today.date)}</small></span>
+<input type="date" class="db-input" data-day-input min="{first}" max="{last}" value="{last}" aria-label="Elegir una fecha"></div>
+<button type="button" class="db-btn" data-step="1" aria-label="Día siguiente">{ICONS['next']}</button>
+<button type="button" class="db-pill" data-day-today hidden>Hoy</button>
+<button type="button" class="db-pill db-open" data-day-open>{ICONS['day']}<span>Ver día</span></button>
+</div>
+<article class="card day-card" data-day-card aria-live="polite"><p class="muted">Elige un día.</p></article>
+</aside>"""
+
+
+def _periods(a: Analysis) -> str:
+    span = len(a.days)
+    options = [(30, "1 mes"), (91, "3 meses"), (182, "6 meses"), (365, "1 año")]
+    buttons = "".join(f"<button type='button' data-range='{days}' aria-pressed='false'>{label}</button>"
+                      for days, label in options if days < span)
+    buttons += "<button type='button' data-range='0' aria-pressed='true'>Todo</button>"
+    return (f"<div class='explore-bar'><div class='seg' role='group' aria-label='Período de los gráficos'>{buttons}"
+            "</div><p class='explore-hint'>Toca o desliza un gráfico para ver ese día · "
+            f"<span class='kbd'>⤢</span> para ampliarlo</p></div>")
+
+
+def _group(title: str, sub: str, inner: str, *, group_id: str = "") -> str:
+    attr = f" id='{group_id}'" if group_id else ""
+    return (f"<section class='group'{attr}><header class='group-head'><h2>{_esc(title)}</h2>"
+            f"<p>{sub}</p></header>{inner}</section>")
+
+
+HRV_STATES = {"normal": ("Normal", 1), "alta": ("Sobre tu rango", 2), "desequilibrada": ("Desequilibrada", 3),
+              "baja": ("Baja", 4), "muy baja": ("Muy baja", 4)}
+
+
+def _recovery(a: Analysis, cards: dict[str, str]) -> str:
+    rec = insights.recovery(a)
+    blocks = [cards.get("c-hrv", ""), cards.get("c-rhr", ""), cards.get("c-sleep", "")]
+    if rec is None and not any(blocks):
+        return ""
+    tiles = ""
+    if rec is not None:
+        recent = [a.wellness.get((a.today.date - timedelta(days=k)).isoformat()) for k in range(41, -1, -1)]
+        state, scale = HRV_STATES.get(rec.hrv_state or "", ("—", None))
+        band = (f"tu rango {fmt(rec.hrv_low, 0)}–{fmt(rec.hrv_high, 0)} ms"
+                if rec.hrv_low is not None and rec.hrv_high is not None else "sin rango todavía")
+        when = "" if rec.day == a.today.date else f" · datos del {fmt_short(rec.day, a.today.date)}"
+        rhr_sub = (f"habitual {fmt(rec.rhr_usual, 0)} lpm" if rec.rhr_usual else "sin promedio todavía")
+        if rec.rhr is not None and rec.rhr_usual:
+            diff = rec.rhr - rec.rhr_usual
+            rhr_sub += f" · hoy <span class='{'down-bad' if diff >= insights.RHR_HIGH else ''}'>{fmt(diff, 0, signed=True)}</span>"
+        tiles = "<div class='kpis three'>" + "".join([
+            _tile("VFC · 7 días", f"{fmt(rec.hrv_week, 0)} <small>ms</small>",
+                  f"<p class='sub'><span class='chip'>{_swatch(scale)}{_esc(state)}</span> {band}{when}</p>",
+                  spark=_spark([w.hrv_week if w else None for w in recent]), help_text="variabilidad del pulso de noche"),
+            _tile("Pulso en reposo", f"{fmt(rec.rhr, 0)} <small>lpm</small>", f"<p class='sub'>{rhr_sub}</p>",
+                  spark=_spark([w.resting_hr if w else None for w in recent]), help_text="el más bajo del día"),
+            _tile("Sueño", _hours(rec.sleep_h),
+                  f"<p class='sub'>promedio 7 días {_hours(rec.sleep_week_h)}"
+                  + (f" · puntaje {fmt(rec.sleep_score, 0)}" if rec.sleep_score is not None else "") + "</p>",
+                  spark=_spark([w.sleep_h if w else None for w in recent]), help_text="anoche"),
+        ]) + "</div>"
+    return _group("Recuperación", "Cómo amanece tu cuerpo: lo mide el reloj mientras duermes. Si tu VFC cae bajo tu "
+                  "rango normal, hoy conviene ir suave aunque tu carga diga lo contrario.",
+                  tiles + "".join(blocks), group_id="recuperacion")
+
+
+def _intensity_bar(split: tuple[float, float, float]) -> str:
+    easy, middle, hard = split
+    parts = "".join(f"<span style='width:{w:.1f}%;{_colors(token)}'></span>"
+                    for w, token in ((easy, "@z1"), (middle, "@z2"), (hard, "@z4")) if w > 0)
+    return f"<div class='splitbar' aria-hidden='true'>{parts}</div>"
+
+
+def _training(a: Analysis, cards: dict[str, str]) -> str:
+    weeks = charts.weekly(a)
+    limit = insights.run_limit(a)
+    split = insights.zone_split(a)
+    w = insights.week(a)
+    tiles = []
+    if any(weeks["km"]):
+        this_week = weeks["km"][-1] or 0.0
+        before = [v or 0.0 for v in weeks["km"][-5:-1]]
+        tiles.append(_tile("Esta semana", f"{fmt(this_week)} <small>km</small>",
+                           f"<p class='sub'>promedio de las 4 anteriores: {fmt(mean(before)) if before else '—'} km</p>",
+                           help_text="corriendo, desde el lunes"))
+    if limit is not None:
+        tiles.append(_tile("Salida más larga · 30 días", f"{fmt(limit.longest_km)} <small>km</small>",
+                           f"<p class='sub'>tu próxima: hasta <b>{fmt(limit.limit_km)} km</b> (+10%)</p>",
+                           help_text=f"el {fmt_short(date.fromisoformat(limit.longest_date), a.today.date)}"))
+    if split is not None:
+        tiles.append(_tile("Intensidad · 4 semanas", f"{fmt(split[0], 0)}% <small>suave</small>",
+                           f"{_intensity_bar(split)}<p class='sub'>zona 3: {fmt(split[1], 0)}% · zonas 4–5: "
+                           f"{fmt(split[2], 0)}%</p>", help_text="tiempo en zonas 1–2"))
+    if w.monotony is not None:
+        word = ("variada" if w.monotony < 1.5 else "algo pareja" if w.monotony < insights.MONOTONY_HIGH
+                else "muy pareja: alterna días duros y suaves")
+        tiles.append(_tile("Monotonía · 7 días", fmt(w.monotony, 1),
+                           f"<p class='sub'>{word}</p>", help_text="carga media ÷ su variación"))
+    spikes = _spike_list(a)
+    blocks = cards.get("c-volume", "") + cards.get("c-zones", "")
+    if not tiles and not blocks:
+        return ""
+    return _group("Entrenamiento", "Cuánto y qué tan fuerte entrenas, semana a semana, y si alguna salida se pasó de "
+                  "la cuenta.", f"<div class='kpis'>{''.join(tiles)}</div>{blocks}{spikes}", group_id="entrenamiento")
+
+
+SPIKE_WORDS = {"pequeño": ("Pico pequeño", 3), "moderado": ("Pico moderado", 3), "grande": ("Pico grande", 4)}
+
+
+def _spike_list(a: Analysis) -> str:
+    since = (a.today.date - timedelta(days=90)).isoformat()
+    found = sorted((s for s in insights.spikes(a).values() if s.level and s.date >= since),
+                   key=lambda s: s.date, reverse=True)[:6]
+    if not found:
+        if not insights.runs(a):
+            return ""
+        body = ("<p class='muted'>Ninguna salida de los últimos 3 meses superó en más de 10% a tu salida más larga del "
+                "mes anterior. Así se progresa con menos riesgo.</p>")
+    else:
+        rows = "".join(
+            f"<li>{_swatch(SPIKE_WORDS[s.level][1])}<span class='when'>{fmt_short(date.fromisoformat(s.date), a.today.date)}"
+            f"</span><span class='what'><b>{fmt(s.km)} km</b> · {fmt(s.pct, 0, signed=True)}% vs {fmt(s.longest_km)} km"
+            f"</span><span class='tag'>{SPIKE_WORDS[s.level][0]}</span></li>"
+            for s in found)
+        body = f"<ul class='rows'>{rows}</ul>"
+    return (f"<section class='card list-card'><h3>Picos de distancia · últimos 3 meses</h3>{body}"
+            "<p class='fine'>Cada salida comparada con la más larga de los 30 días anteriores. En corredores con "
+            "reloj, pasarse de un 10% se asoció a más lesiones, y más aún sobre el doble (Frandsen y cols., 2025).</p>"
+            "</section>")
+
+
+def _performance(a: Analysis, cards: dict[str, str]) -> str:
+    cs = insights.critical_speed(a)
+    durable = insights.durability(a)
+    tiles = []
+    if cs is not None:
+        fast, typical, slow = cs.marathon_s
+        tiles.append(_tile("Velocidad crítica", insights.pace(cs.speed).replace(" min/km", " <small>min/km</small>"),
+                           f"<p class='sub'>tu ritmo de «máximo sostenible» · D′ {fmt(cs.d_prime, 0)} m</p>",
+                           help_text="con tus mejores esfuerzos de 16 semanas"))
+        tiles.append(_tile("Maratón posible", insights.clock(typical),
+                           f"<p class='sub'>entre {insights.clock(fast)} y {insights.clock(slow)}, según cuánto "
+                           "entrenes para esa distancia</p>", help_text="estimación, no promesa"))
+    elif insights.runs(a):
+        tiles.append(_tile("Velocidad crítica", "—",
+                           "<p class='sub'>Hacen falta mejores marcas de 1 km a 5 km en las últimas 16 semanas (el "
+                           "reloj las registra solas).</p>", help_text="tu ritmo de «máximo sostenible»"))
+    if durable is not None:
+        tiles.append(_tile("Durabilidad", f"{fmt(durable, 1)}% <small>desacople</small>",
+                           f"<p class='sub'>{'tu pulso aguanta pegado a tu ritmo' if durable < insights.DURABLE else 'tu pulso se despega en los fondos'}"
+                           "</p>", help_text="mediana de tus últimos fondos de 1 h o más"))
+    blocks = cards.get("c-fi", "") + cards.get("c-level", "")
+    long_runs = _long_runs(a)
+    if not tiles and not blocks:
+        return ""
+    return _group("Al correr", "Si estás corriendo mejor, tu ritmo de referencia y cuánto aguantas en los fondos.",
+                  f"<div class='kpis'>{''.join(tiles)}</div>{blocks}{long_runs}", group_id="correr")
+
+
+def _long_runs(a: Analysis) -> str:
+    runs = list(reversed(insights.long_runs(a, 8)))
+    if not runs:
+        return ""
+    top = max(max(abs(r.decoupling or 0) for r in runs), 10.0)
+    rows = "".join(
+        f"<li><span class='when'>{fmt_short(date.fromisoformat(r.date), a.today.date)}</span><span class='what'>"
+        f"{_esc(r.name)} · {fmt((r.distance_m or 0) / 1000)} km</span><span class='bar'><i style='width:"
+        f"{min(abs(r.decoupling or 0) / top * 100, 100):.0f}%' class='{'warn' if (r.decoupling or 0) >= insights.DURABLE else ''}'>"
+        f"</i></span><b>{fmt(r.decoupling, 1)}%</b></li>"
+        for r in runs)
+    return (f"<section class='card list-card'><h3>Desacople en tus fondos</h3><ul class='rows drift'>{rows}</ul>"
+            "<p class='fine'>Cuánto más pulso necesitaste en la segunda mitad para el mismo ritmo (ajustado por "
+            "pendiente). Bajo 5% es buena señal; el calor y la falta de hidratación lo suben. Los corredores que lo "
+            "mantienen bajo rinden mejor en maratón (Smyth y cols., 2022).</p></section>")
+
+
+def _studies() -> str:
+    refs = [
+        ("Frandsen y cols. (2025). ¿Cuánto correr es demasiado? Sesiones de alto riesgo en 5.200 corredores. "
+         "Br J Sports Med 59:1203–1210.", "https://blogs.bmj.com/bjsm/?p=11751"),
+        ("Bosquet y cols. (2007). Efectos de la puesta a punto en el rendimiento: un metaanálisis. "
+         "Med Sci Sports Exerc 39:1358–1365.", "https://pubmed.ncbi.nlm.nih.gov/17762369/"),
+        ("Vesterinen y cols. (2016). Entrenamiento guiado por VFC en corredores recreativos. "
+         "Med Sci Sports Exerc 48:1347–1354.", "https://pubmed.ncbi.nlm.nih.gov/26909534/"),
+        ("Smyth y Muniz-Pumares (2020). Velocidad crítica calculada con datos de entrenamiento y rendimiento "
+         "en maratón. Med Sci Sports Exerc 52:2637–2645.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC7664951/"),
+        ("Smyth y cols. (2022). Durabilidad: desacople del pulso en 82.303 maratonistas. Sports Med 52:3003–3019.",
+         "https://link.springer.com/article/10.1007/s40279-022-01680-5"),
+        ("Muniz-Pumares y cols. (2024). Distribución de la intensidad en 151.813 maratonistas. Sports Med Open "
+         "10:59.", "https://link.springer.com/article/10.1186/s40798-024-00717-5"),
+        ("Foster (1998). Monitoreo del entrenamiento: monotonía y tensión. Med Sci Sports Exerc 30:1164–1168.", ""),
+        ("Banister (1991). Modelo de impulso-respuesta del entrenamiento (Fitness y Fatiga).", ""),
+    ]
+    items = "".join(
+        f"<li>{_esc(text)}" + (f" <a href='{url}' target='_blank' rel='noopener noreferrer'>Ver</a>" if url else "")
+        + "</li>" for text, url in refs)
+    return f"<section><h3>Estudios en los que se basa</h3><ul class='refs'>{items}</ul></section>"
+
+
+def _explain(a: Analysis, races_hint: str) -> str:
+    m = a.model
+    who = {"FEMALE": "mujer", "MALE": "hombre"}.get((a.athlete.gender or "").upper(), "hombre (por defecto)")
+    source = {"garmin": "de tu perfil de Garmin", "manual": "ingresada a mano",
+              "observada": "la más alta registrada en tus actividades"}[a.athlete.hr_max_source]
+    return f"""
+<div class='explain'>
+<section><h3>Carga de cada sesión: TRIMP</h3>
+<p><code>TRIMP = Σ minutos × x × {fmt(m.a, 2)}·e^({fmt(m.b, 2)}·x)</code>, con
+<code>x = (FC − {fmt(m.hr_rest, 0)}) / ({fmt(m.hr_max, 0)} − {fmt(m.hr_rest, 0)})</code>, sumado muestra a muestra.</p>
+<p>FC máxima {fmt(m.hr_max, 0)} ({source}), FC de reposo {fmt(m.hr_rest, 0)} y coeficientes de Banister
+para {who}. Dominio <b>Fuerza</b>: fuerza y HIIT. Todo lo demás es <b>Aeróbico</b>.</p></section>
+<section><h3>Fitness, Fatiga y Frescura (modelo de Banister)</h3>
+<p><code>Fit = Fit₋₁ + (TRIMP − Fit₋₁) / {load.CTL_DAYS}</code> ·
+<code>Fat = Fat₋₁ + (TRIMP − Fat₋₁) / {load.ATL_DAYS}</code> · <code>Frescura = Fit − Fat</code>.</p>
+<p>Arrancan con tu carga promedio de las primeras {load.SEED_DAYS // 7} semanas (no desde cero). Las primeras
+{load.CTL_DAYS // 7} semanas, sombreadas, valen menos: el modelo todavía se está llenando.</p></section>
+<section><h3>Tendencia y Nivel al correr (diseño propio)</h3>
+<p>La <b>eficiencia</b> de cada carrera al aire libre es <code>velocidad ajustada por pendiente / (FC − reposo)</code>,
+en metros por latido, sin los primeros 5 minutos. Se corrige por intensidad con tu propia relación entre eficiencia y
+FC ({fmt(a.intensity_slope * 10, 3, signed=True)} m/latido por cada 10 lpm, llevada a {fmt(a.hr_ref, 0)} lpm).</p>
+<p><b>Nivel</b> = promedio con peso e^(−días/{efficiency.LEVEL_DAYS:.0f}). <b>Tendencia</b> = tanh((nivel de
+{efficiency.TREND_DAYS:.0f} días / nivel de {efficiency.LEVEL_DAYS:.0f} días − 1) / {efficiency.TREND_SCALE:.0%}),
+atenuada si hay pocas carreras recientes. Ojo: no está corregida por calor, que sube la FC.</p></section>
+<section><h3>Fase y Fatiga</h3>
+<p><b>Fase</b>, según el cambio del Fitness en 7 días: ≥ +10% construcción fuerte, +4 a +10% construcción,
+−4 a +4% mantenimiento, −10 a −4% descarga, &lt; −10% desentrenamiento.</p>
+<p><b>Fatiga</b>, según la Frescura en % del Fitness: &gt; +20% muy fresco, +5 a +20% fresco, −10 a +5% neutral,
+−30 a −10% cargado (carga productiva) y &lt; −30% sobrecarga.</p></section>
+<section><h3>Recuperación</h3>
+<p>Se compara tu VFC promedio de 7 días con tu rango normal (el que calcula Garmin), tu pulso en reposo con la mediana
+de tus 30 días anteriores (alerta desde +{insights.RHR_HIGH:.0f} lpm) y tu sueño con {insights.SHORT_SLEEP_H:.0f}
+horas. Si tu VFC está baja, o hay dos señales a la vez, el resumen te sugiere ir suave aunque tu carga diga que puedes
+exigirte.</p></section>
+<section><h3>Picos de distancia y monotonía</h3>
+<p>Cada salida se compara con la más larga de los {insights.SPIKE_WINDOW} días anteriores: hasta +10% sin pico,
++10 a +30% pequeño, +30 a +100% moderado y más del doble grande. <b>Monotonía</b> = carga media de 7 días ÷ su
+desviación estándar; <b>tensión</b> = carga de la semana × monotonía.</p></section>
+<section><h3>Puesta a punto</h3>
+<p>Desde 5 semanas antes de tu próxima carrera, Pulsar proyecta tu Frescura del día de la carrera si sigues igual y
+si haces {insights.TAPER_DAYS} días de puesta a punto: la penúltima semana a ~65% y la última a ~35% de tu carga
+habitual (en promedio, bajar el volumen 41–60% sin tocar la intensidad).</p></section>
+<section><h3>Velocidad crítica y durabilidad</h3>
+<p>Con tus mejores tiempos de 2 a 40 minutos de las últimas 16 semanas (1 km, milla, 5 km...) se ajusta la recta
+<code>distancia = VC × tiempo + D′</code>. En maratón, los corredores sostienen en promedio ~85% de su VC (los más
+rápidos ~93%, los más lentos ~79%). El <b>desacople</b> compara latidos por metro entre la primera y la segunda mitad
+de cada fondo de 1 hora o más, sin los primeros 10 minutos.</p></section>
+<section><h3>Carreras</h3>
+<p>Las líneas punteadas marcan carreras: las que marcaste como «Carrera» en Garmin y {races_hint}.</p></section>
+{_studies()}
+</div>"""
+
+
+def _tables(a: Analysis) -> str:
+    day_rows = "".join(
+        "<tr>"
+        f"<td class='text'>{d.date.isoformat()}</td><td>{fmt(d.load, 0)}</td><td>{fmt(d.ctl)}</td>"
+        f"<td>{fmt(d.atl)}</td><td>{fmt(d.tsb, signed=True)}</td><td class='text'>{_esc(states.LABELS.get(d.phase or '', '—'))}</td>"
+        f"<td class='text'>{_esc(states.LABELS[d.fatigue])}</td><td>{fmt(d.trend, 2, signed=True)}</td>"
+        f"<td>{fmt(d.level, 3)}</td><td>{fmt(w.hrv if w else None, 0)}</td><td>{fmt(w.resting_hr if w else None, 0)}</td>"
+        f"<td>{fmt(w.sleep_h if w else None, 1)}</td><td>{fmt(d.garmin_acute, 0)}</td><td>{fmt(d.garmin_chronic, 0)}</td></tr>"
+        for d in reversed(a.days) for w in [a.wellness.get(d.date.isoformat())]
+    )
+    spikes = insights.spikes(a)
+    act_rows = "".join(
+        "<tr>"
+        f"<td class='text'>{_esc(x.date)}</td><td class='text'>{_esc(x.name)}</td>"
+        f"<td class='text'>{_esc(charts.type_label(x.type_key))}</td><td>{fmt((x.duration_s or 0) / 60, 0)}</td>"
+        f"<td>{fmt((x.distance_m or 0) / 1000, 2) if x.distance_m else '—'}</td><td>{fmt(x.avg_hr, 0)}</td>"
+        f"<td>{fmt(x.trimp, 0)}</td><td>{fmt(x.garmin_load, 0)}</td><td>{fmt(x.ef_adj, 3)}</td>"
+        f"<td>{fmt(x.decoupling, 1)}</td><td>{fmt(spikes[x.activity_id].pct, 0, signed=True) if x.activity_id in spikes else '—'}</td></tr>"
+        for x in reversed(a.activities)
+    )
+    return f"""
+<details class='card tables'><summary>Ver todos los datos en tablas</summary>
+<h3>Por día</h3>
+<div class='table-wrap'><table><thead><tr><th class='text'>Fecha</th><th>Carga</th><th>Fitness</th><th>Fatiga</th>
+<th>Frescura</th><th class='text'>Fase</th><th class='text'>Fatiga</th><th>Tendencia</th><th>Nivel</th><th>VFC</th>
+<th>Reposo</th><th>Sueño (h)</th><th>Garmin aguda</th><th>Garmin crónica</th></tr></thead><tbody>{day_rows}</tbody></table></div>
+<h3>Por actividad</h3>
+<div class='table-wrap'><table><thead><tr><th class='text'>Fecha</th><th class='text'>Actividad</th>
+<th class='text'>Tipo</th><th>Min</th><th>Km</th><th>FC media</th><th>TRIMP</th><th>Garmin</th><th>Eficiencia</th>
+<th>Desacople %</th><th>vs más larga %</th></tr></thead><tbody>{act_rows}</tbody></table></div>
+</details>"""
+
+
+# ------------------------------------------------------------------ página
+
+
+def _json(value: Any) -> str:
+    return json.dumps(value, cls=PlotlyJSONEncoder, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+
+
+def chart_script(payload: dict[str, Any]) -> str:
+    """Script autocontenido que dibuja los gráficos de un dashboard."""
+    return f"{CHARTS_JS}\nPulsarGraficos.mount({_json(payload)});\n"
+
+
+@dataclass
+class Parts:
+    """Piezas del dashboard para insertar en una página: la app, el archivo exportado o el iPhone."""
+
+    summary: str
+    body: str
+    script: str
+    payload: dict[str, Any] = field(default_factory=dict)
+
+
+CLI_RACES_HINT = 'las que agregues con <code>.\\pulsar.cmd carrera AAAA-MM-DD "Nombre"</code>'
+
+
+def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool = False) -> Parts:
+    payload = charts.payload(a)
+    built = {c.id: _chart_card(c) for c in charts.charts(a)}
+    n_aerobic = sum(1 for x in a.activities if x.domain == load.AEROBIC)
+    races_text = (
+        f"{len(a.races)} carrera{'s' if len(a.races) != 1 else ''} marcada{'s' if len(a.races) != 1 else ''}"
+        if a.races else "sin carreras marcadas"
+    )
+    summary = (
+        f"Al {fmt_date(a.today.date)} · {len(a.activities)} actividades ({n_aerobic} aeróbicas) desde el "
+        f"{fmt_date(a.days[0].date)} · {races_text}"
+    )
+    reading = coach.read(a, races_hint="con el botón «Carreras»" if in_app else "con .\\pulsar.cmd carrera AAAA-MM-DD")
+    form = _group("Tu forma física", "Tu base, tu cansancio y cómo se combinan, día a día.",
+                  built["c-ctl"] + built["c-tsb"] + built["c-states"] + built["c-load"], group_id="forma")
+    garmin = "".join(built.get(k, "") for k in ("c-cmp-ctl", "c-cmp-atl", "c-cmp-level", "c-scatter"))
+    body = f"""{_today_panel(reading)}
+{_howto(in_app)}
+<h2 class="section-title">Tus números de hoy</h2>
+<section class="kpis">{_tiles(a)}</section>
+<section class="explore" data-explore>
+{_periods(a)}
+<div class="explore-grid">
+{_day_panel(a)}
+<div class="explore-charts">
+{form}
+{_recovery(a, built)}
+{_training(a, built)}
+{_performance(a, built)}
+<details class="group garmin" data-lazy-group><summary><h2>¿Cuadra con Garmin?</h2>
+<p>Garmin calcula su carga con otro método, así que importa que se muevan juntas, no que valgan lo mismo.</p></summary>
+{garmin}</details>
+</div>
+</div>
+</section>
+<section class="card"><h2>Cómo se calcula</h2>{_explain(a, races_hint)}</section>
+{_tables(a)}
+<div class="theme-row"><span class="muted">Tema</span><div class="seg" role="group" aria-label="Tema">
+<button type="button" data-theme-choice="auto" aria-pressed="true">Automático</button>
+<button type="button" data-theme-choice="light" aria-pressed="false">Claro</button>
+<button type="button" data-theme-choice="dark" aria-pressed="false">Oscuro</button></div></div>
+<p class="note">Estos índices orientan; no reemplazan cómo te sientes ni el consejo de un entrenador o de un médico.</p>"""
+    return Parts(summary=summary, body=body, script=chart_script(payload), payload=payload)
+
+
+def build_html(a: Analysis, *, generated: datetime | None = None) -> str:
+    """Dashboard en un solo archivo HTML que funciona sin internet (Plotly va adentro)."""
+    generated = generated or datetime.now()
+    parts = render_parts(a)
+    return f"""<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="author" content="Matías Hernán">
+<meta name="generator" content="Pulsar">
+<title>Pulsar · Dashboard</title>
+<script>{THEME_BOOT}</script>
+<style>{CSS}</style>
+<script>{get_plotlyjs()}</script>
+</head>
+<body>
+<main class="viz-root"><div class="wrap">
+<header class="page-head">
+<h1>Pulsar</h1>
+<p class="muted">{_esc(parts.summary)}</p>
+</header>
+{parts.body}
+<footer>Pulsar · generado el {generated.strftime('%d-%m-%Y %H:%M')} con tus datos de Garmin ·
+Escrito por Matías Hernán</footer>
+</div></main>
+<script>{parts.script}</script>
+</body>
+</html>
+"""
+
+
+def write_dashboard(a: Analysis, path: Path, *, generated: datetime | None = None) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(build_html(a, generated=generated), encoding="utf-8")
+    return path
+
+
+def summary_line(a: Analysis) -> str:
+    d: Day = a.today
+    return (
+        f"Hoy ({fmt_date(d.date)}): Fitness {fmt(d.ctl)} · Fatiga {fmt(d.atl)} · "
+        f"Frescura {fmt(d.tsb, signed=True)} ({states.LABELS[d.fatigue]}) · "
+        f"Fase: {states.LABELS.get(d.phase or '', '—')} · Tendencia al correr {fmt(d.trend, 2, signed=True)}"
+    )

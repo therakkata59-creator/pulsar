@@ -1,0 +1,273 @@
+# Escrito por Matías Hernán
+"""Une la base local con los modelos: una fila por día, lista para graficar."""
+
+from __future__ import annotations
+
+import sqlite3
+from collections import defaultdict
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+from statistics import median
+
+from . import db, efficiency, load, states
+
+DEFAULT_HR_REST = 60.0
+
+
+@dataclass(frozen=True)
+class Athlete:
+    hr_max: float
+    hr_rest: float
+    gender: str | None
+    lthr: float | None
+    hr_max_source: str  # "garmin", "manual" u "observada"
+
+
+@dataclass(frozen=True)
+class ActivityMetrics:
+    activity_id: int
+    date: str
+    name: str
+    type_key: str
+    domain: str
+    duration_s: float | None
+    distance_m: float | None
+    avg_hr: float | None
+    trimp: float | None
+    method: str
+    garmin_load: float | None
+    ef: float | None
+    ef_adj: float | None
+    zones_s: tuple[float, ...] | None = None  # segundos en las zonas de pulso 1 a 5 de Garmin
+    best: tuple[tuple[float, float], ...] = ()  # mejores esfuerzos: (metros, segundos)
+    decoupling: float | None = None  # en fondos de 1 hora o más: cuánto se despegó el pulso, en %
+
+
+@dataclass(frozen=True)
+class Wellness:
+    """Lo que mide el reloj de noche y en reposo (un registro por día)."""
+
+    resting_hr: float | None
+    hrv: float | None  # VFC de anoche, en ms
+    hrv_week: float | None  # promedio de 7 días
+    hrv_low: float | None  # tu rango normal, según Garmin
+    hrv_high: float | None
+    hrv_status: str | None
+    sleep_h: float | None
+    sleep_score: float | None
+
+
+@dataclass(frozen=True)
+class Day:
+    date: date
+    load: float
+    load_aerobic: float
+    load_strength: float
+    ctl: float
+    atl: float
+    tsb: float
+    ctl_aerobic: float
+    atl_aerobic: float
+    ctl_strength: float
+    atl_strength: float
+    ramp: float | None
+    form: float
+    phase: str | None
+    fatigue: str
+    level: float | None
+    trend: float | None
+    garmin_acute: float | None
+    garmin_chronic: float | None
+    vo2max: float | None
+
+
+@dataclass(frozen=True)
+class Analysis:
+    athlete: Athlete
+    model: load.HeartRateModel
+    days: list[Day]
+    activities: list[ActivityMetrics]
+    races: list[tuple[str, str, str]]
+    intensity_slope: float
+    hr_ref: float
+    warmup_until: date
+    wellness: dict[str, Wellness] = field(default_factory=dict)  # fecha ISO -> registro
+
+    @property
+    def today(self) -> Day:
+        return self.days[-1]
+
+    def day(self, when: date) -> Day | None:
+        i = (when - self.days[0].date).days
+        return self.days[i] if 0 <= i < len(self.days) else None
+
+
+def _float(value: object) -> float | None:
+    try:
+        return float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+
+
+def athlete_from_db(conn: sqlite3.Connection) -> Athlete:
+    params = {r["key"]: (r["value"], r["source"]) for r in conn.execute("SELECT key, value, source FROM athlete")}
+    hr_max = _float(params.get("hr_max", (None,))[0])
+    source = params.get("hr_max", (None, "garmin"))[1]
+    observed = _float(conn.execute("SELECT MAX(max_hr) FROM activities").fetchone()[0])
+    if observed and (hr_max is None or observed > hr_max):
+        hr_max, source = observed, "observada"
+    hr_rest = _float(params.get("hr_rest", (None,))[0])
+    if hr_rest is None:
+        rest = [r[0] for r in conn.execute("SELECT resting_hr FROM daily WHERE resting_hr IS NOT NULL")]
+        hr_rest = median(rest) if rest else DEFAULT_HR_REST
+    if hr_max is None:
+        raise ValueError("No hay FC máxima: ni en el perfil de Garmin ni en las actividades.")
+    return Athlete(
+        hr_max=hr_max,
+        hr_rest=hr_rest,
+        gender=params.get("gender", (None,))[0],
+        lthr=_float(params.get("lthr", (None,))[0]),
+        hr_max_source=source,
+    )
+
+
+def _samples_by_activity(conn: sqlite3.Connection) -> dict[int, list[efficiency.Sample]]:
+    samples: dict[int, list[efficiency.Sample]] = defaultdict(list)
+    for r in conn.execute("SELECT activity_id, t_s, hr, speed, gap_speed FROM activity_samples ORDER BY activity_id, idx"):
+        samples[r[0]].append((r[1], r[2], r[3], r[4]))
+    return samples
+
+
+def _garmin_reference(conn: sqlite3.Connection) -> dict[str, tuple[float | None, float | None, float | None]]:
+    return {
+        r["date"]: (r["garmin_acute_load"], r["garmin_chronic_load"], r["vo2max"])
+        for r in conn.execute("SELECT date, garmin_acute_load, garmin_chronic_load, vo2max FROM daily")
+    }
+
+
+BEST_EFFORTS = (("fastest_1k_s", 1000.0), ("fastest_mile_s", 1609.344), ("fastest_5k_s", 5000.0),
+                ("fastest_10k_s", 10000.0), ("fastest_half_s", 21097.5))
+
+
+def _wellness(conn: sqlite3.Connection) -> dict[str, Wellness]:
+    out: dict[str, Wellness] = {}
+    for r in conn.execute(
+        """SELECT date, resting_hr, hrv_last_night, hrv_weekly_avg, hrv_baseline_low, hrv_baseline_high, hrv_status,
+                  sleep_s, sleep_score FROM daily ORDER BY date"""
+    ):
+        sleep = _float(r["sleep_s"])
+        out[r["date"]] = Wellness(
+            resting_hr=_float(r["resting_hr"]), hrv=_float(r["hrv_last_night"]), hrv_week=_float(r["hrv_weekly_avg"]),
+            hrv_low=_float(r["hrv_baseline_low"]), hrv_high=_float(r["hrv_baseline_high"]),
+            hrv_status=r["hrv_status"], sleep_h=sleep / 3600 if sleep else None, sleep_score=_float(r["sleep_score"]),
+        )
+    return out
+
+
+def analyze(conn: sqlite3.Connection, today: date | None = None) -> Analysis | None:
+    """Calcula carga, Fitness/Fatiga/Frescura, fI y estados. None si no hay actividades."""
+    rows = conn.execute(
+        f"""SELECT activity_id, date, name, type_key, duration_s, distance_m, avg_hr, garmin_load,
+                  hr_z1_s, hr_z2_s, hr_z3_s, hr_z4_s, hr_z5_s, {", ".join(f for f, _ in BEST_EFFORTS)}
+           FROM activities WHERE date IS NOT NULL ORDER BY start_gmt"""
+    ).fetchall()
+    if not rows:
+        return None
+    athlete = athlete_from_db(conn)
+    model = load.HeartRateModel.for_athlete(athlete.hr_max, athlete.hr_rest, athlete.gender)
+    samples = _samples_by_activity(conn)
+
+    sessions: list[load.Session] = []
+    raw_runs: list[tuple[int, date, float, float]] = []
+    partial: list[tuple[sqlite3.Row, float | None, str, tuple[float, float] | None, float | None]] = []
+    for r in rows:
+        series = samples.get(r["activity_id"], [])
+        trimp, method = load.session_trimp(r["duration_s"], r["avg_hr"], [(s[0], s[1]) for s in series], model)
+        domain = load.domain_of(r["type_key"])
+        sessions.append(load.Session(r["date"], domain, trimp))
+        outdoor = r["type_key"] in efficiency.EFFICIENCY_TYPES
+        run = efficiency.run_efficiency(series, athlete.hr_rest) if outdoor else None
+        if run:
+            raw_runs.append((r["activity_id"], date.fromisoformat(r["date"]), run[0], run[1]))
+        partial.append((r, trimp, method, run, efficiency.decoupling(series) if outdoor else None))
+
+    runs, slope, hr_ref = efficiency.adjust_for_intensity(raw_runs)
+    adjusted = {run.activity_id: run.ef_adj for run in runs}
+    activities = [
+        ActivityMetrics(
+            activity_id=r["activity_id"],
+            date=r["date"],
+            name=r["name"] or "",
+            type_key=r["type_key"] or "",
+            domain=load.domain_of(r["type_key"]),
+            duration_s=r["duration_s"],
+            distance_m=r["distance_m"],
+            avg_hr=r["avg_hr"],
+            trimp=trimp,
+            method=method,
+            garmin_load=r["garmin_load"],
+            ef=run[0] if run else None,
+            ef_adj=adjusted.get(r["activity_id"]),
+            zones_s=_zones(r),
+            best=tuple((meters, float(r[f])) for f, meters in BEST_EFFORTS if r[f] and r[f] > 0),
+            decoupling=drift,
+        )
+        for r, trimp, method, run, drift in partial
+    ]
+
+    start = min(date.fromisoformat(r["date"]) for r in rows)
+    end = max([today or date.today(), *(date.fromisoformat(r["date"]) for r in rows)])
+    days = load.day_range(start, end)
+    loads = load.daily_loads(sessions, days)
+    total = load.load_series(loads["total"])
+    aerobic = load.load_series(loads[load.AEROBIC])
+    strength = load.load_series(loads[load.STRENGTH])
+    levels, trends = efficiency.form_series([(run.date, run.ef_adj) for run in runs], days)
+    garmin = _garmin_reference(conn)
+    tsb = total.tsb
+
+    out: list[Day] = []
+    for i, day in enumerate(days):
+        ramp = states.weekly_ramp(total.ctl, i)
+        form = states.form_pct(tsb[i], total.ctl[i])
+        acute, chronic, vo2 = garmin.get(day.isoformat(), (None, None, None))
+        out.append(
+            Day(
+                date=day,
+                load=total.load[i],
+                load_aerobic=aerobic.load[i],
+                load_strength=strength.load[i],
+                ctl=total.ctl[i],
+                atl=total.atl[i],
+                tsb=tsb[i],
+                ctl_aerobic=aerobic.ctl[i],
+                atl_aerobic=aerobic.atl[i],
+                ctl_strength=strength.ctl[i],
+                atl_strength=strength.atl[i],
+                ramp=ramp,
+                form=form,
+                phase=states.phase(ramp),
+                fatigue=states.fatigue(form),
+                level=levels[i],
+                trend=trends[i],
+                garmin_acute=acute,
+                garmin_chronic=chronic,
+                vo2max=vo2,
+            )
+        )
+    return Analysis(
+        athlete=athlete,
+        model=model,
+        days=out,
+        activities=activities,
+        races=db.races(conn),
+        intensity_slope=slope,
+        hr_ref=hr_ref,
+        warmup_until=start + timedelta(days=load.CTL_DAYS - 1),
+        wellness=_wellness(conn),
+    )
+
+
+def _zones(r: sqlite3.Row) -> tuple[float, ...] | None:
+    zones = tuple(_float(r[f"hr_z{i}_s"]) or 0.0 for i in range(1, 6))
+    return zones if sum(zones) > 0 else None

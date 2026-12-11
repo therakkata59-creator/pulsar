@@ -1,0 +1,6 @@
+# Escrito por Matías Hernán
+data/
+*.db
+__pycache__/
+.pytest_cache/
+.venv/

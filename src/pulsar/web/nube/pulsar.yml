@@ -1,0 +1,68 @@
+# Escrito por Matías Hernán
+# Pulsar en la nube: actualiza tus datos de Garmin cada 3 horas y atiende lo que pides desde el iPhone
+# (Actualizar, Agregar cuenta, Carreras...). Lo instala y actualiza el comando «pulsar nube».
+name: Pulsar
+run-name: "Pulsar · ${{ inputs.accion || 'actualización automática' }} · ${{ inputs.solicitud || github.event_name }}"
+
+on:
+  schedule:
+    - cron: "17 */3 * * *"
+  workflow_dispatch:
+    inputs:
+      accion:
+        description: "actualizar, agregar, carrera, quitar-carrera, renombrar, quitar o importar"
+        required: false
+        default: actualizar
+        type: string
+      perfil:
+        description: "Perfil (vacío: todos)"
+        required: false
+        default: ""
+        type: string
+      solicitud:
+        description: "Número de solicitud de la página (para el buzón)"
+        required: false
+        default: ""
+        type: string
+      datos:
+        description: "Datos cifrados de la página"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+
+# Una cosa a la vez: así nunca se pisan dos actualizaciones al guardar tus datos.
+concurrency:
+  group: pulsar
+  cancel-in-progress: false
+
+jobs:
+  pulsar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Traer Pulsar
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Instalar uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Preparar Pulsar
+        run: uv sync --frozen --no-dev
+
+      - name: Actualizar con Garmin
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULSAR_CLAVE: ${{ secrets.PULSAR_CLAVE }}
+          PULSAR_ACCION: ${{ inputs.accion }}
+          PULSAR_PERFIL: ${{ inputs.perfil }}
+          PULSAR_SOLICITUD: ${{ inputs.solicitud }}
+          PULSAR_DATOS: ${{ inputs.datos }}
+          TZ: ${{ vars.PULSAR_ZONA || 'America/Santiago' }}
+        run: uv run --frozen --no-dev pulsar nube ejecutar

@@ -1,0 +1,164 @@
+/* Escrito por Matías Hernán */
+/* Estructura de la app. Los colores base (--page, --surface, --ink...) vienen del CSS del dashboard. */
+
+.viz-root.app {
+  --hover: rgba(11, 11, 11, 0.05); --selected: rgba(37, 125, 224, 0.11); --btn: #1b64be; --danger: #c93637;
+  --field: #ffffff; --shadow: 0 24px 64px rgba(0, 0, 0, 0.18);
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root.app {
+    --hover: rgba(255, 255, 255, 0.06); --selected: rgba(51, 140, 237, 0.18); --field: #111111;
+    --shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+  }
+}
+:root[data-theme="dark"] .viz-root.app {
+  --hover: rgba(255, 255, 255, 0.06); --selected: rgba(51, 140, 237, 0.18); --field: #111111;
+  --shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+}
+
+/* ---------------------------------------------------------------- estructura */
+.viz-root.app [hidden] { display: none !important; } /* «hidden» gana aunque el elemento tenga otro display */
+.shell { display: grid; grid-template-columns: 252px minmax(0, 1fr); min-height: 100vh; }
+.sidebar {
+  position: sticky; top: 0; height: 100vh; box-sizing: border-box; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 4px; padding: 18px 12px;
+  background: var(--surface); border-right: 1px solid var(--border);
+}
+.brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none;
+  font-weight: 700; font-size: 19px; letter-spacing: -0.01em; padding: 2px 8px 14px; }
+.brand .logo { width: 30px; height: 30px; color: var(--btn); flex: none; }
+.brand.big { justify-content: center; font-size: 26px; padding: 0 0 8px; }
+.brand.big .logo { width: 44px; height: 44px; }
+.side-label { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--ink2);
+  margin: 6px 10px 4px; }
+.profiles { display: flex; flex-direction: column; gap: 2px; }
+.profile { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px;
+  color: var(--ink); text-decoration: none; }
+.profile:hover { background: var(--hover); }
+.profile.active { background: var(--selected); }
+.avatar { width: 34px; height: 34px; border-radius: 50%; flex: none; display: grid; place-items: center;
+  font-weight: 700; font-size: 13px; color: var(--ink);
+  background: color-mix(in srgb, var(--c) 22%, var(--surface)); box-shadow: inset 0 0 0 2px var(--c); }
+.who { display: flex; flex-direction: column; min-width: 0; }
+.who b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.who small { color: var(--ink2); font-size: 12px; }
+.app button.add { margin-top: 8px; justify-content: flex-start; border-style: dashed; color: var(--ink2); }
+.app button.add:hover { color: var(--ink); }
+.side-foot { margin-top: auto; padding: 12px 10px 0; color: var(--ink2); font-size: 12px; line-height: 1.5; }
+
+.content { min-width: 0; padding: 22px 28px 36px; }
+.content > * { max-width: 1280px; margin-left: auto; margin-right: auto; }
+.topbar { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; }
+.topbar h1 { font-size: 26px; margin: 0; letter-spacing: -0.01em; }
+.topbar .muted { margin-top: 2px; }
+.actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sync-status { color: var(--ink2); font-size: 13px; margin-right: 4px; }
+footer { margin-top: 28px; }
+
+/* --------------------------------------------------------------- controles */
+.app button { font: inherit; font-size: 13.5px; line-height: 1.2; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--border); border-radius: 10px; padding: 8px 14px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 7px; }
+.app button:hover { background: var(--hover); }
+.app button svg { width: 16px; height: 16px; flex: none; }
+.app button.primary { background: var(--btn); color: #fff; border-color: transparent; font-weight: 600; }
+.app button.primary:hover { filter: brightness(1.1); background: var(--btn); }
+.app button.danger { background: var(--danger); color: #fff; border-color: transparent; font-weight: 600; }
+.app button.danger:hover { filter: brightness(1.1); background: var(--danger); }
+.app button.link { background: none; border: 0; padding: 2px 4px; color: var(--accent); }
+.app button.icon { padding: 6px 12px; font-size: 18px; line-height: 1; }
+.app button:disabled { opacity: 0.6; cursor: progress; }
+.app button.is-busy svg { animation: spin 0.9s linear infinite; }
+.app :is(button, a, input, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.app .filters a { text-decoration: none; }
+.app .filters a:hover { color: var(--ink); text-decoration: underline; }
+
+.menu { position: relative; }
+.menu-items { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 220px;
+  display: flex; flex-direction: column; padding: 6px; background: var(--surface);
+  border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); }
+.menu-items[hidden] { display: none; }
+.app .menu-items button { border: 0; border-radius: 8px; justify-content: flex-start; width: 100%; }
+.app .menu-items .danger-text { color: var(--bad); }
+
+/* ------------------------------------------------------- progreso y avisos */
+.banner { margin: 14px 0 0; padding: 10px 14px; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; }
+.banner[hidden] { display: none; }
+.banner-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px;
+  font-size: 13.5px; }
+.banner.is-error .progress, .banner.is-login .progress { display: none; }
+.banner.is-error .banner-row, .banner.is-login .banner-row { margin-bottom: 0; }
+.banner.is-error { border-color: color-mix(in srgb, var(--bad) 45%, var(--border)); }
+.progress { height: 6px; background: var(--grid); border-radius: 99px; overflow: hidden; }
+.progress.big { height: 10px; margin: 18px auto 10px; max-width: 520px; }
+.progress .bar { height: 100%; width: 0; background: var(--accent); border-radius: 99px; transition: width 0.5s ease; }
+.state-card { text-align: center; padding: 40px 24px 36px; margin-top: 18px; }
+.state-card h2 { margin: 6px 0 6px; }
+.state-card p.muted { max-width: 520px; margin: 0 auto 10px; }
+.state-card button { margin-top: 8px; }
+.progress-text { color: var(--ink2); font-size: 13.5px; }
+.spinner { width: 34px; height: 34px; margin: 0 auto 8px; border-radius: 50%; border: 3px solid var(--grid);
+  border-top-color: var(--accent); animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.toast { position: fixed; right: 24px; bottom: 24px; z-index: 50; padding: 10px 16px; border-radius: 12px;
+  background: var(--ink); color: var(--surface); font-size: 13.5px; box-shadow: var(--shadow); }
+.toast[hidden] { display: none; }
+.content .kpis { margin-top: 16px; }
+
+/* ---------------------------------------------------- formularios y diálogos */
+.app label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--ink2); margin: 0 0 14px; }
+.app input { font: inherit; font-size: 15px; color: var(--ink); background: var(--field); border: 1px solid var(--border);
+  border-radius: 10px; padding: 10px 12px; min-width: 0; }
+.app input:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+.form-error { color: var(--bad); font-size: 13.5px; margin: 0 0 10px; }
+.form-error[hidden] { display: none; }
+.fine { color: var(--ink2); font-size: 12.5px; margin: 14px 0 0; line-height: 1.5; }
+.step-mfa p { margin: 0 0 12px; color: var(--ink); }
+.login-form .form-actions button.primary { min-width: 180px; justify-content: center; padding: 11px 16px; }
+
+dialog.dlg { border: 1px solid var(--border); border-radius: 18px; padding: 24px 26px 22px;
+  width: min(440px, calc(100vw - 32px)); box-sizing: border-box; background: var(--surface); color: var(--ink);
+  box-shadow: var(--shadow); }
+dialog.dlg.wide { width: min(640px, calc(100vw - 32px)); }
+dialog.dlg h2 { margin: 0 0 6px; font-size: 19px; }
+dialog.dlg > p.muted { margin: 0 0 16px; }
+dialog.dlg::backdrop { background: rgba(0, 0, 0, 0.4); backdrop-filter: blur(3px); }
+.race-list { list-style: none; margin: 0 0 14px; padding: 0; max-height: 260px; overflow-y: auto;
+  border-top: 1px solid var(--grid); }
+.race-list li { display: flex; align-items: center; gap: 12px; padding: 8px 2px; border-bottom: 1px solid var(--grid); }
+.race-list .date { color: var(--ink2); min-width: 92px; font-variant-numeric: tabular-nums; }
+.race-list .name { flex: 1; }
+.race-list li.empty { color: var(--ink2); }
+.race-add { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+.race-add label { margin: 0; }
+.race-add .grow { flex: 1; min-width: 200px; }
+.race-add button { margin-bottom: 1px; }
+
+/* ----------------------------------------------------------------- bienvenida */
+.welcome { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 32px 16px; box-sizing: border-box; }
+.welcome-card { width: min(460px, 100%); box-sizing: border-box; padding: 34px 34px 28px; background: var(--surface);
+  border: 1px solid var(--border); border-radius: 22px; box-shadow: var(--shadow); }
+.welcome-card h1 { text-align: center; font-size: 22px; margin: 4px 0 8px; }
+.welcome-card .lead { text-align: center; color: var(--ink2); margin: 0 0 22px; }
+.welcome-card .form-actions { justify-content: stretch; }
+.welcome-card .form-actions button.primary { flex: 1; }
+.signature { color: var(--ink2); font-size: 12px; margin-top: 18px; }
+
+/* ----------------------------------------------------------- pantallas chicas */
+@media (max-width: 860px) {
+  .shell { grid-template-columns: 1fr; grid-template-rows: auto 1fr; } /* la barra de arriba, solo su alto */
+  .sidebar { position: static; height: auto; flex-direction: row; align-items: center; flex-wrap: wrap;
+    border-right: 0; border-bottom: 1px solid var(--border); padding: 10px 12px; gap: 6px; }
+  .brand { padding: 0 8px 0 4px; }
+  .side-label, .side-foot, .who small { display: none; }
+  .profiles { flex-direction: row; flex-wrap: wrap; }
+  .app button.add { margin-top: 0; }
+  .content { padding: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .progress .bar { transition: none; }
+  .spinner, .app button.is-busy svg { animation-duration: 3s; }
+}

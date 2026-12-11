@@ -1,0 +1,260 @@
+# Pulsar
+
+**Tu forma, latido a latido.** Pulsar baja tus datos de Garmin a este computador y te muestra
+cómo estás **hoy** comparado con **tu propia historia**: Fitness, Fatiga, Frescura, tu nivel como
+corredor y hacia dónde va tu entrenamiento. Usa fórmulas publicadas y verificables en vez de
+números de caja negra: la carga sigue el modelo de Banister, y la eficiencia es un diseño propio.
+
+Puedes tener varias cuentas de Garmin (la tuya, la de tu pareja, la de un alumno...) y pasar de
+una a otra sin volver a iniciar sesión.
+
+## Abrir la app
+
+Haz **doble clic en `pulsar.cmd`** (o escribe `.\pulsar.cmd` en PowerShell, dentro de esta carpeta).
+
+- Se abre una ventana propia de Pulsar (Edge o Chrome en modo app) y una consola negra que hay
+  que **dejar abierta** mientras la usas. Para salir, cierra la consola.
+- Necesitas [uv](https://docs.astral.sh/uv/). La primera vez crea solo el entorno de Python, fuera
+  de OneDrive (`%USERPROFILE%\.venvs\pulsar`).
+- Si Pulsar ya está abierto, otro doble clic solo abre una ventana más de la misma app; no inicia una segunda copia.
+
+### Agregar una cuenta
+
+1. Escribe el email y la contraseña de Garmin Connect y pulsa **Conectar con Garmin**.
+2. Si tu cuenta tiene verificación en dos pasos, Garmin te manda un código: escríbelo y listo.
+3. Pulsar crea el perfil con tu nombre de Garmin y descarga todo tu historial (la primera vez
+   tarda varios minutos; la barra muestra el avance).
+
+**La contraseña no se guarda.** Se usa una sola vez para que Garmin le dé a Pulsar un permiso de
+acceso (un token) que queda en `%USERPROFILE%\.pulsar\sesiones\<perfil>`, fuera de OneDrive.
+
+### Usarla día a día
+
+Arriba de todo está **Tu resumen de hoy**, en palabras simples:
+
+- **¿Cómo estoy hoy?** Si toca entrenar fuerte, suave o descansar.
+- **¿Cómo va mi entrenamiento?** Si estás construyendo forma, manteniéndola o perdiéndola.
+- **¿Estoy corriendo mejor?** Si corres más rápido con el mismo pulso que hace unas semanas.
+- **¿Cómo llego a mi carrera?** Cuántos días faltan para la próxima que marques y cómo llegar con energía.
+
+La primera vez aparece también **Cómo sacarle provecho**: qué mirar cada día, cada semana, cada mes y
+antes de una carrera. Se cierra con «Entendido» y se vuelve a abrir con «¿Cómo uso Pulsar?».
+
+| Dónde | Qué hace |
+|---|---|
+| Barra lateral | Tus perfiles. Un clic y cambias de persona, sin iniciar sesión otra vez. **＋ Agregar cuenta** suma otra. |
+| **Actualizar** | Trae lo nuevo de Garmin. Si pasaron más de 6 horas, se actualiza solo al abrir el perfil. |
+| **Carreras** | Marca tus competencias. Las pasadas aparecen como líneas en los gráficos; la próxima, en el resumen con la cuenta regresiva. |
+| **⋯** | Cambiar el nombre del perfil, volver a iniciar sesión si Garmin la venció, o eliminar el perfil (borra sus datos de este computador, no de Garmin). |
+| Período y Tema | Último mes, 3 meses, 6 meses o todo; claro, oscuro o automático. |
+
+Más abajo, **Cómo leer cada gráfico** explica en palabras simples qué significa cada uno, con tu
+lectura de hoy. Al final hay una comparación con los números de Garmin y una tabla con los datos.
+
+## En el iPhone, sin el PC prendido
+
+Pulsar también puede vivir en **tu cuenta de GitHub**. Un servidor de GitHub trae lo nuevo de Garmin
+cada 3 horas, más o menos, y tú lo miras desde el iPhone como una app, con el PC apagado.
+
+| Qué | Dónde |
+|---|---|
+| Tus datos y tus sesiones de Garmin | Repositorio **privado** `pulsar-privado`: solo tú lo ves. Las sesiones y las bases completas van además cifradas. |
+| La página que abres en el iPhone | Repositorio **público** `pulsar`, publicado con GitHub Pages. Solo tiene la app, **ningún dato tuyo**: sin tu llave no muestra nada. Si compartes Pulsar con otras personas, también el código (rama `codigo`), igual sin datos. |
+
+¿Por qué dos? Con la cuenta gratis de GitHub, una página de GitHub Pages solo se publica desde un
+repositorio público, y la página queda visible en internet. Por eso la página es solo el "cascarón"
+y los datos quedan en el privado. El instalador se niega a subir datos a un repositorio público.
+
+### Instalarlo (una sola vez, desde el PC)
+
+1. Crea una cuenta en [github.com](https://github.com) si no tienes.
+2. Instala la herramienta de GitHub:
+   ```powershell
+   winget install --id GitHub.cli
+   ```
+3. Cierra y abre PowerShell, y conecta la herramienta a tu cuenta (sigue lo que te pregunta):
+   ```powershell
+   gh auth login -s workflow
+   ```
+4. En esta carpeta:
+   ```powershell
+   .\pulsar.cmd nube
+   ```
+   Crea los dos repositorios, sube tus perfiles con sus sesiones de Garmin, deja lista la
+   actualización automática y al final te muestra la dirección de tu página.
+
+Las sesiones de Garmin **se mudan a la nube**: si vuelves a usar la app del PC, te pedirá iniciar
+sesión otra vez. Para subir cambios del código o un perfil nuevo del PC, vuelve a correr
+`.\pulsar.cmd nube`; la llave de cifrado se mantiene.
+
+### En el iPhone
+
+1. Abre la dirección de tu página en **Safari** (`https://<tu-usuario>.github.io/pulsar/`).
+2. Toca **Compartir → Agregar a inicio** y abre Pulsar desde el ícono.
+3. Elige **Ya tengo Pulsar** y toca **Crear la llave en GitHub**. En *Repository access* elige
+   **Only select repositories** → `pulsar-privado`, baja hasta el final, toca **Generate token**,
+   copia la llave, vuelve, pégala y toca **Conectar**.
+
+| En el iPhone | Qué hace |
+|---|---|
+| **Actualizar** | Le pide al servidor que traiga lo nuevo de Garmin. Tarda 1 a 2 minutos; puedes salir de la app y volver. |
+| **＋ Agregar cuenta** | Email, contraseña y, si Garmin lo pide, el código que te llega. La contraseña viaja cifrada, se usa una vez y no se guarda. La primera descarga tarda unos 10 minutos (más si tienes años de historia). |
+| Los círculos de arriba | Tus perfiles: tocas uno y cambias de persona. |
+| **Carreras** y **⋯** | Igual que en el PC: carreras, cambiar nombre, volver a iniciar sesión, actualizar todos, quitar perfil y desconectar este teléfono. |
+
+A tener en cuenta:
+
+- GitHub a veces atrasa la actualización automática; **Actualizar** siempre está a mano.
+- Garmin podría bloquear inicios de sesión desde los servidores de GitHub. Si pasa, agrega la cuenta
+  en el PC y vuelve a correr `.\pulsar.cmd nube`: sube la sesión ya iniciada.
+- La llave del iPhone vence en un año y GitHub te avisa por correo. Para cambiarla: **⋯ → Desconectar
+  este dispositivo** y crea otra.
+- El plan gratis de GitHub incluye unos 2.000 minutos de servidor al mes para repositorios privados
+  (GitHub lo cuenta como US$ 12 de uso). Pulsar usa alrededor de 500. Si se acabaran y no tienes
+  tarjeta registrada en GitHub, las actualizaciones se pausan hasta el mes siguiente; no te cobra.
+
+### Que otra persona lo use con su propio GitHub
+
+Cada persona guarda **sus datos en su propio GitHub**. Tu repositorio privado es solo tuyo: nadie entra
+a él con otra cuenta. Para que otras personas instalen Pulsar desde tu página:
+
+1. En el PC, una vez:
+   ```powershell
+   .\pulsar.cmd nube --compartir-codigo
+   ```
+   Publica el código de Pulsar, sin ningún dato, en la rama `codigo` de tu repositorio público. Las
+   próximas veces basta con `.\pulsar.cmd nube`: recuerda que lo compartiste.
+2. Mándale a esa persona la dirección de tu página. En su iPhone elige **Es mi primera vez** y sigue
+   4 pasos: su cuenta de GitHub, su repositorio privado (un botón lo deja casi listo), su llave (otro
+   botón) e **Instalar Pulsar**. En un minuto la página deja todo listo en su GitHub: crea su llave de
+   cifrado ahí mismo, en el navegador, la guarda en los secretos de su repositorio y deja andando la
+   actualización automática.
+3. Después agrega su cuenta de Garmin, igual que tú.
+
+Su servidor corre en su GitHub, con sus propios minutos gratis, y usa el código de tu rama `codigo`:
+cuando actualizas Pulsar, le llega la mejora sola. Tú nunca ves sus datos, y esa persona tampoco ve
+los tuyos.
+
+## Qué muestra cada gráfico
+
+Toca cualquier día en un gráfico (o usa **‹ ›** y el calendario) y todos los gráficos marcan esa fecha;
+abajo aparecen tus números de ese día. Las flechitas (⤢) en la esquina de cada gráfico lo abren en
+grande: ahí puedes acercar con dos dedos y elegir el período.
+
+| Gráfico | En una frase |
+|---|---|
+| **Fitness y Fatiga** | Tu base de 6 semanas (Fitness) y tu cansancio de la última semana (Fatiga). |
+| **Frescura** | Fitness − Fatiga. Arriba: con energía. Abajo: cargado de entrenamiento. |
+| **Fase y Fatiga, día a día** | Hacia dónde va tu Fitness (construcción, mantenimiento, descarga) y cómo amaneciste. |
+| **Carga de cada día** | El esfuerzo de cada día (TRIMP): minutos ponderados por la intensidad del pulso. |
+| **Tendencia al correr** | ¿Corres mejor o peor que hace unas semanas? Tu eficiencia de 2 semanas contra la de 6. |
+| **Nivel de corredor** | Metros que avanzas por cada latido sobre tu pulso de reposo. Más alto = más en forma. |
+| **Variabilidad del pulso (VFC)** | Tu VFC de cada noche y tu rango normal. Fuera de la franja, tu cuerpo pide calma. |
+| **Pulso en reposo** | Cada mañana. Varios latidos sobre lo normal suelen ser cansancio, estrés o un resfrío que viene. |
+| **Sueño** | Horas dormidas cada noche; la línea punteada marca 7 horas. |
+| **Kilómetros por semana** | Lo que corres de lunes a domingo; el punto es tu salida más larga. |
+| **Intensidad por semana** | Minutos en cada zona de pulso de Garmin. |
+| **Pulsar vs Garmin** | La carga de cada actividad según Pulsar y según Garmin, para comparar. |
+
+Estos índices orientan; no reemplazan cómo te sientes ni el consejo de un entrenador o un médico.
+
+## Línea de comandos
+
+Todo lo de la app también se puede hacer desde PowerShell. Cada comando usa el último perfil
+abierto, u otro con `--perfil ID` (el id o el nombre).
+
+```powershell
+.\pulsar.cmd perfiles
+```
+
+| Comando | Qué hace |
+|---|---|
+| `.\pulsar.cmd` o `.\pulsar.cmd app` | Abre la app (`--puerto`, `--no-abrir`). |
+| `.\pulsar.cmd perfiles` | Lista los perfiles (con el email enmascarado). |
+| `.\pulsar.cmd login` | Agrega una cuenta (o renueva la sesión de `--perfil`). |
+| `.\pulsar.cmd sync` | Descarga lo nuevo. Opciones: `--full`, `--since AAAA-MM-DD`, `--no-details`, `--no-daily`, `--delay`. |
+| `.\pulsar.cmd status` | Qué datos hay en la base local. |
+| `.\pulsar.cmd dashboard` | Exporta los gráficos a un HTML que funciona sin la app (`--salida`, `--no-abrir`). |
+| `.\pulsar.cmd carrera 2026-08-30 "Media maratón"` | Marca una carrera (sin fecha, lista; con `--borrar`, desmarca). |
+| `.\pulsar.cmd rebuild` | Vuelve a interpretar los datos guardados sin descargar nada. |
+| `.\pulsar.cmd logout` | Borra la sesión de Garmin de un perfil (sus datos quedan). |
+| `.\pulsar.cmd nube` | Instala o actualiza la versión para iPhone en tu GitHub (ver arriba). Opciones: `--privado`, `--publico`, `--zona`, `--sin-perfiles`, `--no-esperar`, `--compartir-codigo` (para que otras personas lo instalen en su GitHub). |
+
+## Dónde quedan los datos
+
+| Qué | Dónde |
+|---|---|
+| Lista de perfiles | `data/perfiles.json` |
+| Datos de cada perfil | `data/perfiles/<id>/datos.db` (SQLite) |
+| Sesiones de Garmin | `%USERPROFILE%\.pulsar\sesiones\<id>\garmin_tokens.json` |
+| Registro de la app | `data/pulsar.log` |
+| Versión en la nube | Repositorio `pulsar-privado` en GitHub; su llave de cifrado, también en `%USERPROFILE%\.pulsar\nube` |
+
+Cada base guarda las actividades (`activities`), su detalle segundo a segundo
+(`activity_samples`), los datos diarios (`daily`) y tus parámetros (`athlete`). También guarda
+las respuestas originales de Garmin: si Garmin cambia un formato, basta con ajustar
+`src/pulsar/parsers.py` y correr `rebuild`. Para usar otras carpetas, define `PULSAR_DATA` y
+`PULSAR_SESSIONS`.
+
+## Privacidad
+
+- Sin la versión en la nube, tus datos no salen de este computador: no hay servidor en internet ni
+  cuentas de Pulsar.
+- Con la versión en la nube, todo queda en tu repositorio **privado** de GitHub. Las sesiones de
+  Garmin y las bases completas van además cifradas; la llave para abrirlas está solo en un secreto
+  de ese repositorio y en este PC. La página pública no tiene datos, y la llave del iPhone sirve
+  solo para `pulsar-privado`.
+- La app solo atiende a este computador (`127.0.0.1`), con una clave nueva cada vez que se abre,
+  así que otras páginas web no pueden usarla.
+- El botón de Plotly para "compartir en la nube" está desactivado.
+- En pantalla los emails aparecen enmascarados (`an•••@gmail.com`).
+
+## A tener en cuenta
+
+- Pulsar usa [`garminconnect`](https://github.com/cyberjunky/python-garminconnect), una librería
+  **no oficial** (la API oficial de Garmin es solo para empresas aprobadas). Si Garmin cambia algo
+  y deja de funcionar, actualizar la librería suele resolverlo.
+- Si Garmin limita las consultas, Pulsar espera y reintenta; si el límite sigue, se detiene sin
+  perder lo descargado.
+- Solo corre una sincronización a la vez por perfil.
+- Es normal que falten algunos datos algunos días: el readiness de los primeros días (el reloj se
+  calibra), la carga crónica mientras Garmin tiene el estado de entrenamiento en pausa y la SpO2
+  si el reloj no la mide de noche.
+- La eficiencia (fI) solo usa carreras al aire libre: en la cinta el ritmo del reloj no es
+  confiable. No corrige por calor, que sube el pulso.
+
+## Desarrollo
+
+```powershell
+$env:UV_PROJECT_ENVIRONMENT = "$env:USERPROFILE\.venvs\pulsar"; uv run pytest
+```
+
+Código en `src/pulsar/`:
+
+| Archivo | Qué hace |
+|---|---|
+| `app.py`, `ui.py`, `web/` | La app: servidor local, páginas, estilos y comportamiento. |
+| `profiles.py` | Perfiles: crear, renombrar, borrar y pasar los datos de versiones anteriores. |
+| `garmin.py`, `sync.py` | Login y descarga desde Garmin. |
+| `parsers.py`, `db.py`, `lock.py` | Interpretación de las respuestas, base de datos y candado. |
+| `load.py`, `efficiency.py`, `states.py`, `analysis.py` | El modelo: TRIMP, Fitness/Fatiga/Frescura, fI y estados. |
+| `coach.py` | El resumen de hoy: qué significan tus números y qué hacer con ellos. |
+| `charts.py`, `dashboard.py`, `web/graficos.js` | Los gráficos, la página que los ordena y cómo se recorren (día elegido, zoom). |
+| `cli.py`, `config.py`, `formats.py` | Comandos, rutas y formato de números y fechas. |
+| `nube.py` | Lo que corre en GitHub Actions: actualizar, agregar cuentas, carreras y el almacén cifrado. |
+| `nube_instalar.py`, `nube_web.py`, `web/nube/` | El instalador `pulsar nube` y la página del iPhone (que también instala Pulsar en el GitHub de otras personas; `sello.js` cifra la llave para los secretos de GitHub). |
+| `github.py`, `cifrado.py` | Conexión con GitHub y cifrado. |
+
+Para probar la página del iPhone sin GitHub ni Garmin de verdad (los datos de prueba están al
+comienzo del archivo):
+
+```powershell
+$env:UV_PROJECT_ENVIRONMENT = "$env:USERPROFILE\.venvs\pulsar"; uv run python tests/servidor_prueba_nube.py
+```
+
+Se abre en http://127.0.0.1:8760. Con `--nuevo` al final, la página se abre como la vería otra persona
+la primera vez, con un repositorio vacío donde instalar Pulsar.
+
+---
+
+Escrito por Matías Hernán
