@@ -382,20 +382,29 @@ window.PulsarGraficos = (() => {
     }
 
     // ---- «Tu día»
-    function dayHtml(i) {
-      const iso = D.dates[i], v = f => value(f, i), p = dateParts(iso);
-      const head = `<header class="dc-head"><div><p class="eyebrow">${WEEKDAYS[p.weekday]}</p><h3>${longDate(iso)}</h3></div>` +
-        `${i === LAST ? '<span class="badge">Hoy</span>' : ""}</header>`;
-      const race = D.races[iso] ? `<p class="dc-race">🏁 ${esc(D.races[iso])}</p>` : "";
-      const chips = [["fatigue", "Fatiga"], ["phase", "Fase"]].map(([f, label]) => {
+    // Todos los días tienen la misma forma: las mismas filas y un renglón por dato, con «—» si falta. En el teléfono y
+    // la tableta la tarjeta va arriba de los gráficos y así mide siempre lo mismo: los gráficos no se mueven al recorrer
+    // los días. Ahí cada entrenamiento es una etiqueta corta (tipo y km, o el tiempo) que abre el día completo; en la hoja del
+    // día y en pantallas anchas, donde la tarjeta va al lado de los gráficos, cada entrenamiento trae todo su detalle.
+    const HAS_RECOVERY = ["hrv", "hrvw", "rhr", "sleep"].some(f => (D.v[f] || []).some(x => x !== null && x !== undefined));
+    function dayHtml(i, {page = false} = {}) {
+      const iso = D.dates[i], p = dateParts(iso);
+      const v = f => { const x = value(f, i); return x === undefined ? null : x; };
+      const cell = (label, main, sub) => `<div><dt>${label}</dt><dd>${main}<small>${sub || "&nbsp;"}</small></dd></div>`;
+      const head = `<header class="dc-head"><div class="dc-when"><p class="eyebrow">${WEEKDAYS[p.weekday]}</p>` +
+        `<h3>${longDate(iso)}</h3></div>${i === LAST ? '<span class="badge">Hoy</span>' : ""}</header>`;
+      const chips = [];
+      if (D.races[iso]) chips.push(`<span class="chip">🏁 ${esc(D.races[iso])}</span>`);
+      for (const [f, label] of [["fatigue", "fatiga"], ["phase", "fase"]]) {
         const key = D[f][i];
-        return key ? `<span class="chip">${swatch(key)}${esc(D.labels[key])} <small>· ${label.toLowerCase()}</small></span>` : "";
-      }).join("");
-      const ctl7 = i >= 7 && v("ctl") !== null && D.v.ctl[i - 7] !== null ? v("ctl") - D.v.ctl[i - 7] : null;
-      const cell = (label, main, sub) => `<div><dt>${label}</dt><dd>${main}${sub ? `<small>${sub}</small>` : ""}</dd></div>`;
+        if (key) chips.push(`<span class="chip">${swatch(key)}${esc(D.labels[key])} <small>· ${label}</small></span>`);
+      }
+      if (!chips.length) chips.push('<span class="chip chip-none">Sin estado ese día</span>');
+      const ctl7 = i >= 7 && v("ctl") !== null && D.v.ctl[i - 7] !== null && D.v.ctl[i - 7] !== undefined
+        ? v("ctl") - D.v.ctl[i - 7] : null;
       const arrow = x => x > 0.05 ? "▲" : x < -0.05 ? "▼" : "■";
       const load = v("load");
-      let out = head + race + (chips ? `<div class="dc-states">${chips}</div>` : "") + '<dl class="dc-grid">' + [
+      let out = head + `<div class="dc-states">${chips.join("")}</div><dl class="dc-grid">` + [
         cell("Frescura", fmt(v("tsb"), 1, true), v("form") !== null ? `${fmt(v("form"), 0, true)}% de tu Fitness` : ""),
         cell("Fitness", fmt(v("ctl")), ctl7 !== null ? `${arrow(ctl7)} ${fmt(Math.abs(ctl7))} en 7 días` : ""),
         cell("Fatiga", fmt(v("atl")), ""),
@@ -403,19 +412,27 @@ window.PulsarGraficos = (() => {
         cell("Tendencia al correr", fmt(v("trend"), 2, true), ""),
         cell("Nivel de corredor", fmt(v("level"), 3), v("level") !== null ? "m/latido" : ""),
       ].join("") + "</dl>";
-      const hrv = v("hrv"), hrvw = v("hrvw"), low = v("hrvl"), high = v("hrvh"), rhr = v("rhr"), sleep = v("sleep");
-      if ([hrv, hrvw, rhr, sleep].some(x => x !== null && x !== undefined)) {
-        let band = low !== null && high !== null ? ` · rango ${fmt(low, 0)}–${fmt(high, 0)}` : "";
-        if (hrvw !== null && low !== null && hrvw < low) band += ' · <span class="down-bad">bajo tu rango</span>';
-        out += "<h4>Recuperación</h4><dl class=\"dc-grid\">" + [
-          cell("VFC anoche", hrv !== null ? `${fmt(hrv, 0)} ms` : "—", hrvw !== null ? `7 días: ${fmt(hrvw, 0)}${band}` : ""),
+      if (HAS_RECOVERY) {  // si tu reloj mide la recuperación, la sección está todos los días
+        const hrv = v("hrv"), hrvw = v("hrvw"), low = v("hrvl"), high = v("hrvh"), rhr = v("rhr");
+        const band = low !== null && high !== null;
+        const where = !band || hrvw === null ? "" : hrvw < low ? '<span class="down-bad">promedio bajo tu rango</span>'
+          : hrvw > high ? "promedio sobre tu rango" : "promedio en tu rango";
+        out += '<h4>Recuperación</h4><dl class="dc-grid">' + [
+          cell("VFC anoche", hrv !== null ? `${fmt(hrv, 0)} ms` : "—", hrvw !== null ? `promedio 7 días: ${fmt(hrvw, 0)}` : ""),
+          cell("Tu rango de VFC", band ? `${fmt(low, 0)}–${fmt(high, 0)} ms` : "—", where),
           cell("Pulso en reposo", rhr !== null ? `${fmt(rhr, 0)} lpm` : "—", ""),
-          cell("Sueño", hours(sleep), v("sleeps") !== null ? `puntaje ${fmt(v("sleeps"), 0)}` : ""),
+          cell("Sueño", hours(v("sleep")), v("sleeps") !== null ? `puntaje ${fmt(v("sleeps"), 0)}` : ""),
         ].join("") + "</dl>";
       }
       const acts = D.acts[iso] || [];
-      out += "<h4>Actividades</h4>";
-      if (!acts.length) return out + '<p class="muted">Sin actividades: día de descanso.</p>';
+      out += `<h4>Actividades${acts.length > 1 ? ` · ${acts.length}` : ""}</h4>`;
+      if (page) out += '<div class="dc-chips">' + (acts.map(a => {
+        const what = a.km !== null ? `${fmt(a.km, 2)} km` : clock(a.t);
+        const flag = a.spike ? scaleSwatch(SPIKES[a.spike[1]] || 3) : "";
+        return `<button type="button" class="chip act-chip" data-act-open aria-label="${esc(`${a.n}: ${what}. Ver el día completo`)}">` +
+          `${flag}<b>${esc(a.k)}</b><span>${what}</span></button>`;
+      }).join("") || '<span class="chip chip-none">Descanso</span>') + "</div>";
+      if (!acts.length) return out + '<p class="muted dc-rest">Sin actividades: día de descanso.</p>';
       return out + '<ul class="dc-acts">' + acts.map(a => {
         const stats = [a.km !== null ? `${fmt(a.km, 2)} km` : "", clock(a.t), a.p || "", a.hr ? `${a.hr} lpm` : "",
           a.trimp !== null ? `carga ${a.trimp}` : ""].filter(Boolean).map(s => `<span>${s}</span>`).join("");
@@ -431,6 +448,8 @@ window.PulsarGraficos = (() => {
     // ---- la barra del día
     const bar = $("[data-daybar]");
     const card = $("[data-day-card]");
+    // tocar un entrenamiento abre el día completo, con todo su detalle
+    if (card) on(card, "click", e => { if (e.target.closest("[data-act-open]")) openSheet(); });
     function paintBar(i) {
       if (!bar) return;
       const label = i === LAST ? "Hoy" : i === LAST - 1 ? "Ayer" : shortLabel(i);
@@ -448,9 +467,9 @@ window.PulsarGraficos = (() => {
       if (today) today.hidden = S.sel === LAST;
     }
 
-    // Lo que estás mirando no se mueve. En el teléfono la tarjeta del día va arriba de los gráficos y su alto
-    // cambia con cada día: si cambia, la página se corre lo mismo y el gráfico que tocas (o el primero que se
-    // ve) queda quieto. Chrome lo hace solo; Safari, no.
+    // Red de seguridad: lo que estás mirando no se mueve. La tarjeta del día ya mide lo mismo todos los días; si
+    // algo de más arriba igual cambiara de alto, la página se corre lo mismo y el gráfico que tocas (o el primero
+    // que se ve) queda quieto. Chrome lo hace solo; Safari, no.
     function anchorNow() {
       if (S.anchor && S.anchor.isConnected) return S.anchor;
       const h = window.innerHeight || html.clientHeight;
@@ -475,10 +494,9 @@ window.PulsarGraficos = (() => {
       for (const view of views.values()) if (view.drawn) place(view);
       $$("[data-chart]").forEach(c => fillLegend(c.querySelector("[data-legend]"), c.dataset.chart, i));
       paintBar(i);
-      const htmlDay = dayHtml(i);
-      if (card) card.innerHTML = htmlDay;
+      if (card) card.innerHTML = dayHtml(i, {page: true});
       if (sheetCard && sheet && sheet.open) {
-        sheetCard.innerHTML = htmlDay;
+        sheetCard.innerHTML = dayHtml(i);
         sheet.querySelectorAll("[data-sstep]").forEach(b => { b.disabled = +b.dataset.sstep < 0 ? S.sel <= 0 : S.sel >= LAST; });
       }
       if (viewer && viewer.view && viewer.el.open) {
