@@ -1,13 +1,20 @@
 // Escrito por Matías Hernán
-// Pulsar en el iPhone (o en cualquier navegador). Esta página no trae datos tuyos: los lee de tu
-// repositorio privado de GitHub con una llave que queda guardada solo en este dispositivo, y le pide
-// cada acción (actualizar, agregar una cuenta, carreras...) al servidor de Pulsar en GitHub Actions.
-// Tu contraseña de Garmin y los códigos de verificación viajan cifrados con la llave pública del
+// Pulsar en el iPhone (o en cualquier navegador). Esta página no trae datos de nadie: cada persona la
+// conecta con SU repositorio privado de GitHub (con una llave que queda guardada solo en su dispositivo),
+// y le pide cada acción (actualizar, agregar una cuenta, carreras...) al servidor de Pulsar que corre en
+// SU GitHub Actions. La primera vez, la página misma deja Pulsar instalado en ese repositorio: crea la
+// llave de cifrado en el navegador, la guarda en los secretos de GitHub y escribe el flujo de trabajo.
+// Tu contraseña de Garmin y los códigos de verificación viajan cifrados con la llave pública de tu
 // servidor: solo él puede leerlos.
 "use strict";
 (() => {
   const root = document.getElementById("app");
   const KEY_TOKEN = "pulsar-llave";
+  const KEY_HOME = "pulsar-repo";            // {owner, repo, branch}: el repositorio privado de este dispositivo
+  const KEY_PUBLIC = "pulsar-clave-publica"; // llave pública del servidor, para cifrar sin conexión
+  const SECRET = "PULSAR_CLAVE";
+  const ZONE_VAR = "PULSAR_ZONA";
+  const STORE_TAG = "almacen";
   const KEY_ACTIVE = "pulsar-perfil";
   const KEY_TASK = "pulsar-tarea";
   const CACHE = "pulsar-datos-v1";
@@ -32,7 +39,10 @@
   let task = null;        // acción en curso: solo una a la vez
   let shownVersion = {};  // perfil -> "generado" del dashboard en pantalla
   let firstRunTimer = null;
-  let publicKey = null;
+  let publicKey = null;   // la llave pública ya importada en WebCrypto
+  let publicKeyB64 = "";  // ...y de qué texto salió
+  let home = null;        // {owner, repo, branch}
+  let homeChecked = false; // ya se vio que la llave tiene acceso a ese repositorio
   let viewData = null;    // dashboard en pantalla (sus carreras alimentan el diálogo)
   let globalWired = false;
 
@@ -119,7 +129,8 @@
     return response.status === 204 ? null : response.json();
   }
 
-  const repo = suffix => `/repos/${config.owner}/${config.repo}${suffix}`;
+  const repo = suffix => `/repos/${home.owner}/${home.repo}${suffix}`;
+  const repoName = () => config.privado || "pulsar-privado";
 
   async function readFile(path, branch) {
     try {
@@ -159,10 +170,26 @@
   // ---------------------------------------------------------------- cifrado
   const b64u = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
+  const b64 = bytes => {
+    let text = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(text);
+  };
+  const unb64 = text => Uint8Array.from(atob(text), c => c.charCodeAt(0));
+
+  // La llave pública del servidor de ESTE repositorio: viene con los perfiles (perfiles.json); la página la
+  // guarda para cifrar aunque no haya conexión. Los dispositivos conectados antes usan la de config.json.
+  function currentPublicKey() {
+    const legacy = home && config.owner === home.owner && config.repo === home.repo ? config.clave : "";
+    return index?.clave || local.get(KEY_PUBLIC) || legacy || "";
+  }
+
   async function seal(value) {
-    if (!publicKey) {
-      const der = Uint8Array.from(atob(config.clave), c => c.charCodeAt(0));
-      publicKey = await crypto.subtle.importKey("spki", der, {name: "RSA-OAEP", hash: "SHA-256"}, false, ["encrypt"]);
+    const text = currentPublicKey();
+    if (!text) throw new Error("Pulsar todavía se está preparando en tu GitHub. Espera unos minutos y vuelve a intentar.");
+    if (!publicKey || publicKeyB64 !== text) {
+      publicKey = await crypto.subtle.importKey("spki", unb64(text), {name: "RSA-OAEP", hash: "SHA-256"}, false, ["encrypt"]);
+      publicKeyB64 = text;
     }
     const secret = crypto.getRandomValues(new Uint8Array(32));
     const nonce = crypto.getRandomValues(new Uint8Array(12));
@@ -179,47 +206,83 @@
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const standalone = navigator.standalone === true || window.matchMedia("(display-mode: standalone)").matches;
 
-  function tokenUrl() {
+  function tokenUrl(kind) {
+    const install = kind === "nuevo";
     const params = new URLSearchParams({
-      name: "Pulsar iPhone", target_name: config.owner, expires_in: "366", contents: "write", actions: "write",
-      description: `Pulsar: ver tus datos y pedir actualizaciones (repositorio ${config.owner}/${config.repo}).`,
+      name: install ? "Pulsar" : "Pulsar (este dispositivo)",
+      description: install ? `Pulsar: instalarlo y usarlo en tu repositorio privado ${repoName()}.`
+        : `Pulsar: ver tus datos y pedir actualizaciones (repositorio ${repoName()}).`,
+      expires_in: "366", contents: "write", actions: "write",
     });
+    if (install) for (const name of ["secrets", "actions_variables", "workflows"]) params.set(name, "write");
     return `https://github.com/settings/personal-access-tokens/new?${params}`;
   }
 
-  function showConnect(problem = "") {
+  function newRepoUrl() {
+    const params = new URLSearchParams({name: repoName(), visibility: "private",
+      description: "Pulsar: mis datos de Garmin (privado)"});
+    return `https://github.com/new?${params}`;
+  }
+
+  const outLink = (href, text, cls = "") =>
+    `<a class="${cls}" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${text}</a>`;
+
+  function showConnect(problem = "", mode = null) {
     stopFirstRunWatch();
     if (charts) { charts.dispose(); charts = null; }
+    const canInstall = Boolean(config.codigo?.repo);
+    let current = canInstall ? (mode || "nuevo") : "conectar";
     const homeHint = isIOS && !standalone ? `
       <div class="hint" id="hint-home">
         <p><b>Primero, déjala como app:</b> toca <b>Compartir</b> (el cuadrado con la flecha) y luego
-        <b>«Agregar a inicio»</b>. Después abre Pulsar desde ese ícono y conecta la llave ahí: la app del inicio
+        <b>«Agregar a inicio»</b>. Después abre Pulsar desde ese ícono y sigue ahí: la app del inicio
         guarda sus datos aparte de Safari.</p>
         <button type="button" class="link" data-show-connect>Prefiero seguir en Safari</button>
       </div>` : "";
+    const firstSteps = `
+      <ol class="steps big-steps">
+        <li><b>Tu cuenta de GitHub.</b> Si no tienes, ${outLink("https://github.com/signup", "créala gratis")}
+          (es donde quedan tus datos, solo para ti).</li>
+        <li><b>Tu repositorio privado.</b> ${outLink(newRepoUrl(), "Crear el repositorio", "button-link small")}
+          <span class="step-note">Deja el nombre <b>${esc(repoName())}</b>, revisa que diga <b>Private</b> y toca
+          <b>Create repository</b>.</span></li>
+        <li><b>Tu llave.</b> ${outLink(tokenUrl("nuevo"), "Crear la llave", "button-link small")}
+          <span class="step-note">En <b>Repository access</b> elige <b>Only select repositories</b> y marca
+          <b>${esc(repoName())}</b>. Baja hasta el final, toca <b>Generate token</b> y copia la llave.</span></li>
+        <li><b>Pégala aquí</b> y toca <b>Instalar Pulsar</b>: la página deja todo listo en tu GitHub en un minuto.</li>
+      </ol>`;
+    const againSteps = `
+      <ol class="steps">
+        <li>Toca <b>Crear la llave</b>: se abre GitHub con casi todo listo (inicia sesión si te lo pide).</li>
+        <li>En <b>Repository access</b> elige <b>Only select repositories</b> y marca tu repositorio de Pulsar
+          (<b>${esc(repoName())}</b>).</li>
+        <li>Baja hasta el final, toca <b>Generate token</b> y copia la llave.</li>
+        <li>Vuelve aquí, pégala y toca <b>Conectar</b>.</li>
+      </ol>
+      <p>${outLink(tokenUrl("conectar"), "Crear la llave en GitHub", "button-link")}</p>`;
     root.innerHTML = `
       <div class="welcome">
         <div class="welcome-card">
           <div class="brand big">${LOGO}<span>Pulsar</span></div>
-          <h1>Conecta Pulsar con tu GitHub</h1>
-          <p class="lead">Tus datos están en tu repositorio privado <b>${esc(config.owner)}/${esc(config.repo)}</b>.
-          Para verlos, este dispositivo necesita una llave de GitHub. Se crea una sola vez.</p>
+          <h1>Tu forma, latido a latido</h1>
+          <p class="lead">Pulsar lee tu reloj Garmin y cada día te dice cómo estás: si toca entrenar fuerte, suave o
+          descansar, y cómo vas hacia tu carrera. Tus datos quedan en <b>tu</b> GitHub, en un repositorio privado.</p>
           ${homeHint}
           <div id="connect-steps" ${homeHint ? "hidden" : ""}>
-            <ol class="steps">
-              <li>Toca <b>Crear la llave</b>: se abre GitHub con casi todo listo (inicia sesión si te lo pide).</li>
-              <li>En <b>Repository access</b> elige <b>Only select repositories</b> y marca
-                <b>${esc(config.repo)}</b>.</li>
-              <li>Baja hasta el final, toca <b>Generate token</b> y copia la llave.</li>
-              <li>Vuelve aquí, pégala y toca <b>Conectar</b>.</li>
-            </ol>
-            <p><a class="button-link" href="${esc(tokenUrl())}" target="_blank" rel="noopener noreferrer">Crear la llave en GitHub</a></p>
+            ${canInstall ? `<div class="seg mode-switch" role="group" aria-label="¿Ya usas Pulsar?">
+              <button type="button" data-mode="nuevo" aria-pressed="${current === "nuevo"}">Es mi primera vez</button>
+              <button type="button" data-mode="conectar" aria-pressed="${current === "conectar"}">Ya tengo Pulsar</button>
+            </div>` : ""}
+            <div data-pane="nuevo" ${current === "nuevo" ? "" : "hidden"}>${canInstall ? firstSteps : ""}</div>
+            <div data-pane="conectar" ${current === "conectar" ? "" : "hidden"}>${againSteps}</div>
             <form data-connect novalidate>
               <label>Llave de GitHub
                 <input name="llave" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
                   placeholder="github_pat_…"></label>
               <p class="form-error" role="alert" ${problem ? "" : "hidden"}>${esc(problem)}</p>
-              <div class="form-actions"><button type="submit" class="primary"><span class="label">Conectar</span></button></div>
+              <ol class="checklist" hidden></ol>
+              <div class="form-actions"><button type="submit" class="primary"><span class="label">${
+                current === "nuevo" ? "Instalar Pulsar" : "Conectar"}</span></button></div>
             </form>
           </div>
           <p class="fine"><span aria-hidden="true">🔒</span> La llave queda guardada solo en este dispositivo y sirve
@@ -231,32 +294,241 @@
       $("#hint-home").hidden = true;
       $("#connect-steps").hidden = false;
     });
-    $("form[data-connect]").addEventListener("submit", async event => {
+    const form = $("form[data-connect]");
+    $$("[data-mode]").forEach(b => b.addEventListener("click", () => {
+      current = b.dataset.mode;
+      $$("[data-mode]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+      $$("[data-pane]").forEach(pane => { pane.hidden = pane.dataset.pane !== current; });
+      $(".label", form).textContent = current === "nuevo" ? "Instalar Pulsar" : "Conectar";
+      showError($(".form-error", form), "");
+    }));
+    form.addEventListener("submit", event => {
       event.preventDefault();
-      const form = event.currentTarget;
-      const error = $(".form-error", form);
-      const submit = $("button[type=submit]", form);
       const value = form.llave.value.trim().replace(/\s+/g, "");
-      if (!value) return showError(error, "Pega la llave que copiaste de GitHub.");
-      showError(error, "");
-      busy(submit, true, "Revisando la llave…");
-      token = value;
-      try {
-        await gh(repo(""));
-        await gh(repo(`/actions/workflows/${WORKFLOW}`));
-      } catch (e) {
-        token = "";
-        busy(submit, false);
-        if (e.status === 401) return showError(error, "GitHub no reconoce esa llave. Revisa que la copiaste completa.");
-        if (e.status === 404 || e.status === 403) {
-          return showError(error, `La llave no tiene acceso a ${config.repo}. Créala de nuevo: en «Repository access» ` +
-            "marca ese repositorio y dale permiso de «Actions» y «Contents».");
-        }
-        return showError(error, e.message || "No se pudo revisar la llave.");
-      }
-      local.set(KEY_TOKEN, token);
-      start();
+      if (!value) return showError($(".form-error", form), "Pega la llave que copiaste de GitHub.");
+      connectWith(value, form);
     });
+  }
+
+  // Revisa la llave, encuentra el repositorio de Pulsar de esa persona y, si hace falta, instala Pulsar ahí.
+  async function connectWith(value, form) {
+    const error = $(".form-error", form);
+    const submit = $("button[type=submit]", form);
+    showError(error, "");
+    busy(submit, true, "Revisando la llave…");
+    token = value;
+    let found;
+    try {
+      found = await findHome();
+      if (!found.installed) {
+        if (!config.codigo?.repo) {
+          throw new SetupError(`Tu repositorio ${found.owner}/${found.repo} todavía no tiene Pulsar. Pídele a quien te ` +
+            "compartió la app que active la instalación para otras personas.");
+        }
+        busy(submit, true, "Instalando Pulsar…");
+        await installPulsar(found, $(".checklist", form));
+      }
+    } catch (e) {
+      token = "";
+      busy(submit, false);
+      return showError(error, connectProblem(e));
+    }
+    home = {owner: found.owner, repo: found.repo, branch: found.branch};
+    local.set(KEY_TOKEN, token);
+    local.set(KEY_HOME, JSON.stringify(home));
+    if (found.key) local.set(KEY_PUBLIC, found.key);
+    start();
+  }
+
+  class SetupError extends Error {}
+
+  function connectProblem(e) {
+    if (e instanceof SetupError) return e.message;
+    if (e.status === 401) return "GitHub no reconoce esa llave. Revisa que la copiaste completa.";
+    if (e.status === 0) return "Sin conexión con GitHub. Revisa tu internet y vuelve a intentar.";
+    if (e.status === 403 || e.status === 404) {
+      return "Tu llave no tiene los permisos que hacen falta. Créala de nuevo con el botón de arriba (ya trae los " +
+        `permisos marcados) y recuerda marcar el repositorio ${repoName()}.`;
+    }
+    return e.message || "No se pudo conectar con GitHub.";
+  }
+
+  // El repositorio de Pulsar de quien es dueño de la llave: el de nombre conocido o, si la llave solo ve uno, ese.
+  async function findHome() {
+    const user = await gh("/user");
+    let info = null;
+    try {
+      info = await gh(`/repos/${encodeURIComponent(user.login)}/${encodeURIComponent(repoName())}`);
+    } catch (e) {
+      if (e.status !== 404 && e.status !== 403) throw e;
+    }
+    if (!info) {
+      let mine = [];
+      try { mine = (await gh("/user/repos?per_page=100&affiliation=owner&sort=updated")) || []; } catch (e) { mine = []; }
+      const candidates = mine.filter(r => r.private);
+      for (const r of candidates.slice(0, 8)) {
+        try { await gh(`/repos/${r.full_name}/actions/workflows/${WORKFLOW}`); info = r; break; } catch (e) { /* sin Pulsar */ }
+      }
+      if (!info && candidates.length === 1) info = candidates[0];
+    }
+    if (!info) {
+      throw new SetupError(`No encuentro tu repositorio «${repoName()}». ¿Lo creaste? Al crear la llave, en ` +
+        "«Repository access» tiene que estar marcado.");
+    }
+    if (!info.private) {
+      throw new SetupError(`Tu repositorio ${info.full_name} es público: ahí no se pueden guardar datos de salud. ` +
+        "Hazlo privado en GitHub (Settings → Danger Zone → Change visibility) o crea otro.");
+    }
+    const found = {owner: info.owner.login, repo: info.name, branch: info.default_branch || "main",
+      installed: false, key: ""};
+    try {
+      await gh(`/repos/${found.owner}/${found.repo}/actions/workflows/${WORKFLOW}`);
+      found.installed = true;
+    } catch (e) {
+      if (e.status !== 404) throw e;
+    }
+    return found;
+  }
+
+  // ------------------------------------------- instalar Pulsar en el GitHub de esta persona
+  const INSTALL_STEPS = ["Revisando tu repositorio", "Creando tu llave de cifrado", "Guardándola en los secretos de GitHub",
+    "Instalando el servidor de Pulsar", "Pidiendo la primera actualización"];
+
+  async function installPulsar(found, list) {
+    const base = `/repos/${found.owner}/${found.repo}`;
+    list.hidden = false;
+    list.innerHTML = INSTALL_STEPS.map(text => `<li><span class="check" aria-hidden="true"></span>${esc(text)}</li>`).join("");
+    const items = $$("li", list);
+    let step = -1;
+    const next = (note = "") => {
+      if (step >= 0) {
+        items[step].className = "done";
+        if (note) items[step].insertAdjacentHTML("beforeend", ` <span class="muted">· ${esc(note)}</span>`);
+      }
+      step += 1;
+      if (items[step]) items[step].className = "doing";
+    };
+    const fail = (e, why) => {
+      if (items[step]) items[step].className = "failed";
+      if (e instanceof SetupError) throw e;
+      if (e.status === 401) throw e;
+      if (e.status === 403 || e.status === 404) throw new SetupError(why);
+      throw new SetupError(`${why} (${e.message || "error de GitHub"})`);
+    };
+    const exists = async path => {
+      try { await gh(base + path); return true; } catch (e) { if (e.status === 404) return false; throw e; }
+    };
+
+    // 1. Que el código esté publicado y ver si este repositorio ya tenía datos de Pulsar (no hay que perderlos).
+    next();
+    let keepKey = false, empty = false;
+    try {
+      const code = config.codigo;
+      try {
+        await gh(`/repos/${code.repo}/branches/${encodeURIComponent(code.rama || "codigo")}`);
+      } catch (e) {
+        if (e.status === 404) throw new SetupError("El código de Pulsar todavía no está disponible para instalar. " +
+          "Avísale a quien te compartió la app.");
+      }
+      const vault = await exists(`/releases/tags/${STORE_TAG}`);
+      const secret = await exists(`/actions/secrets/${SECRET}`);
+      if (vault && !secret) {
+        throw new SetupError("Este repositorio tiene datos de Pulsar cifrados con una llave que ya no está en sus " +
+          "secretos. Usa un repositorio nuevo para empezar de cero.");
+      }
+      keepKey = vault && secret;
+      empty = !(await exists(`/branches/${encodeURIComponent(found.branch)}`));
+    } catch (e) {
+      fail(e, "Tu llave no puede leer el repositorio: créala de nuevo con el botón de arriba y marca " + repoName() + ".");
+    }
+
+    // 2 y 3. La llave de cifrado: se crea aquí, en el navegador, y va directo a los secretos de tu repositorio.
+    if (keepKey) {
+      next("ya tenías una");
+      next("sin cambios");
+    } else {
+      next();
+      let pem = "";
+      try {
+        const pair = await crypto.subtle.generateKey({name: "RSA-OAEP", modulusLength: 3072,
+          publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256"}, true, ["encrypt", "decrypt"]);
+        const pkcs8 = new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey));
+        found.key = b64(new Uint8Array(await crypto.subtle.exportKey("spki", pair.publicKey)));
+        pem = `-----BEGIN PRIVATE KEY-----\n${b64(pkcs8).match(/.{1,64}/g).join("\n")}\n-----END PRIVATE KEY-----\n`;
+        pkcs8.fill(0);
+      } catch (e) {
+        fail(new SetupError("Este navegador no pudo crear la llave de cifrado. Prueba con Safari o Chrome actualizados."));
+      }
+      next();
+      try {
+        const box = await gh(base + "/actions/secrets/public-key");
+        const sealed = window.PulsarSello.seal(new TextEncoder().encode(pem), unb64(box.key));
+        await gh(base + `/actions/secrets/${SECRET}`, {method: "PUT", body: {encrypted_value: b64(sealed), key_id: box.key_id}});
+      } catch (e) {
+        fail(e, "A tu llave le falta el permiso «Secrets» (lectura y escritura). Créala de nuevo con el botón de arriba.");
+      } finally {
+        pem = "";
+      }
+    }
+
+    // 4. El servidor: el flujo de trabajo que corre cada 3 horas, la zona horaria y una nota de qué es cada cosa.
+    next();
+    try {
+      const [flow, readme] = await Promise.all(["flujo.yml", "leeme-privado.md"].map(async name => {
+        const response = await fetch(name, {cache: "no-cache"});
+        if (!response.ok) throw new SetupError("No se pudieron leer los archivos de instalación. Recarga la página.");
+        return response.text();
+      }));
+      await putFile(base, ".github/workflows/pulsar.yml", flow, empty ? null : found.branch, "Pulsar: servidor");
+      await putFile(base, "LEEME.md", readme, found.branch, "Pulsar: qué hay en este repositorio");
+    } catch (e) {
+      fail(e, "A tu llave le falta el permiso «Workflows» (lectura y escritura). Créala de nuevo con el botón de arriba.");
+    }
+    try {
+      const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "America/Santiago";
+      try {
+        await gh(base + `/actions/variables/${ZONE_VAR}`, {method: "PATCH", body: {name: ZONE_VAR, value: zone}});
+      } catch (e) {
+        if (e.status !== 404) throw e;
+        await gh(base + "/actions/variables", {method: "POST", body: {name: ZONE_VAR, value: zone}});
+      }
+    } catch (e) {
+      fail(e, "A tu llave le falta el permiso «Variables» (lectura y escritura). Créala de nuevo con el botón de arriba.");
+    }
+
+    // 5. La primera vuelta del servidor (GitHub tarda unos segundos en reconocer un flujo nuevo).
+    next();
+    try {
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await gh(base + `/actions/workflows/${WORKFLOW}/dispatches`, {method: "POST",
+            body: {ref: found.branch, inputs: {accion: "actualizar", solicitud: requestId()}}});
+          break;
+        } catch (e) {
+          if ((e.status === 404 || e.status === 422) && attempt < 20) { await sleep(3000); continue; }
+          throw e;
+        }
+      }
+    } catch (e) {
+      fail(e, "Pulsar quedó instalado, pero GitHub no aceptó la primera actualización. Revisa que Actions esté " +
+        "activado en tu repositorio (pestaña Actions) y vuelve a conectar.");
+    }
+    next();
+  }
+
+  async function putFile(base, path, text, branch, message) {
+    let sha;
+    if (branch) {
+      try {
+        sha = (await gh(`${base}/contents/${path}?ref=${encodeURIComponent(branch)}`))?.sha;
+      } catch (e) {
+        if (e.status !== 404) throw e;
+      }
+    }
+    const body = {message, content: b64(new TextEncoder().encode(text))};
+    if (branch) body.branch = branch;
+    if (sha) body.sha = sha;
+    await gh(`${base}/contents/${path}`, {method: "PUT", body});
   }
 
   // ------------------------------------------------------- pantalla: app
@@ -400,6 +672,8 @@
     if (shownVersion[id] !== fresh.generado) showView(fresh);
   }
 
+  const VIEW_VERSION = 2;  // nube.FORMAT_VERSION
+
   function showView(view) {
     const content = $("#contenido");
     if (charts) { charts.dispose(); charts = null; }
@@ -410,8 +684,13 @@
         "Garmin no tiene actividades en esta cuenta. Cuando grabes una con tu reloj, toca «Actualizar».");
       return;
     }
+    if (view.version !== VIEW_VERSION) {  // datos de una versión anterior de Pulsar: se rehacen en la próxima actualización
+      content.innerHTML = stateCard("Pulsar se actualizó",
+        "Tus gráficos se están rehaciendo con la nueva versión. Toca «Actualizar» o espera unos minutos.");
+      return;
+    }
     content.innerHTML = view.body;
-    if (window.PulsarGraficos) charts = window.PulsarGraficos.mount(view.figs, view.span, content);
+    if (window.PulsarGraficos && view.graficos) charts = window.PulsarGraficos.mount(view.graficos, content);
   }
 
   function pickProfile() {
@@ -436,8 +715,37 @@
       }
       return;
     }
-    if (!fresh) return showFirstRun();
+    if (!fresh) {
+      if (!homeChecked) {  // ¿no hay datos todavía, o esta llave no ve el repositorio?
+        try {
+          await gh(repo(""));
+          try {
+            await gh(repo(`/actions/workflows/${WORKFLOW}`));
+          } catch (e) {
+            if (e.status !== 404) throw e;
+            if (!config.codigo?.repo) throw e;
+            local.del(KEY_TOKEN);  // sin el flujo nunca llegarían datos: hay que instalar (o reinstalar) Pulsar
+            token = "";
+            return showConnect(`Pulsar no está instalado en ${home.owner}/${home.repo}. Pega tu llave para instalarlo.`, "nuevo");
+          }
+          homeChecked = true;
+        } catch (e) {
+          if (e.status === 401) return tokenProblem();
+          if (e.status === 404 || e.status === 403) {
+            const name = `${home.owner}/${home.repo}`;
+            for (const key of [KEY_HOME, KEY_TOKEN]) local.del(key);
+            home = null;
+            token = "";
+            return showConnect(`Esta llave no tiene acceso a ${name}. Créala de nuevo y marca tu repositorio de Pulsar.`,
+              "conectar");
+          }
+        }
+      }
+      return showFirstRun();
+    }
+    homeChecked = true;
     stopFirstRunWatch();
+    if (fresh.clave) local.set(KEY_PUBLIC, fresh.clave);
     index = fresh;
     cachePut("perfiles", fresh);
     renderShell();
@@ -452,9 +760,9 @@
     renderShell();
     renderTopbar(null);
     $("#contenido").innerHTML = `<section class="card state-card"><div class="spinner" aria-hidden="true"></div>
-      <h2>Preparando Pulsar en la nube</h2>
-      <p class="muted">El servidor está subiendo tus perfiles y calculando tus gráficos por primera vez. Tarda unos
-      minutos; esta pantalla se actualiza sola.</p></section>`;
+      <h2>Preparando Pulsar en tu GitHub</h2>
+      <p class="muted">El servidor de Pulsar está dando su primera vuelta en tu cuenta. Tarda unos minutos; esta
+      pantalla se actualiza sola.</p></section>`;
     if (!firstRunTimer) firstRunTimer = setInterval(() => { if (!task) refreshIndex(); }, FIRST_RUN_POLL_MS);
   }
 
@@ -465,7 +773,7 @@
   function tokenProblem() {
     local.del(KEY_TOKEN);
     token = "";
-    showConnect("Tu llave de GitHub venció o ya no es válida. Crea una nueva y pégala aquí.");
+    showConnect("Tu llave de GitHub venció o ya no es válida. Crea una nueva y pégala aquí.", "conectar");
   }
 
   // -------------------------------------------------- avisos y progreso
@@ -545,7 +853,7 @@
     banner({label: label || "Pidiendo al servidor…", detail: "", percent: 2});
     try {
       if (datos) inputs.datos = await seal(datos);
-      await gh(repo(`/actions/workflows/${WORKFLOW}/dispatches`), {method: "POST", body: {ref: "main", inputs}});
+      await gh(repo(`/actions/workflows/${WORKFLOW}/dispatches`), {method: "POST", body: {ref: home.branch || "main", inputs}});
     } catch (e) {
       task = null;
       setBusy(false);
@@ -778,7 +1086,11 @@
 
   async function disconnect(event) {
     event.preventDefault();
-    for (const key of [KEY_TOKEN, KEY_TASK, KEY_ACTIVE]) local.del(key);
+    for (const key of [KEY_TOKEN, KEY_TASK, KEY_ACTIVE, KEY_HOME, KEY_PUBLIC]) local.del(key);
+    home = null;
+    homeChecked = false;
+    publicKey = null;
+    publicKeyB64 = "";
     try { await caches.delete(CACHE); } catch (e) { /* nada */ }
     token = "";
     index = null;
@@ -1011,9 +1323,33 @@
   }
 
   // ----------------------------------------------------------------- inicio
+  // El repositorio de este dispositivo. Los que se conectaron antes de que existiera esta opción usan el de
+  // quien publicó la página (config.json).
+  function savedHome() {
+    try {
+      const saved = JSON.parse(local.get(KEY_HOME) || "null");
+      if (saved && saved.owner && saved.repo) return saved;
+    } catch (e) { /* dato viejo o dañado */ }
+    if (config.owner && config.repo) return {owner: config.owner, repo: config.repo, branch: "main"};
+    return null;
+  }
+
   async function start() {
     token = local.get(KEY_TOKEN) || "";
     if (!token) return showConnect();
+    home = home || savedHome();
+    if (!home) {
+      try {
+        const found = await findHome();
+        if (found.installed) {
+          home = {owner: found.owner, repo: found.repo, branch: found.branch};
+          local.set(KEY_HOME, JSON.stringify(home));
+        }
+      } catch (e) {
+        if (e.status === 401) return tokenProblem();
+      }
+      if (!home) return showConnect("", "conectar");
+    }
     const cached = await cacheGet("perfiles");
     if (cached && !index) {
       index = cached;

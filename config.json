@@ -3,5 +3,10 @@
  "repo": "pulsar-privado",
  "clave": "MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAyeJ4aWUaB1B2AMTH0NWfghLw368QxJyq8zRh6v9YT+q1qtXdCCTSsD9rHd4vFlbrFR85+seWCgnMpYSzkn9TTW7gkb4FjNKs8KFiufjhKIdTzYgRtDNekoTKZpmhILTTA30ol8/2E0SmKWccy2BnfxaPs4ANAuqAE2NqL87uf7wzn8ToXpwQfGjCuLxgeL+6mPCtwbiNSpok2IwUUCkoFHlgo/CKRYtg4NNGObAFuI8ZavP3fB0oIBv7ZQnsLX77sD40SqICCq1zfMxHpqVcDhRJN050CbmVSHVwjZWjCGCLYUqNisxl5NsaJUjFg7b0cT8ndK8NMsaEG4/Pllp92+PkWZ2PFBCS3f6LjLXpe2idZJd8Vqie31D2wxNCsp2tdyeKct/Q9phSHu7xijUJiD9CsE9nu+Ufz/mAQZLeinorRw8aweCaqQ++Qh+6GJk96/t5XYEf8qjy2R0X104bg1isOy6EFrmrLdtx0KYUUVrn4LPND/iSRDR0Pnpg51a/AgMBAAE=",
  "api": "https://api.github.com",
- "version": "0.2.0"
+ "version": "0.2.0",
+ "privado": "pulsar-privado",
+ "codigo": {
+  "repo": "therakkata59-creator/pulsar",
+  "rama": "codigo"
+ }
 }
