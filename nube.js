@@ -1544,9 +1544,39 @@
     if (index && id && id !== currentId) openProfile(id);
   });
 
-  let lastCheck = Date.now();
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState !== "visible" || !token || task) return;
+  // ------------------------------------------------------- versión nueva
+  // El iPhone deja la app abierta por días y solo se refrescan los datos. Si mientras tanto se publicó otra
+  // versión de Pulsar (config.json trae otra «build»), la página se recarga sola, salvo que estés en medio de
+  // algo: con una ventana abierta o una tarea en curso, espera a la próxima vez que vuelvas a la app.
+  const BUILD = document.querySelector('meta[name="pulsar-build"]')?.content || "";
+  const KEY_RELOAD = "pulsar-recarga";
+
+  function reloadFor(build) {
+    if (!BUILD || !build || build === BUILD || task || document.querySelector("dialog[open]")) return false;
+    try {
+      if (sessionStorage.getItem(KEY_RELOAD) === build) return false;  // ya se intentó: nunca recargar en bucle
+      sessionStorage.setItem(KEY_RELOAD, build);
+    } catch (e) { return false; }
+    // otra dirección (?v=...), para que ni el iPhone ni GitHub entreguen la página vieja que tienen guardada
+    location.replace(`${location.pathname}?v=${encodeURIComponent(build)}${location.hash}`);
+    return true;
+  }
+
+  async function newVersion() {
+    try {
+      const live = await (await fetch(`config.json?t=${Date.now()}`, {cache: "no-store"})).json();
+      return reloadFor(live.build);
+    } catch (e) { return false; }  // sin conexión: sigue con esta versión
+  }
+
+  let lastCheck = Date.now(), lastBuildCheck = Date.now();
+  document.addEventListener("visibilitychange", async () => {
+    if (document.visibilityState !== "visible") return;
+    if (Date.now() - lastBuildCheck > 60 * 1000) {
+      lastBuildCheck = Date.now();
+      if (await newVersion()) return;
+    }
+    if (!token || task) return;
     if (Date.now() - lastCheck > 5 * 60 * 1000) { lastCheck = Date.now(); refreshIndex(); }
   });
 
@@ -1559,6 +1589,7 @@
       return;
     }
     config.api = String(config.api || "https://api.github.com").replace(/\/$/, "");
+    if (reloadFor(config.build)) return;  // esta página es una copia vieja: trae la nueva
     if (!window.crypto?.subtle || !window.DecompressionStream) {
       root.innerHTML = '<div class="welcome"><div class="welcome-card"><h1>Actualiza tu navegador</h1>' +
         '<p class="lead">Pulsar necesita iOS 16.4 o más nuevo (o un navegador actualizado).</p></div></div>';
