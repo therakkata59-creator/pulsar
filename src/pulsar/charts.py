@@ -532,6 +532,9 @@ def _sets(a: Analysis, weeks: dict[str, list[Any]]) -> Chart | None:
 def _versus(a: Analysis, xs: list[str], chart_id: str, ours: str, garmin: str, our_name: str, garmin_name: str,
             color: str, fields: tuple[str, str]) -> Chart:
     mine, theirs, r = comparison(a, ours, garmin)
+    # solo desde que Garmin tiene su par: antes (con Hevy de antes del reloj, por ejemplo) la línea quedaría sola
+    first = next((i for i, g in enumerate(theirs) if g is not None), len(theirs))
+    mine = [None if i < first else v for i, v in enumerate(mine)]
     sparse = garmin == "vo2max"
     data = [
         _line(xs, clean(theirs, 1), garmin_name, "@muted", mode="lines+markers" if sparse else "lines",
