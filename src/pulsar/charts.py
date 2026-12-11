@@ -20,7 +20,7 @@ from datetime import date, datetime, timedelta
 from statistics import mean
 from typing import Any
 
-from . import insights, load, states
+from . import analysis, gym, insights, load, states
 from .analysis import Analysis
 
 FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif'
@@ -512,6 +512,23 @@ def _zones(a: Analysis, weeks: dict[str, list[Any]]) -> Chart | None:
     )
 
 
+def _sets(a: Analysis, weeks: dict[str, list[Any]]) -> Chart | None:
+    if not any(weeks.get("sets") or ()):
+        return None
+    layout = _layout(180, y={"rangemode": "tozero"})
+    layout["shapes"] = _marks(a, warmup=False)
+    return Chart(
+        "c-sets", "Series duras por semana", "Gimnasio anotado en Hevy, de lunes a domingo",
+        "Cada barra suma tus series efectivas de esa semana con RPE 7 o más (hasta 3 repeticiones en reserva), o sin "
+        "RPE anotado; las de calentamiento no cuentan. Para ganar músculo, lo que más pesa es cuántas series cerca "
+        "del fallo haces por músculo cada semana; más abajo ves cómo se reparten. Si la barra cae mucho por varias "
+        "semanas, estás entrenando menos de lo habitual.",
+        [{"type": "bar", "x": weeks["x"], "y": [v or None for v in weeks["sets"]], "width": WEEK_MS,
+          "name": "Series duras", "marker": {"color": "@strength", "line": {"width": 0}}}],
+        layout, [item("Semana", "w.sets", "@strength", d=0, u=" series", mark="bar", trace=0)],
+    )
+
+
 def _versus(a: Analysis, xs: list[str], chart_id: str, ours: str, garmin: str, our_name: str, garmin_name: str,
             color: str, fields: tuple[str, str]) -> Chart:
     mine, theirs, r = comparison(a, ours, garmin)
@@ -563,10 +580,11 @@ def _scatter(a: Analysis) -> Chart | None:
         "xaxis": dict(axis, title={"text": "Carga de Garmin", "font": small}, showline=True, linecolor="@axis"),
         "yaxis": dict(axis, title={"text": "TRIMP de Pulsar", "font": small}),
     }
+    hevy = " y, en las sesiones anotadas en Hevy, también según tu esfuerzo" if a.gym else ""
     return Chart(
         "c-scatter", "Carga de cada actividad: Pulsar vs Garmin", f"Correlación r = {_r(r)}",
         "Cada punto es una actividad. Garmin le da muy poca carga al entrenamiento de fuerza; el TRIMP la calcula "
-        "según tu pulso.", data, layout, [], time=False,
+        f"según tu pulso{hevy}.", data, layout, [], time=False,
     )
 
 
@@ -580,7 +598,7 @@ def charts(a: Analysis) -> list[Chart]:
     weeks = weekly(a)
     built = [
         _fitness(a, xs), _freshness(a, days), _strips(a, xs), _daily_load(a, xs), _trend(a, days), _level(a, xs),
-        _hrv(a, xs), _resting(a, xs), _sleep(a, xs), _volume(a, weeks), _zones(a, weeks),
+        _hrv(a, xs), _resting(a, xs), _sleep(a, xs), _volume(a, weeks), _zones(a, weeks), _sets(a, weeks),
         _versus(a, xs, "c-cmp-atl", "atl", "garmin_acute", "Fatiga", "Garmin aguda", "@atl", ("ia", "iga")),
         _versus(a, xs, "c-cmp-ctl", "ctl", "garmin_chronic", "Fitness", "Garmin crónica", "@ctl", ("ic", "igc")),
         _versus(a, xs, "c-cmp-level", "level", "vo2max", "Nivel", "VO2max de Garmin", "@ctl", ("il", "igl")),
@@ -611,6 +629,8 @@ def weekly(a: Analysis) -> dict[str, list[Any]]:
                                  "km": clean(km, 1), "long": clean((v or None for v in longest), 1)}
     for z in range(5):
         out[f"z{z + 1}"] = clean(zones[z], 0)
+    if a.gym:  # series duras de cada semana, si usa Hevy
+        out["sets"] = gym.weekly_hard_sets(a.gym, starts)
     return out
 
 
@@ -652,7 +672,7 @@ def day_payload(a: Analysis) -> dict[str, Any]:
     acts: dict[str, list[dict[str, Any]]] = {}
     for x in a.activities:
         spike = spikes.get(x.activity_id)
-        acts.setdefault(x.date, []).append({
+        entry: dict[str, Any] = {
             "n": x.name, "k": type_label(x.type_key), "d": x.domain,
             "km": round(x.distance_m / 1000, 2) if x.distance_m and x.distance_m >= 100 else None,
             "t": round(x.duration_s or 0), "p": _pace(x.duration_s or 0, x.distance_m or 0) if insights.is_run(x) else None,
@@ -660,7 +680,14 @@ def day_payload(a: Analysis) -> dict[str, Any]:
             "spike": [round(spike.pct), spike.level, round(spike.longest_km, 1)] if spike and spike.level else None,
             "drift": round(x.decoupling, 1) if x.decoupling is not None else None,
             "z": [round(s / 60) for s in x.zones_s] if x.zones_s else None,
-        })
+        }
+        if x.gym is not None:  # lo anotado en Hevy: series duras, esfuerzo y cada ejercicio con su mejor serie
+            entry["g"] = {"s": x.gym.hard_sets, "e": round(x.gym.effort, 1) if x.gym.effort is not None else None,
+                          "f": x.gym.failure, "v": round(x.gym.volume_kg),
+                          "m": x.method == analysis.HEVY_ONLY, "x": [list(e) for e in x.gym.exercises[:14]]}
+        elif x.method == analysis.TYPICAL:
+            entry["est"] = 1  # sesión de fuerza sin Hevy: carga estimada con tu esfuerzo típico
+        acts.setdefault(x.date, []).append(entry)
     order = {k: i for i, (k, _) in enumerate(states.PHASES)} | {k: i for i, (k, _) in enumerate(states.FATIGUE_STATES)}
     return {
         "dates": xs, "v": columns, "phase": [d.phase for d in days], "fatigue": [d.fatigue for d in days],

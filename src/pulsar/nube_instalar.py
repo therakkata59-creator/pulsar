@@ -33,7 +33,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from . import __version__, cifrado, config, garmin, nube, nube_web
+from . import __version__, cifrado, config, garmin, hevy, nube, nube_web
 from .github import GitHub, GitHubError
 from .profiles import ProfileStore
 
@@ -201,10 +201,11 @@ def import_bundle(store: ProfileStore, profile_ids: list[str], workdir: Path) ->
             finally:
                 dst.close()
                 src.close()
-        tokens = store.token_dir(profile.id) / garmin.TOKEN_FILE
-        if tokens.is_file():
-            staging.token_dir(profile.id).mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(tokens, staging.token_dir(profile.id) / garmin.TOKEN_FILE)
+        for name in (garmin.TOKEN_FILE, hevy.KEY_FILE):  # la sesión de Garmin y la llave de Hevy (todo va cifrado)
+            source_file = store.token_dir(profile.id) / name
+            if source_file.is_file():
+                staging.token_dir(profile.id).mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(source_file, staging.token_dir(profile.id) / name)
     return nube.pack(workdir)
 
 

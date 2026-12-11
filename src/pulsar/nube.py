@@ -10,8 +10,9 @@ Dónde vive cada cosa, todo dentro de tu repositorio privado:
   * rama ``buzon``: avisos cortos entre la página y el servidor mientras trabaja (el progreso, o
     el código de verificación de Garmin, que también va cifrado).
 
-La página del iPhone pide cada acción (actualizar, agregar una cuenta, carreras...) lanzando este
-flujo de trabajo con un número de solicitud, y lee el resultado en el buzón.
+La página del iPhone pide cada acción (actualizar, agregar una cuenta, carreras, Hevy...) lanzando este
+flujo de trabajo con un número de solicitud, y lee el resultado en el buzón. El archivo de Hevy, que no
+cabe en los datos de la solicitud, la página lo deja cifrado en el buzón antes de pedir la importación.
 """
 
 from __future__ import annotations
@@ -40,8 +41,8 @@ from garminconnect import (
 )
 from plotly.utils import PlotlyJSONEncoder
 
-from . import analysis, cifrado, dashboard, db, garmin
-from .app import APP_RACES_HINT, PHASES
+from . import analysis, cifrado, dashboard, db, garmin, hevy
+from .app import APP_RACES_HINT, PHASES, import_message
 from .github import GitHub, GitHubError
 from .profiles import PLACEHOLDER_NAME, Profile, ProfileStore, masked_email, now_iso
 from .sync import run_sync
@@ -56,7 +57,9 @@ STORE_TAG = "almacen"
 STORE_ASSET = "pulsar.bin"
 STORE_ASSET_NEW = "pulsar-nuevo.bin"
 IMPORT_PREFIX = "importar-"
-ACTIONS = ("actualizar", "agregar", "carrera", "quitar-carrera", "renombrar", "quitar", "importar")
+ACTIONS = ("actualizar", "agregar", "carrera", "quitar-carrera", "renombrar", "quitar", "importar", "hevy",
+           "hevy-archivo")
+PROFILE_ACTIONS = ("carrera", "quitar-carrera", "renombrar", "quitar", "hevy", "hevy-archivo")
 AUTHOR_NAME = "Matías Hernán"
 CODE_WAIT_S = 10 * 60
 CODE_TRIES = 3
@@ -121,8 +124,10 @@ class Request:
             return "Número de solicitud con formato inválido."
         if self.profile and not PROFILE_ID.match(self.profile):
             return "Perfil con formato inválido."
-        if self.action in ("carrera", "quitar-carrera", "renombrar", "quitar") and not self.profile:
+        if self.action in PROFILE_ACTIONS and not self.profile:
             return f"La acción {self.action!r} necesita un perfil."
+        if self.action == "hevy-archivo" and not self.request_id:
+            return "La importación de Hevy necesita un número de solicitud."
         return None
 
 
@@ -132,6 +137,7 @@ class Outcome:
     message: str = ""
     profile: str = ""
     new_activities: int = 0
+    hevy_problem: str = ""  # por qué no se pudo traer lo de Hevy ("" si anduvo o no usa Hevy)
 
 
 @dataclass
@@ -148,6 +154,7 @@ class Cloud:
     clock: Callable[[], float] = time.time
     sleep: Callable[[float], None] = time.sleep
     say: Callable[[str], None] = print
+    hevy_transport: Any = hevy.urllib_transport
     store: ProfileStore = field(init=False)
 
     def __post_init__(self) -> None:
@@ -338,6 +345,7 @@ def merge_import(store: ProfileStore, incoming: ProfileStore) -> list[str]:
         existing = store.find_by_garmin_id(profile.garmin_id) or store.find_by_email(profile.email)
         source_db = incoming.db_path(profile.id)
         source_tokens = incoming.token_dir(profile.id) / garmin.TOKEN_FILE
+        source_hevy = hevy.key_file(incoming.token_dir(profile.id))
         if existing is None:
             target = profile if store.get(profile.id) is None and not store.profile_dir(profile.id).exists() \
                 else store.create(profile.name, profile.email, garmin_id=profile.garmin_id, auto_name=profile.auto_name)
@@ -357,6 +365,10 @@ def merge_import(store: ProfileStore, incoming: ProfileStore) -> list[str]:
             token_dir.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source_tokens, token_dir / garmin.TOKEN_FILE)
             store.update(existing.id, last_status="ok" if existing.last_status == STATUS_LOGIN else existing.last_status)
+        if source_hevy.is_file():
+            token_dir = store.token_dir(existing.id)
+            token_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source_hevy, hevy.key_file(token_dir))
         merged.append(existing.id)
     return merged
 
@@ -398,6 +410,40 @@ def remember_identity(store: ProfileStore, profile_id: str, session: Any) -> Non
 
 
 def sync_profile(cloud: Cloud, mailbox: Mailbox, profile_id: str, *, prefix: str = "") -> Outcome:
+    """Actualiza un perfil: Garmin y, si conectó su llave, Hevy (aunque Garmin falle)."""
+    outcome = _sync_garmin(cloud, mailbox, profile_id, prefix=prefix)
+    if cloud.store.get(profile_id) is not None:
+        changed, outcome.hevy_problem = sync_hevy(cloud, mailbox, profile_id, prefix=prefix)
+        if changed:
+            cloud.say(f"  Hevy: {changed} entrenamientos nuevos o cambiados")
+    return outcome
+
+
+def sync_hevy(cloud: Cloud, mailbox: Mailbox, profile_id: str, *, prefix: str = "") -> tuple[int, str]:
+    """Trae lo nuevo de Hevy si el perfil tiene llave. Devuelve (cambios, problema para mostrar o "")."""
+    store = cloud.store
+    token_dir, path = store.token_dir(profile_id), store.db_path(profile_id)
+    if not hevy.has_key(token_dir) or not path.exists():
+        return 0, ""
+    mailbox.post("trabajando", force=True, etapa=f"{prefix}Trayendo tus entrenamientos de Hevy", perfil=profile_id)
+    conn = db.connect(path)
+    try:
+        result, problem = hevy.sync_with_key(
+            conn, token_dir, transport=cloud.hevy_transport, sleep=cloud.sleep,
+            progress=lambda done, total: mailbox.post(
+                "trabajando", etapa=f"{prefix}Trayendo tus entrenamientos de Hevy", detalle=f"({done} de {total})",
+                perfil=profile_id))
+    except Exception as exc:
+        log.exception("Error al traer Hevy del perfil %s", profile_id)
+        result, problem = None, f"Algo falló al traer tus entrenamientos de Hevy ({type(exc).__name__})."
+    finally:
+        conn.close()
+    if problem:
+        cloud.say(f"  Hevy sin actualizar: {problem}")
+    return (result.changed if result else 0), problem
+
+
+def _sync_garmin(cloud: Cloud, mailbox: Mailbox, profile_id: str, *, prefix: str = "") -> Outcome:
     store = cloud.store
     profile = store.get(profile_id)
     if profile is None:
@@ -445,10 +491,17 @@ def sync_many(cloud: Cloud, mailbox: Mailbox, profile_ids: list[str]) -> Outcome
     if len(results) == 1:
         return results[0]
     new = sum(r.new_activities for r in results)
+    hevy_problem = next((f"{_name(cloud, r.profile)}: {r.hevy_problem}" for r in results if r.hevy_problem), "")
     if not failed:
-        return Outcome("listo", "", "", new)
-    names = ", ".join(cloud.store.get(r.profile).name for r in failed if cloud.store.get(r.profile))  # type: ignore[union-attr]
-    return Outcome("error", f"No se pudo actualizar: {names}. {failed[0].message}", failed[0].profile, new)
+        return Outcome("listo", "", "", new, hevy_problem)
+    names = ", ".join(_name(cloud, r.profile) for r in failed if cloud.store.get(r.profile))
+    return Outcome("error", f"No se pudo actualizar: {names}. {failed[0].message}", failed[0].profile, new,
+                   hevy_problem)
+
+
+def _name(cloud: Cloud, profile_id: str) -> str:
+    profile = cloud.store.get(profile_id)
+    return profile.name if profile else profile_id
 
 
 def _payload(cloud: Cloud, request: Request) -> dict[str, Any]:
@@ -592,6 +645,98 @@ def simple_action(cloud: Cloud, request: Request) -> Outcome:
     return Outcome("listo", "Carrera guardada.", profile.id)
 
 
+def hevy_action(cloud: Cloud, mailbox: Mailbox, request: Request) -> Outcome:
+    """Conectar la llave de Hevy (y traer todo) o desconectarla, con o sin borrar lo que ya trajo."""
+    store = cloud.store
+    profile = store.get(request.profile)
+    if profile is None:
+        return Outcome("error", "Ese perfil ya no existe.")
+    try:
+        data = _payload(cloud, request)
+    except cifrado.DecryptError:
+        return Outcome("error", "No se pudieron leer los datos. Cierra y vuelve a abrir Pulsar.", profile.id)
+    token_dir = store.token_dir(profile.id)
+    conn = db.connect(store.db_path(profile.id))
+    try:
+        if data.get("quitar"):
+            forget, had_key = bool(data.get("borrar")), hevy.has_key(token_dir)
+            hevy.disconnect(conn, token_dir, forget=forget)
+            return Outcome("listo", hevy.forgotten_message(had_key) if forget
+                           else "Pulsar ya no trae lo nuevo de Hevy. Lo que ya estaba se mantiene.", profile.id)
+        mailbox.post("trabajando", force=True, etapa="Conectando con Hevy", perfil=profile.id)
+        cloud.say("Conectando con Hevy…")  # nunca la llave
+        try:
+            hevy.connect(conn, token_dir, str(data.get("llave", "")), transport=cloud.hevy_transport,
+                         sleep=cloud.sleep, progress=lambda done, total: mailbox.post(
+                             "trabajando", etapa="Trayendo tus entrenamientos de Hevy", detalle=f"({done} de {total})",
+                             perfil=profile.id))
+        except hevy.HevyError as exc:
+            return Outcome("error", str(exc), profile.id)
+        total = hevy.status(conn, token_dir).workouts
+        return Outcome("listo", f"Hevy conectado: {total} entrenamiento{'s' if total != 1 else ''}. Desde ahora se "
+                                "actualiza solo.", profile.id)
+    finally:
+        conn.close()
+
+
+def hevy_file_path(request_id: str) -> str:
+    return f"{MAILBOX_DIR}/{request_id}-hevy.txt"
+
+
+def hevy_file_action(cloud: Cloud, mailbox: Mailbox, request: Request) -> Outcome:
+    """Importa el archivo de Hevy que la página dejó cifrado en el buzón (y lo borra de ahí)."""
+    store, gh = cloud.store, cloud.gh
+    profile = store.get(request.profile)
+    if profile is None:
+        return Outcome("error", "Ese perfil ya no existe.")
+    path = hevy_file_path(request.request_id)
+    try:
+        meta = gh.file_meta(path, MAILBOX_BRANCH)
+        raw = gh.read_file(path, MAILBOX_BRANCH) if meta else None
+    except GitHubError as exc:
+        log.warning("No se pudo leer el archivo de Hevy: %s", exc)
+        return Outcome("error", "No se pudo leer el archivo desde tu GitHub. Vuelve a intentar.", profile.id)
+    if not raw or not meta:
+        return Outcome("error", "No llegó el archivo de Hevy. Vuelve a intentar.", profile.id)
+    try:
+        gh.delete_file(path, sha=meta["sha"], message="Pulsar: archivo de Hevy recibido", branch=MAILBOX_BRANCH)
+    except GitHubError as exc:
+        log.warning("No se pudo borrar el archivo de Hevy del buzón: %s", exc)  # el buzón se limpia solo después
+    mailbox.post("trabajando", force=True, etapa="Leyendo tus entrenamientos de Hevy", perfil=profile.id)
+    try:
+        text = hevy.decode_export(cifrado.open_text(cloud.key, raw.decode("ascii", "replace")))
+    except cifrado.DecryptError:
+        return Outcome("error", "No se pudo leer el archivo. Cierra y vuelve a abrir Pulsar.", profile.id)
+    except hevy.FileError as exc:
+        return Outcome("error", str(exc), profile.id)
+    conn = db.connect(store.db_path(profile.id))
+    try:
+        result = hevy.import_export(conn, text)
+    except hevy.FileError as exc:
+        return Outcome("error", str(exc), profile.id)
+    finally:
+        conn.close()
+    cloud.say(f"Hevy: {result.workouts} entrenamientos importados del archivo")
+    return Outcome("listo", import_message(result), profile.id)
+
+
+def hevy_info(store: ProfileStore, profile: Profile) -> dict[str, Any]:
+    """Lo que muestra la página sobre Hevy (sin la llave, claro)."""
+    token_dir, path = store.token_dir(profile.id), store.db_path(profile.id)
+    if path.exists():
+        conn = db.connect(path)
+        try:
+            info = hevy.status(conn, token_dir).to_dict()
+        finally:
+            conn.close()
+    else:
+        info = hevy.Status(hevy.has_key(token_dir), 0, None, None, None, None, None, "").to_dict()
+    for key in ("actualizado", "importado"):
+        if info.get(key):
+            info[key] = aware(info[key])
+    return info
+
+
 # ------------------------------------------------------- página del iPhone
 
 
@@ -638,6 +783,7 @@ def publish(cloud: Cloud) -> None:
             "has_session": session,
             "has_data": bool(view and view["body"]),
             "summary": view["summary"] if view else None,
+            "hevy": hevy_info(store, profile),
         })
     files["perfiles.json"] = json.dumps(index, ensure_ascii=False, indent=1).encode("utf-8")
     cloud.gh.commit_files(DATA_BRANCH, files, message=f"Pulsar: datos al {date.today().isoformat()}",
@@ -695,6 +841,10 @@ def run(cloud: Cloud, request: Request) -> int:
             outcome = login(cloud, mailbox, request)
         elif request.action in ("carrera", "quitar-carrera", "renombrar", "quitar"):
             outcome = simple_action(cloud, request)
+        elif request.action == "hevy":
+            outcome = hevy_action(cloud, mailbox, request)
+        elif request.action == "hevy-archivo":
+            outcome = hevy_file_action(cloud, mailbox, request)
         elif request.action == "importar":
             outcome = sync_many(cloud, mailbox, imported_ids or [p.id for p in store.list()])
         elif request.profile:
@@ -714,7 +864,7 @@ def run(cloud: Cloud, request: Request) -> int:
     mailbox.post("trabajando", force=True, etapa="Preparando tus gráficos", perfil=outcome.profile)
     publish(cloud)
     mailbox.post(outcome.state, force=True, mensaje=outcome.message, perfil=outcome.profile,
-                 nuevas=outcome.new_activities)
+                 nuevas=outcome.new_activities, hevy=outcome.hevy_problem)
     cloud.say(f"Resultado: {outcome.state}" + (f" · {outcome.message}" if outcome.message else ""))
     return 1 if failure else 0
 

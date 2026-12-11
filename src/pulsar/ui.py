@@ -12,7 +12,8 @@ from datetime import date, datetime
 from html import escape
 from typing import Any
 
-from . import dashboard
+from . import dashboard, hevy
+from .formats import fmt_short
 from .profiles import Profile, masked_email
 
 LOGO = (
@@ -191,7 +192,73 @@ def _race_rows(races: Sequence[tuple[str, str, str]]) -> str:
     return "".join(rows)
 
 
-def dialogs(profile: Profile | None, races: Sequence[tuple[str, str, str]]) -> str:
+HEVY_KEY_STEPS = ("Entra a hevy.com → Settings → Developer, crea tu llave (API key) y pégala aquí. Pulsar solo lee "
+                  "tus entrenamientos.")
+HEVY_FILE_STEPS = ("En la app de Hevy: Perfil → Ajustes → Exportar e importar datos → Exportar entrenamientos. Elige "
+                   "aquí ese archivo (.csv). Para sumar lo nuevo, vuelve a importarlo: reemplaza al anterior.")
+
+
+def hevy_state(status: hevy.Status | None, *, today: date | None = None) -> str:
+    """Qué hay de Hevy en el perfil, en una línea."""
+    if status is None or (not status.connected and not status.workouts):
+        return "<div class='hevy-state'><p>Todavía no hay entrenamientos de Hevy en este perfil.</p></div>"
+    today = today or date.today()
+    count = f"{status.workouts} entrenamiento{'s' if status.workouts != 1 else ''}"
+    if status.first and status.last:
+        count += (f", del {fmt_short(date.fromisoformat(status.first), today)} al "
+                  f"{fmt_short(date.fromisoformat(status.last), today)}")
+    if status.connected:
+        head = "<b>Conectado con tu llave</b>: se actualiza solo cada vez que actualizas."
+    elif status.source == "api":
+        head = "<b>Sin llave</b>: se guardó lo que ya se había traído, pero ya no se actualiza."
+    else:
+        head = "<b>Importado del archivo</b>" + (f" {esc(ago(status.imported))}." if status.imported else ".")
+    problem = f"<p class='hevy-problem'>{esc(status.problem)}</p>" if status.problem else ""
+    return f"<div class='hevy-state'><p>{head} {esc(count)}.</p>{problem}</div>"
+
+
+def hevy_dialog(status: hevy.Status | None) -> str:
+    connected = bool(status and status.connected)
+    manage = ""
+    if connected or (status and status.workouts):
+        keep = '<button type="button" data-hevy-off="keep">Quitar la llave</button>' if connected else ""
+        manage = f"""
+  <section class="hevy-way">
+    <h3>Desconectar</h3>
+    <p class="muted small">{"Sin la llave, Pulsar deja de traer lo nuevo y mantiene lo que ya trajo. " if connected else ""}
+    Borrar todo quita de Pulsar los entrenamientos de Hevy de este perfil; en Hevy no se borra nada.</p>
+    <div class="row-actions">{keep}<button type="button" class="danger-soft" data-hevy-off="forget">Borrar todo lo de Hevy…</button></div>
+  </section>"""
+    return f"""
+<dialog id="dlg-hevy" class="dlg wide" aria-labelledby="dlg-hevy-title">
+  <h2 id="dlg-hevy-title">Hevy: tu gimnasio en Pulsar</h2>
+  <p class="muted">Si anotas tus series en Hevy, Pulsar cuenta tu esfuerzo real en el gimnasio (series, peso y RPE) y no
+  solo tu pulso, que en las pesas sube poco. Si no usas Hevy, no necesitas hacer nada.</p>
+  {hevy_state(status)}
+  <section class="hevy-way">
+    <h3>{"Cambiar la llave" if connected else "Con Hevy Pro: se actualiza solo"}</h3>
+    <p class="muted small">{HEVY_KEY_STEPS}</p>
+    <form data-hevy-key class="race-add" novalidate>
+      <label class="grow">Llave de Hevy <input type="password" name="key" autocomplete="off" spellcheck="false"
+        placeholder="Pega tu llave"></label>
+      <button type="submit" class="primary"><span class="label">Conectar</span></button>
+    </form>
+  </section>
+  <section class="hevy-way">
+    <h3>Sin Hevy Pro: importa tu archivo</h3>
+    <p class="muted small">{HEVY_FILE_STEPS}</p>
+    <form data-hevy-file class="race-add" novalidate>
+      <label class="grow">Archivo de Hevy <input type="file" name="file" accept=".csv,text/csv,text/plain"></label>
+      <button type="submit" class="primary"><span class="label">Importar</span></button>
+    </form>
+  </section>{manage}
+  <p class="form-error" role="alert" hidden></p>
+  <div class="form-actions"><button type="button" data-close>Listo</button></div>
+</dialog>"""
+
+
+def dialogs(profile: Profile | None, races: Sequence[tuple[str, str, str]],
+            hevy_status: hevy.Status | None = None) -> str:
     login = f"""
 <dialog id="dlg-login" class="dlg" aria-labelledby="dlg-login-title">
   <h2 id="dlg-login-title" data-title>Agregar cuenta de Garmin</h2>
@@ -232,7 +299,7 @@ def dialogs(profile: Profile | None, races: Sequence[tuple[str, str, str]]) -> s
   </form>
   <p class="form-error" role="alert" hidden></p>
   <div class="form-actions"><button type="button" data-close>Listo</button></div>
-</dialog>"""
+</dialog>""" + hevy_dialog(hevy_status)
 
 
 def profile_page(
@@ -245,6 +312,7 @@ def profile_page(
     running: bool,
     races: Sequence[tuple[str, str, str]],
     data: dict[str, Any],
+    hevy_status: hevy.Status | None = None,
 ) -> str:
     if parts is not None:
         content, summary = parts.body, parts.summary
@@ -270,6 +338,7 @@ def profile_page(
       <span class="sync-status" id="sync-status">{esc(status_text)}</span>
       <button type="button" class="primary" data-action="sync">{REFRESH_ICON}<span>Actualizar</span></button>
       <button type="button" data-action="races">Carreras</button>
+      <button type="button" data-action="hevy" title="Tu gimnasio anotado en Hevy">Hevy</button>
       <div class="menu">
         <button type="button" class="icon" data-action="menu" aria-haspopup="menu" aria-expanded="false"
           aria-label="Más opciones">⋯</button>
@@ -290,7 +359,7 @@ def profile_page(
   <footer>Pulsar · tus datos de Garmin, en este computador · Escrito por Matías Hernán</footer>
 </main>
 </div>
-{dialogs(profile, races)}
+{dialogs(profile, races, hevy_status)}
 <div class="toast" id="toast" role="status" hidden></div>"""
     scripts = (
         f'<script src="/static/plotly.js"></script>\n<script>{parts.script}</script>' if parts is not None else ""

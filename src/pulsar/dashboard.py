@@ -20,7 +20,7 @@ from typing import Any
 from plotly.offline import get_plotlyjs
 from plotly.utils import PlotlyJSONEncoder
 
-from . import charts, coach, efficiency, insights, load, states
+from . import charts, coach, efficiency, gym, insights, load, states
 from .analysis import Analysis, Day
 from .charts import comparison, pearson, split_by_sign  # noqa: F401  (se usan desde fuera)
 from .formats import fmt, fmt_date, fmt_short
@@ -155,6 +155,8 @@ def _howto(in_app: bool) -> str:
              else 'márcala con <code>.\\pulsar.cmd carrera AAAA-MM-DD "Nombre"</code>')
     update = ("aprieta «Actualizar» después de entrenar" if in_app
               else "corre <code>.\\pulsar.cmd sync</code> después de entrenar")
+    hevy = ("conéctalo con el botón «Hevy»" if in_app
+            else "impórtalo con <code>.\\pulsar.cmd hevy importar ARCHIVO</code>")
     return f"""
 <section class="card howto" id="como-usar">
 <h2>Cómo sacarle provecho</h2>
@@ -169,6 +171,8 @@ suave.</li>
 lo de ese día. Con <span class="kbd">⤢</span> abres un gráfico en grande y haces zoom con dos dedos.</li>
 <li><b>Antes de una carrera.</b> {races} (sirve para fechas futuras): Pulsar te dice cuándo empezar a bajar la carga
 y con qué frescura llegarías.</li>
+<li><b>Si vas al gimnasio.</b> Si anotas tus series en Hevy, {hevy}: Pulsar contará tu esfuerzo real (series,
+peso y RPE) y no solo tu pulso, que en las pesas sube poco.</li>
 <li><b>Para que sea preciso.</b> Usa el reloj también para dormir y {update}.</li>
 </ol>
 <p>Cada gráfico tiene su explicación en <span class="kbd">i</span>. No necesitas entenderlos todos para usar Pulsar.</p>
@@ -350,6 +354,91 @@ def _training(a: Analysis, cards: dict[str, str]) -> str:
                   "la cuenta.", f"<div class='kpis'>{''.join(tiles)}</div>{blocks}{spikes}", group_id="entrenamiento")
 
 
+def _gym(a: Analysis, cards: dict[str, str]) -> str:
+    """Gimnasio anotado en Hevy: series duras, sesiones, esfuerzo, músculos y levantamientos principales."""
+    if not a.gym:
+        return ""
+    today = a.today.date
+    start = today - timedelta(days=6)
+    hard = gym.hard_sets(a.gym, start, today)
+    before = [gym.hard_sets(a.gym, start - timedelta(days=7 * k), today - timedelta(days=7 * k)) for k in range(1, 5)]
+    recent = [w for w in a.gym if start.isoformat() <= w.date <= today.isoformat()]
+    rpe, failure = gym.effort_stats(a.gym, today - timedelta(days=27), today)
+    last = date.fromisoformat(a.gym[-1].date)
+    if rpe is not None:
+        effort = _tile("Esfuerzo · 4 semanas", f"RPE {fmt(rpe, 1)}",
+                       f"<p class='sub'>al fallo: {gym.share(failure)} de tus series efectivas</p>",
+                       help_text="promedio del RPE que anotas")
+    else:
+        effort = _tile("Esfuerzo · 4 semanas", gym.share(failure) if failure else "—",
+                       "<p class='sub'>" + ("de tus series, al fallo. " if failure else "")
+                       + "Anota el RPE de tus series en Hevy para medir mejor tu esfuerzo.</p>",
+                       help_text="RPE: 10 = al fallo, 8 = te quedaban 2")
+    tiles = [
+        _tile("Series duras · 7 días", fmt(hard, 0),
+              f"<p class='sub'>promedio de las 4 semanas anteriores: {fmt(mean(before), 0)}</p>",
+              help_text="RPE 7 o más, sin calentamiento"),
+        _tile("Sesiones · 7 días", fmt(len(recent), 0),
+              f"<p class='sub'>{_hours(sum(w.minutes for w in recent) / 60) + ' en total · ' if recent else ''}"
+              f"la última el {fmt_short(last, today)}</p>", help_text="anotadas en Hevy"),
+        effort,
+    ]
+    if any(w.source == "api" for w in a.gym):
+        sub = "Lo que anotas en Hevy, serie por serie. Se actualiza solo con tu llave de Hevy."
+    else:
+        sub = (f"Lo que anotas en Hevy, serie por serie: importado del archivo, hasta el {fmt_short(last, today)}. "
+               "Vuelve a importarlo para sumar lo nuevo.")
+    inner = (f"<div class='kpis three'>{''.join(tiles)}</div>{cards.get('c-sets', '')}{_muscles(a)}{_lifts(a)}")
+    return _group("Gimnasio", _esc(sub), inner, group_id="gimnasio")
+
+
+def _muscles(a: Analysis) -> str:
+    today = a.today.date
+    totals = gym.group_sets(a.gym, today - timedelta(days=27), today)
+    weekly = sorted(((key, value / 4) for key, value in totals.items() if value > 0),
+                    key=lambda kv: (kv[0] == "otros", -kv[1]))
+    if not weekly:
+        return ""
+    top = max(max(v for _, v in weekly), gym.TARGET_SETS * 1.5)
+    target = gym.TARGET_SETS / top * 100
+    rows = "".join(
+        f"<li><span class='what'>{_esc(gym.GROUP_LABELS[key])}</span><span class='bar ref' style='--ref:{target:.0f}%'>"
+        f"<i style='width:{min(value / top * 100, 100):.0f}%'></i></span><b>{fmt(value, 1 if value < 10 else 0)}</b></li>"
+        for key, value in weekly)
+    guessed = any(w.source == "archivo" for w in a.gym if w.date >= (today - timedelta(days=27)).isoformat())
+    hint = (" Con el archivo de Hevy, el músculo de cada ejercicio se deduce de su nombre; con la llave de Hevy Pro "
+            "llega exacto, con sus músculos secundarios.") if guessed else ""
+    return (f"<section class='card list-card'><h3>Series duras por grupo muscular</h3>"
+            f"<p class='sub muted'>por semana, promedio de las últimas 4 · la marca es {gym.TARGET_SETS}</p>"
+            f"<ul class='rows muscles'>{rows}</ul>"
+            "<p class='fine'>Cada serie suma 1 al músculo principal del ejercicio y ½ a sus músculos secundarios. "
+            f"Desde unas {gym.TARGET_SETS} series semanales por músculo se gana más que con menos (Schoenfeld y cols., "
+            "2017); con más series se sigue ganando, pero cada vez menos (Pelland y cols., 2026). Un músculo muy "
+            f"por debajo de la marca suele ser el que menos crece.{hint}</p></section>")
+
+
+def _lifts(a: Analysis) -> str:
+    lifts = [lift for lift in gym.top_lifts(a.gym, a.today.date) if lift.now or lift.before]
+    if not lifts:
+        return ""
+    rows = []
+    for lift in lifts:
+        change = lift.change
+        if change is None:
+            tag = "nuevo" if lift.now and not lift.before else "sin series recientes"
+        else:
+            tag = f"<span class='{'up-good' if change >= 1 else 'down-bad' if change <= -3 else ''}'>{fmt(change, 0, signed=True)}%</span>"
+        best = f" · {lift.now_set}" if lift.now_set else ""
+        rows.append(f"<li><span class='what'>{_esc(lift.exercise)}<small>{lift.sessions} sesiones{best}</small></span>"
+                    f"<b>{fmt(lift.now or lift.before, 0)} kg</b><span class='tag'>{tag}</span></li>")
+    return ("<section class='card list-card'><h3>Tus levantamientos principales</h3>"
+            "<p class='sub muted'>1RM estimado: lo máximo que podrías levantar una vez</p>"
+            f"<ul class='rows lifts'>{''.join(rows)}</ul>"
+            "<p class='fine'>Con tu mejor serie de 1 a 12 repeticiones de las últimas 4 semanas (fórmula de Epley: "
+            "peso × (1 + repeticiones / 30)), comparada con las 8 semanas anteriores. Si sube, estás ganando fuerza; "
+            "si se estanca varias semanas, puede convenir cambiar el estímulo.</p></section>")
+
+
 SPIKE_WORDS = {"pequeño": ("Pico pequeño", 3), "moderado": ("Pico moderado", 3), "grande": ("Pico grande", 4)}
 
 
@@ -420,7 +509,23 @@ def _long_runs(a: Analysis) -> str:
             "mantienen bajo rinden mejor en maratón (Smyth y cols., 2022).</p></section>")
 
 
-def _studies() -> str:
+GYM_REFS = [
+    ("Foster y cols. (2001). Un nuevo enfoque para monitorear el entrenamiento: el esfuerzo de la sesión. "
+     "J Strength Cond Res 15:109–115.", "https://pubmed.ncbi.nlm.nih.gov/11708692/"),
+    ("Singh y cols. (2007). El esfuerzo de la sesión en distintos tipos de entrenamiento de fuerza. "
+     "Int J Sports Physiol Perform 2:34–45.", "https://pubmed.ncbi.nlm.nih.gov/19255453/"),
+    ("Zourdos y cols. (2016). Escala de esfuerzo (RPE) según las repeticiones en reserva. "
+     "J Strength Cond Res 30:267–275.", "https://pubmed.ncbi.nlm.nih.gov/26049792/"),
+    ("Schoenfeld y cols. (2017). Volumen semanal y crecimiento muscular: un metaanálisis. J Sports Sci "
+     "35:1073–1082.", "https://pubmed.ncbi.nlm.nih.gov/27433992/"),
+    ("Pelland y cols. (2026). Volumen y frecuencia semanal, hipertrofia y fuerza: metarregresiones. Sports Med "
+     "56:481–505.", "https://pubmed.ncbi.nlm.nih.gov/41343037/"),
+    ("Robinson y cols. (2024). Cercanía al fallo, fuerza e hipertrofia: metarregresiones. Sports Med "
+     "54:2209–2231.", "https://pubmed.ncbi.nlm.nih.gov/38970765/"),
+]
+
+
+def _studies(with_gym: bool = False) -> str:
     refs = [
         ("Frandsen y cols. (2025). ¿Cuánto correr es demasiado? Sesiones de alto riesgo en 5.200 corredores. "
          "Br J Sports Med 59:1203–1210.", "https://blogs.bmj.com/bjsm/?p=11751"),
@@ -436,7 +541,7 @@ def _studies() -> str:
          "10:59.", "https://link.springer.com/article/10.1186/s40798-024-00717-5"),
         ("Foster (1998). Monitoreo del entrenamiento: monotonía y tensión. Med Sci Sports Exerc 30:1164–1168.", ""),
         ("Banister (1991). Modelo de impulso-respuesta del entrenamiento (Fitness y Fatiga).", ""),
-    ]
+    ] + (GYM_REFS if with_gym else [])
     items = "".join(
         f"<li>{_esc(text)}" + (f" <a href='{url}' target='_blank' rel='noopener noreferrer'>Ver</a>" if url else "")
         + "</li>" for text, url in refs)
@@ -454,7 +559,8 @@ def _explain(a: Analysis, races_hint: str) -> str:
 <p><code>TRIMP = Σ minutos × x × {fmt(m.a, 2)}·e^({fmt(m.b, 2)}·x)</code>, con
 <code>x = (FC − {fmt(m.hr_rest, 0)}) / ({fmt(m.hr_max, 0)} − {fmt(m.hr_rest, 0)})</code>, sumado muestra a muestra.</p>
 <p>FC máxima {fmt(m.hr_max, 0)} ({source}), FC de reposo {fmt(m.hr_rest, 0)} y coeficientes de Banister
-para {who}. Dominio <b>Fuerza</b>: fuerza y HIIT. Todo lo demás es <b>Aeróbico</b>.</p></section>
+para {who}. Dominio <b>Fuerza</b>: fuerza, HIIT y lo anotado en Hevy. Todo lo demás es <b>Aeróbico</b>.</p></section>
+{_explain_gym(a)}
 <section><h3>Fitness, Fatiga y Frescura (modelo de Banister)</h3>
 <p><code>Fit = Fit₋₁ + (TRIMP − Fit₋₁) / {load.CTL_DAYS}</code> ·
 <code>Fat = Fat₋₁ + (TRIMP − Fat₋₁) / {load.ATL_DAYS}</code> · <code>Frescura = Fit − Fat</code>.</p>
@@ -492,8 +598,26 @@ rápidos ~93%, los más lentos ~79%). El <b>desacople</b> compara latidos por me
 de cada fondo de 1 hora o más, sin los primeros 10 minutos.</p></section>
 <section><h3>Carreras</h3>
 <p>Las líneas punteadas marcan carreras: las que marcaste como «Carrera» en Garmin y {races_hint}.</p></section>
-{_studies()}
+{_studies(bool(a.gym))}
 </div>"""
+
+
+def _explain_gym(a: Analysis) -> str:
+    if not a.gym:
+        return ""
+    typical = gym.typical_rpe(a.gym)
+    return f"""<section><h3>Gimnasio con Hevy</h3>
+<p>En las pesas el pulso sube poco aunque llegues al fallo, así que la carga de cada sesión anotada en Hevy se calcula
+con tu esfuerzo (método del esfuerzo de la sesión): <code>esfuerzo = RPE promedio de tus series efectivas</code>, sin
+calentamiento ni cardio. Una serie sin RPE vale 10 si la marcaste «al fallo» o «drop set» y, si no, tu RPE habitual
+({fmt(typical, 1)}). Ese esfuerzo se lleva a la escala del pulso con la tabla de intensidades del ACSM,
+<code>x = (esfuerzo + 3) / 13</code>, y entra a la misma fórmula del TRIMP: <code>carga = minutos × x ×
+{fmt(a.model.a, 2)}·e^({fmt(a.model.b, 2)}·x)</code>. Se usa la mayor entre esta carga y la de tu pulso.</p>
+<p>Cada entrenamiento de Hevy se une a la sesión del reloj que comparte al menos la mitad de su horario y usa la
+duración del reloj; si no hay ninguna, cuenta solo, con su propia duración (hasta 3 horas). Las sesiones de fuerza del
+reloj que no anotaste usan tu carga típica por minuto en Hevy.</p>
+<p><b>Series duras</b>: series efectivas con RPE 7 o más (hasta 3 repeticiones en reserva) o sin RPE anotado.
+<b>1RM estimado</b> = peso × (1 + repeticiones / 30), con 1 a 12 repeticiones.</p></section>"""
 
 
 def _tables(a: Analysis) -> str:
@@ -582,6 +706,7 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
 {form}
 {_recovery(a, built)}
 {_training(a, built)}
+{_gym(a, built)}
 {_performance(a, built)}
 <details class="group garmin" data-lazy-group><summary><h2>¿Cuadra con Garmin?</h2>
 <p>Garmin calcula su carga con otro método, así que importa que se muevan juntas, no que valgan lo mismo.</p></summary>

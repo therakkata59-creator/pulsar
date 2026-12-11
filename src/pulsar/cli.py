@@ -8,6 +8,7 @@ con ``--perfil`` (su id o su nombre).
 from __future__ import annotations
 
 import argparse
+import getpass
 import os
 import secrets
 import shutil
@@ -25,7 +26,7 @@ from garminconnect import (
     GarminConnectTooManyRequestsError,
 )
 
-from . import __version__, analysis, dashboard, db, garmin, lock
+from . import __version__, analysis, dashboard, db, garmin, hevy, lock
 from .profiles import PLACEHOLDER_NAME, Profile, ProfileStore, masked_email, now_iso
 from .sync import SyncReport, rebuild, run_sync
 
@@ -251,6 +252,7 @@ def _sync(args: argparse.Namespace, session: Any, store: ProfileStore, profile: 
         )
         store.update(profile.id, last_sync=now_iso(), last_status="ok" if not report.errors else "ok con avisos")
         _print_report(report)
+        _sync_hevy(conn, store.token_dir(profile.id))
         _out()
         _print_status(conn)
         return 0
@@ -333,6 +335,9 @@ def cmd_status(args: argparse.Namespace) -> int:
     conn = db.connect(path)
     try:
         _print_status(conn)
+        status = hevy.status(conn, store.token_dir(profile.id))
+        if status.connected or status.workouts:
+            _out(_hevy_line(status))
     finally:
         conn.close()
     return 0
@@ -427,6 +432,132 @@ def cmd_race(args: argparse.Namespace) -> int:
         conn.close()
 
 
+# ------------------------------------------------------------------- hevy
+# Escrito por Matías Hernán
+
+
+def _plural(count: int, word: str) -> str:
+    return f"{count} {word}{'s' if count != 1 else ''}"
+
+
+def _hevy_line(status: hevy.Status) -> str:
+    if status.connected:
+        how = "conectado con tu llave (se actualiza con cada sync)"
+    elif status.source == "api":
+        how = "sin llave (se guardó lo que ya se había traído)"
+    else:
+        how = "importado del archivo"
+    span = f" ({status.first} a {status.last})" if status.first and status.last else ""
+    problem = f"\n  Aviso: {status.problem}" if status.problem else ""
+    return f"Hevy: {how}, {_plural(status.workouts, 'entrenamiento')}{span}.{problem}"
+
+
+def _hevy_progress(done: int, total: int) -> None:
+    if total and (done == total or done % 50 == 0):
+        _out(f"  Hevy: {done} de {total} entrenamientos")
+
+
+def _sync_hevy(conn: sqlite3.Connection, token_dir: Path) -> None:
+    """Después de Garmin, lo nuevo de Hevy (solo si el perfil tiene llave)."""
+    if not hevy.has_key(token_dir):
+        return
+    result, problem = hevy.sync_with_key(conn, token_dir, transport=hevy.urllib_transport, progress=_hevy_progress)
+    if problem:
+        _out(f"  Hevy: {problem}")
+    elif result is not None:
+        _out(f"  Hevy: {_plural(result.new, 'entrenamiento nuevo')}" if result.new else "  Hevy: al día")
+
+
+def _hevy_status(conn: sqlite3.Connection, store: ProfileStore, profile: Profile) -> int:
+    status = hevy.status(conn, store.token_dir(profile.id))
+    if status.connected or status.workouts:
+        _out(_hevy_line(status))
+        return 0
+    _out(f"«{profile.name}» todavía no tiene entrenamientos de Hevy. Dos formas de traerlos:")
+    _out(f"  Con Hevy Pro (se actualiza solo):  {_launcher()} hevy conectar{_flag(profile, store)}")
+    _out("     la llave se crea en hevy.com → Settings → Developer.")
+    _out(f"  Sin Pro (cuando quieras):           {_launcher()} hevy importar ARCHIVO.csv{_flag(profile, store)}")
+    _out("     el archivo sale de la app de Hevy: Perfil → Ajustes → Exportar e importar datos → Exportar entrenamientos.")
+    return 0
+
+
+def _hevy_connect(conn: sqlite3.Connection, store: ProfileStore, profile: Profile) -> int:
+    key = getpass.getpass("Pega tu llave de Hevy (no se verá mientras escribes) y presiona Enter: ")
+    _out("Probando la llave y trayendo tus entrenamientos…")
+    try:
+        result = hevy.connect(conn, store.token_dir(profile.id), key, transport=hevy.urllib_transport,
+                              progress=_hevy_progress)
+    except hevy.HevyError as exc:
+        _out(str(exc))
+        return 1
+    _out(f"Hevy conectado en «{profile.name}»: {_plural(result.new, 'entrenamiento')}. "
+         f"Desde ahora llegan solos con cada  {_launcher()} sync.")
+    return 0
+
+
+def _hevy_import(conn: sqlite3.Connection, args: argparse.Namespace) -> int:
+    if not args.archivo:
+        _out(f"Falta el archivo. Ejemplo:  {_launcher()} hevy importar \"C:\\Descargas\\workouts.csv\"")
+        return 2
+    path = Path(args.archivo).expanduser()
+    try:
+        data = path.read_bytes()
+    except OSError:
+        _out(f"No se pudo abrir «{path}». Revisa la ruta.")
+        return 1
+    try:
+        result = hevy.import_export(conn, hevy.decode_export(data))
+    except hevy.FileError as exc:
+        _out(str(exc))
+        return 1
+    from .app import import_message  # el mismo mensaje que la app
+
+    _out(import_message(result))
+    return 0
+
+
+def cmd_hevy(args: argparse.Namespace) -> int:
+    store = _store()
+    profile = _profile(store, args)
+    if profile is None:
+        return 1
+    path = store.db_path(profile.id)
+    token_dir = store.token_dir(profile.id)
+
+    def act() -> int:
+        conn = db.connect(path)
+        try:
+            if args.accion == "conectar":
+                return _hevy_connect(conn, store, profile)
+            if args.accion == "importar":
+                return _hevy_import(conn, args)
+            if args.accion == "actualizar":
+                if not hevy.has_key(token_dir):
+                    _out(f"«{profile.name}» no tiene llave de Hevy. Para conectarla:  {_launcher()} hevy conectar"
+                         f"{_flag(profile, store)}")
+                    return 1
+                _sync_hevy(conn, token_dir)
+                return 0
+            if args.accion == "desconectar":
+                had_key = hevy.has_key(token_dir)
+                hevy.disconnect(conn, token_dir, forget=args.borrar)
+                if args.borrar:
+                    _out(f"Listo: {hevy.forgotten_message(had_key)}")
+                elif had_key:
+                    _out("Listo: se quitó la llave. Lo que ya se trajo de Hevy se mantiene.")
+                else:
+                    _out("Este perfil no tenía llave de Hevy. Para borrar lo importado:  "
+                         f"{_launcher()} hevy desconectar --borrar{_flag(profile, store)}")
+                return 0
+            return _hevy_status(conn, store, profile)
+        finally:
+            conn.close()
+
+    if args.accion in (None, "estado"):
+        return act()
+    return _with_db_lock(path, act)
+
+
 def cmd_app(args: argparse.Namespace) -> int:
     from .app import serve  # importa el servidor solo cuando se usa
 
@@ -502,6 +633,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("nombre", nargs="?", help="nombre (por defecto, el de la actividad de ese día)")
     p.add_argument("--borrar", action="store_true", help="desmarcar la carrera de esa fecha")
     p.set_defaults(func=cmd_race)
+
+    p = sub.add_parser("hevy", parents=[profile_arg], help="traer tus entrenamientos de gimnasio de Hevy")
+    p.add_argument("accion", nargs="?", choices=("estado", "conectar", "importar", "actualizar", "desconectar"),
+                   help="conectar (llave de Hevy Pro), importar ARCHIVO (sin Pro), actualizar, desconectar o estado")
+    p.add_argument("archivo", nargs="?", metavar="ARCHIVO", help="el .csv exportado desde la app de Hevy (para importar)")
+    p.add_argument("--borrar", action="store_true", help="al desconectar, borrar también los entrenamientos de Hevy")
+    p.set_defaults(func=cmd_hevy)
 
     p = sub.add_parser("nube", help="dejar Pulsar en tu GitHub para usarlo desde el iPhone (o actualizarlo)")
     p.add_argument("accion", nargs="?", choices=("instalar", "ejecutar"), default="instalar",

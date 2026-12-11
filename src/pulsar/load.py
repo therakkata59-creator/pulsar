@@ -58,7 +58,10 @@ class HeartRateModel:
 
     def per_minute(self, hr: float) -> float:
         """TRIMP que suma un minuto a esa FC."""
-        x = self.reserve(hr)
+        return self.per_reserve(self.reserve(hr))
+
+    def per_reserve(self, x: float) -> float:
+        """TRIMP que suma un minuto a esa fracción de la FC de reserva."""
         return x * self.a * math.exp(self.b * x)
 
 

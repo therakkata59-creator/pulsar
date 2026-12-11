@@ -37,7 +37,8 @@ from garminconnect import (
     GarminConnectTooManyRequestsError,
 )
 
-from . import __version__, analysis, dashboard, db, garmin, lock, ui
+from . import __version__, analysis, dashboard, db, garmin, hevy, lock, ui
+from .formats import fmt_short
 from .profiles import PLACEHOLDER_NAME, Profile, ProfileStore, masked_email, now_iso
 from .sync import run_sync
 
@@ -49,9 +50,12 @@ STATIC = {"app.js": "text/javascript", "app.css": "text/css", "icono.svg": "imag
 LOGIN_TTL_S = 15 * 60
 AUTO_SYNC_AFTER = timedelta(hours=6)
 MAX_BODY = 64 * 1024
+MAX_UPLOAD = 40 * 1024 * 1024  # el archivo de Hevy con años de entrenamientos
 APP_RACES_HINT = "las que agregues con el botón <b>Carreras</b>"
 PROFILE_PAGE = re.compile(r"^/p/([a-z0-9-]{1,40})$")
-PROFILE_API = re.compile(r"^/api/perfiles/([a-z0-9-]{1,40})/(sync|nombre|eliminar|carreras|carreras/borrar)$")
+PROFILE_API = re.compile(
+    r"^/api/perfiles/([a-z0-9-]{1,40})/(sync|nombre|eliminar|carreras|carreras/borrar|hevy/llave|hevy/archivo|"
+    r"hevy/desconectar)$")
 CSP = (
     "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
     "img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; "
@@ -64,8 +68,9 @@ PHASES = {  # fase de la sincronización -> (desde %, hasta %, texto)
     "actividades": (3, 8, "Buscando actividades nuevas"),
     "detalles": (8, 62, "Descargando el detalle de cada actividad"),
     "diarios": (62, 80, "Descargando sueño, VFC y datos diarios"),
-    "estado": (80, 97, "Descargando la carga diaria de Garmin"),
-    "ordenando": (97, 99, "Calculando tus métricas"),
+    "estado": (80, 95, "Descargando la carga diaria de Garmin"),
+    "ordenando": (95, 96, "Calculando tus métricas"),
+    "hevy": (96, 99, "Trayendo tus entrenamientos de Hevy"),
     "listo": (100, 100, "Listo"),
 }
 
@@ -81,6 +86,8 @@ class SyncJob:
     message: str = ""
     new_activities: int = 0
     warnings: int = 0
+    hevy_new: int = 0  # entrenamientos nuevos o cambiados en Hevy
+    hevy_problem: str = ""  # por qué no se pudo traer lo de Hevy ("" si anduvo o no usa Hevy)
     started: float = field(default_factory=time.time)
     finished: float | None = None
 
@@ -89,7 +96,7 @@ class SyncJob:
         fraction = min(done / total, 1.0) if total else 1.0
         self.phase = phase
         self.percent = max(self.percent, low + (high - low) * fraction)
-        self.detail = f"({done} de {total})" if phase in ("detalles", "estado") and total > 1 else ""
+        self.detail = f"({done} de {total})" if phase in ("detalles", "estado", "hevy") and total > 1 else ""
 
     def log(self, text: str) -> None:
         log.info("[%s] %s", self.profile_id, text.strip())
@@ -99,6 +106,7 @@ class SyncJob:
             "state": self.state, "phase": self.phase, "label": PHASES.get(self.phase, (0, 0, ""))[2],
             "detail": self.detail, "percent": round(self.percent), "message": self.message,
             "first": self.first, "new_activities": self.new_activities, "warnings": self.warnings,
+            "hevy_new": self.hevy_new, "hevy": self.hevy_problem,
         }
 
 
@@ -117,8 +125,12 @@ class App:
         garmin_factory: Callable[..., Any] = Garmin,
         session_opener: Callable[[Path], Any] = garmin.open_session,
         delay: float = 0.3,
+        hevy_transport: hevy.Transport = hevy.urllib_transport,
+        hevy_sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self.store = store
+        self.hevy_transport = hevy_transport
+        self.hevy_sleep = hevy_sleep
         self.secret = secrets.token_urlsafe(32)
         self.garmin_factory = garmin_factory
         self.session_opener = session_opener
@@ -255,38 +267,68 @@ class App:
         identity = self._identity.pop(pid, None)
         if identity is not None:
             identity.join(timeout=60)  # que no usen la misma sesión a la vez
+        state, message = "done", ""
         try:
-            session = self.session_opener(store.token_dir(pid))
-            self._remember_identity(pid, session)
-            db_file = store.db_path(pid)
-            with lock.exclusive(lock.lock_path(db_file)):
-                conn = db.connect(db_file)
-                try:
-                    api = garmin.GarminApi(session, delay=self.delay, log=job.log)
-                    report = run_sync(conn, api, log=job.log, progress=job.progress)
-                finally:
-                    conn.close()
-            job.new_activities = report.activities_new
-            job.warnings = len(report.errors)
-            store.update(pid, last_sync=now_iso(), last_status="ok" if not report.errors else "ok con avisos")
-            job.phase, job.percent, job.detail, job.state = "listo", 100.0, "", "done"
-        except lock.AlreadyRunning:
-            job.state, job.message = "error", "Este perfil ya se está actualizando en otra ventana. Espera a que termine."
-        except (garmin.NotLoggedIn, GarminConnectAuthenticationError):
-            job.state, job.message = "login", "La sesión de Garmin de este perfil expiró. Vuelve a ingresar tu contraseña."
-        except GarminConnectTooManyRequestsError:
-            job.state, job.message = "error", ("Garmin está limitando las consultas. Lo descargado quedó guardado; "
-                                               "prueba de nuevo en unos minutos.")
-        except GarminConnectConnectionError:
-            job.state, job.message = "error", "No se pudo conectar con Garmin. Revisa tu conexión y vuelve a intentar."
-        except Exception as exc:
-            log.exception("Error al sincronizar el perfil %s", pid)
-            job.state, job.message = "error", (f"Algo falló al actualizar ({type(exc).__name__}). "
-                                               "Lo descargado quedó guardado.")
+            try:
+                session = self.session_opener(store.token_dir(pid))
+                self._remember_identity(pid, session)
+                db_file = store.db_path(pid)
+                with lock.exclusive(lock.lock_path(db_file)):
+                    conn = db.connect(db_file)
+                    try:
+                        api = garmin.GarminApi(session, delay=self.delay, log=job.log)
+                        report = run_sync(conn, api, log=job.log, progress=job.progress)
+                    finally:
+                        conn.close()
+                job.new_activities = report.activities_new
+                job.warnings = len(report.errors)
+                store.update(pid, last_sync=now_iso(), last_status="ok" if not report.errors else "ok con avisos")
+            except lock.AlreadyRunning:
+                job.state, job.message = "error", "Este perfil ya se está actualizando en otra ventana. Espera a que termine."
+                return
+            except (garmin.NotLoggedIn, GarminConnectAuthenticationError):
+                state, message = "login", "La sesión de Garmin de este perfil expiró. Vuelve a ingresar tu contraseña."
+            except GarminConnectTooManyRequestsError:
+                state, message = "error", ("Garmin está limitando las consultas. Lo descargado quedó guardado; "
+                                           "prueba de nuevo en unos minutos.")
+            except GarminConnectConnectionError:
+                state, message = "error", "No se pudo conectar con Garmin. Revisa tu conexión y vuelve a intentar."
+            except Exception as exc:
+                log.exception("Error al sincronizar el perfil %s", pid)
+                state, message = "error", (f"Algo falló al actualizar ({type(exc).__name__}). "
+                                           "Lo descargado quedó guardado.")
+            self._sync_hevy(job)  # Hevy va aparte: aunque Garmin falle, trae lo nuevo del gimnasio
+            if state == "done":
+                job.phase, job.percent, job.detail = "listo", 100.0, ""
+            job.state, job.message = state, message
         finally:
             job.finished = time.time()
             with self._lock:
                 self._cache.pop(pid, None)
+
+    def _sync_hevy(self, job: SyncJob) -> None:
+        """Si el perfil conectó su llave de Hevy, trae lo nuevo. Un problema queda como aviso, no como error."""
+        token_dir, db_file = self.store.token_dir(job.profile_id), self.store.db_path(job.profile_id)
+        if not hevy.has_key(token_dir) or not db_file.exists():
+            return
+        job.progress("hevy", 0, 1)
+        try:
+            with lock.exclusive(lock.lock_path(db_file)):
+                conn = db.connect(db_file)
+                try:
+                    result, problem = hevy.sync_with_key(
+                        conn, token_dir, transport=self.hevy_transport, sleep=self.hevy_sleep,
+                        progress=lambda done, total: job.progress("hevy", done, total))
+                finally:
+                    conn.close()
+        except lock.AlreadyRunning:
+            result, problem = None, "Hevy no se actualizó: el perfil está ocupado en otra ventana."
+        except Exception as exc:
+            log.exception("Error al traer Hevy del perfil %s", job.profile_id)
+            result, problem = None, f"Algo falló al traer tus entrenamientos de Hevy ({type(exc).__name__})."
+        if result is not None:
+            job.hevy_new = result.changed
+        job.hevy_problem = problem
 
     # ----------------------------------------------------------- páginas
 
@@ -347,6 +389,7 @@ class App:
         return ui.profile_page(
             token=self.secret, profiles=store.list(), profile=store.get(profile.id) or profile, parts=parts,
             has_session=has_session, running=running, races=self.races(profile.id), data=data,
+            hevy_status=self.hevy_status(profile.id),
         )
 
     # -------------------------------------------------------- acciones
@@ -392,6 +435,73 @@ class App:
             conn.close()
         return {"status": "ok"}
 
+    # -------------------------------------------------------------- Hevy
+
+    def hevy_status(self, profile_id: str) -> hevy.Status:
+        token_dir, path = self.store.token_dir(profile_id), self.store.db_path(profile_id)
+        if not path.exists():
+            return hevy.Status(hevy.has_key(token_dir), 0, None, None, None, None, None, "")
+        conn = db.connect(path)
+        try:
+            return hevy.status(conn, token_dir)
+        finally:
+            conn.close()
+
+    def _with_db(self, profile_id: str, work: Callable[[Any], dict[str, Any]]) -> dict[str, Any]:
+        """Hace ``work(conn)`` con la base del perfil tomada, para no chocar con una actualización."""
+        job = self.job(profile_id)
+        if job and job.state == "running":
+            return {"status": "error", "message": "Espera a que termine la actualización y vuelve a intentar."}
+        db_file = self.store.db_path(profile_id)
+        try:
+            with lock.exclusive(lock.lock_path(db_file)):
+                conn = db.connect(db_file)
+                try:
+                    return work(conn)
+                finally:
+                    conn.close()
+        except lock.AlreadyRunning:
+            return {"status": "error", "message": "Este perfil se está actualizando en otra ventana. Espera a que termine."}
+        finally:
+            with self._lock:
+                self._cache.pop(profile_id, None)
+
+    def hevy_connect(self, profile_id: str, key: str) -> dict[str, Any]:
+        token_dir = self.store.token_dir(profile_id)
+
+        def work(conn: Any) -> dict[str, Any]:
+            try:
+                hevy.connect(conn, token_dir, key, transport=self.hevy_transport, sleep=self.hevy_sleep)
+            except hevy.HevyError as exc:
+                return {"status": "error", "message": str(exc)}
+            total = hevy.status(conn, token_dir).workouts
+            log.info("Hevy conectado para el perfil %s", profile_id)  # nunca la llave
+            return {"status": "ok", "message": f"Hevy conectado: {total} entrenamiento{'s' if total != 1 else ''}. "
+                                               "Desde ahora se actualiza solo."}
+
+        return self._with_db(profile_id, work)
+
+    def hevy_import(self, profile_id: str, text: str) -> dict[str, Any]:
+        def work(conn: Any) -> dict[str, Any]:
+            try:
+                result = hevy.import_export(conn, text)
+            except hevy.FileError as exc:
+                return {"status": "error", "message": str(exc)}
+            return {"status": "ok", "message": import_message(result)}
+
+        return self._with_db(profile_id, work)
+
+    def hevy_disconnect(self, profile_id: str, forget: bool) -> dict[str, Any]:
+        token_dir = self.store.token_dir(profile_id)
+
+        def work(conn: Any) -> dict[str, Any]:
+            had_key = hevy.has_key(token_dir)
+            hevy.disconnect(conn, token_dir, forget=forget)
+            return {"status": "ok", "message": f"Listo: {hevy.forgotten_message(had_key)}" if forget
+                    else "Listo: Pulsar ya no trae lo nuevo de Hevy. Lo que ya estaba se mantiene."}
+
+        return self._with_db(profile_id, work)
+
     def remove_race(self, profile_id: str, day: str) -> dict[str, Any]:
         conn = db.connect(self.store.db_path(profile_id))
         try:
@@ -399,6 +509,19 @@ class App:
         finally:
             conn.close()
         return {"status": "ok" if removed else "error", "message": "" if removed else "Esa carrera no estaba marcada."}
+
+
+def import_message(result: hevy.ImportResult) -> str:
+    """«Listo: 164 entrenamientos de Hevy, del 3 ene 2025 al 9 dic.»"""
+    if not result.workouts:
+        return "Listo: todo lo del archivo ya estaba, traído con tu llave de Hevy."
+    today = date.today()
+    span = ""
+    if result.first and result.last:
+        span = (f", del {fmt_short(date.fromisoformat(result.first), today)} al "
+                f"{fmt_short(date.fromisoformat(result.last), today)}")
+    extra = f" ({result.skipped} ya estaban con tu llave)" if result.skipped else ""
+    return f"Listo: {result.workouts} entrenamiento{'s' if result.workouts != 1 else ''} de Hevy{span}{extra}."
 
 
 # ------------------------------------------------------------- servidor HTTP
@@ -480,12 +603,12 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return self.headers.get("Sec-Fetch-Site", "same-origin") in ("same-origin", "none")
 
-    def _body(self) -> dict[str, Any] | None:
+    def _body(self, limit: int = MAX_BODY) -> dict[str, Any] | None:
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             return None
-        if length < 0 or length > MAX_BODY:
+        if length < 0 or length > limit:
             return None
         try:
             data = json.loads(self.rfile.read(length) or b"{}")
@@ -541,9 +664,11 @@ class Handler(BaseHTTPRequestHandler):
     def _api(self, method: str, path: str) -> None:
         app = self.app
         if method == "POST":
-            body = self._body()
+            upload = path.endswith("/hevy/archivo")
+            body = self._body(MAX_UPLOAD if upload else MAX_BODY)
             if body is None:
-                return self._json({"status": "error", "message": "Pedido inválido."}, 400)
+                message = ("El archivo es demasiado grande (más de 40 MB)." if upload else "Pedido inválido.")
+                return self._json({"status": "error", "message": message}, 400)
         else:
             body = {}
         if path == "/api/login" and method == "POST":
@@ -573,6 +698,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(app.delete(profile_id))
         if action == "carreras":
             return self._json(app.add_race(profile_id, str(body.get("date") or ""), str(body.get("name") or "")))
+        if action == "hevy/llave":
+            return self._json(app.hevy_connect(profile_id, str(body.get("key") or "")))
+        if action == "hevy/archivo":
+            return self._json(app.hevy_import(profile_id, str(body.get("csv") or "")))
+        if action == "hevy/desconectar":
+            return self._json(app.hevy_disconnect(profile_id, bool(body.get("forget"))))
         return self._json(app.remove_race(profile_id, str(body.get("date") or "")))
 
 

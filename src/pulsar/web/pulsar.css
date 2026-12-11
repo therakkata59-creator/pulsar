@@ -188,6 +188,16 @@ details.group > summary p { color: var(--ink2); margin: 0 0 12px; }
 .rows .bar i { display: block; height: 100%; border-radius: 99px; background: var(--accent); }
 .rows .bar i.warn { background: var(--bad); }
 .rows b { font-variant-numeric: tabular-nums; min-width: 44px; text-align: right; }
+.list-card .sub { color: var(--ink2); font-size: 12.5px; margin: -4px 0 6px; }
+.rows .what small { display: block; color: var(--ink2); font-size: 12px; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; }
+.rows.lifts .what { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* series por músculo: la barra ocupa el ancho libre y la rayita marca la referencia */
+.rows.muscles .what { flex: none; width: 7.4em; }
+.rows.muscles .bar { flex: 1; width: auto; }
+.rows .bar.ref { position: relative; }
+.rows .bar.ref::after { content: ""; position: absolute; top: 0; bottom: 0; left: var(--ref); width: 2px;
+  margin-left: -1px; background: var(--ink); opacity: 0.45; }
 
 /* ------------------------------------------------------------- el día elegido */
 .daybar { display: flex; align-items: center; gap: 6px; padding: 6px; background: var(--surface);
@@ -239,6 +249,13 @@ details.group > summary p { color: var(--ink2); margin: 0 0 12px; }
   font-variant-numeric: tabular-nums; }
 .act-warn, .act-note { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; font-size: 12.5px; color: var(--ink2); }
 .act-warn { color: var(--ink); }
+/* los ejercicios de una sesión anotada en Hevy */
+.dc-acts .act-gym { list-style: none; margin: 8px 0 0; padding: 8px 0 0; border-top: 1px solid var(--grid);
+  display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; }
+.dc-acts .act-gym li { display: flex; justify-content: space-between; gap: 10px; background: none; border-radius: 0;
+  padding: 0; }
+.act-gym span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.act-gym small { color: var(--ink2); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* los entrenamientos como etiquetas, cuando «Tu día» va arriba de los gráficos (ver «pantallas medianas») */
 .dc-chips { display: none; gap: 6px; }
 .viz-root .act-chip { min-height: 0; margin: 0; border: 0; font: inherit; font-size: 13px; line-height: 18px;

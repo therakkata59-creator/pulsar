@@ -6,12 +6,14 @@ from __future__ import annotations
 import sqlite3
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from statistics import median
 
-from . import db, efficiency, load, states
+from . import db, efficiency, gym, load, states
 
 DEFAULT_HR_REST = 60.0
+HEVY_ONLY = "hevy"  # método de la carga: esfuerzo anotado en Hevy
+TYPICAL = "esfuerzo_tipico"  # sesión de fuerza del reloj sin Hevy: tu esfuerzo típico en Hevy
 
 
 @dataclass(frozen=True)
@@ -41,6 +43,8 @@ class ActivityMetrics:
     zones_s: tuple[float, ...] | None = None  # segundos en las zonas de pulso 1 a 5 de Garmin
     best: tuple[tuple[float, float], ...] = ()  # mejores esfuerzos: (metros, segundos)
     decoupling: float | None = None  # en fondos de 1 hora o más: cuánto se despegó el pulso, en %
+    gym: gym.Summary | None = None  # lo que anotaste en Hevy de esta sesión
+    start: str = ""  # hora local de inicio (AAAA-MM-DDTHH:MM:SS), para ordenar
 
 
 @dataclass(frozen=True)
@@ -92,6 +96,7 @@ class Analysis:
     hr_ref: float
     warmup_until: date
     wellness: dict[str, Wellness] = field(default_factory=dict)  # fecha ISO -> registro
+    gym: tuple[gym.GymWorkout, ...] = ()  # lo registrado en Hevy (vacío si no usa Hevy)
 
     @property
     def today(self) -> Day:
@@ -167,7 +172,7 @@ def _wellness(conn: sqlite3.Connection) -> dict[str, Wellness]:
 def analyze(conn: sqlite3.Connection, today: date | None = None) -> Analysis | None:
     """Calcula carga, Fitness/Fatiga/Frescura, fI y estados. None si no hay actividades."""
     rows = conn.execute(
-        f"""SELECT activity_id, date, name, type_key, duration_s, distance_m, avg_hr, garmin_load,
+        f"""SELECT activity_id, date, name, type_key, start_local, duration_s, distance_m, avg_hr, garmin_load,
                   hr_z1_s, hr_z2_s, hr_z3_s, hr_z4_s, hr_z5_s, {", ".join(f for f, _ in BEST_EFFORTS)}
            FROM activities WHERE date IS NOT NULL ORDER BY start_gmt"""
     ).fetchall()
@@ -177,19 +182,40 @@ def analyze(conn: sqlite3.Connection, today: date | None = None) -> Analysis | N
     model = load.HeartRateModel.for_athlete(athlete.hr_max, athlete.hr_rest, athlete.gender)
     samples = _samples_by_activity(conn)
 
+    # Gimnasio anotado en Hevy: cada entrenamiento se empareja con la sesión del reloj de ese horario.
+    workouts = gym.load_workouts(conn)
+    default_rpe = gym.typical_rpe(workouts)
+    timed = [(r["activity_id"], r["type_key"], _when(r["start_local"]), r["duration_s"]) for r in rows]
+    pairs = gym.match(workouts, [t for t in timed if t[2] is not None]) if workouts else {}  # type: ignore[misc]
+    by_activity = {activity_id: workout_id for workout_id, activity_id in pairs.items()}
+    by_id = {w.workout_id: w for w in workouts}
+    typical = gym.typical_per_minute(workouts, model, default_rpe)
+
     sessions: list[load.Session] = []
     raw_runs: list[tuple[int, date, float, float]] = []
-    partial: list[tuple[sqlite3.Row, float | None, str, tuple[float, float] | None, float | None]] = []
+    partial: list[tuple[sqlite3.Row, float | None, str, str, gym.Summary | None, tuple[float, float] | None,
+                        float | None]] = []
     for r in rows:
         series = samples.get(r["activity_id"], [])
         trimp, method = load.session_trimp(r["duration_s"], r["avg_hr"], [(s[0], s[1]) for s in series], model)
         domain = load.domain_of(r["type_key"])
+        workout = by_id.get(by_activity.get(r["activity_id"], ""))
+        summary = gym.summarize(workout) if workout else None
+        effort = gym.session_effort(workout, default_rpe) if workout else None
+        if workout and effort is not None:  # gimnasio con Hevy: cuenta tu esfuerzo, no solo tu pulso
+            minutes = (r["duration_s"] or 0) / 60 or workout.minutes
+            trimp, method = max((trimp, method), (gym.effort_load(minutes, effort, model), HEVY_ONLY),
+                                key=lambda pair: pair[0] or 0.0)
+            domain = load.STRENGTH
+        elif typical is not None and r["type_key"] in gym.GYM_TYPES and r["duration_s"]:
+            trimp, method = max((trimp, method), (typical * r["duration_s"] / 60, TYPICAL),
+                                key=lambda pair: pair[0] or 0.0)
         sessions.append(load.Session(r["date"], domain, trimp))
         outdoor = r["type_key"] in efficiency.EFFICIENCY_TYPES
         run = efficiency.run_efficiency(series, athlete.hr_rest) if outdoor else None
         if run:
             raw_runs.append((r["activity_id"], date.fromisoformat(r["date"]), run[0], run[1]))
-        partial.append((r, trimp, method, run, efficiency.decoupling(series) if outdoor else None))
+        partial.append((r, trimp, method, domain, summary, run, efficiency.decoupling(series) if outdoor else None))
 
     runs, slope, hr_ref = efficiency.adjust_for_intensity(raw_runs)
     adjusted = {run.activity_id: run.ef_adj for run in runs}
@@ -199,7 +225,7 @@ def analyze(conn: sqlite3.Connection, today: date | None = None) -> Analysis | N
             date=r["date"],
             name=r["name"] or "",
             type_key=r["type_key"] or "",
-            domain=load.domain_of(r["type_key"]),
+            domain=domain,
             duration_s=r["duration_s"],
             distance_m=r["distance_m"],
             avg_hr=r["avg_hr"],
@@ -211,12 +237,27 @@ def analyze(conn: sqlite3.Connection, today: date | None = None) -> Analysis | N
             zones_s=_zones(r),
             best=tuple((meters, float(r[f])) for f, meters in BEST_EFFORTS if r[f] and r[f] > 0),
             decoupling=drift,
+            gym=summary,
+            start=(_when(r["start_local"]) or datetime.fromisoformat(r["date"])).isoformat(),
         )
-        for r, trimp, method, run, drift in partial
+        for r, trimp, method, domain, summary, run, drift in partial
     ]
+    # lo anotado en Hevy sin una sesión del reloj al mismo tiempo también es entrenamiento
+    matched = set(by_activity.values())
+    for n, w in enumerate((w for w in workouts if w.workout_id not in matched), 1):
+        effort = gym.session_effort(w, default_rpe)
+        trimp = gym.effort_load(w.minutes, effort, model) if effort is not None else None
+        sessions.append(load.Session(w.date, load.STRENGTH, trimp))
+        activities.append(ActivityMetrics(
+            activity_id=-n, date=w.date, name=w.title or "Gimnasio", type_key="strength_training",
+            domain=load.STRENGTH, duration_s=w.minutes * 60, distance_m=None, avg_hr=None, trimp=trimp,
+            method=HEVY_ONLY, garmin_load=None, ef=None, ef_adj=None, gym=gym.summarize(w), start=w.start.isoformat(),
+        ))
+    activities.sort(key=lambda x: (x.date, x.start))
 
-    start = min(date.fromisoformat(r["date"]) for r in rows)
-    end = max([today or date.today(), *(date.fromisoformat(r["date"]) for r in rows)])
+    dates = [date.fromisoformat(r["date"]) for r in rows] + [date.fromisoformat(w.date) for w in workouts]
+    start = min(dates)
+    end = max([today or date.today(), *dates])
     days = load.day_range(start, end)
     loads = load.daily_loads(sessions, days)
     total = load.load_series(loads["total"])
@@ -265,7 +306,15 @@ def analyze(conn: sqlite3.Connection, today: date | None = None) -> Analysis | N
         hr_ref=hr_ref,
         warmup_until=start + timedelta(days=load.CTL_DAYS - 1),
         wellness=_wellness(conn),
+        gym=tuple(workouts),
     )
+
+
+def _when(text: str | None) -> datetime | None:
+    try:
+        return datetime.fromisoformat(text) if text else None
+    except ValueError:
+        return None
 
 
 def _zones(r: sqlite3.Row) -> tuple[float, ...] | None:

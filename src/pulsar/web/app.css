@@ -135,6 +135,15 @@ dialog.dlg::backdrop { background: rgba(0, 0, 0, 0.4); backdrop-filter: blur(3px
 .race-add label { margin: 0; }
 .race-add .grow { flex: 1; min-width: 200px; }
 .race-add button { margin-bottom: 1px; }
+/* Hevy: dos formas de traer el gimnasio, una debajo de la otra */
+dialog.dlg .muted.small { font-size: 13px; line-height: 1.45; margin: 0 0 10px; }
+.hevy-state { background: var(--surface2, var(--hover)); border-radius: 12px; padding: 10px 14px; margin: 0 0 6px; }
+.hevy-state p { margin: 0; font-size: 14px; line-height: 1.45; }
+.hevy-problem { color: var(--bad); margin-top: 4px !important; }
+.hevy-way { border-top: 1px solid var(--grid); padding-top: 14px; margin-top: 14px; }
+.hevy-way h3 { font-size: 15px; margin: 0 0 4px; }
+.row-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.app button.danger-soft { color: var(--bad); }
 
 /* ----------------------------------------------------------------- bienvenida */
 .welcome { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -162,3 +171,8 @@ dialog.dlg::backdrop { background: rgba(0, 0, 0, 0.4); backdrop-filter: blur(3px
   .progress .bar { transition: none; }
   .spinner, .app button.is-busy svg { animation-duration: 3s; }
 }
+/* el botón «elegir archivo» con el mismo aspecto que los demás (Escrito por Matías Hernán) */
+.hevy-way input[type="file"] { font: inherit; font-size: 13.5px; color: var(--ink2); max-width: 100%; }
+.hevy-way input[type="file"]::file-selector-button { font: inherit; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--border); border-radius: 10px; padding: 7px 12px; margin-right: 10px; cursor: pointer; }
+.hevy-way input[type="file"]::file-selector-button:hover { background: var(--hover); }

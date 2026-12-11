@@ -7,6 +7,8 @@ Tiene dos capas:
     pierde nada y se puede reinterpretar sin volver a descargar.
   * normalizada: tablas con columnas claras para el análisis
     (``activities``, ``activity_samples``, ``daily``, ``athlete``).
+  * gimnasio: lo registrado en Hevy, serie por serie (``hevy_workouts``, ``hevy_sets``,
+    ``hevy_templates``).
 """
 
 from __future__ import annotations
@@ -18,7 +20,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3  # 3: entrenamientos de Hevy
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -170,6 +172,46 @@ CREATE TABLE IF NOT EXISTS races (
     date       TEXT PRIMARY KEY,
     name       TEXT NOT NULL,
     created_at TEXT NOT NULL
+);
+
+-- Gimnasio registrado en Hevy: por su API (con la llave de Hevy Pro) o importado de su archivo.
+CREATE TABLE IF NOT EXISTS hevy_workouts (
+    workout_id  TEXT PRIMARY KEY,            -- id de Hevy; los del archivo: "archivo-" + huella
+    title       TEXT,
+    date        TEXT NOT NULL,               -- día local AAAA-MM-DD
+    start_local TEXT NOT NULL,               -- AAAA-MM-DDTHH:MM:SS, hora local
+    end_local   TEXT,
+    start_utc   TEXT,                        -- solo los que llegan por la API
+    source      TEXT NOT NULL,               -- api | archivo
+    updated_at  TEXT,
+    synced_at   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_hevy_start ON hevy_workouts(start_local);
+
+CREATE TABLE IF NOT EXISTS hevy_sets (
+    workout_id   TEXT NOT NULL REFERENCES hevy_workouts(workout_id) ON DELETE CASCADE,
+    exercise_idx INTEGER NOT NULL,
+    set_idx      INTEGER NOT NULL,
+    exercise     TEXT NOT NULL,
+    template_id  TEXT,
+    set_type     TEXT NOT NULL,              -- normal | warmup | failure | dropset
+    weight_kg    REAL,
+    reps         REAL,
+    distance_m   REAL,
+    duration_s   REAL,
+    rpe          REAL,
+    PRIMARY KEY (workout_id, exercise_idx, set_idx)
+) WITHOUT ROWID;
+
+-- Ejercicios de Hevy: su grupo muscular (lo da la API; sin ella se deduce del nombre).
+CREATE TABLE IF NOT EXISTS hevy_templates (
+    template_id TEXT PRIMARY KEY,
+    title       TEXT,
+    kind        TEXT,
+    muscle      TEXT,
+    secondary   TEXT,                        -- JSON: lista de grupos secundarios
+    equipment   TEXT,
+    is_custom   INTEGER NOT NULL DEFAULT 0
 );
 """
 

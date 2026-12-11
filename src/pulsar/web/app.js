@@ -1,5 +1,5 @@
 // Escrito por Matías Hernán
-// Comportamiento de la app: login (con código de verificación), perfiles, sincronización y carreras.
+// Comportamiento de la app: login (con código de verificación), perfiles, sincronización, carreras y Hevy.
 "use strict";
 (() => {
   const token = document.querySelector('meta[name="pulsar-token"]')?.content || "";
@@ -46,13 +46,13 @@
   }
 
   let toastTimer = null;
-  function toast(message) {
+  function toast(message, ms = 3500) {
     const element = $("#toast");
     if (!element) return;
     element.textContent = message;
     element.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { element.hidden = true; }, 3500);
+    toastTimer = setTimeout(() => { element.hidden = true; }, ms);
   }
 
   // ------------------------------------------------------------------ diálogos
@@ -201,8 +201,9 @@
       return;
     }
     setSyncing(false);
+    if (job.hevy) toast(job.hevy, 9000);  // Hevy no pudo: aviso, aunque Garmin haya andado
     if (job.state === "done") {
-      if (job.first || job.new_activities > 0) {
+      if (job.first || job.new_activities > 0 || job.hevy_new > 0) {
         status.textContent = "Listo, cargando…";
         if (first) paintProgress(first, job); else paintProgress(banner, job);
         location.reload();
@@ -212,7 +213,7 @@
       status.textContent = "Actualizado recién";
       const when = $(".profile.active small");
       if (when) when.textContent = "recién";
-      toast(job.warnings ? "Al día (con algunos avisos de Garmin)" : "Todo al día");
+      if (!job.hevy) toast(job.warnings ? "Al día (con algunos avisos de Garmin)" : "Todo al día");
       return;
     }
     // error o sesión vencida: el aviso va en la franja de arriba
@@ -311,5 +312,63 @@
     const result = await api(`${base}/carreras/borrar`, {date: button.dataset.raceDelete});
     if (result.ok) location.reload();
     else showError($(".form-error", racesDialog), result.message);
+  }));
+
+  // -------------------------------------------------------------------- Hevy
+  const hevyDialog = $("#dlg-hevy");
+  const hevyError = hevyDialog ? $(".form-error", hevyDialog) : null;
+  $$("[data-action=hevy]").forEach(button => button.addEventListener("click", () => {
+    showError(hevyError, "");
+    hevyDialog.showModal();
+  }));
+
+  async function hevyAction(button, text, path, body) {
+    showError(hevyError, "");
+    busy(button, true, text);
+    const result = await api(`${base}/hevy/${path}`, body);
+    if (result.ok) {
+      hevyDialog.close();
+      toast(result.message || "Listo", 6000);
+      setTimeout(() => location.reload(), 900);
+      return;
+    }
+    busy(button, false);
+    showError(hevyError, result.message || "No se pudo.");
+  }
+
+  $("form[data-hevy-key]")?.addEventListener("submit", event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const key = form.key.value.trim();
+    if (!key) return showError(hevyError, "Pega tu llave de Hevy.");
+    form.key.value = "";  // la llave no queda en la página
+    hevyAction($("button[type=submit]", form), "Conectando… (la primera vez trae todo tu historial)", "llave", {key});
+  });
+
+  $("form[data-hevy-file]")?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const file = form.file.files[0];
+    if (!file) return showError(hevyError, "Elige el archivo que exportaste de Hevy.");
+    if (file.size > 40 * 1024 * 1024) return showError(hevyError, "El archivo es demasiado grande (más de 40 MB).");
+    let csv;
+    try { csv = await file.text(); } catch (e) { return showError(hevyError, "No se pudo leer el archivo."); }
+    hevyAction($("button[type=submit]", form), "Importando…", "archivo", {csv});
+  });
+
+  $$("[data-hevy-off]").forEach(button => button.addEventListener("click", () => {
+    const forget = button.dataset.hevyOff === "forget";
+    if (forget && button.getAttribute("data-armed") !== "1") {  // borrar pide un segundo toque
+      const idle = button.textContent;
+      button.setAttribute("data-armed", "1");
+      button.textContent = "Toca de nuevo para borrar";
+      setTimeout(() => {
+        if (button.disabled) return;
+        button.setAttribute("data-armed", "0");
+        button.textContent = idle;
+      }, 4000);
+      return;
+    }
+    hevyAction(button, forget ? "Borrando…" : "Quitando…", "desconectar", {forget});
   }));
 })();
