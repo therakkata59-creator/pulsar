@@ -82,6 +82,7 @@ html, body { margin: 0; }
 .howto ol { margin: 8px 0 12px; padding-left: 22px; }
 .howto li { margin: 0 0 7px; }
 .howto code { font-size: 12.5px; }
+.today-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; flex: none; }
 .today .howto-open { display: none; }
 .guia-vista .howto { display: none; }
 .guia-vista .today .howto-open { display: inline-block; }
@@ -195,6 +196,40 @@ details.group > summary p { color: var(--ink2); margin: 0 0 12px; }
 /* series por músculo: la barra ocupa el ancho libre y la rayita marca la referencia */
 .rows.muscles .what { flex: none; width: 7.4em; }
 .rows.muscles .bar { flex: 1; width: auto; }
+.muscle-tips { margin: 12px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.45;
+  display: flex; flex-direction: column; gap: 5px; }
+
+/* «Tu próxima sesión»: eliges la rutina y ves qué hacer en cada ejercicio */
+.plan-card { margin: 0 0 14px; }
+.plan-head { display: flex; gap: 14px; justify-content: space-between; align-items: flex-start; }
+.plan-head h3 { font-size: 17px; margin: 0 0 4px; }
+.plan-head .sub { margin: 0; max-width: 60ch; }
+.plan-pick { display: flex; flex-direction: column; gap: 4px; flex: none; color: var(--ink2); font-size: 12px; }
+.plan-pick select { font: inherit; font-size: 14px; color: var(--ink); background: var(--surface2);
+  border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; min-width: 230px; max-width: 340px;
+  cursor: pointer; }
+.plan-ready { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; padding: 9px 12px; border-radius: 12px;
+  background: var(--surface2); font-size: 13.5px; line-height: 1.4; }
+.plan-ready .swatch { flex: none; }
+.plan-meta { color: var(--ink2); font-size: 12.5px; margin: 12px 0 8px; }
+.plan-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.plan-list .ex { background: var(--surface2); border-radius: 14px; padding: 11px 13px 10px; }
+.ex-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.ex-top b { font-size: 14.5px; min-width: 0; }
+.ex-tag { flex: none; font-size: 12px; font-weight: 650; white-space: nowrap; padding: 3px 9px; border-radius: 999px;
+  background: var(--surface); color: var(--ink); }
+.ex-tag.up { color: var(--good); }
+.ex-tag.down { color: var(--accent); }  /* bajar o retomar es un ajuste, no un error */
+.ex-plan { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 6px 0 0; }
+.ex-plan strong { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.ex-plan span { color: var(--ink2); font-size: 12.5px; }
+.ex-why { margin: 4px 0 0; font-size: 13px; line-height: 1.45; }
+.ex-note { margin: 5px 0 0; padding-left: 9px; border-left: 2px solid var(--accent); font-size: 12.5px; line-height: 1.4; }
+.ex-last { margin: 7px 0 0; color: var(--ink2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.ex-hist { display: flex; align-items: center; gap: 8px; margin-top: 3px; color: var(--ink2); font-size: 12px;
+  line-height: 1.35; }
+.ex-hist .spark { width: 64px; height: 20px; flex: none; margin: 0; padding: 0; }
+.plan-muscles { color: var(--ink2); font-size: 12.5px; margin: 10px 0 0; }
 .rows .bar.ref { position: relative; }
 .rows .bar.ref::after { content: ""; position: absolute; top: 0; bottom: 0; left: var(--ref); width: 2px;
   margin-left: -1px; background: var(--ink); opacity: 0.45; }
@@ -252,10 +287,12 @@ details.group > summary p { color: var(--ink2); margin: 0 0 12px; }
 /* los ejercicios de una sesión anotada en Hevy */
 .dc-acts .act-gym { list-style: none; margin: 8px 0 0; padding: 8px 0 0; border-top: 1px solid var(--grid);
   display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; }
-.dc-acts .act-gym li { display: flex; justify-content: space-between; gap: 10px; background: none; border-radius: 0;
-  padding: 0; }
+.dc-acts .act-gym li { display: block; background: none; border-radius: 0; padding: 0; }
+.act-gym .gym-row { display: flex; justify-content: space-between; gap: 10px; }
 .act-gym span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .act-gym small { color: var(--ink2); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.act-gym .gym-sets { margin: 1px 0 4px; color: var(--ink2); font-size: 11.5px; line-height: 1.35;
+  font-variant-numeric: tabular-nums; }
 /* los entrenamientos como etiquetas, cuando «Tu día» va arriba de los gráficos (ver «pantallas medianas») */
 .dc-chips { display: none; gap: 6px; }
 .viz-root .act-chip { min-height: 0; margin: 0; border: 0; font: inherit; font-size: 13px; line-height: 18px;
@@ -339,7 +376,12 @@ footer { color: var(--ink2); font-size: 12.5px; margin-top: 24px; text-align: ce
   .today h2 { font-size: 23px; }
   .today .lead { font-size: 15px; }
   .today-head { flex-direction: column; gap: 10px; }
+  .today-actions { justify-content: flex-start; }
   .answers { gap: 10px; }
+  .plan-head { flex-direction: column; gap: 10px; }
+  .plan-pick, .plan-pick select { width: 100%; min-width: 0; max-width: none; }
+  .plan-list .ex { padding: 10px 11px 9px; }
+  .ex-plan strong { font-size: 17px; }
   .kpis, .kpis.three { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .kpis > .tile:last-child:nth-child(odd) { grid-column: 1 / -1; }  /* el mosaico que sobra ocupa la fila entera */
   .tile { padding: 12px 12px 8px; border-radius: 14px; }

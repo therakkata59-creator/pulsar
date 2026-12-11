@@ -65,6 +65,8 @@ GROUPS: tuple[tuple[str, str, frozenset[str]], ...] = (
     ("otros", "Otros", frozenset({"neck", "full_body", "other"})),
 )
 GROUP_OF = {muscle: key for key, _, muscles in GROUPS for muscle in muscles}
+PLURAL = frozenset({"hombros", "biceps", "triceps", "antebrazos", "cuadriceps", "isquios", "gluteos", "aductores",
+                    "pantorrillas"})  # «tus hombros llevan»; los demás, «tu pecho lleva»
 GROUP_LABELS = {key: label for key, label, _ in GROUPS}
 
 # Sin la API, el músculo se deduce del nombre del ejercicio (en inglés o en español). Gana la primera regla
@@ -109,7 +111,8 @@ _RULES = tuple((muscle, re.compile(r"\b(?:" + "|".join(re.escape(k) for k in wor
                for muscle, words in KEYWORDS)
 
 
-def _plain(text: str) -> str:
+def plain(text: str) -> str:
+    """El texto sin tildes, en minúsculas y con solo letras y números: para comparar nombres."""
     text = "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c)).lower()
     return re.sub(r"[^a-z0-9]+", " ", text).strip()
 
@@ -117,7 +120,7 @@ def _plain(text: str) -> str:
 @lru_cache(maxsize=2048)
 def guess_muscle(exercise: str) -> str:
     """Grupo muscular (los nombres de Hevy) de un ejercicio, por su nombre. «other» si no se reconoce."""
-    name = _plain(exercise)
+    name = plain(exercise)
     for muscle, rule in _RULES:
         if rule.search(name):
             return muscle
@@ -126,6 +129,34 @@ def guess_muscle(exercise: str) -> str:
 
 def group_of(muscle: str) -> str:
     return GROUP_OF.get(muscle, "otros")
+
+
+# Sin la API tampoco llegan los músculos secundarios: en los ejercicios compuestos se deducen del nombre, como los
+# indica Hevy en los suyos (un press de pecho también trabaja tríceps y hombros). Reciben ½ serie cada uno.
+SECONDARY: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
+    ("chest", ("press", "bench", "banca", "push up", "pushup", "flexion", "dip", "fondo"), ("triceps", "shoulders")),
+    ("shoulders", ("press", "military", "militar", "ohp", "arnold"), ("triceps",)),
+    ("lats", ("pulldown", "jalon", "pull up", "pullup", "dominada", "chin up", "chinup"), ("biceps",)),
+    ("upper_back", ("row", "remo"), ("biceps", "lats")),
+    ("quadriceps", ("squat", "sentadilla", "leg press", "prensa", "lunge", "zancada", "estocada", "split", "bulgar",
+                    "step up", "subida", "hack"), ("glutes", "adductors")),
+    ("hamstrings", ("deadlift", "peso muerto", "romanian", "rumano", "stiff", "rigidas", "good morning",
+                    "buenos dias"), ("glutes", "lower_back")),
+    ("glutes", ("hip thrust", "empuje de cadera", "bridge", "puente"), ("hamstrings",)),
+    ("triceps", ("dip", "fondo", "close grip", "agarre cerrado"), ("chest", "shoulders")),
+)
+_SECONDARY_RULES = tuple((muscle, re.compile(r"\b(?:" + "|".join(re.escape(k) for k in words) + r")"), extra)
+                         for muscle, words, extra in SECONDARY)
+
+
+@lru_cache(maxsize=2048)
+def guess_secondary(exercise: str, muscle: str) -> tuple[str, ...]:
+    """Músculos secundarios de un ejercicio compuesto, por su nombre. Vacío en los ejercicios de aislamiento."""
+    name = plain(exercise)
+    for main, rule, extra in _SECONDARY_RULES:
+        if main == muscle and rule.search(name):
+            return extra
+    return ()
 
 
 # ------------------------------------------------------------------ datos
@@ -142,6 +173,8 @@ class GymSet:
     duration_s: float | None
     distance_m: float | None
     rpe: float | None
+    equipment: str | None = None  # lo da la API de Hevy: barbell, dumbbell, machine...
+    kind: str | None = None  # tipo de ejercicio en Hevy: weight_reps, bodyweight_reps, duration...
 
     @property
     def working(self) -> bool:
@@ -187,23 +220,25 @@ class GymWorkout:
 
 def load_workouts(conn: Any) -> list[GymWorkout]:
     """Los entrenamientos de Hevy del perfil, en orden. Lista vacía si no usa Hevy."""
-    templates: dict[str, tuple[str | None, tuple[str, ...]]] = {}
-    for r in conn.execute("SELECT template_id, muscle, secondary FROM hevy_templates"):
+    templates: dict[str, tuple[str | None, tuple[str, ...], str | None, str | None]] = {}
+    for r in conn.execute("SELECT template_id, muscle, secondary, equipment, kind FROM hevy_templates"):
         try:
             secondary = tuple(str(m) for m in json.loads(r["secondary"] or "[]"))
         except ValueError:
             secondary = ()
-        templates[r["template_id"]] = (r["muscle"], secondary)
+        templates[r["template_id"]] = (r["muscle"], secondary, r["equipment"], r["kind"])
     sets: dict[str, list[GymSet]] = defaultdict(list)
     for r in conn.execute(
         """SELECT workout_id, exercise, template_id, set_type, weight_kg, reps, distance_m, duration_s, rpe
            FROM hevy_sets ORDER BY workout_id, exercise_idx, set_idx"""
     ):
-        muscle, secondary = templates.get(r["template_id"] or "", (None, ()))
+        muscle, secondary, equipment, kind = templates.get(r["template_id"] or "", (None, (), None, None))
         if not muscle:
-            muscle, secondary = guess_muscle(r["exercise"]), ()
+            muscle = guess_muscle(r["exercise"])
+            secondary = guess_secondary(r["exercise"], muscle)
         sets[r["workout_id"]].append(GymSet(r["exercise"], muscle, secondary, r["set_type"] or "normal",
-                                            r["weight_kg"], r["reps"], r["duration_s"], r["distance_m"], r["rpe"]))
+                                            r["weight_kg"], r["reps"], r["duration_s"], r["distance_m"], r["rpe"],
+                                            equipment, kind))
     out = []
     for r in conn.execute("SELECT workout_id, title, date, start_local, end_local, source FROM hevy_workouts "
                           "ORDER BY start_local"):
@@ -265,7 +300,10 @@ def match(workouts: Sequence[GymWorkout],
     """Empareja cada entrenamiento de Hevy con la actividad del reloj que comparte su horario.
 
     ``activities`` = [(id, tipo, inicio local, duración en s)]. Cada uno se empareja con a lo más uno:
-    primero las sesiones de fuerza del reloj y, entre ellas, la que más se superpone.
+    primero las sesiones de fuerza del reloj y, entre ellas, la que más se superpone. Un entrenamiento de Hevy
+    que no comparte horario con ninguna se une a la sesión de fuerza del reloj de ese mismo día (la que empezó
+    más cerca): un día con Hevy es un día de gimnasio, aunque las horas no calcen (un cronómetro que se quedó
+    corriendo, una hora mal anotada).
     """
     pairs = []
     for w in workouts:
@@ -283,14 +321,61 @@ def match(workouts: Sequence[GymWorkout],
         if workout_id not in out and activity_id not in used:
             out[workout_id] = activity_id
             used.add(activity_id)
+    same_day = sorted(
+        (abs((w.start - a_start).total_seconds()), w.workout_id, activity_id)
+        for w in workouts if w.workout_id not in out
+        for activity_id, type_key, a_start, _ in activities
+        if type_key in GYM_TYPES and activity_id not in used and a_start.date().isoformat() == w.date)
+    for _, workout_id, activity_id in same_day:
+        if workout_id not in out and activity_id not in used:
+            out[workout_id] = activity_id
+            used.add(activity_id)
     return out
 
 
 # ------------------------------------------------------------------ resúmenes
 
 
-def _kg(value: float) -> str:
-    return fmt(value, 0 if abs(value - round(value)) < 0.05 else 1)
+def kg(value: float) -> str:
+    """Un peso en kilos, con los decimales justos: «80», «82,5», «81,25»."""
+    for decimals in (0, 1):
+        if abs(value * 10 ** decimals - round(value * 10 ** decimals)) < 0.01:
+            return fmt(value, decimals)
+    return fmt(value, 2)
+
+
+def clock(seconds: float) -> str:
+    total = round(seconds)
+    return f"{total // 60}:{total % 60:02d}"
+
+
+def set_text(s: GymSet) -> str:
+    """Una serie en pocas letras: «80×10 @8» (peso × repeticiones @RPE), «12», «1:00» o «1,50 km».
+
+    «F» marca una serie al fallo sin RPE anotado y «drop» un drop set.
+    """
+    if s.weight_kg and s.weight_kg > 0 and s.reps:
+        text = f"{kg(s.weight_kg)}×{fmt(s.reps, 0)}"
+    elif s.reps:
+        text = fmt(s.reps, 0)
+    elif s.distance_m:
+        text = f"{fmt(s.distance_m / 1000, 2)} km" + (f" en {clock(s.duration_s)}" if s.duration_s else "")
+    elif s.duration_s:
+        text = clock(s.duration_s)
+    else:
+        return ""
+    if s.rpe is not None:
+        text += f" @{fmt(s.rpe, 0 if s.rpe == int(s.rpe) else 1)}"
+    elif s.set_type == "failure":
+        text += " F"
+    if s.set_type == "dropset":
+        text += " drop"
+    return text
+
+
+def sets_text(sets: Iterable[GymSet]) -> str:
+    """Unas series, una tras otra: «80×10 @8 · 80×9 @9 · 75×8 F»."""
+    return " · ".join(t for s in sets if (t := set_text(s)))
 
 
 def best_set(sets: Sequence[GymSet]) -> str:
@@ -298,14 +383,13 @@ def best_set(sets: Sequence[GymSet]) -> str:
     weighted = [s for s in sets if s.weight_kg and s.weight_kg > 0 and s.reps]
     if weighted:
         top = max(weighted, key=lambda s: (s.weight_kg, s.reps))
-        return f"{_kg(top.weight_kg or 0)} kg × {fmt(top.reps, 0)}"
+        return f"{kg(top.weight_kg or 0)} kg × {fmt(top.reps, 0)}"
     reps = [s.reps for s in sets if s.reps]
     if reps:
         return f"{fmt(max(reps), 0)} reps"
     durations = [s.duration_s for s in sets if s.duration_s]
     if durations:
-        total = round(max(durations))
-        return f"{total // 60}:{total % 60:02d}"
+        return clock(max(durations))
     distances = [s.distance_m for s in sets if s.distance_m]
     if distances:
         return f"{fmt(max(distances) / 1000, 1)} km"
@@ -322,7 +406,7 @@ class Summary:
     effort: float | None  # RPE medio de las series donde lo anotaste
     failure: int
     volume_kg: float
-    exercises: tuple[tuple[str, int, str], ...]  # (ejercicio, series efectivas, mejor serie)
+    exercises: tuple[tuple[str, int, str, str], ...]  # (ejercicio, series efectivas, mejor serie, cada serie)
 
 
 def summarize(w: GymWorkout) -> Summary:
@@ -333,7 +417,7 @@ def summarize(w: GymWorkout) -> Summary:
     for name, sets in by_exercise.items():
         working = [s for s in sets if s.working] or [s for s in sets if s.muscle == "cardio"]
         if working:
-            exercises.append((name, sum(1 for s in sets if s.working), best_set(working)))
+            exercises.append((name, sum(1 for s in sets if s.working), best_set(working), sets_text(working)))
     rpes = [s.rpe for s in w.sets if s.working and s.rpe is not None]
     volume = sum((s.weight_kg or 0) * (s.reps or 0) for s in w.sets if s.working)
     return Summary(w.title, w.hard_sets, w.working_sets, sum(rpes) / len(rpes) if rpes else None,
@@ -372,6 +456,31 @@ def group_sets(workouts: Iterable[GymWorkout], start: date, end: date) -> dict[s
             for other in {group_of(m) for m in s.secondary if m != "cardio"} - {main}:
                 out[other] += 0.5
     return dict(out)
+
+
+def _weeks(workouts: Sequence[GymWorkout], today: date, days: int) -> tuple[date, float]:
+    """(desde, semanas) para promediar por semana: las últimas ``days`` o, si usas Hevy hace menos, desde entonces."""
+    start = today - timedelta(days=days - 1)
+    first = min((date.fromisoformat(w.date) for w in workouts), default=start)
+    span = (today - max(start, first)).days + 1
+    return start, min(max(span / 7, 1.0), days / 7)
+
+
+def weekly_group_sets(workouts: Sequence[GymWorkout], today: date, days: int = 28) -> dict[str, float]:
+    """Series duras por semana de cada grupo muscular: el promedio de las últimas 4 semanas."""
+    start, weeks = _weeks(workouts, today, days)
+    return {key: value / weeks for key, value in group_sets(workouts, start, today).items()}
+
+
+def group_frequency(workouts: Sequence[GymWorkout], today: date, days: int = 28) -> dict[str, float]:
+    """Cuántos días por semana entrenas cada grupo muscular como músculo principal (promedio de 4 semanas)."""
+    start, weeks = _weeks(workouts, today, days)
+    trained: dict[str, set[str]] = defaultdict(set)
+    for w in _between(workouts, start, today):
+        for s in w.sets:
+            if s.working:
+                trained[group_of(s.muscle)].add(w.date)
+    return {key: len(dates) / weeks for key, dates in trained.items()}
 
 
 def effort_stats(workouts: Iterable[GymWorkout], start: date, end: date) -> tuple[float | None, float | None]:
@@ -426,7 +535,7 @@ def top_lifts(workouts: Sequence[GymWorkout], today: date, n: int = 5) -> list[L
     out = []
     for name in ranked:
         now = best_now.get(name)
-        label = f"{_kg(now[1].weight_kg or 0)} kg × {fmt(now[1].reps, 0)}" if now else ""
+        label = f"{kg(now[1].weight_kg or 0)} kg × {fmt(now[1].reps, 0)}" if now else ""
         out.append(Lift(name, len(sessions[name]), now[0] if now else None, label, best_before.get(name)))
     return out
 
