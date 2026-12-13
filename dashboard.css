@@ -34,6 +34,8 @@
 :root[data-theme="dark"] .viz-root [style*="--c-l"] { --c: var(--c-d); }
 
 html, body { margin: 0; }
+/* La página no hace zoom (ni doble toque ni dos dedos); el gráfico en grande (⤢) tiene el suyo. */
+* { touch-action: pan-x pan-y; }
 .viz-root { min-height: 100vh; background: var(--page); color: var(--ink); -webkit-font-smoothing: antialiased;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif;
   font-size: 14.5px; line-height: 1.5; }
