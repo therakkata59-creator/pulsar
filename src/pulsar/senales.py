@@ -3,7 +3,7 @@
 
 Mira cuatro: pulso en reposo, VFC, respiración y estrés. Cada una se compara con tus 30 días anteriores (la mediana y
 cuánto sueles variar) y cuenta solo si se mueve hacia el lado malo. Una señal sola no dice nada: avisa con 3 o más a la
-vez, que en los datos reales con que se ajustó pasó 1 o 2 días de 238.
+vez, que en los datos reales con que se ajustó pasó 1 día de 238.
 
 No es un diagnóstico. En un estudio con avisos parecidos, solo entre 4 y 10% terminó siendo una infección
 (https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11292157/): lo normal es que sea poco sueño, alcohol, calor, estrés o un
@@ -30,7 +30,7 @@ SPREAD = 1.4826  # de desviación mediana a desviación estándar
 SIGNALS = (
     ("resting_hr", "Pulso en reposo", "lpm", 0, 1, 1.5),
     ("hrv", "VFC de anoche", "ms", 0, -1, 3.0),
-    ("respiration", "Respiración", "por min", 0, 1, 0.4),
+    ("respiration", "Respiración", "por min", 0, 1, 0.75),  # Garmin la redondea: 1 más por minuto todavía es normal
     ("stress", "Estrés del día", "de 100", 0, 1, 3.0),
 )
 IN_WORDS = {"resting_hr": "tu pulso en reposo subió", "hrv": "tu VFC bajó", "respiration": "respiras más rápido",
