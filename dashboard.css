@@ -222,9 +222,96 @@ details.group > summary p { color: var(--ink2); margin: 0 0 12px; }
 .rows .what small { display: block; color: var(--ink2); font-size: 12px; white-space: nowrap; overflow: hidden;
   text-overflow: ellipsis; }
 .rows.lifts .what { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* series por músculo: la barra ocupa el ancho libre y la rayita marca la referencia */
-.rows.muscles .what { flex: none; width: 7.4em; }
-.rows.muscles .bar { flex: 1; width: auto; }
+/* «algo cambió en tu cuerpo»: solo aparece cuando varias señales se salen a la vez */
+.odd { border: 1px solid var(--border); border-left: 4px solid var(--bad); background: var(--surface2); border-radius: 14px;
+  padding: 12px 14px 11px; margin: 16px 0 0; }
+.odd h3 { display: flex; align-items: center; gap: 8px; font-size: 16px; margin: 0 0 4px; }
+.odd p { margin: 0 0 5px; font-size: 14px; max-width: 88ch; }
+.odd p:last-child { margin: 0; }
+.signals .rows b small { font-weight: 500; color: var(--ink2); font-size: 12px; }
+.signals .chip { min-width: 74px; font-size: 13px; }
+
+/* tu semana */
+.week-card { padding: 18px 20px; }
+.wk-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 0 0 10px; }
+.wk-head h2 { margin: 0; }
+.wk-nav { display: flex; gap: 6px; }
+.wk-nav[hidden], .wk-panel[hidden], .reg-detail[hidden] { display: none; }
+.wk-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 10px; margin: 0 0 14px; }
+.wk-facts div { background: var(--surface2); border-radius: 12px; padding: 9px 12px; }
+.wk-facts dt { color: var(--ink2); font-size: 12.5px; }
+.wk-facts dd { margin: 1px 0 0; font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.wk-facts dd small { display: block; color: var(--ink2); font-size: 12px; font-weight: 500; }
+.wk-blocks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 22px; }
+.wk-blocks h4 { display: flex; align-items: center; gap: 7px; font-size: 14px; margin: 0 0 4px; }
+.wk-blocks h4::before { content: ""; flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--surface2);
+  font-size: 12px; line-height: 18px; text-align: center; font-weight: 700; }
+.wk-better h4::before { content: "↑"; color: var(--good); }
+.wk-missing h4::before { content: "↓"; color: var(--bad); }
+.wk-records h4::before { content: "★"; color: var(--accent); }
+.wk-blocks ul { margin: 0 0 8px; padding: 0 0 0 25px; list-style: none; font-size: 14px; }
+.wk-blocks li { margin: 0 0 4px; }
+.wk-blocks .none { color: var(--ink2); }
+.wk-advice { margin: 8px 0 0; padding: 11px 14px; border-radius: 12px; background: var(--accent-soft); font-size: 14.5px; }
+
+/* regularidad del sueño: una barra por noche */
+.regular p { margin: 0 0 6px; }
+.regular .fine { margin: 8px 0 0; }
+.reg-score { display: flex; align-items: baseline; gap: 7px; color: var(--ink2); }
+.reg-score b { font-size: 30px; line-height: 1.1; color: var(--ink); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.reg-score .chip { align-self: center; margin-left: 6px; }
+.nights { display: block; width: 100%; max-width: 600px; height: auto; margin: 10px 0 8px; }
+.nights text { fill: var(--ink2); font-size: 9px; font-variant-numeric: tabular-nums; }
+.n-grid { stroke: var(--grid); stroke-width: 1; }
+.n-usual { stroke: var(--ink2); stroke-width: 1.2; stroke-dasharray: 3 4; pointer-events: none; }
+.n-hit { fill: transparent; }
+.n-fill { fill: var(--accent); opacity: .8; transition: opacity .15s; }
+.n-bar { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.n-bar:hover .n-fill, .n-bar.on .n-fill { opacity: 1; }
+.nights.has-sel .n-bar:not(.on) .n-fill { opacity: .35; }
+.reg-detail { padding: 9px 12px; border-radius: 12px; background: var(--surface2); font-size: 13px; }
+
+/* el mapa del cuerpo: cada músculo pintado según sus series duras (un solo azul, de claro a oscuro; en el tema
+   oscuro, al revés) y la misma información en números al lado */
+.map-card { --m0: #dfe3e8; --m1: #84b9f3; --m2: #519ced; --m3: #2370cd; --m4: #0f3f80; --bm: #eef0f3; }
+:root[data-theme="dark"] .map-card { --m0: #3a3c40; --m1: #2a5584; --m2: #3579c2; --m3: #62a9f3; --m4: #bddbfc; --bm: #27282b; }
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .map-card { --m0: #3a3c40; --m1: #2a5584; --m2: #3579c2; --m3: #62a9f3;
+    --m4: #bddbfc; --bm: #27282b; }
+}
+.map-card[data-map="7"] [data-l7="0"], .map-card[data-map="28"] [data-l28="0"], .bm-legend [data-l="0"] { --f: var(--m0); }
+.map-card[data-map="7"] [data-l7="1"], .map-card[data-map="28"] [data-l28="1"], .bm-legend [data-l="1"] { --f: var(--m1); }
+.map-card[data-map="7"] [data-l7="2"], .map-card[data-map="28"] [data-l28="2"], .bm-legend [data-l="2"] { --f: var(--m2); }
+.map-card[data-map="7"] [data-l7="3"], .map-card[data-map="28"] [data-l28="3"], .bm-legend [data-l="3"] { --f: var(--m3); }
+.map-card[data-map="7"] [data-l7="4"], .map-card[data-map="28"] [data-l28="4"], .bm-legend [data-l="4"] { --f: var(--m4); }
+.map-card[data-map="7"] [data-p="28"], .map-card[data-map="28"] [data-p="7"] { display: none; }
+.map-head { display: flex; gap: 12px; justify-content: space-between; align-items: flex-start; }
+.map-head .sub { margin: 0; }
+.map-head .seg { flex: none; }
+.map-body { display: flex; gap: 22px; align-items: center; margin-top: 8px; }
+.map-figure { flex: 0 1 400px; min-width: 0; }
+.map-side { flex: 1 1 300px; min-width: 0; }
+.body-map { display: block; width: 100%; height: auto; max-height: 440px; }
+.body-map text { fill: var(--ink2); font-size: 12.5px; }
+.bm-body { fill: var(--bm); }
+.bm-m path { fill: var(--f); stroke: var(--surface); stroke-width: 1.4; stroke-linejoin: round; transition: fill .25s; }
+.bm-m, .bm-list li[data-m] { cursor: pointer; transition: opacity .15s; -webkit-tap-highlight-color: transparent; }
+.bm-lines { fill: none; stroke: var(--surface); stroke-width: 1.2; pointer-events: none; }
+.map-card.has-sel .bm-m:not(.on) { opacity: .3; }
+.bm-legend { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; margin: 4px 0 0;
+  padding: 0; color: var(--ink2); font-size: 12px; }
+.bm-legend li { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+.bm-legend i, .bm-list i { flex: none; width: 11px; height: 11px; border-radius: 4px; background: var(--f); }
+.bm-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0 22px; }
+.bm-list li { display: flex; align-items: center; gap: 8px; padding: 8px 6px; margin: 0 -6px; border-radius: 9px;
+  font-size: 13.5px; }
+.bm-list li.on { background: var(--surface2); }
+.bm-list span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bm-list b { font-variant-numeric: tabular-nums; }
+.bm-detail { margin: 10px 0 0; padding: 9px 12px; border-radius: 12px; background: var(--surface2); font-size: 13px;
+  line-height: 1.45; min-height: 2.9em; box-sizing: content-box; display: flex; align-items: center; }
+.bm-detail[hidden] { display: none; }
+.map-card:not(.has-sel) .bm-detail { color: var(--ink2); }
 .muscle-tips { margin: 12px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.45;
   display: flex; flex-direction: column; gap: 5px; }
 
@@ -240,6 +327,13 @@ details.group > summary p { color: var(--ink2); margin: 0 0 12px; }
 .plan-ready { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; padding: 9px 12px; border-radius: 12px;
   background: var(--surface2); font-size: 13.5px; line-height: 1.4; }
 .plan-ready .swatch { flex: none; }
+.plan-send { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 12px 0 0; }
+.plan-send[hidden] { display: none; }
+.plan-send .pill { border-color: var(--accent); color: var(--accent); font-weight: 600; padding: 8px 16px; flex: none; }
+.plan-send .pill:disabled { opacity: .6; cursor: default; }
+.plan-send p { margin: 0; flex: 1 1 220px; color: var(--ink2); font-size: 12.5px; line-height: 1.4; }
+.plan-send .plan-sent { flex: 1 1 100%; color: var(--ink); }
+.plan-send .plan-sent.bad { color: var(--bad, var(--ink)); }
 .plan-meta { color: var(--ink2); font-size: 12.5px; margin: 12px 0 8px; }
 .plan-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .plan-list .ex { background: var(--surface2); border-radius: 14px; padding: 11px 13px 10px; }
@@ -259,10 +353,6 @@ details.group > summary p { color: var(--ink2); margin: 0 0 12px; }
   line-height: 1.35; }
 .ex-hist .spark { width: 64px; height: 20px; flex: none; margin: 0; padding: 0; }
 .plan-muscles { color: var(--ink2); font-size: 12.5px; margin: 10px 0 0; }
-.rows .bar.ref { position: relative; }
-.rows .bar.ref::after { content: ""; position: absolute; top: 0; bottom: 0; left: var(--ref); width: 2px;
-  margin-left: -1px; background: var(--ink); opacity: 0.45; }
-
 /* ------------------------------------------------------------- el día elegido */
 .daybar { display: flex; align-items: center; gap: 6px; padding: 6px; background: var(--surface);
   border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow-card); }
@@ -436,6 +526,16 @@ footer { color: var(--ink2); font-size: 12.5px; margin-top: 24px; text-align: ce
   .today-actions { justify-content: flex-start; }
   .answers { gap: 10px; }
   .plan-head { flex-direction: column; gap: 10px; }
+  .map-body { flex-direction: column; align-items: stretch; gap: 10px; }
+  .week-card { padding: 14px; }
+  .wk-facts { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .wk-blocks { grid-template-columns: minmax(0, 1fr); }
+  .wk-facts > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .nights text { font-size: 13px; }
+  .map-figure, .map-side { flex: none; }
+  .map-head { flex-direction: column; gap: 8px; }
+  .map-head .seg { align-self: stretch; }
+  .viz-root .map-head .seg button { flex: 1; }
   .plan-pick, .plan-pick select { width: 100%; min-width: 0; max-width: none; }
   .plan-list .ex { padding: 10px 11px 9px; }
   .ex-plan strong { font-size: 17px; }
