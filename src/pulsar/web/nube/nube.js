@@ -697,6 +697,7 @@
     }
     content.innerHTML = view.body;
     if (window.PulsarGraficos && view.graficos) charts = window.PulsarGraficos.mount(view.graficos, content);
+    paintSend();
   }
 
   function pickProfile() {
@@ -830,7 +831,7 @@
 
   function setBusy(on) {
     $$("[data-action=sync]").forEach(b => { b.disabled = on; b.classList.toggle("is-busy", on); });
-    $$("[data-action=races], [data-action=rename], [data-action=delete], [data-action=sync-all], [data-action=hevy]")
+    $$("[data-action=races], [data-action=rename], [data-action=delete], [data-action=sync-all], [data-action=hevy], [data-action=hevy-send]")
       .forEach(b => { b.disabled = on; });
   }
 
@@ -1046,7 +1047,8 @@
         <section class="hevy-way">
           <h3 data-hevy-key-title>Con Hevy Pro: se actualiza solo</h3>
           <p class="muted small">Entra a hevy.com → Settings → Developer, crea tu llave (API key) y pégala aquí. Viaja
-          cifrada: solo el servidor de Pulsar puede leerla, y solo lee tus entrenamientos.</p>
+          cifrada: solo el servidor de Pulsar puede leerla. Lee tus entrenamientos y solo escribe en Hevy cuando tocas
+          «Mandar a Hevy».</p>
           <form data-hevy-key class="race-add" novalidate>
             <label class="grow">Llave de Hevy <input type="password" name="key" autocomplete="off" spellcheck="false"
               autocapitalize="off" placeholder="Pega tu llave"></label>
@@ -1126,6 +1128,7 @@
       else if (action === "sync-all") runSync(currentId, {all: true});
       else if (action === "races") openRaces();
       else if (action === "hevy") openHevy();
+      else if (action === "hevy-send") sendToHevy(target);
       else if (action === "rename") openRename();
       else if (action === "delete") $("#dlg-delete").showModal();
       else if (action === "disconnect") $("#dlg-disconnect").showModal();
@@ -1418,6 +1421,33 @@
     }
   }
 
+  // «Mandar a Hevy»: la próxima sesión de la rutina elegida, como rutina en la app de Hevy
+  let sent = null;  // {id, ok, text}: lo último que se mandó, para mostrarlo aunque la página se vuelva a dibujar
+
+  function paintSend() {
+    const box = $("[data-hevy-send]");
+    if (!box) return;
+    box.hidden = !profileById(currentId)?.hevy?.conectado;
+    $("[data-action=hevy-send]", box).disabled = !!task;
+    const note = $("[data-hevy-sent]", box);
+    const mine = sent && sent.id === currentId ? sent : null;
+    note.classList.toggle("bad", !!mine && !mine.ok);
+    note.textContent = mine?.text || "";
+    note.hidden = !mine;
+  }
+
+  async function sendToHevy(button) {
+    const id = currentId;
+    const key = $("[data-plan-pick]")?.value || "";
+    sent = null;
+    paintSend();
+    busy(button, true, "Mandando a Hevy…");
+    const result = await runTask("hevy-rutina", {perfil: id, datos: {rutina: key}, label: "Mandando tu rutina a Hevy…"});
+    busy(button, false);
+    if (result) sent = {id, ok: result.estado === "listo", text: result.mensaje || "No se pudo mandar."};
+    paintSend();
+  }
+
   async function submitHevyKey(event) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -1589,6 +1619,9 @@
       return;
     }
     config.api = String(config.api || "https://api.github.com").replace(/\/$/, "");
+    // la copia de respaldo de la app en el teléfono (sw.js): si GitHub entrega archivos vacíos, se abre la última
+    // versión completa en vez de una página en blanco
+    navigator.serviceWorker?.register("sw.js").catch(() => {});
     if (reloadFor(config.build)) return;  // esta página es una copia vieja: trae la nueva
     if (!window.crypto?.subtle || !window.DecompressionStream) {
       root.innerHTML = '<div class="welcome"><div class="welcome-card"><h1>Actualiza tu navegador</h1>' +

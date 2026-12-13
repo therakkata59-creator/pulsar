@@ -37,7 +37,7 @@ from garminconnect import (
     GarminConnectTooManyRequestsError,
 )
 
-from . import __version__, analysis, dashboard, db, garmin, hevy, lock, ui
+from . import __version__, analysis, dashboard, db, garmin, hevy, lock, rutinas, ui
 from .formats import fmt_short
 from .profiles import PLACEHOLDER_NAME, Profile, ProfileStore, masked_email, now_iso
 from .sync import run_sync
@@ -55,7 +55,7 @@ APP_RACES_HINT = "las que agregues con el botón <b>Carreras</b>"
 PROFILE_PAGE = re.compile(r"^/p/([a-z0-9-]{1,40})$")
 PROFILE_API = re.compile(
     r"^/api/perfiles/([a-z0-9-]{1,40})/(sync|nombre|eliminar|carreras|carreras/borrar|hevy/llave|hevy/archivo|"
-    r"hevy/desconectar)$")
+    r"hevy/desconectar|hevy/rutina)$")
 CSP = (
     "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
     "img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; "
@@ -382,7 +382,8 @@ class App:
         data = {
             "page": "profile",
             "profile": {"id": profile.id, "name": profile.name, "account": masked_email(profile.email),
-                        "has_session": has_session, "has_data": parts is not None},
+                        "has_session": has_session, "has_data": parts is not None,
+                        "hevy_key": hevy.has_key(store.token_dir(profile.id))},
             "job": recent_job.snapshot() if recent_job else None,
             "auto_sync": has_session and not running and stale and recent_job is None,
         }
@@ -499,6 +500,19 @@ class App:
             hevy.disconnect(conn, token_dir, forget=forget)
             return {"status": "ok", "message": f"Listo: {hevy.forgotten_message(had_key)}" if forget
                     else "Listo: Pulsar ya no trae lo nuevo de Hevy. Lo que ya estaba se mantiene."}
+
+        return self._with_db(profile_id, work)
+
+    def hevy_send(self, profile_id: str, key: str) -> dict[str, Any]:
+        """«Mandar a Hevy»: la próxima sesión de una rutina, como rutina de la carpeta «Pulsar»."""
+        token_dir = self.store.token_dir(profile_id)
+
+        def work(conn: Any) -> dict[str, Any]:
+            try:
+                sent = rutinas.send_from(conn, token_dir, key, transport=self.hevy_transport, sleep=self.hevy_sleep)
+            except hevy.HevyError as exc:
+                return {"status": "error", "message": str(exc)}
+            return {"status": "ok", "message": sent.message}
 
         return self._with_db(profile_id, work)
 
@@ -704,6 +718,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(app.hevy_import(profile_id, str(body.get("csv") or "")))
         if action == "hevy/desconectar":
             return self._json(app.hevy_disconnect(profile_id, bool(body.get("forget"))))
+        if action == "hevy/rutina":
+            return self._json(app.hevy_send(profile_id, str(body.get("key") or "")))
         return self._json(app.remove_race(profile_id, str(body.get("date") or "")))
 
 

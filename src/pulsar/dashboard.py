@@ -20,7 +20,21 @@ from typing import Any
 from plotly.offline import get_plotlyjs
 from plotly.utils import PlotlyJSONEncoder
 
-from . import charts, coach, efficiency, gym, insights, load, progresion, states
+from . import (
+    charts,
+    coach,
+    cuerpo,
+    efficiency,
+    gym,
+    horarios,
+    insights,
+    load,
+    progresion,
+    rutinas,
+    semana,
+    senales,
+    states,
+)
 from .analysis import Analysis, Day
 from .charts import comparison, pearson, split_by_sign  # noqa: F401  (se usan desde fuera)
 from .formats import fmt, fmt_date, fmt_short
@@ -168,8 +182,57 @@ def _today_panel(r: coach.Reading, tabs: dict[str, str], *, gym_plan: bool = Fal
 <div class="today-actions">{'<button type="button" class="pill" data-goto="proxima-sesion">Tu próxima sesión de gimnasio</button>' if gym_plan else ''}
 <button type="button" class="pill howto-open" data-howto-open>¿Cómo uso Pulsar?</button></div>
 </div>
-<div class="answers">{answers}</div>
+{_odd_box(r)}<div class="answers">{answers}</div>
 </section>"""
+
+
+def _odd_box(r: coach.Reading) -> str:
+    """El aviso de «algo raro en tu cuerpo»: solo aparece cuando 3 señales o más se salen a la vez."""
+    if r.odd is None:
+        return ""
+    when = senales.when(r.odd, r.day)
+    return (f"<aside class='odd' role='note'><h3>{_swatch(4)}Algo cambió en tu cuerpo</h3>"
+            f"<p>{when.capitalize()}, {_esc(senales.reasons(r.odd))}. Suele pasar por poco sueño, alcohol, calor, estrés o un "
+            "entrenamiento muy duro; a veces, porque te estás enfermando.</p>"
+            "<p><b>Qué hacer:</b> entrena suave o descansa hasta que vuelvan a lo tuyo. Si además te sientes mal, "
+            "consulta. Es un aviso de tu reloj, no un diagnóstico.</p></aside>")
+
+
+def _week_panel(w: semana.Week, index: int, today: date) -> str:
+    facts = "".join(f"<div><dt>{_esc(f.label)}</dt><dd>{_esc(f.value)}<small>{_esc(f.usual)}</small></dd></div>"
+                    for f in w.facts)
+
+    def block(css: str, title: str, lines: Sequence[str], empty: str) -> str:
+        items = "".join(f"<li>{_esc(x)}</li>" for x in lines) if lines else f"<li class='none'>{empty}</li>"
+        return f"<section class='wk-{css}'><h4>{title}</h4><ul>{items}</ul></section>"
+
+    records = [*w.records, *([f"y {w.more_records} más"] if w.more_records else [])]
+    again = " <span class='muted'>Es el mismo consejo de la semana anterior: sigue siendo lo que más te ayudaría.</span>"
+    return (f"<div class='wk-panel' data-week='{index}' data-week-label='{_esc(_week_label(w, today))}'"
+            f"{' hidden' if index else ''}><dl class='wk-facts'>{facts}</dl><div class='wk-blocks'>"
+            + block("better", "Mejoró", w.better, "Nada cambió lo suficiente para destacarlo.")
+            + block("missing", "Faltó", w.missing, "Nada importante.")
+            + block("records", "Récords", records, "Ninguno esta semana.")
+            + f"</div><p class='wk-advice'><b>Un solo consejo:</b> {_esc(w.advice)}{again if w.repeated else ''}</p></div>")
+
+
+def _week_label(w: semana.Week, today: date) -> str:
+    start = str(w.start.day) if w.start.month == w.end.month else fmt_short(w.start, w.end)
+    return f"{start} al {fmt_short(w.end, today)}" + (" (hasta hoy)" if w.open else "")
+
+
+def _week_card(a: Analysis) -> str:
+    """Tu semana: qué mejoró, qué faltó, récords y un consejo. Con las flechas se ven las anteriores."""
+    weeks = semana.weeks(a)
+    if not weeks:
+        return ""
+    panels = "".join(_week_panel(w, i, a.today.date) for i, w in enumerate(weeks))
+    nav = (f"<div class='wk-nav' data-week-nav hidden><button type='button' class='db-btn' data-week-step='1' "
+           f"aria-label='Semana anterior'>{ICONS['prev']}</button><button type='button' class='db-btn' data-week-step='-1' "
+           f"aria-label='Semana siguiente' disabled>{ICONS['next']}</button></div>" if len(weeks) > 1 else "")
+    return (f"<section class='card week-card' aria-labelledby='semana-titulo'><div class='wk-head'><div>"
+            f"<h2 id='semana-titulo'>Tu semana</h2><p class='sub muted' data-week-title aria-live='polite'>"
+            f"{_esc(_week_label(weeks[0], a.today.date))}</p></div>{nav}</div>{panels}</section>")
 
 
 def _howto(in_app: bool, who: insights.Focus) -> str:
@@ -190,7 +253,8 @@ salida más larga del último mes.</li>""" if who.runner else "")
 descansar, si tu cuerpo amaneció recuperado y cuánto sueño te falta.</li>
 <li><b>El detalle, en las pestañas.</b> Gimnasio, Recuperación y las demás tienen sus propios números y gráficos. Las
 preguntas del resumen cambian según lo que más entrenas.</li>{long_run}
-<li><b>Cada semana.</b> Mira «{coach.Q_TRAINING}»: sube la carga de a poco y cada 3 o 4 semanas haz una semana más
+<li><b>Cada semana.</b> Lee «Tu semana»: qué mejoró, qué faltó, tus récords y un solo consejo. Con las flechas ves las
+anteriores. Y mira «{coach.Q_TRAINING}»: sube la carga de a poco y cada 3 o 4 semanas haz una semana más
 suave.</li>
 <li><b>Para revisar un día.</b> Toca o desliza el dedo sobre cualquier gráfico, o elige la fecha en la barra: verás todo
 lo de ese día. Con <span class="kbd">⤢</span> abres un gráfico en grande y haces zoom con dos dedos.</li>
@@ -370,7 +434,44 @@ def _recovery(a: Analysis, cards: dict[str, str]) -> str:
         ]) + "</div>"
     return _group("Recuperación", "Cómo amanece tu cuerpo: lo mide el reloj mientras duermes. Si tu VFC cae bajo tu "
                   "rango normal, hoy conviene ir suave aunque tu carga diga lo contrario.",
-                  tiles + (_periods(a) if any(blocks) else "") + "".join(blocks), group_id="recuperacion")
+                  tiles + _signals(a) + _regularity(a) + (_periods(a) if any(blocks) else "") + "".join(blocks),
+                  group_id="recuperacion")
+
+
+def _signals(a: Analysis) -> str:
+    """Las cuatro señales que Pulsar vigila, contra lo tuyo."""
+    found = senales.alert(a) or senales.latest(a)
+    if found is None:
+        return ""
+    rows = "".join(
+        f"<li><span class='what'>{_esc(s.label)}<small>lo tuyo: {fmt(s.usual, s.decimals)} · "
+        f"{'alto desde' if s.up_is_bad else 'bajo desde'} {fmt(s.limit, s.decimals)}</small></span><b>{fmt(s.value, s.decimals)} <small>{s.unit}</small></b>"
+        f"<span class='chip'>{_swatch(4 if s.out else 1)}"
+        f"{('Alto' if s.up_is_bad else 'Bajo') if s.out else 'Normal'}</span></li>" for s in found.signals)
+    n = len(found.out)
+    said = (f"{n} señales se salieron a la vez: hoy ve suave." if found.alert else
+            "Ninguna fuera de lo tuyo." if not n else
+            f"{n} fuera de lo tuyo. Sola no dice mucho: te aviso si son {senales.ALERT} o más." if n == 1 else
+            f"{n} fuera de lo tuyo. Te aviso si son {senales.ALERT} o más.")
+    return (f"<section class='card list-card signals'><h3>¿Algo raro en tu cuerpo?</h3><p class='sub'>"
+            f"{senales.when(found, a.today.date).capitalize()} · {said}</p><ul class='rows'>{rows}</ul>"
+            f"<p class='fine'>Cada señal se compara con tus {senales.BASE_DAYS} días anteriores. No es un diagnóstico.</p></section>")
+
+
+def _regularity(a: Analysis) -> str:
+    """Qué tan parecidos son tus horarios de sueño, noche a noche."""
+    r = horarios.regularity(a)
+    if r is None:
+        return ""
+    return (f"<section class='card regular'><h3>Regularidad de tu sueño</h3>"
+            f"<p class='reg-score'><b>{fmt(r.index, 0)}</b><span>de 100</span><span class='chip'>{_swatch(r.scale)}"
+            f"{_esc(r.level)}</span></p><p>{_esc(horarios.habits(r))}</p>"
+            f"<p><b>Qué probar:</b> {_esc(horarios.advice(r))}</p>{horarios.svg(r, a.today.date)}"
+            "<p class='reg-detail' data-night-detail data-idle='Toca una noche para ver sus horas.' aria-live='polite' hidden>"
+            "</p><p class='fine'>Cada barra es una noche: arriba te duermes, abajo despiertas. Las líneas punteadas son tus "
+            "horas de siempre. En un estudio con 60.977 personas, las de horarios más parejos tuvieron entre 20 y 48% menos "
+            "riesgo de morir en los años siguientes, y eso lo predijo mejor que las horas dormidas (Windred y cols., 2023). "
+            "Es una asociación: no prueba que sea la causa.</p></section>")
 
 
 def _intensity_bar(split: tuple[float, float, float]) -> str:
@@ -522,13 +623,6 @@ READY_TEXT = {
 READY_SCALE = {"bien": 1, "atencion": 3, "baja": 4}
 
 
-def _readiness(a: Analysis) -> progresion.Readiness | None:
-    rec = insights.recovery(a)
-    fresh = rec is not None and (a.today.date - rec.day).days <= 1
-    return progresion.readiness(rec.level if rec and fresh else None, rec.flags if rec and fresh else (),
-                                a.today.fatigue)
-
-
 def _exercise_row(x: progresion.Advice, today: date) -> str:
     facts = []
     if x.e1rm is not None:
@@ -568,10 +662,18 @@ def _routine_panel(p: progresion.RoutinePlan, today: date, *, hidden: bool) -> s
             + "</div>")
 
 
-def _plan_card(a: Analysis) -> str:
+# Nace escondido: lo muestra la app (app.js, nube.js) si el perfil tiene su llave de Hevy.
+SEND_TO_HEVY = (
+    "<div class='plan-send' data-hevy-send hidden><button type='button' class='pill' data-action='hevy-send'>"
+    "<span class='label'>Mandar a Hevy</span></button><p>Te deja esta sesión en Hevy con los pesos y las repeticiones "
+    "puestos, en una carpeta «Pulsar». Tus rutinas no se tocan.</p>"
+    "<p class='plan-sent' data-hevy-sent role='status' hidden></p></div>")
+
+
+def _plan_card(a: Analysis, *, in_app: bool = False) -> str:
     """Tu próxima sesión: eliges la rutina y ves el peso, las repeticiones y las series de cada ejercicio."""
     today = a.today.date
-    ready = _readiness(a)
+    ready = rutinas.readiness(a)
     routines = progresion.plans(a.gym, today, ready)
     if not routines:
         return ""
@@ -586,7 +688,7 @@ def _plan_card(a: Analysis) -> str:
             "<div class='plan-head'><div><h3>Tu próxima sesión</h3><p class='sub muted'>Elige la rutina que harás hoy. "
             "Cada rutina lleva sus propios pesos: el mismo ejercicio en otro gimnasio no se confunde.</p></div>"
             f"<label class='plan-pick'><span>Rutina</span><select data-plan-pick>{options}</select></label></div>"
-            f"{ready_html}{panels}"
+            f"{ready_html}{SEND_TO_HEVY if in_app and rutinas.can_send(a.gym) else ''}{panels}"
             "<p class='fine'>Con todo tu historial en cada rutina: tu rango de repeticiones, tus saltos de peso, tu 1RM "
             "estimado y su tendencia, tus semanas sin hacerlo y lo que hiciste del mismo ejercicio en otros gimnasios. "
             "Sube cuando llegas al tope de tu rango en todas las series (la doble progresión de Hevy). Termina cada "
@@ -623,6 +725,9 @@ def _muscle_tips(weekly: Sequence[tuple[str, float]], freq: dict[str, float]) ->
     return f"<ul class='muscle-tips'>{''.join(tips)}</ul>" if tips else ""
 
 
+MAP_HINT = "Toca un músculo para ver cuántas series lleva y de qué ejercicios vienen."
+
+
 def _muscles(a: Analysis) -> str:
     today = a.today.date
     freq = gym.group_frequency(a.gym, today)
@@ -630,20 +735,46 @@ def _muscles(a: Analysis) -> str:
                     key=lambda kv: (kv[0] == "otros", -kv[1]))
     if not weekly:
         return ""
-    top = max(max(v for _, v in weekly), gym.TARGET_SETS * 1.5)
-    target = gym.TARGET_SETS / top * 100
-    rows = "".join(
-        f"<li><span class='what'>{_esc(gym.GROUP_LABELS[key])}<small>{_days_per_week(freq.get(key, 0.0))}</small>"
-        f"</span><span class='bar ref' style='--ref:{target:.0f}%'><i style='width:{min(value / top * 100, 100):.0f}%'>"
-        f"</i></span><b>{fmt(value, 1 if value < 10 else 0)}</b></li>"
-        for key, value in weekly)
+    month = dict(weekly)
+    start = today - timedelta(days=6)
+    week, days = gym.group_sets(a.gym, start, today), gym.group_days(a.gym, start, today)
+    came = {"7": gym.group_sources(a.gym, start, today),
+            "28": gym.group_sources(a.gym, today - timedelta(days=27), today)}
+
+    def said(key: str, period: str, lead: str) -> str:
+        from_ = ", ".join(name for name, _ in came[period].get(key, [])[:3])
+        return f"{gym.GROUP_LABELS[key]}: {lead}." + (f" De: {from_}." if from_ else "")
+
+    def number(value: float) -> str:
+        return fmt(value, 1 if value % 1 and value < 10 else 0)
+
+    order = sorted((k for k in gym.GROUP_LABELS if k != "otros"), key=lambda k: -month.get(k, 0.0))
+    items = []
+    for key in [*order, *(["otros"] if month.get("otros") or week.get("otros") else [])]:
+        now, usual, n = week.get(key, 0.0), month.get(key, 0.0), days.get(key, 0)
+        # cada lista dice lo mismo que el dibujo, en números: el mapa nunca es la única forma de leerlo
+        seven = said(key, "7", f"{number(now)} series duras en los últimos 7 días"
+                     + (f", en {n} {'día' if n == 1 else 'días'}" if n else ""))
+        avg = said(key, "28", f"{number(usual)} series duras por semana, {_days_per_week(freq.get(key, 0.0))}"
+                   if usual else "nada en las últimas 4 semanas")
+        items.append(
+            f"<li data-m='{key}' data-l7='{cuerpo.level(now)}' data-l28='{cuerpo.level(usual)}' data-t7='{_esc(seven)}' "
+            f"data-t28='{_esc(avg)}'><i></i><span>{_esc(gym.GROUP_LABELS[key])}</span> <b data-p='7'>{number(now)}</b>"
+            f" <b data-p='28'>{number(usual)}</b></li>")
     guessed = any(w.source == "archivo" for w in a.gym if w.date >= (today - timedelta(days=27)).isoformat())
     hint = (" Con el archivo de Hevy, el músculo de cada ejercicio (y los secundarios de los ejercicios compuestos) "
             "se deduce de su nombre; con la llave de Hevy Pro llega exacto.") if guessed else ""
-    return (f"<section class='card list-card'><h3>Series duras por grupo muscular</h3>"
-            f"<p class='sub muted'>por semana, promedio de las últimas 4 · la marca es {gym.TARGET_SETS}</p>"
-            f"<ul class='rows muscles'>{rows}</ul>{_muscle_tips(weekly, freq)}"
-            "<p class='fine'>Cada serie suma 1 al músculo principal del ejercicio y ½ a sus músculos secundarios. "
+    return (f"<section class='card list-card map-card' data-map='7'><div class='map-head'><div>"
+            f"<h3>Series duras por músculo</h3><p class='sub'><span data-p='7'>en los últimos 7 días</span>"
+            f" <span data-p='28'>por semana, promedio de las últimas 4</span> · la meta es {gym.TARGET_SETS} o más</p></div>"
+            "<div class='seg' role='group' aria-label='Período del mapa' data-map-picker hidden>"
+            "<button type='button' data-map-to='7' aria-pressed='true'>7 días</button>"
+            "<button type='button' data-map-to='28' aria-pressed='false'>Promedio</button></div></div>"
+            f"<div class='map-body'><div class='map-figure'>{cuerpo.svg(week, month)}{cuerpo.legend()}"
+            f"<p class='bm-detail' data-map-detail data-idle='{MAP_HINT}' aria-live='polite' hidden></p></div>"
+            f"<div class='map-side'><ul class='bm-list'>{''.join(items)}</ul></div></div>"
+            f"{_muscle_tips(weekly, freq)}"
+            "<p class='fine'>Los consejos miran el promedio de 4 semanas. Cada serie suma 1 al músculo principal del ejercicio y ½ a sus músculos secundarios. "
             f"Desde unas {gym.TARGET_SETS} series semanales por músculo se gana más que con menos (Schoenfeld y cols., "
             "2017); con más series se sigue ganando, pero cada vez menos (Pelland y cols., 2026). Un músculo muy "
             f"por debajo de la marca suele ser el que menos crece.{hint}</p></section>")
@@ -803,6 +934,10 @@ def _studies(with_gym: bool = False) -> str:
          "https://pubmed.ncbi.nlm.nih.gov/25979105/"),
         ("Saner y cols. (2020). Dormir poco cinco noches seguidas y la fabricación de proteína muscular en hombres "
          "jóvenes. J Physiol 598:1523–1536.", "https://pubmed.ncbi.nlm.nih.gov/32078168/"),
+        ("Windred y cols. (2023). La regularidad del sueño predice la mortalidad mejor que su duración. Sleep 47:zsad253.",
+         "https://pmc.ncbi.nlm.nih.gov/articles/PMC10782501/"),
+        ("Esmaeilpour y cols. (2024). Detección de infecciones respiratorias con relojes en 470 trabajadores de la salud. "
+         "JMIR Form Res 8:e53716.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC11292157/"),
         ("Smyth y Muniz-Pumares (2020). Velocidad crítica calculada con datos de entrenamiento y rendimiento "
          "en maratón. Med Sci Sports Exerc 52:2637–2645.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC7664951/"),
         ("Smyth y cols. (2022). Durabilidad: desacople del pulso en 82.303 maratonistas. Sports Med 52:3003–3019.",
@@ -864,6 +999,25 @@ dentro de la semana. Si vienes descansado de entrenar pero te faltan {fmt(coach.
 titular deja de decir que es un buen día para exigirte.</p>
 <p>Es una estimación de tu reloj, no un examen. En hombres jóvenes, cinco noches con 4 horas en cama bajaron la
 fabricación de proteína muscular (Saner y cols., 2020); ese estudio no midió faltas más chicas.</p></section>
+<section><h3>Regularidad del sueño</h3>
+<p>Es el Índice de Regularidad del Sueño: qué parte del día coincide tu estado (dormido o despierto) con el de 24 horas
+antes, en tus últimas {horarios.NIGHTS} noches. <code>índice = 200 × coincidencia − 100</code>: 100 es todas las noches
+iguales y 0, al azar. Las etiquetas usan los valores del estudio de Windred y cols. (2023): la mediana fue 81 y la mitad
+del medio quedó entre 73,8 y 86,3. Aquí sale de tus horas de dormirte y de despertar, sin siestas ni despertares de la
+noche, así que puede dar algo más alto que en el estudio.</p></section>
+<section><h3>¿Algo raro en tu cuerpo?</h3>
+<p>Mira tu pulso en reposo, tu VFC, tu respiración y tu estrés. Cada uno se compara con la mediana de tus
+{senales.BASE_DAYS} días anteriores; se sale de lo tuyo cuando se aleja {fmt(senales.OUT, 0)} veces lo que sueles variar,
+hacia el lado malo. Con {senales.ALERT} o más a la vez, el resumen te avisa y te sugiere ir suave. Es poco frecuente a
+propósito: un aviso que suena siempre se ignora.</p>
+<p>No es un diagnóstico. En un estudio con relojes y avisos parecidos, solo entre 4 y 10% terminó siendo una infección
+(Esmaeilpour y cols., 2024): casi siempre hay otra explicación.</p></section>
+<section><h3>Tu semana</h3>
+<p>De lunes a domingo, contra el promedio de tus {semana.USUAL_WEEKS} semanas anteriores. Solo se nombra lo que cambió lo
+suficiente: {round(semana.SLEEP_STEP_H * 60)} minutos de sueño por noche, {fmt(semana.HRV_STEP * 100, 0)}% de VFC o
+{fmt(semana.RHR_STEP, 0)} lpm de pulso en reposo. Un récord de fuerza es una serie con un 1RM estimado más alto que todas
+las anteriores de ese ejercicio en la misma rutina, con {semana.MIN_SESSIONS} sesiones previas o más. El consejo es uno
+solo, por orden: tu cuerpo, la carga, el sueño, la constancia y al final los detalles.</p></section>
 <section><h3>Qué preguntas responde tu resumen</h3>
 <p>Depende de lo que entrenaste las últimas 12 semanas. Con {insights.MIN_STRENGTH} sesiones de fuerza o más aparece
 «{coach.Q_STRENGTH}»; con {insights.MIN_RUNS} salidas a correr o más, las preguntas de correr. Primero va lo que más haces.</p></section>
@@ -1009,7 +1163,7 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
     form = _group("Tu forma física", "Tu base, tu cansancio y cómo se combinan, día a día.",
                   _periods(a) + built["c-ctl"] + built["c-tsb"] + built["c-states"] + built["c-load"], group_id="forma")
     garmin = "".join(built.get(k, "") for k in ("c-cmp-ctl", "c-cmp-atl", "c-cmp-level", "c-scatter"))
-    plan = _plan_card(a) if a.gym else ""
+    plan = _plan_card(a, in_app=in_app) if a.gym else ""
     who = insights.focus(a)
     inside = {
         "hoy": form,
@@ -1034,6 +1188,7 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
         tabs["correr"] = "Cardio"
     head = f"""{_today_panel(reading, tabs, gym_plan=bool(plan))}
 {_howto(in_app, who)}
+{_week_card(a)}
 <h2 class="section-title">Tus números de hoy</h2>
 <section class="kpis">{_tiles(a)}</section>"""
     body = f"""<div class="tabbed" data-tabbed>

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from datetime import date
 
 MONTHS = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
@@ -26,3 +27,27 @@ def fmt_date(day: date) -> str:
 def fmt_short(day: date, today: date) -> str:
     """«1 dic» si es del mismo año que ``today``; si no, con el año."""
     return f"{day.day} {MONTHS[day.month - 1]}" if day.year == today.year else fmt_date(day)
+
+
+def join_words(parts: Sequence[str]) -> str:
+    """«a», «a y b», «a, b y c»."""
+    return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " y " + parts[-1]
+
+
+def clock(hour: float, step: int = 1) -> str:
+    """Una hora contada desde la medianoche: 1,5 → «1:30»; −0,5 → «23:30». ``step``: minutos a los que se redondea."""
+    hours, minutes = divmod(round(hour * 60 / step) * step % 1440, 60)
+    return f"{hours}:{minutes:02d}"
+
+
+def clock_words(hour: float, step: int = 1) -> str:
+    """Con su artículo: «la 1:50», «las 23:30»."""
+    text = clock(hour, step)
+    return f"{'la' if text.startswith('1:') else 'las'} {text}"
+
+
+def duration(h: float) -> str:
+    """Un tiempo en palabras, de a 5 minutos (más detalle no significa nada): «45 min» o «2 h 15»."""
+    minutes = max(round(h * 60 / 5) * 5, 5)
+    hours, rest = divmod(minutes, 60)
+    return f"{minutes} min" if not hours else f"{hours} h" if not rest else f"{hours} h {rest:02d}"

@@ -392,6 +392,23 @@ def sleep_target(payload: Any) -> tuple[float | None, float | None]:
     return (need / 60 if need is not None else None), bed
 
 
+SLEEP_MAX_H = 18.0  # una noche más larga que esto es un registro roto
+
+
+def wake_time(payload: Any) -> float | None:
+    """A qué hora despertaste, contada desde la misma medianoche que la hora de dormirte de ``sleep_target``."""
+    sleep = _first_item({"sleep": payload if isinstance(payload, list) else [payload]}, "sleep")
+    if not sleep:
+        return None
+    values = _sleep_values(sleep)
+    start = nonneg(pick(values, "localSleepStartTimeInMillis", "sleepStartTimestampLocal"))
+    end = nonneg(pick(values, "localSleepEndTimeInMillis", "sleepEndTimestampLocal"))
+    if not start or not end or not 0 < end - start <= SLEEP_MAX_H * 3_600_000:
+        return None
+    hour = start / 3_600_000 % 24
+    return (hour - 24 if hour >= 12 else hour) + (end - start) / 3_600_000
+
+
 def parse_daily(day: str, items_by_kind: dict[str, list[Any]]) -> dict[str, Any]:
     """Combina todo lo que Garmin dio para un día en una fila de ``daily``."""
     row: dict[str, Any] = dict.fromkeys(DAILY_COLUMNS)

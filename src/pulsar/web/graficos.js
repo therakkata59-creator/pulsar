@@ -1000,6 +1000,58 @@ window.PulsarGraficos = (() => {
         store(KEYS.routine, JSON.stringify({day, key: pick.value}));
       });
     }
+    // El mapa del cuerpo: de los últimos 7 días o el promedio; al tocar un músculo se ve de dónde vienen sus series.
+    const map = $(".map-card");
+    if (map) {
+      const detail = map.querySelector("[data-map-detail]");
+      const marked = Array.from(map.querySelectorAll("[data-m]"));
+      let muscle = null;
+      const paint = () => {
+        const row = muscle && map.querySelector(`.bm-list [data-m="${muscle}"]`);
+        map.classList.toggle("has-sel", !!row);
+        marked.forEach(m => m.classList.toggle("on", !!row && m.dataset.m === muscle));
+        detail.textContent = row ? row.dataset[`t${map.dataset.map}`] : detail.dataset.idle;
+      };
+      marked.forEach(m => on(m, "click", () => { muscle = muscle === m.dataset.m ? null : m.dataset.m; paint(); }));
+      const picker = map.querySelector("[data-map-picker]");
+      picker.hidden = false;
+      picker.querySelectorAll("[data-map-to]").forEach(b => on(b, "click", () => {
+        map.dataset.map = b.dataset.mapTo;
+        picker.querySelectorAll("[data-map-to]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+        paint();
+      }));
+      detail.hidden = false;
+      paint();
+    }
+    // Tu semana: las flechas pasan por las anteriores.
+    const weekCard = $(".week-card");
+    const weekNav = weekCard && weekCard.querySelector("[data-week-nav]");
+    if (weekNav) {
+      const panels = Array.from(weekCard.querySelectorAll("[data-week]"));
+      const steps = Array.from(weekNav.querySelectorAll("[data-week-step]"));
+      let shown = 0;
+      weekNav.hidden = false;
+      steps.forEach(b => on(b, "click", () => {
+        shown = Math.max(0, Math.min(panels.length - 1, shown + Number(b.dataset.weekStep)));
+        panels.forEach((p, i) => { p.hidden = i !== shown; });
+        weekCard.querySelector("[data-week-title]").textContent = panels[shown].dataset.weekLabel;
+        steps.forEach(x => { x.disabled = Number(x.dataset.weekStep) > 0 ? shown === panels.length - 1 : shown === 0; });
+      }));
+    }
+    // Tus noches: al tocar una barra se leen sus horas.
+    const nights = $(".nights");
+    const nightDetail = $("[data-night-detail]");
+    if (nights && nightDetail) {
+      const bars = Array.from(nights.querySelectorAll("[data-night]"));
+      nightDetail.hidden = false;
+      nightDetail.textContent = nightDetail.dataset.idle;
+      bars.forEach(b => on(b, "click", () => {
+        const same = b.classList.contains("on");
+        bars.forEach(x => x.classList.toggle("on", x === b && !same));
+        nights.classList.toggle("has-sel", !same);
+        nightDetail.textContent = same ? nightDetail.dataset.idle : b.dataset.night;
+      }));
+    }
     // ---- las pestañas: <html data-tab> dice cuál se ve (pulsar.css esconde el resto)
     const tabButtons = $$("[data-tab-to]");
     const tabKeys = tabButtons.map(b => b.dataset.tabTo);

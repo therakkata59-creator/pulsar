@@ -19,6 +19,7 @@ imprime ni se guarda en otro lado.
 
 from __future__ import annotations
 
+import gzip
 import json
 import os
 import secrets
@@ -28,10 +29,12 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.error import URLError
+from urllib.request import Request, urlopen
 
 from . import __version__, cifrado, config, garmin, hevy, nube, nube_web
 from .github import GitHub, GitHubError
@@ -49,6 +52,10 @@ SKIP_SUFFIXES = (".pyc", ".pyo", ".db", ".lock", ".tmp")
 DISPATCH_WAIT_S = 90
 RUN_WAIT_S = 25 * 60
 POLL_S = 10.0
+SITE_WAIT_S = 5 * 60  # lo que GitHub puede tardar en entregar la página nueva (guarda la vieja hasta 10 min)
+SITE_ROUNDS = 3  # cuántas veces se le pide publicar de nuevo si entrega archivos incompletos
+SITE_CLEAN = 2  # revisiones seguidas sin problemas para darla por buena (no todos sus servidores van a la vez)
+SITE_HIDDEN = (".nojekyll", "README.md")  # lo que no usa la app
 
 # Zonas horarias de Windows -> nombres que entiende el servidor (Linux).
 WINDOWS_ZONES = {
@@ -175,6 +182,51 @@ def public_code_files(root: Path) -> dict[str, bytes]:
     return files
 
 
+# (url, codificación) -> el contenido, o None si no se pudo traer. Los tests lo reemplazan.
+Fetch = Callable[[str, str], "bytes | None"]
+
+
+def fetch_site(url: str, encoding: str) -> bytes | None:
+    try:
+        with urlopen(Request(url, headers={"Accept-Encoding": encoding}), timeout=40) as answer:  # noqa: S310
+            data = answer.read()
+            packed = answer.headers.get("Content-Encoding") == "gzip"
+        return gzip.decompress(data) if packed and data else data
+    except (URLError, OSError, EOFError):
+        return None
+
+
+def broken_files(site: str, files: Mapping[str, bytes], fetch: Fetch) -> list[str]:
+    """Los archivos que la página no está entregando completos, comprimidos o sin comprimir (los que pide el iPhone y
+    los demás navegadores salen de copias distintas, y pueden fallar por separado)."""
+    return [name for name in sorted(files, key=lambda n: len(files[n])) if name not in SITE_HIDDEN
+            and any(fetch(site.rstrip("/") + "/" + name, encoding) != files[name] for encoding in ("gzip", "identity"))]
+
+
+def check_site(public: GitHub, site: str, files: Mapping[str, bytes], *, fetch: Fetch, out: Callable[[str], None],
+               sleep: Callable[[float], None], clock: Callable[[], float]) -> bool:
+    """Comprueba que la página publicada llegue completa. GitHub a veces entrega archivos vacíos después de publicar
+    (la app se abre en blanco): si pasa, le pide publicarla de nuevo."""
+    broken: list[str] = []
+    for round_ in range(SITE_ROUNDS):
+        deadline, clean = clock() + SITE_WAIT_S, 0
+        while True:
+            broken = broken_files(site, files, fetch)
+            clean = 0 if broken else clean + 1
+            if clean >= SITE_CLEAN:
+                out("    la página llega completa")
+                return True
+            if clock() >= deadline:
+                break
+            sleep(POLL_S)
+        if round_ < SITE_ROUNDS - 1:
+            out(f"    GitHub está entregando archivos incompletos ({', '.join(broken[:3])}): le pido publicarla de nuevo…")
+            public.rebuild_pages()
+    out("    Ojo: GitHub sigue entregando archivos incompletos de la página y la app podría abrirse en blanco. Vuelve a "
+        "correr «pulsar nube» en un rato.")
+    return False
+
+
 def request_id() -> str:
     alphabet = "0123456789abcdefghijklmnopqrstuvwxyz"
     stamp, value = "", int(time.time() * 1000)
@@ -231,6 +283,7 @@ def install(
     out: Callable[[str], None] = print,
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.time,
+    fetch: Fetch = fetch_site,
     root: Path = config.PROJECT_ROOT,
     state_dir: Path | None = None,
 ) -> dict[str, Any]:
@@ -324,12 +377,14 @@ def install(
     if code:  # el código va en su propia rama: la página (main) no cambia de forma
         public.commit_files(nube_web.CODE_BRANCH, public_code_files(root), message=f"Pulsar {__version__}: código",
                             author=author)
-    public.commit_files("main", nube_web.site_files(owner=login, repo=options.private, public_key=cifrado.public_b64(key),
-                                                    site_repo=options.public, code=code),
-                        message=f"Pulsar {__version__}: página", author=author)
+    page = nube_web.site_files(owner=login, repo=options.private, public_key=cifrado.public_b64(key),
+                               site_repo=options.public, code=code)
+    changed = not public.has_exactly("main", page)
+    if changed:  # publicar dos veces seguidas lo mismo solo le da a GitHub otra ocasión de equivocarse
+        public.commit_files("main", page, message=f"Pulsar {__version__}: página", author=author)
     pages = public.enable_pages("main")
     site = str(pages.get("html_url") or nube_web.site_url(login, options.public))
-    out(f"5/6 Página publicada: {site}")
+    out(f"5/6 Página {'publicada' if changed else 'al día (no cambió)'}: {site}")
     if code:
         out(f"    código compartido en la rama «{nube_web.CODE_BRANCH}»: otras personas pueden instalar Pulsar en su GitHub")
 
@@ -339,10 +394,12 @@ def install(
     state = {"owner": login, "privado": options.private, "publico": options.public, "sitio": site, "zona": zone,
              "codigo": bool(code)}
     (state_dir / STATE_FILE).write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding="utf-8")
-    result = {"site": site, "owner": login, "uploaded": uploaded, "finished": None}
+    result = {"site": site, "owner": login, "uploaded": uploaded, "finished": None, "complete": None}
     if options.wait:
         out("6/6 El servidor está preparando tus datos (la primera vez tarda unos minutos)…")
         result["finished"] = _follow(private, rid, out, sleep, clock)
+        out("    Revisando que la página llegue completa a tu teléfono…")
+        result["complete"] = check_site(public, site, page, fetch=fetch, out=out, sleep=sleep, clock=clock)
     else:
         out("6/6 El servidor quedó preparando tus datos; en unos minutos aparecen en la app.")
     _instructions(out, site, login, options, uploaded, shared=bool(code))

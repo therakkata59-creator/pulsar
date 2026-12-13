@@ -26,7 +26,7 @@ from garminconnect import (
     GarminConnectTooManyRequestsError,
 )
 
-from . import __version__, analysis, dashboard, db, garmin, hevy, lock
+from . import __version__, analysis, dashboard, db, garmin, hevy, lock, progresion, rutinas
 from .profiles import PLACEHOLDER_NAME, Profile, ProfileStore, masked_email, now_iso
 from .sync import SyncReport, rebuild, run_sync
 
@@ -516,6 +516,27 @@ def _hevy_import(conn: sqlite3.Connection, args: argparse.Namespace) -> int:
     return 0
 
 
+def _hevy_send(conn: sqlite3.Connection, store: ProfileStore, profile: Profile, wanted: str | None) -> int:
+    """Tu próxima sesión, como rutina en Hevy. Sin nombre, muestra las rutinas para elegir."""
+    a = analysis.analyze(conn)
+    routines = progresion.plans(a.gym, a.today.date) if a else []
+    if not routines:
+        _out("Todavía no hay entrenamientos de Hevy para armar tu próxima sesión.")
+        return 1
+    key = progresion.routine_key(wanted) if wanted else ""
+    if not any(p.key == key for p in routines):
+        _out(f"No encontré la rutina «{wanted}». Las tuyas son:" if wanted else "¿Cuál? Escribe el nombre entre comillas:")
+        for p in routines:
+            _out(f"  {_launcher()} hevy mandar \"{p.title}\"{_flag(profile, store)}")
+        return 1
+    try:
+        _out(rutinas.send_from(conn, store.token_dir(profile.id), key, transport=hevy.urllib_transport).message)
+    except hevy.HevyError as exc:
+        _out(str(exc))
+        return 1
+    return 0
+
+
 def cmd_hevy(args: argparse.Namespace) -> int:
     store = _store()
     profile = _profile(store, args)
@@ -549,6 +570,8 @@ def cmd_hevy(args: argparse.Namespace) -> int:
                     _out("Este perfil no tenía llave de Hevy. Para borrar lo importado:  "
                          f"{_launcher()} hevy desconectar --borrar{_flag(profile, store)}")
                 return 0
+            if args.accion == "mandar":
+                return _hevy_send(conn, store, profile, args.archivo)
             return _hevy_status(conn, store, profile)
         finally:
             conn.close()
@@ -635,9 +658,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_race)
 
     p = sub.add_parser("hevy", parents=[profile_arg], help="traer tus entrenamientos de gimnasio de Hevy")
-    p.add_argument("accion", nargs="?", choices=("estado", "conectar", "importar", "actualizar", "desconectar"),
-                   help="conectar (llave de Hevy Pro), importar ARCHIVO (sin Pro), actualizar, desconectar o estado")
-    p.add_argument("archivo", nargs="?", metavar="ARCHIVO", help="el .csv exportado desde la app de Hevy (para importar)")
+    p.add_argument("accion", nargs="?",
+                   choices=("estado", "conectar", "importar", "actualizar", "mandar", "desconectar"),
+                   help="conectar (llave de Hevy Pro), importar ARCHIVO (sin Pro), actualizar, mandar RUTINA (deja tu "
+                        "próxima sesión en Hevy), desconectar o estado")
+    p.add_argument("archivo", nargs="?", metavar="ARCHIVO|RUTINA",
+                   help="el .csv exportado desde la app de Hevy (para importar) o el nombre de la rutina (para mandar)")
     p.add_argument("--borrar", action="store_true", help="al desconectar, borrar también los entrenamientos de Hevy")
     p.set_defaults(func=cmd_hevy)
 

@@ -8,6 +8,7 @@ Lo usan el servidor (GitHub Actions, con el token automático del flujo de traba
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import time
 from collections.abc import Callable, Mapping
@@ -199,6 +200,14 @@ class GitHub:
         ref = self.maybe("GET", self._r(f"/git/ref/heads/{quote(branch)}"))
         return ref["object"]["sha"] if ref else None
 
+    def has_exactly(self, branch: str, files: Mapping[str, bytes]) -> bool:
+        """Si la rama ya tiene justo esos archivos, iguales byte a byte."""
+        tree = self.maybe("GET", self._r(f"/git/trees/{quote(branch)}"), query={"recursive": 1})
+        if not tree or tree.get("truncated"):
+            return False
+        there = {item["path"]: item["sha"] for item in tree.get("tree", []) if item.get("type") == "blob"}
+        return there == {path: hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest() for path, data in files.items()}
+
     def commit_files(
         self,
         branch: str,
@@ -299,6 +308,9 @@ class GitHub:
             if exc.status != 409:  # 409: ya estaba activado
                 raise
         return self.pages() or {}
+
+    def rebuild_pages(self) -> None:
+        self.request("POST", self._r("/pages/builds"))
 
 
 def _message(response: Response) -> str:

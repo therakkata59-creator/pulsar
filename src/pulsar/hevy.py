@@ -28,7 +28,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
 from . import db
@@ -98,12 +98,15 @@ class FileError(ValueError):
 
 # ------------------------------------------------------------------ la API
 
-Transport = Callable[[str, Mapping[str, str]], tuple[int, bytes, Mapping[str, str]]]
+# (url, cabeceras) para leer; (url, cabeceras, método, cuerpo) para escribir una rutina
+Transport = Callable[..., tuple[int, bytes, Mapping[str, str]]]
 
 
-def urllib_transport(url: str, headers: Mapping[str, str]) -> tuple[int, bytes, Mapping[str, str]]:
+def urllib_transport(url: str, headers: Mapping[str, str], method: str = "GET",
+                     data: bytes | None = None) -> tuple[int, bytes, Mapping[str, str]]:
     try:
-        with urlopen(Request(url, headers=dict(headers)), timeout=TIMEOUT_S) as response:  # noqa: S310 - URL fija
+        request = Request(url, data=data, headers=dict(headers), method=method)
+        with urlopen(request, timeout=TIMEOUT_S) as response:  # noqa: S310 - URL fija
             return response.status, response.read(), dict(response.headers)
     except HTTPError as exc:
         return exc.code, exc.read() or b"", dict(exc.headers or {})
@@ -120,7 +123,8 @@ def _retry_after(headers: Mapping[str, str]) -> float | None:
 
 
 class HevyApi:
-    """Lo que Pulsar le pide a la API pública de Hevy: solo leer."""
+    """Lo que Pulsar le pide a la API pública de Hevy (https://developers.hevy.com/docs): leer tus entrenamientos y,
+    solo cuando lo pides, guardar una rutina en la carpeta «Pulsar»."""
 
     def __init__(self, key: str, *, transport: Transport = urllib_transport, sleep: Callable[[float], None] = time.sleep,
                  base: str = API) -> None:
@@ -161,6 +165,43 @@ class HevyApi:
             raise HevyError(f"Hevy respondió {status}. Vuelve a intentar más tarde.")
         raise HevyError("No se pudo conectar con Hevy.")  # no se llega aquí
 
+    def _write(self, method: str, path: str, body: Mapping[str, Any]) -> Any:
+        """Crea (POST) o reemplaza (PUT) algo en Hevy. Crear no se repite a ciegas: podría quedar duplicado."""
+        headers = {"api-key": self._key, "Accept": "application/json", "Content-Type": "application/json",
+                   "User-Agent": USER_AGENT}
+        data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+        for attempt in range(RETRIES + 1):
+            try:
+                status, raw, answer = self.transport(f"{self.base}{path}", headers, method, data)
+            except (URLError, OSError) as exc:
+                if method == "PUT" and attempt < RETRIES:
+                    self.sleep(2.0 * 2 ** attempt)
+                    continue
+                raise HevyError("Se cortó la conexión con Hevy. Mira en Hevy si la rutina llegó y, si no, vuelve a "
+                                "intentar.") from exc
+            try:
+                found = json.loads(raw or b"null")
+            except ValueError:
+                found = None
+            if status in (200, 201):
+                return found if found is not None else {}  # a veces confirma sin devolver la rutina
+            detail = found if isinstance(found, dict) else {}
+            if status == 403 and "limit" in str(detail.get("error", "")):
+                raise HevyError("Llegaste al máximo de rutinas de tu cuenta de Hevy: sin Pro son 4. Borra una en Hevy y "
+                                "vuelve a intentar.")
+            if status in (401, 403):
+                raise KeyRejected(REJECTED)
+            if status == 404:
+                return None
+            if (status == 429 or (status >= 500 and method == "PUT")) and attempt < RETRIES:
+                self.sleep(min(_retry_after(answer) or 2.0 * 2 ** attempt, 60.0))
+                continue
+            if status == 429 or status >= 500:
+                raise HevyError("Hevy está ocupado en este momento. Vuelve a intentar en unos minutos.")
+            reason = str(detail.get("error") or detail.get("message") or "").strip()[:200]
+            raise HevyError(f"Hevy no aceptó la rutina ({status}{': ' + reason if reason else ''}).")
+        raise HevyError("No se pudo conectar con Hevy.")  # no se llega aquí
+
     def _pages(self, path: str, key: str, size: int, **query: Any) -> Iterator[dict[str, Any]]:
         page = 1
         while True:
@@ -185,6 +226,30 @@ class HevyApi:
 
     def templates(self) -> Iterator[dict[str, Any]]:
         return self._pages("/v1/exercise_templates", "exercise_templates", TEMPLATE_PAGE_SIZE)
+
+    # Rutinas: solo las usa «Mandar a Hevy» (rutinas.py).
+
+    def routines(self) -> Iterator[dict[str, Any]]:
+        return self._pages("/v1/routines", "routines", PAGE_SIZE)
+
+    def folders(self) -> Iterator[dict[str, Any]]:
+        return self._pages("/v1/routine_folders", "routine_folders", PAGE_SIZE)
+
+    def create_folder(self, title: str) -> Any:
+        """Crea una carpeta de rutinas y devuelve su número."""
+        answer = self._write("POST", "/v1/routine_folders", {"routine_folder": {"title": title}})
+        folder = answer.get("routine_folder", answer) if isinstance(answer, dict) else {}
+        if folder.get("id") is None:
+            raise HevyError("Hevy no devolvió la carpeta nueva. Vuelve a intentar.")
+        return folder["id"]
+
+    def create_routine(self, routine: Mapping[str, Any]) -> None:
+        if self._write("POST", "/v1/routines", {"routine": routine}) is None:
+            raise HevyError("Hevy no aceptó la rutina.")
+
+    def update_routine(self, routine_id: str, routine: Mapping[str, Any]) -> bool:
+        """Reemplaza una rutina. False si ya no existe (la borraste en Hevy)."""
+        return self._write("PUT", f"/v1/routines/{quote(routine_id, safe='')}", {"routine": routine}) is not None
 
 
 # ------------------------------------------------------------------ la llave

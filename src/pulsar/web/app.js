@@ -356,6 +356,24 @@
     hevyAction($("button[type=submit]", form), "Importando…", "archivo", {csv});
   });
 
+  // «Mandar a Hevy»: la próxima sesión de la rutina elegida, como rutina en tu app de Hevy
+  const send = $("[data-hevy-send]");
+  if (send && profile?.hevy_key) {
+    const note = $("[data-hevy-sent]", send);
+    const pick = $("[data-plan-pick]");
+    send.hidden = false;
+    pick?.addEventListener("change", () => showError(note, ""));
+    $("[data-action=hevy-send]", send).addEventListener("click", async event => {
+      const button = event.currentTarget;
+      showError(note, "");
+      busy(button, true, "Mandando a Hevy…");
+      const result = await api(`${base}/hevy/rutina`, {key: pick?.value || ""});
+      busy(button, false);
+      note.classList.toggle("bad", !result.ok);
+      showError(note, result.message || (result.ok ? "Listo" : "No se pudo."));
+    });
+  }
+
   $$("[data-hevy-off]").forEach(button => button.addEventListener("click", () => {
     const forget = button.dataset.hevyOff === "forget";
     if (forget && button.getAttribute("data-armed") !== "1") {  // borrar pide un segundo toque

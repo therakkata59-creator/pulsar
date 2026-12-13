@@ -382,6 +382,16 @@ def readiness(recovery_level: str | None, flags: Sequence[str], fatigue: str | N
 
 
 @dataclass(frozen=True)
+class SetPlan:
+    """Una serie de tu próxima sesión, lista para Hevy."""
+
+    kind: str  # normal | dropset
+    weight: float | None = None
+    reps: tuple[int, int] | None = None  # (12, 12) o un rango (8, 12)
+    seconds: int | None = None
+
+
+@dataclass(frozen=True)
 class Advice:
     """Lo que toca en un ejercicio de la rutina."""
 
@@ -407,6 +417,7 @@ class Advice:
     best_now: bool  # la última sesión fue tu mejor marca
     spark: tuple[float, ...]  # tu 1RM estimado (o tus repeticiones, o tu tiempo) sesión a sesión
     skipped: bool = False  # la última vez no lo hiciste
+    series: tuple[SetPlan, ...] = ()  # lo mismo que ``plan``, serie por serie
 
     @property
     def tag(self) -> str:
@@ -746,6 +757,21 @@ def _advise(ex: str, routine: str, ctx: _Context, *, first_of_group: bool, skipp
         plan = _clock_targets(goal[:len(targets)])
     else:
         plan = _plan_text(kind, weight, targets, extras, dropset)
+    if kind == "tiempo":
+        series = [SetPlan("normal", s.weight_kg or None, None, int(t))
+                  for s, t in zip([*last.sets, *[last.sets[-1]] * len(goal)], goal)]
+    else:
+        load_kg = weight if kind in ("peso", "asistido") else None
+        series = [SetPlan("normal", load_kg, t) for t in targets]
+        series += [SetPlan("normal", w, (r, r)) for w, r in extras if r]
+        if dropset:  # los drop sets, como la última vez y en la misma proporción
+            before = main_weight(last.sets, assisted=kind == "asistido") if load_kg else None
+            ratio = load_kg / before if load_kg and before else 1.0
+            for s in last.sets:
+                if s.set_type == "dropset" and s.reps:
+                    w = s.weight_kg or None
+                    series.append(SetPlan("dropset", snap(w * ratio, w, grid, "nearest") if w and load_kg else w,
+                                          (int(s.reps), int(s.reps))))
     if not learned and kind in ("peso", "asistido") and high <= 5:
         notes.append("Para ganar músculo, las series de 6 a 30 repeticiones rinden igual que las de 3 a 5 y desgastan "
                      "menos tus articulaciones.")
@@ -772,6 +798,7 @@ def _advise(ex: str, routine: str, ctx: _Context, *, first_of_group: bool, skipp
         change=trend(points) if kind == "peso" else None,
         status=status[0] if status and not (changed and status[0] == "estancado") else None,
         best=best_text, best_now=best_now, spark=tuple(v for _, v in spark_points[-12:]), skipped=skipped,
+        series=tuple(series),
     )
 
 

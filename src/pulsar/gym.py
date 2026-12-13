@@ -178,6 +178,7 @@ class GymSet:
     rpe: float | None
     equipment: str | None = None  # lo da la API de Hevy: barbell, dumbbell, machine...
     kind: str | None = None  # tipo de ejercicio en Hevy: weight_reps, bodyweight_reps, duration...
+    template_id: str | None = None  # el ejercicio en Hevy (solo con la llave): para mandarle una rutina
 
     @property
     def working(self) -> bool:
@@ -241,7 +242,7 @@ def load_workouts(conn: Any) -> list[GymWorkout]:
             secondary = guess_secondary(r["exercise"], muscle)
         sets[r["workout_id"]].append(GymSet(r["exercise"], muscle, secondary, r["set_type"] or "normal",
                                             r["weight_kg"], r["reps"], r["duration_s"], r["distance_m"], r["rpe"],
-                                            equipment, kind))
+                                            equipment, kind, r["template_id"] or None))
     out = []
     for r in conn.execute("SELECT workout_id, title, date, start_local, end_local, source FROM hevy_workouts "
                           "ORDER BY start_local"):
@@ -518,6 +519,30 @@ def group_frequency(workouts: Sequence[GymWorkout], today: date, days: int = 28)
             if s.working:
                 trained[group_of(s.muscle)].add(w.date)
     return {key: len(dates) / weeks for key, dates in trained.items()}
+
+
+def group_days(workouts: Iterable[GymWorkout], start: date, end: date) -> dict[str, int]:
+    """Cuántos días entrenaste cada grupo como músculo principal en ese período."""
+    trained: dict[str, set[str]] = defaultdict(set)
+    for w in _between(workouts, start, end):
+        for s in w.sets:
+            if s.working:
+                trained[group_of(s.muscle)].add(w.date)
+    return {key: len(dates) for key, dates in trained.items()}
+
+
+def group_sources(workouts: Iterable[GymWorkout], start: date, end: date) -> dict[str, list[tuple[str, float]]]:
+    """De qué ejercicios vienen las series duras de cada grupo, de más a menos (con ½ por las secundarias)."""
+    out: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    for w in _between(workouts, start, end):
+        for s in w.sets:
+            if not s.hard:
+                continue
+            main = group_of(s.muscle)
+            out[main][s.exercise] += 1.0
+            for other in {group_of(m) for m in s.secondary if m != "cardio"} - {main}:
+                out[other][s.exercise] += 0.5
+    return {key: sorted(by.items(), key=lambda kv: -kv[1]) for key, by in out.items()}
 
 
 def effort_stats(workouts: Iterable[GymWorkout], start: date, end: date) -> tuple[float | None, float | None]:

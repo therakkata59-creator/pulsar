@@ -10,9 +10,12 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 
-from . import insights, progresion, states
+from . import insights, progresion, senales, states
 from .analysis import Analysis, Day
+from .formats import clock_words as _bedtime
+from .formats import duration as shortage
 from .formats import fmt, fmt_short
+from .formats import join_words as _join
 
 HIGH_LOAD = frozenset({"cargado", "sobrecarga"})
 FRESH = frozenset({"fresco", "muy_fresco"})
@@ -99,6 +102,7 @@ class Reading:
     answers: tuple[Answer, ...]
     warming_up: bool  # menos de 6 semanas de datos: los números son aproximados
     scale: int  # color del titular, en la misma escala que las respuestas
+    odd: senales.Check | None = None  # varias señales de tu cuerpo fuera de lo tuyo a la vez
 
 
 def last_measured_run(a: Analysis) -> date | None:
@@ -269,26 +273,9 @@ def _running(a: Analysis, d: Day) -> Answer:
     return Answer("correr", Q_RUNNING, verdict, text, figures, scale)
 
 
-def _join(parts: tuple[str, ...]) -> str:
-    return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " y " + parts[-1]
-
-
 def _hours(h: float) -> str:
     hours, minutes = divmod(round(h * 60), 60)
     return f"{hours} h {minutes:02d}"
-
-
-def _bedtime(hour: float) -> str:
-    """La hora de dormirte en palabras: «la 1:50», «las 23:30»."""
-    hours, minutes = divmod(round(hour * 60) % 1440, 60)
-    return f"{'la' if hours == 1 else 'las'} {hours}:{minutes:02d}"
-
-
-def shortage(h: float) -> str:
-    """Cuánto falta, en palabras: «45 min» o «2 h 15»."""
-    minutes = max(round(h * 60 / 5) * 5, 5)  # de a 5 minutos: más detalle no significa nada
-    hours, rest = divmod(minutes, 60)
-    return f"{minutes} min" if not hours else f"{hours} h" if not rest else f"{hours} h {rest:02d}"
 
 
 def _sleep(debt: insights.SleepDebt, who: insights.Focus) -> Answer:
@@ -491,6 +478,17 @@ def _summary(d: Day, trend: float | None, warming_up: bool, rec: insights.Recove
     return text
 
 
+def _odd_answer(x: Answer, d: Day, rec: insights.Recovery | None) -> Answer:
+    """Con varias señales fuera de lo tuyo, ninguna respuesta puede decir que estás listo para exigirte."""
+    if x.key == "hoy" and d.fatigue not in HIGH_LOAD:
+        return replace(x, text="Por tu carga podrías exigirte, pero varias señales de tu cuerpo cambiaron a la vez: hoy mejor "
+                               "algo suave.")
+    if x.key == "recuperacion" and rec is not None and rec.level != "baja":
+        return replace(x, verdict="No del todo", scale=RECOVERY_SCALE["baja"],
+                       text="Varias señales se salieron de lo tuyo a la vez. Mira el aviso de arriba: hoy ve suave.")
+    return x
+
+
 def read(a: Analysis, *, races_hint: str = "con el botón «Carreras»") -> Reading:
     """El resumen de hoy: un titular, una frase y unas pocas respuestas, según lo que entrenas."""
     d = a.today
@@ -512,11 +510,19 @@ def read(a: Analysis, *, races_hint: str = "con el botón «Carreras»") -> Read
     if who.runner or any(date.fromisoformat(day) >= d.date for day, _, _ in a.races):
         answers.append(_race(a, d, races_hint))
     headline, scale = _headline(d, rec, debt)
+    summary = _summary(d, None if stale_runs(a) or not who.runner else d.trend, warming_up, rec, debt)
+    odd = senales.alert(a)
+    if odd is not None:
+        answers = [_odd_answer(x, d, rec) for x in answers]
+        if d.fatigue not in HIGH_LOAD:  # con carga alta el titular ya pide suave o descanso
+            headline, scale = "Hoy, mejor suave", RECOVERY_SCALE["baja"]
+            summary = "Varias señales de tu cuerpo cambiaron a la vez: hoy prioriza descansar y dormir bien."
     return Reading(
         day=d.date,
         headline=headline,
-        summary=_summary(d, None if stale_runs(a) or not who.runner else d.trend, warming_up, rec, debt),
+        summary=summary,
         answers=tuple(answers),
         warming_up=warming_up,
         scale=scale,
+        odd=odd,
     )

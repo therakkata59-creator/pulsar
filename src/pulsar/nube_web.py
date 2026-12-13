@@ -76,9 +76,10 @@ INDEX = """<!DOCTYPE html>
 <link rel="stylesheet" href="{dashboard_css}">
 <link rel="stylesheet" href="{app_css}">
 <link rel="stylesheet" href="{nube_css}">
+<style>.tarda{{position:fixed;left:24px;right:24px;bottom:18vh;text-align:center;font:16px/1.5 -apple-system,system-ui,sans-serif;visibility:hidden;animation:tarda 0s 9s forwards}}@keyframes tarda{{to{{visibility:visible}}}}</style>
 </head>
 <body>
-<div class="viz-root app" id="app"><div class="boot"><div class="spinner" aria-hidden="true"></div></div></div>
+<div class="viz-root app" id="app"><div class="boot"><div class="spinner" aria-hidden="true"></div><p class="tarda">Pulsar está tardando en abrir.<br><a href="index.html">Volver a intentar</a></p></div></div>
 <noscript>Pulsar necesita JavaScript.</noscript>
 <script src="{plotly}" defer></script>
 <script src="{graficos}" defer></script>
@@ -172,6 +173,7 @@ def site_files(*, owner: str, repo: str, public_key: str, site_repo: str = "puls
     files.update({
         "index.html": index.encode("utf-8"),
         "config.json": json.dumps(config, indent=1).encode("utf-8"),
+        "sw.js": (NUBE / "sw.js").read_bytes(),
         "manifest.webmanifest": json.dumps(MANIFEST, ensure_ascii=False, indent=1).encode("utf-8"),
         "icono.svg": (WEB / "icono.svg").read_bytes(),
         "icono-180.png": (NUBE / "icono-180.png").read_bytes(),

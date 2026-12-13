@@ -192,8 +192,8 @@ def _race_rows(races: Sequence[tuple[str, str, str]]) -> str:
     return "".join(rows)
 
 
-HEVY_KEY_STEPS = ("Entra a hevy.com → Settings → Developer, crea tu llave (API key) y pégala aquí. Pulsar solo lee "
-                  "tus entrenamientos.")
+HEVY_KEY_STEPS = ("Entra a hevy.com → Settings → Developer, crea tu llave (API key) y pégala aquí. Pulsar lee "
+                  "tus entrenamientos y solo escribe en Hevy cuando tocas «Mandar a Hevy».")
 HEVY_FILE_STEPS = ("En la app de Hevy: Perfil → Ajustes → Exportar e importar datos → Exportar entrenamientos. Elige "
                    "aquí ese archivo (.csv). Para sumar lo nuevo, vuelve a importarlo: reemplaza al anterior.")
 

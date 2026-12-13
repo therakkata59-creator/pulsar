@@ -34,9 +34,9 @@ La app está ordenada en pestañas (abajo en el teléfono, arriba en el PC). Cad
 
 | Pestaña | Qué tiene |
 |---|---|
-| **Hoy** | Tu resumen, tus números y los gráficos de tu forma física. |
-| **Gimnasio** | Tu próxima sesión y tus series, con Hevy. Sin Hevy, tus sesiones de fuerza según el reloj. |
-| **Recuperación** | VFC, pulso en reposo, sueño y el sueño que te falta. |
+| **Hoy** | Tu resumen, tu semana, tus números y los gráficos de tu forma física. |
+| **Gimnasio** | Tu próxima sesión, el mapa de tus músculos y tus series, con Hevy. Sin Hevy, tus sesiones de fuerza según el reloj. |
+| **Recuperación** | VFC, pulso en reposo, sueño, el sueño que te falta, qué tan regulares son tus horarios y si algo cambió en tu cuerpo. |
 | **Correr** (o **Cardio**, si casi no corres) | Tu semana, la intensidad y cómo vas al correr. |
 | **Más** | La comparación con Garmin, cómo se calcula todo, los datos en tablas y el tema claro u oscuro. |
 
@@ -50,6 +50,19 @@ las últimas 12 semanas (6 sesiones de fuerza o más; 4 salidas a correr o más)
 - **¿Estoy más fuerte?** Si haces fuerza: cómo cambia tu 1RM estimado en 4 semanas. Necesita Hevy.
 - **¿Estoy corriendo mejor?** Si corres más rápido con el mismo pulso que hace unas semanas.
 - **¿Cómo llego a mi carrera?** Cuántos días faltan para la próxima que marques y cómo llegar con las piernas descansadas.
+
+Otras cosas que conviene conocer:
+
+- **Tu semana** (en Hoy). De lunes a domingo, contra tus 4 semanas anteriores: qué mejoró, qué faltó, tus récords y un
+  solo consejo. Las flechas muestran las semanas anteriores. Aparece cuando la semana ya cerró y están todos sus datos.
+- **Algo cambió en tu cuerpo** (en Hoy, solo cuando pasa). Avisa si 3 o más de estas señales se salen a la vez de lo tuyo:
+  pulso en reposo, VFC, respiración y estrés. No es un diagnóstico; el detalle de cada día está en Recuperación.
+- **Regularidad de tu sueño** (en Recuperación). Qué tan parecidas son tus horas de dormirte y de despertar, de 0 a 100.
+- **El mapa de tus músculos** (en Gimnasio). Cada uno se pinta según sus series duras, de los últimos 7 días o en
+  promedio. Toca un músculo para ver de qué ejercicios vienen.
+- **Mandar a Hevy** (en Gimnasio, con Hevy Pro conectado). Deja «Tu próxima sesión» en Hevy con los pesos y las
+  repeticiones puestos, en una carpeta llamada «Pulsar». Tus rutinas no se tocan, y si la mandas de nuevo se actualiza la
+  misma.
 
 La primera vez aparece también **Cómo sacarle provecho**: qué mirar cada día, cada semana, cada mes y
 antes de una carrera. Se cierra con «Entendido» y se vuelve a abrir con «¿Cómo uso Pulsar?».
@@ -121,6 +134,8 @@ A tener en cuenta:
 - GitHub a veces atrasa la actualización automática; **Actualizar** siempre está a mano.
 - Garmin podría bloquear inicios de sesión desde los servidores de GitHub. Si pasa, agrega la cuenta
   en el PC y vuelve a correr `.\pulsar.cmd nube`: sube la sesión ya iniciada.
+- Si la página no alcanza a cargar (poca señal, o GitHub la entrega incompleta), se abre la última copia buena que guardó
+  el teléfono. Y al publicar una versión nueva, el instalador revisa que haya quedado completa.
 - La llave del iPhone vence en un año y GitHub te avisa por correo. Para cambiarla: **⋯ → Desconectar
   este dispositivo** y crea otra.
 - El plan gratis de GitHub incluye unos 2.000 minutos de servidor al mes para repositorios privados
@@ -190,6 +205,7 @@ abierto, u otro con `--perfil ID` (el id o el nombre).
 | `.\pulsar.cmd status` | Qué datos hay en la base local. |
 | `.\pulsar.cmd dashboard` | Exporta los gráficos a un HTML que funciona sin la app (`--salida`, `--no-abrir`). |
 | `.\pulsar.cmd carrera 2026-08-30 "Media maratón"` | Marca una carrera (sin fecha, lista; con `--borrar`, desmarca). |
+| `.\pulsar.cmd hevy` | Tu gimnasio anotado en Hevy: `conectar`, `importar ARCHIVO`, `mandar [RUTINA]`, `desconectar`. Sin nada más, muestra cómo está. |
 | `.\pulsar.cmd rebuild` | Vuelve a interpretar los datos guardados sin descargar nada. |
 | `.\pulsar.cmd logout` | Borra la sesión de Garmin de un perfil (sus datos quedan). |
 | `.\pulsar.cmd nube` | Instala o actualiza la versión para iPhone en tu GitHub (ver arriba). Opciones: `--privado`, `--publico`, `--zona`, `--sin-perfiles`, `--no-esperar`, `--compartir-codigo` (para que otras personas lo instalen en su GitHub). |
@@ -252,7 +268,10 @@ Código en `src/pulsar/`:
 | `garmin.py`, `sync.py` | Login y descarga desde Garmin. |
 | `parsers.py`, `db.py`, `lock.py` | Interpretación de las respuestas, base de datos y candado. |
 | `load.py`, `efficiency.py`, `states.py`, `analysis.py` | El modelo: TRIMP, Fitness/Fatiga/Frescura, fI y estados. |
-| `coach.py` | El resumen de hoy: qué significan tus números y qué hacer con ellos. |
+| `coach.py`, `semana.py` | El resumen de hoy y el de cada semana: qué significan tus números y qué hacer con ellos. |
+| `insights.py`, `horarios.py`, `senales.py` | Recuperación, sueño que falta, regularidad de tus horarios y el aviso de «algo cambió en tu cuerpo». |
+| `gym.py`, `progresion.py`, `cuerpo.py` | El gimnasio: series, próxima sesión y mapa de los músculos. |
+| `hevy.py`, `rutinas.py` | Conexión con Hevy: leer tus entrenamientos y mandar tu próxima sesión. |
 | `charts.py`, `dashboard.py`, `web/graficos.js` | Los gráficos, la página que los ordena y cómo se recorren (día elegido, zoom). |
 | `cli.py`, `config.py`, `formats.py` | Comandos, rutas y formato de números y fechas. |
 | `nube.py` | Lo que corre en GitHub Actions: actualizar, agregar cuentas, carreras y el almacén cifrado. |
