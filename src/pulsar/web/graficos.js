@@ -3,7 +3,7 @@
 // el eje de días: al tocar, deslizar el dedo o pasar el mouse se elige un día, que se marca en todos a
 // la vez; sus leyendas muestran los valores de ese día y «Tu día» muestra todo lo de esa fecha. La
 // barra del día (‹ fecha ›) permite ir a cualquier fecha. Con ⤢ un gráfico se abre en grande, con zoom
-// de dos dedos (o con la rueda del mouse). Lo usan la app del PC, el archivo exportado y el iPhone.
+// de dos dedos (o con la rueda del mouse). También mueve las pestañas (Hoy, Gimnasio...). Lo usan la app del PC, el archivo exportado y el iPhone.
 "use strict";
 window.PulsarGraficos = (() => {
   const DAY = 86400000;
@@ -13,7 +13,8 @@ window.PulsarGraficos = (() => {
   const WEEKDAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
   const WEEKDAYS_SHORT = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
   const MINUS = "−";
-  const KEYS = {guide: "pulsar-guia-uso", theme: "pulsar-theme", period: "pulsar-periodo", routine: "pulsar-rutina"};
+  const KEYS = {guide: "pulsar-guia-uso", theme: "pulsar-theme", period: "pulsar-periodo", routine: "pulsar-rutina",
+    tab: "pulsar-pestana"};
   const dark = window.matchMedia("(prefers-color-scheme: dark)");
   const BASE_CONFIG = {displaylogo: false, displayModeBar: false, responsive: true, locale: "es"};
   const SPIKES = {"pequeño": 3, "moderado": 3, "grande": 4};
@@ -203,7 +204,12 @@ window.PulsarGraficos = (() => {
       return figures[key];
     }
 
+    // Un gráfico de otra pestaña no tiene ancho: se anota que cambió y se dibuja al volver a verlo.
+    const isShown = gd => gd.getClientRects().length > 0;
+
     function render(view) {
+      if (view.page && !isShown(view.gd)) { view.dirty = true; return Promise.resolve(); }
+      view.dirty = false;
       const chart = CHARTS[view.id];
       const base = figure(view.id);
       const off = hidden[view.id] || new Set();
@@ -354,7 +360,7 @@ window.PulsarGraficos = (() => {
             }
           });
         }
-        todo[0][0].before(probe);  // junto a una leyenda de verdad: mismas letras y mismo tamaño
+        host.append(probe);  // fuera de las pestañas, para que se pueda medir; con las mismas letras que una leyenda
         for (const [id, n, v] of jobs) {
           const em = v.getBoundingClientRect().width / (parseFloat(getComputedStyle(v).fontSize) || 13);
           legendEm[id][n] = Math.max(legendEm[id][n] || 0, em);
@@ -412,11 +418,14 @@ window.PulsarGraficos = (() => {
         cell("Fitness", fmt(v("ctl")), ctl7 !== null ? `${arrow(ctl7)} ${fmt(Math.abs(ctl7))} en 7 días` : ""),
         cell("Fatiga", fmt(v("atl")), ""),
         cell("Carga del día", fmt(load, 0), load ? `aeróbica ${fmt(v("la"), 0)} · fuerza ${fmt(v("ls"), 0)}` : "descanso"),
-        cell("Tendencia al correr", fmt(v("trend"), 2, true), ""),
-        cell("Nivel de corredor", fmt(v("level"), 3), v("level") !== null ? "m/latido" : ""),
+        ...(D.runner === false ? [] : [  // a quien casi no corre no se le llena el día de guiones
+          cell("Tendencia al correr", fmt(v("trend"), 2, true), ""),
+          cell("Nivel de corredor", fmt(v("level"), 3), v("level") !== null ? "m/latido" : ""),
+        ]),
       ].join("") + "</dl>";
       if (HAS_RECOVERY) {  // si tu reloj mide la recuperación, la sección está todos los días
         const hrv = v("hrv"), hrvw = v("hrvw"), low = v("hrvl"), high = v("hrvh"), rhr = v("rhr");
+        const need = D.v.need ? v("need") : null;  // los datos publicados antes de esta versión no lo traen
         const band = low !== null && high !== null;
         const where = !band || hrvw === null ? "" : hrvw < low ? '<span class="down-bad">promedio bajo tu rango</span>'
           : hrvw > high ? "promedio sobre tu rango" : "promedio en tu rango";
@@ -424,7 +433,8 @@ window.PulsarGraficos = (() => {
           cell("VFC anoche", hrv !== null ? `${fmt(hrv, 0)} ms` : "—", hrvw !== null ? `promedio 7 días: ${fmt(hrvw, 0)}` : ""),
           cell("Tu rango de VFC", band ? `${fmt(low, 0)}–${fmt(high, 0)} ms` : "—", where),
           cell("Pulso en reposo", rhr !== null ? `${fmt(rhr, 0)} lpm` : "—", ""),
-          cell("Sueño", hours(v("sleep")), v("sleeps") !== null ? `puntaje ${fmt(v("sleeps"), 0)}` : ""),
+          cell("Sueño", hours(v("sleep")), [need !== null ? `necesitabas ${hours(need)}` : "",
+            v("sleeps") !== null ? `puntaje ${fmt(v("sleeps"), 0)}` : ""].filter(Boolean).join(" · ")),
         ].join("") + "</dl>";
       }
       const acts = D.acts[iso] || [];
@@ -571,7 +581,7 @@ window.PulsarGraficos = (() => {
       if (!gd || !window.Plotly) return;
       let view = views.get(id);
       if (!view) {
-        view = {id, gd, range: () => CHARTS[id].time ? S.range : null};
+        view = {id, gd, page: true, range: () => CHARTS[id].time ? S.range : null};
         views.set(id, view);
         if (CHARTS[id].time) bindScrub(view);
       }
@@ -917,12 +927,18 @@ window.PulsarGraficos = (() => {
       if (today) on(today, "click", () => select(LAST, {reveal: true}));
       const open = bar.querySelector("[data-day-open]");
       if (open) on(open, "click", openSheet);
-      const explore = $("[data-explore]");
-      if (explore && "IntersectionObserver" in window) {
+      // en el teléfono aparece solo cuando hay un gráfico con fechas a la vista (o «Tu día»)
+      const dated = $$("[data-chart]").filter(c => CHARTS[c.dataset.chart] && CHARTS[c.dataset.chart].time);
+      if (card) dated.push(card);
+      if (dated.length && "IntersectionObserver" in window) {
+        const seen = new Set();
         const io = new IntersectionObserver(entries => {
-          for (const entry of entries) bar.classList.toggle("show", entry.isIntersecting);
+          for (const entry of entries) {
+            if (entry.isIntersecting) seen.add(entry.target); else seen.delete(entry.target);
+          }
+          bar.classList.toggle("show", seen.size > 0);
         }, {rootMargin: "0px 0px -35% 0px"});
-        io.observe(explore);
+        dated.forEach(el => io.observe(el));
         observers.push(io);
       } else bar.classList.add("show");
     }
@@ -984,14 +1000,57 @@ window.PulsarGraficos = (() => {
         store(KEYS.routine, JSON.stringify({day, key: pick.value}));
       });
     }
+    // ---- las pestañas: <html data-tab> dice cuál se ve (pulsar.css esconde el resto)
+    const tabButtons = $$("[data-tab-to]");
+    const tabKeys = tabButtons.map(b => b.dataset.tabTo);
+    const tabbed = $("[data-tabbed]");
+    const bottomTabs = window.matchMedia("(max-width: 860px)");
+    const scroller = () => document.scrollingElement || html;
+    const places = {};  // dónde ibas en cada pestaña
+    function tabTop() {  // en el teléfono cada pestaña parte arriba de todo; en el PC, justo bajo el nombre del perfil
+      if (bottomTabs.matches || !tabbed) return 0;
+      return Math.max(0, tabbed.getBoundingClientRect().top + scroller().scrollTop);
+    }
+    function showTab(key, {move = true} = {}) {
+      if (!tabKeys.length) { html.dataset.tab = "hoy"; return; }
+      if (!tabKeys.includes(key)) key = "hoy";
+      const before = html.dataset.tab, y = scroller().scrollTop;
+      html.dataset.tab = key;
+      try { sessionStorage.setItem(KEYS.tab, key); } catch (e) { /* nada */ }
+      tabButtons.forEach(b => {
+        if (b.dataset.tabTo === key) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+      });
+      if (before !== key) {
+        places[before] = y;
+        if (move) scroller().scrollTop = key in places ? places[key] : Math.min(y, tabTop());
+      }
+      for (const view of views.values()) {  // lo que cambió mientras no se veía: período, tema o el ancho de la pantalla
+        if (!view.drawn || !isShown(view.gd)) continue;
+        if (view.dirty) render(view);
+        else if (view.gd._fullLayout && Math.abs(view.gd._fullLayout.width - view.gd.clientWidth) > 1) Plotly.Plots.resize(view.gd);
+      }
+      schedule();
+    }
+    const tabBar = $("[data-tabs]");
+    if (tabBar) tabBar.hidden = false;
+    tabButtons.forEach(b => on(b, "click", () => {
+      if (b.dataset.tabTo !== html.dataset.tab) showTab(b.dataset.tabTo);
+      else window.scrollTo({top: tabTop(), behavior: "smooth"});  // la que ya miras: vuelve arriba
+    }));
+    $$("[data-go]").forEach(b => on(b, "click", () => showTab(b.dataset.go)));
     $$("[data-goto]").forEach(b => on(b, "click", () => {
       const target = root.querySelector("#" + CSS.escape(b.dataset.goto));
-      if (target) target.scrollIntoView({behavior: "smooth", block: "start"});
+      if (!target) return;
+      const holder = target.closest("[data-in]");
+      const same = !holder || holder.dataset.in === html.dataset.tab;
+      if (!same) showTab(holder.dataset.in, {move: false});
+      target.scrollIntoView({behavior: same ? "smooth" : "auto", block: "start"});
     }));
 
     // ------------------------------------------------------------------ arranque
     applyTheme();
     sizeLegends();
+    showTab(html.dataset.tab, {move: false});  // la que estabas mirando, también después de actualizar
     // Al abrir se ven a lo más 6 meses. El historial de una fuente puede partir mucho antes que el de otra (Hevy antes
     // que el reloj, por ejemplo) y con todo el historial esos gráficos partirían vacíos. «1 año» y «Todo» muestran
     // todo, vacío incluido, hasta que vuelvas a abrir; un período más corto que elijas se recuerda.

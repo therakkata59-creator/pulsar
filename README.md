@@ -30,11 +30,24 @@ acceso (un token) que queda en `%USERPROFILE%\.pulsar\sesiones\<perfil>`, fuera 
 
 ### Usarla día a día
 
-Arriba de todo está **Tu resumen de hoy**, en palabras simples:
+La app está ordenada en pestañas (abajo en el teléfono, arriba en el PC). Cada una aparece solo si hay datos:
+
+| Pestaña | Qué tiene |
+|---|---|
+| **Hoy** | Tu resumen, tus números y los gráficos de tu forma física. |
+| **Gimnasio** | Tu próxima sesión y tus series, con Hevy. Sin Hevy, tus sesiones de fuerza según el reloj. |
+| **Recuperación** | VFC, pulso en reposo, sueño y el sueño que te falta. |
+| **Correr** (o **Cardio**, si casi no corres) | Tu semana, la intensidad y cómo vas al correr. |
+| **Más** | La comparación con Garmin, cómo se calcula todo, los datos en tablas y el tema claro u oscuro. |
+
+En **Hoy**, arriba de todo, está **Tu resumen de hoy**, en palabras simples. Las preguntas dependen de lo que entrenaste
+las últimas 12 semanas (6 sesiones de fuerza o más; 4 salidas a correr o más):
 
 - **¿Traigo cansancio de entrenar?** Cuánto te pesa lo que entrenaste estos días. Mira solo tu entrenamiento.
 - **¿Dormí y me recuperé bien?** Tu sueño, tu VFC y tu pulso en reposo. El titular junta las dos respuestas.
+- **¿Cuánto sueño me falta?** Lo que dormiste esta semana contra lo que Garmin estima que necesitas cada noche.
 - **¿Cómo va mi entrenamiento?** Si estás construyendo forma, manteniéndola o perdiéndola.
+- **¿Estoy más fuerte?** Si haces fuerza: cómo cambia tu 1RM estimado en 4 semanas. Necesita Hevy.
 - **¿Estoy corriendo mejor?** Si corres más rápido con el mismo pulso que hace unas semanas.
 - **¿Cómo llego a mi carrera?** Cuántos días faltan para la próxima que marques y cómo llegar con las piernas descansadas.
 
@@ -152,7 +165,7 @@ grande: ahí puedes acercar con dos dedos y elegir el período.
 | **Nivel de corredor** | Metros que avanzas por cada latido sobre tu pulso de reposo. Más alto = más en forma. |
 | **Variabilidad del pulso (VFC)** | Tu VFC de cada noche y tu rango normal. Fuera de la franja, tu cuerpo pide calma. |
 | **Pulso en reposo** | Cada mañana. Varios latidos sobre lo normal suelen ser cansancio, estrés o un resfrío que viene. |
-| **Sueño** | Horas dormidas cada noche; la línea punteada marca 7 horas. |
+| **Sueño** | Horas dormidas cada noche; la línea punteada es lo que Garmin estima que necesitabas (o 7 horas, si tu reloj no lo calcula). |
 | **Kilómetros por semana** | Lo que corres de lunes a domingo; el punto es tu salida más larga. |
 | **Intensidad por semana** | Minutos en cada zona de pulso de Garmin. |
 | **Pulsar vs Garmin** | La carga de cada actividad según Pulsar y según Garmin, para comparar. |

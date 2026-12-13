@@ -363,6 +363,35 @@ _SUMMARY_FIELDS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
 )
 
 
+def _sleep_values(sleep: dict[str, Any]) -> dict[str, Any]:
+    # Rango: {"calendarDate", "values": {...}}; día suelto: {"dailySleepDTO": {...}}.
+    return next((sleep[k] for k in ("values", "dailySleepDTO") if isinstance(sleep.get(k), dict)), sleep)
+
+
+SLEEP_NEED_MIN = (240.0, 840.0)  # fuera de 4 a 14 horas no es una necesidad de sueño creíble
+
+
+def sleep_target(payload: Any) -> tuple[float | None, float | None]:
+    """(horas que Garmin estima que necesitabas dormir esa noche, hora a la que te dormiste).
+
+    La hora va contada desde la medianoche: 1,5 es la 1:30 y −0,5 son las 23:30.
+    """
+    sleep = _first_item({"sleep": payload if isinstance(payload, list) else [payload]}, "sleep")
+    if not sleep:
+        return None, None
+    values = _sleep_values(sleep)
+    need = nonneg(coalesce(dig(values, "sleepNeed", "actual"), dig(values, "sleepNeed", "baseline"),
+                           pick(values, "sleepNeed")))
+    if need is not None and not SLEEP_NEED_MIN[0] <= need <= SLEEP_NEED_MIN[1]:
+        need = None
+    start = nonneg(pick(values, "localSleepStartTimeInMillis", "sleepStartTimestampLocal"))
+    bed = None
+    if start:
+        hour = start / 3_600_000 % 24  # Garmin manda la hora local como si fuera UTC
+        bed = hour - 24 if hour >= 12 else hour
+    return (need / 60 if need is not None else None), bed
+
+
 def parse_daily(day: str, items_by_kind: dict[str, list[Any]]) -> dict[str, Any]:
     """Combina todo lo que Garmin dio para un día en una fila de ``daily``."""
     row: dict[str, Any] = dict.fromkeys(DAILY_COLUMNS)
@@ -381,11 +410,7 @@ def parse_daily(day: str, items_by_kind: dict[str, list[Any]]) -> dict[str, Any]
     sleep_hrv = None
     sleep = _first_item(items_by_kind, "sleep")
     if sleep:
-        # Rango: {"calendarDate", "values": {...}}; día suelto: {"dailySleepDTO": {...}}.
-        values = next(
-            (sleep[k] for k in ("values", "dailySleepDTO") if isinstance(sleep.get(k), dict)),
-            sleep,
-        )
+        values = _sleep_values(sleep)
         row["sleep_s"] = nonneg(pick(values, "totalSleepTimeInSeconds", "sleepTimeSeconds"))
         row["deep_s"] = nonneg(pick(values, "deepTime", "deepSleepSeconds"))
         row["light_s"] = nonneg(pick(values, "lightTime", "lightSleepSeconds"))

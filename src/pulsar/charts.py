@@ -452,16 +452,26 @@ def _sleep(a: Analysis, xs: list[str]) -> Chart | None:
     if sum(v is not None for v in hours) < 7:
         return None
     layout = _layout(160, y={"rangemode": "tozero", "dtick": 2})
-    layout["shapes"] = [{"type": "line", "xref": "paper", "x0": 0, "x1": 1, "yref": "y", "y0": 7, "y1": 7,
-                         "line": {"color": "@ink2", "width": 1, "dash": "dash"}}]
-    return Chart(
-        "c-sleep", "Sueño", "Horas dormidas cada noche · la línea punteada marca 7 horas",
-        "Dormir es cuando tu cuerpo asimila el entrenamiento. A los adultos se les recomiendan al menos 7 horas (la "
-        "línea punteada), y a quienes entrenan fuerte, a menudo más. Varias noches cortas seguidas suman cansancio "
-        "aunque tu carga de entrenamiento sea baja.",
-        [{"type": "bar", "x": xs, "y": hours, "name": "Sueño", "marker": {"color": "@ctl@0.75", "line": {"width": 0}}}],
-        layout, [item("Sueño", "sleep", "@ctl", mark="bar", kind="hours"), item("Puntaje", "sleeps", "@ink2", d=0, mark="none")],
-    )
+    bars = {"type": "bar", "x": xs, "y": hours, "name": "Sueño", "marker": {"color": "@ctl@0.75", "line": {"width": 0}}}
+    legend = [item("Sueño", "sleep", "@ctl", mark="bar", kind="hours")]
+    why = ("Dormir es cuando tu cuerpo asimila el entrenamiento. Varias noches cortas seguidas suman cansancio aunque "
+           "tu carga de entrenamiento sea baja. ")
+    need = clean((w.sleep_need_h if (w := a.wellness.get(x)) else None for x in xs), 2)
+    if sum(v is not None for v in need) >= 7:  # tu meta de cada noche, si el reloj la calcula
+        line = _line(xs, need, "Necesitabas", "@ink2", width=1.5, dash="dot")
+        legend.append(item("Necesitabas", "need", "@ink2", kind="hours"))
+        sub = "Horas dormidas cada noche · la línea punteada es lo que necesitabas"
+        why += ("La línea punteada es cuánto estima Garmin que necesitabas dormir esa noche, según tu edad, lo que "
+                "entrenaste y cómo venías durmiendo. Lo que le falta a la barra para llegar es tu sueño que falta.")
+    else:
+        line = None
+        layout["shapes"] = [{"type": "line", "xref": "paper", "x0": 0, "x1": 1, "yref": "y", "y0": 7, "y1": 7,
+                             "line": {"color": "@ink2", "width": 1, "dash": "dash"}}]
+        sub = "Horas dormidas cada noche · la línea punteada marca 7 horas"
+        why += ("A los adultos se les recomiendan al menos 7 horas (la línea punteada), y a quienes entrenan fuerte, a "
+                "menudo más.")
+    legend.append(item("Puntaje", "sleeps", "@ink2", d=0, mark="none"))
+    return Chart("c-sleep", "Sueño", sub, why, [bars, line] if line else [bars], layout, legend)
 
 
 def week_starts(a: Analysis) -> list[date]:
@@ -666,6 +676,7 @@ def day_payload(a: Analysis) -> dict[str, Any]:
         "hrvl": clean((v.hrv_low if v else None for v in w), 0), "hrvh": clean((v.hrv_high if v else None for v in w), 0),
         "rhr": clean((v.resting_hr if v else None for v in w), 0), "sleep": clean((v.sleep_h if v else None for v in w), 2),
         "sleeps": clean((v.sleep_score if v else None for v in w), 0),
+        "need": clean((v.sleep_need_h if v else None for v in w), 2),
     }
     for keys, ours, garmin in ((("ia", "iga"), "atl", "garmin_acute"), (("ic", "igc"), "ctl", "garmin_chronic"),
                                (("il", "igl"), "level", "vo2max")):
@@ -696,7 +707,7 @@ def day_payload(a: Analysis) -> dict[str, Any]:
     return {
         "dates": xs, "v": columns, "phase": [d.phase for d in days], "fatigue": [d.fatigue for d in days],
         "labels": dict(states.LABELS), "scale": order, "acts": acts, "races": {d: n for d, n, _ in a.races},
-        "w": weekly(a), "warmup": a.warmup_until.isoformat(),
+        "w": weekly(a), "warmup": a.warmup_until.isoformat(), "runner": insights.focus(a).runner,
     }
 
 

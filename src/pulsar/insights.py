@@ -7,6 +7,8 @@
 - Recuperación: tu VFC (HRV) contra tu rango normal, el pulso en reposo y el sueño. Entrenar fuerte
   solo cuando la VFC está en su rango dio mejores resultados en corredores recreativos
   (Vesterinen et al., Med Sci Sports Exerc 2016).
+- Sueño que te falta: lo que dormiste contra lo que Garmin estima que necesitas cada noche. Dormir poco
+  varias noches baja la fabricación de proteína muscular (Saner et al., J Physiol 2020).
 - Intensidad: minutos por zona de pulso cada semana. Los maratonistas más rápidos suman más volumen
   sobre todo a intensidad baja (Muniz-Pumares et al., Sports Med 2024).
 - Puesta a punto: 2 semanas bajando el volumen 41–60%, sin tocar intensidad ni frecuencia
@@ -27,7 +29,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from statistics import mean, median, pstdev
 
-from . import load, states
+from . import gym, load, states
 from .analysis import ActivityMetrics, Analysis, Wellness
 
 RUN_TYPES = frozenset({"running", "track_running", "trail_running", "treadmill_running", "street_running",
@@ -180,6 +182,93 @@ def recovery(a: Analysis) -> Recovery | None:
         sleep_week_h=mean(week_sleep) if week_sleep else None, flags=tuple(flags),
         level="baja" if strong else "atencion" if flags else "bien",
     )
+
+
+# ------------------------------------------------------------ sueño que te falta
+SLEEP_WEEK, SLEEP_MONTH = 7, 28
+SLEEP_MIN_NIGHTS = 4  # noches con datos, de las últimas 7, para poder hablar de tu semana
+SLEEP_FINE_H = 20 / 60  # menos que esto por noche no es una falta
+SLEEP_SHORT_H = 1.0
+SLEEP_VERY_SHORT_H = 2.0
+
+
+@dataclass(frozen=True)
+class SleepDebt:
+    nights: int  # noches con datos de las últimas 7
+    slept_h: float  # lo que dormiste por noche
+    need_h: float  # lo que Garmin estima que necesitas por noche
+    missing_h: float  # lo que te falta por noche (0 si duermes de más)
+    month_h: float | None  # lo mismo en las últimas 4 semanas
+    bed_h: float | None  # a qué hora te sueles dormir, contada desde la medianoche
+
+
+def _missing(a: Analysis, nights: int) -> list[tuple[float, float]]:
+    """(dormiste, necesitabas) de las últimas noches que tienen los dos datos."""
+    found = (a.wellness.get((a.today.date - timedelta(days=k)).isoformat()) for k in range(nights))
+    return [(w.sleep_h, w.sleep_need_h) for w in found if w and w.sleep_h and w.sleep_need_h]
+
+
+def sleep_debt(a: Analysis) -> SleepDebt | None:
+    """Cuánto te falta dormir por noche esta semana, contra lo que Garmin estima que necesitas."""
+    week_nights, month = _missing(a, SLEEP_WEEK), _missing(a, SLEEP_MONTH)
+    if len(week_nights) < SLEEP_MIN_NIGHTS:
+        return None
+    slept, need = mean(s for s, _ in week_nights), mean(n for _, n in week_nights)
+    beds = [w.bed_h for k in range(SLEEP_WEEK * 2)
+            if (w := a.wellness.get((a.today.date - timedelta(days=k)).isoformat())) and w.bed_h is not None]
+    return SleepDebt(
+        nights=len(week_nights), slept_h=slept, need_h=need, missing_h=max(need - slept, 0.0),
+        month_h=max(mean(n - s for s, n in month), 0.0) if len(month) >= SLEEP_MONTH / 2 else None,
+        bed_h=median(beds) if len(beds) >= SLEEP_WEEK else None,
+    )
+
+
+# ------------------------------------------------------------ a qué te dedicas
+FOCUS_DAYS = 84  # 12 semanas
+MIN_STRENGTH = 6  # una sesión de fuerza cada dos semanas
+MIN_RUNS = 4  # una salida cada tres semanas: con menos, la eficiencia al correr no se puede medir
+MIN_CARDIO = 6
+
+
+@dataclass(frozen=True)
+class Focus:
+    """Qué entrenaste las últimas 12 semanas: decide qué preguntas responde el resumen."""
+
+    strength: int  # sesiones de fuerza
+    runs: int
+    cardio: int  # otro cardio: bicicleta, elíptica, natación...
+
+    @property
+    def lifter(self) -> bool:
+        return self.strength >= MIN_STRENGTH
+
+    @property
+    def runner(self) -> bool:
+        """Corre o, si todavía no se sabe a qué se dedica, se supone que sí."""
+        return self.runs >= MIN_RUNS or not (self.lifter or self.cardio >= MIN_CARDIO)
+
+    @property
+    def strength_first(self) -> bool:
+        return self.lifter and self.strength > self.runs
+
+
+def is_strength(activity: ActivityMetrics) -> bool:
+    return activity.gym is not None or activity.type_key in gym.GYM_TYPES
+
+
+def focus(a: Analysis) -> Focus:
+    since = (a.today.date - timedelta(days=FOCUS_DAYS - 1)).isoformat()
+    strength = runs_count = cardio = 0
+    for x in a.activities:
+        if x.date < since:
+            continue
+        if is_strength(x):
+            strength += 1
+        elif is_run(x):
+            runs_count += 1
+        else:
+            cardio += 1
+    return Focus(strength, runs_count, cardio)
 
 
 # ------------------------------------------------------------ intensidad y volumen

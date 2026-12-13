@@ -300,6 +300,54 @@ def elsewhere(per_routine: dict[str, list[Session]], routine: str, since: date, 
     return median(r for r, _, _ in found), max(found, key=lambda f: f[1])[2]
 
 
+# ------------------------------------------------------------------ ¿estás más fuerte?
+
+STRENGTH_RECENT = 28  # un ejercicio cuenta si lo hiciste en las últimas 4 semanas
+STRENGTH_MIN = 3  # ejercicios medibles para responder
+STRENGTH_STEP = 1.0  # % en 4 semanas que ya cuenta como cambio
+
+
+@dataclass(frozen=True)
+class Strength:
+    """Cómo va tu fuerza: el cambio de tu 1RM estimado en 4 semanas, con todos tus ejercicios con peso."""
+
+    change: float  # %, la mediana de tus ejercicios
+    lifts: tuple[tuple[str, float], ...]  # (ejercicio, % en 4 semanas), del que más sube al que más baja
+
+    @property
+    def up(self) -> int:
+        return sum(1 for _, c in self.lifts if c >= STRENGTH_STEP)
+
+    @property
+    def down(self) -> int:
+        return sum(1 for _, c in self.lifts if c <= -STRENGTH_STEP)
+
+
+def strength(workouts: Sequence[gym.GymWorkout], today: date) -> Strength | None:
+    """La tendencia de cada ejercicio en la rutina donde más lo haces (en otro gimnasio el peso no se compara)."""
+    h = history(w for w in workouts if w.date <= today.isoformat())
+    usual = gym.typical_rpe(workouts)
+    found: list[tuple[str, float]] = []
+    for ex, routines in h.exercises.items():
+        best: tuple[int, float] | None = None
+        for sessions in routines.values():
+            recent = [x for x in sessions if x.day >= today - WINDOW]
+            if not recent or (today - recent[-1].day).days > STRENGTH_RECENT:
+                continue
+            if _kind([s for x in recent for s in x.sets], h.names[ex]) != "peso":
+                continue
+            points = [(x.day, b) for x in recent if (b := session_best(x.sets, usual))]
+            change = trend(points)
+            if change is not None and (best is None or len(points) > best[0]):
+                best = (len(points), change)
+        if best is not None:
+            found.append((h.names[ex], best[1]))
+    if len(found) < STRENGTH_MIN:
+        return None
+    found.sort(key=lambda f: -f[1])
+    return Strength(median(c for _, c in found), tuple(found))
+
+
 # ------------------------------------------------------------------ recomendaciones
 
 
