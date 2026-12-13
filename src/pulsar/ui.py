@@ -66,7 +66,7 @@ def page(*, title: str, body: str, token: str, data: dict[str, Any] | None = Non
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="author" content="Matías Hernán">
 <meta name="pulsar-token" content="{esc(token)}">
 <title>{esc(title)}</title>

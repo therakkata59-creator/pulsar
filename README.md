@@ -32,10 +32,11 @@ acceso (un token) que queda en `%USERPROFILE%\.pulsar\sesiones\<perfil>`, fuera 
 
 Arriba de todo está **Tu resumen de hoy**, en palabras simples:
 
-- **¿Cómo estoy hoy?** Si toca entrenar fuerte, suave o descansar.
+- **¿Traigo cansancio de entrenar?** Cuánto te pesa lo que entrenaste estos días. Mira solo tu entrenamiento.
+- **¿Dormí y me recuperé bien?** Tu sueño, tu VFC y tu pulso en reposo. El titular junta las dos respuestas.
 - **¿Cómo va mi entrenamiento?** Si estás construyendo forma, manteniéndola o perdiéndola.
 - **¿Estoy corriendo mejor?** Si corres más rápido con el mismo pulso que hace unas semanas.
-- **¿Cómo llego a mi carrera?** Cuántos días faltan para la próxima que marques y cómo llegar con energía.
+- **¿Cómo llego a mi carrera?** Cuántos días faltan para la próxima que marques y cómo llegar con las piernas descansadas.
 
 La primera vez aparece también **Cómo sacarle provecho**: qué mirar cada día, cada semana, cada mes y
 antes de una carrera. Se cierra con «Entendido» y se vuelve a abrir con «¿Cómo uso Pulsar?».
@@ -144,7 +145,7 @@ grande: ahí puedes acercar con dos dedos y elegir el período.
 | Gráfico | En una frase |
 |---|---|
 | **Fitness y Fatiga** | Tu base de 6 semanas (Fitness) y tu cansancio de la última semana (Fatiga). |
-| **Frescura** | Fitness − Fatiga. Arriba: con energía. Abajo: cargado de entrenamiento. |
+| **Frescura** | Fitness − Fatiga. Arriba: descansado de entrenar. Abajo: cargado. No incluye el sueño. |
 | **Fase y Fatiga, día a día** | Hacia dónde va tu Fitness (construcción, mantenimiento, descarga) y cómo amaneciste. |
 | **Carga de cada día** | El esfuerzo de cada día (TRIMP): minutos ponderados por la intensidad del pulso. |
 | **Tendencia al correr** | ¿Corres mejor o peor que hace unas semanas? Tu eficiencia de 2 semanas contra la de 6. |

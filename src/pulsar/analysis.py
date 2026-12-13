@@ -189,7 +189,13 @@ def analyze(conn: sqlite3.Connection, today: date | None = None) -> Analysis | N
     pairs = gym.match(workouts, [t for t in timed if t[2] is not None]) if workouts else {}  # type: ignore[misc]
     by_activity = {activity_id: workout_id for workout_id, activity_id in pairs.items()}
     by_id = {w.workout_id: w for w in workouts}
-    typical = gym.typical_per_minute(workouts, model, default_rpe)
+    pulse = {r["activity_id"]: load.session_trimp(r["duration_s"], r["avg_hr"],
+                                                  [(s[0], s[1]) for s in samples.get(r["activity_id"], [])], model)
+             for r in rows}
+    # entre series cuenta tu pulso: el de esa sesión o, si no lo hay, el típico de tus sesiones de fuerza
+    usual_rest = gym.rest_rate([t / (r["duration_s"] / 60) for r in rows if r["type_key"] in gym.GYM_TYPES
+                                and r["duration_s"] and (t := pulse[r["activity_id"]][0])], model)
+    typical = gym.typical_per_minute(workouts, model, default_rpe, usual_rest)
 
     sessions: list[load.Session] = []
     raw_runs: list[tuple[int, date, float, float]] = []
@@ -197,14 +203,16 @@ def analyze(conn: sqlite3.Connection, today: date | None = None) -> Analysis | N
                         float | None]] = []
     for r in rows:
         series = samples.get(r["activity_id"], [])
-        trimp, method = load.session_trimp(r["duration_s"], r["avg_hr"], [(s[0], s[1]) for s in series], model)
+        trimp, method = pulse[r["activity_id"]]
         domain = load.domain_of(r["type_key"])
         workout = by_id.get(by_activity.get(r["activity_id"], ""))
         summary = gym.summarize(workout) if workout else None
         effort = gym.session_effort(workout, default_rpe) if workout else None
         if workout and effort is not None:  # gimnasio con Hevy: cuenta tu esfuerzo, no solo tu pulso
             minutes = (r["duration_s"] or 0) / 60 or workout.minutes
-            trimp, method = max((trimp, method), (gym.workout_load(workout, minutes, default_rpe, model), HEVY_ONLY),
+            rest = trimp / minutes if trimp else usual_rest
+            trimp, method = max((trimp, method),
+                                (gym.workout_load(workout, minutes, default_rpe, model, rest), HEVY_ONLY),
                                 key=lambda pair: pair[0] or 0.0)
             domain = load.STRENGTH
         elif typical is not None and r["type_key"] in gym.GYM_TYPES and r["duration_s"]:
@@ -246,7 +254,7 @@ def analyze(conn: sqlite3.Connection, today: date | None = None) -> Analysis | N
     matched = set(by_activity.values())
     for n, w in enumerate((w for w in workouts if w.workout_id not in matched), 1):
         effort = gym.session_effort(w, default_rpe)
-        trimp = gym.workout_load(w, w.minutes, default_rpe, model) if effort is not None else None
+        trimp = gym.workout_load(w, w.minutes, default_rpe, model, usual_rest) if effort is not None else None
         sessions.append(load.Session(w.date, load.STRENGTH, trimp))
         activities.append(ActivityMetrics(
             activity_id=-n, date=w.date, name=w.title or "Gimnasio", type_key="strength_training",

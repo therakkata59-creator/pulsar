@@ -291,10 +291,11 @@ def _freshness(a: Analysis, days: list[date]) -> Chart:
     layout = _layout(170, y={"zeroline": True, "zerolinecolor": "@axis", "zerolinewidth": 1})
     layout["shapes"] = _marks(a, warmup=True)
     return Chart(
-        "c-tsb", "Frescura", "Fitness − Fatiga: arriba con energía, abajo cargado",
+        "c-tsb", "Frescura", "Fitness − Fatiga: arriba descansado de entrenar, abajo cargado",
         "Es tu Fitness menos tu Fatiga. Positiva (azul): estás descansando más de lo que entrenas, buen momento para "
         "competir; a una carrera importante conviene llegar entre +5 y +25. Negativa (roja): estás entrenando fuerte, "
-        "lo normal en semanas de carga. El problema es quedarse mucho tiempo muy abajo.",
+        "lo normal en semanas de carga. El problema es quedarse mucho tiempo muy abajo. Mira solo lo que entrenas: no "
+        "sabe cómo dormiste.",
         _signed(days, [d.tsb for d in a.days]), layout,
         [item("Frescura", "tsb", "@pos", s=True, mark="area"), item("Estado", "fatigue", "@ink2", kind="state")],
     )

@@ -17,6 +17,8 @@ window.PulsarGraficos = (() => {
   const dark = window.matchMedia("(prefers-color-scheme: dark)");
   const BASE_CONFIG = {displaylogo: false, displayModeBar: false, responsive: true, locale: "es"};
   const SPIKES = {"pequeño": 3, "moderado": 3, "grande": 4};
+  // Safari en el iPhone ignora user-scalable=no: el zoom de la página con dos dedos se detiene aquí.
+  document.addEventListener("gesturestart", e => e.preventDefault(), {passive: false});
   let localeReady = false;
   let active = null;
 
@@ -772,7 +774,7 @@ window.PulsarGraficos = (() => {
 
     function bindViewerGestures(v) {
       const pts = new Map();
-      let pinch = null, drag = null, lastTap = 0;
+      let pinch = null, drag = null, lastTap = 0, touched = false;
       const plotX = clientX => {
         const box = plotBox(v.plot), rect = v.plot.getBoundingClientRect();
         return box ? {px: clientX - rect.left - box.l, w: box.w} : null;
@@ -788,6 +790,7 @@ window.PulsarGraficos = (() => {
       };
       v.plot.addEventListener("pointerdown", e => {
         try { v.plot.setPointerCapture(e.pointerId); } catch (err) { /* el dedo ya se levantó */ }
+        touched = e.pointerType !== "mouse";
         pts.set(e.pointerId, {x: e.clientX, y: e.clientY});
         if (pts.size === 2) { startPinch(); drag = null; return; }
         if (e.pointerType === "mouse") {
@@ -836,7 +839,8 @@ window.PulsarGraficos = (() => {
       };
       v.plot.addEventListener("pointerup", up);
       v.plot.addEventListener("pointercancel", up);
-      v.plot.addEventListener("dblclick", () => toggleZoom(v));
+      // con el dedo ya se alternó en pointerdown: algunos navegadores mandan además un doble clic
+      v.plot.addEventListener("dblclick", () => { if (!touched) toggleZoom(v); });
       v.plot.addEventListener("wheel", e => {
         e.preventDefault();
         const at = plotX(e.clientX);

@@ -142,7 +142,7 @@ def _today_panel(r: coach.Reading, *, gym_plan: bool = False) -> str:
 <section class="card today" aria-labelledby="hoy-titulo">
 <div class="today-head">
 <div><p class="eyebrow">Tu resumen de hoy · {fmt_date(r.day)}</p>
-<h2 id="hoy-titulo">{_swatch(r.answers[0].scale)}{_esc(r.headline)}</h2>
+<h2 id="hoy-titulo">{_swatch(r.scale)}{_esc(r.headline)}</h2>
 <p class="lead">{_esc(r.summary)}</p></div>
 <div class="today-actions">{'<button type="button" class="pill" data-goto="proxima-sesion">Tu próxima sesión de gimnasio</button>' if gym_plan else ''}
 <button type="button" class="pill howto-open" data-howto-open>¿Cómo uso Pulsar?</button></div>
@@ -202,7 +202,7 @@ def _tiles(a: Analysis) -> str:
               spark=_spark(_recent(a, "atl")), help_text="tu carga de la última semana"),
         _tile("Frescura", fmt(today.tsb, signed=True),
               f"<p class='sub'>{_chip(today.fatigue, states.FATIGUE_STATES)} {fmt(today.form, 0, signed=True)}% de tu "
-              "Fitness</p>", spark=_spark(_recent(a, "tsb"), zero=True), help_text="Fitness − Fatiga"),
+              "Fitness</p>", spark=_spark(_recent(a, "tsb"), zero=True), help_text="solo tu entrenamiento, no tu sueño"),
         _tile("Tendencia al correr", "—" if stale else fmt(today.trend, 2, signed=True), trend_sub,
               spark=_spark(_recent(a, "trend"), zero=True), help_text="eficiencia: 2 semanas vs 6"),
         _tile("Nivel de corredor", f"{fmt(today.level, 3)} <small>m/latido</small>",
@@ -678,6 +678,10 @@ def _studies(with_gym: bool = False) -> str:
          "Med Sci Sports Exerc 39:1358–1365.", "https://pubmed.ncbi.nlm.nih.gov/17762369/"),
         ("Vesterinen y cols. (2016). Entrenamiento guiado por VFC en corredores recreativos. "
          "Med Sci Sports Exerc 48:1347–1354.", "https://pubmed.ncbi.nlm.nih.gov/26909534/"),
+        ("Craven y cols. (2022). Efectos de una noche de poco sueño en el rendimiento físico: un metaanálisis. "
+         "Sports Med 52:2669–2690.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC9584849/"),
+        ("Watson y cols. (2015). Cantidad de sueño recomendada para un adulto sano: consenso. J Clin Sleep Med 11:591–592.",
+         "https://pubmed.ncbi.nlm.nih.gov/25979105/"),
         ("Smyth y Muniz-Pumares (2020). Velocidad crítica calculada con datos de entrenamiento y rendimiento "
          "en maratón. Med Sci Sports Exerc 52:2637–2645.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC7664951/"),
         ("Smyth y cols. (2022). Durabilidad: desacople del pulso en 82.303 maratonistas. Sports Med 52:3003–3019.",
@@ -727,7 +731,11 @@ atenuada si hay pocas carreras recientes. Ojo: no está corregida por calor, que
 <p>Se compara tu VFC promedio de 7 días con tu rango normal (el que calcula Garmin), tu pulso en reposo con la mediana
 de tus 30 días anteriores (alerta desde +{insights.RHR_HIGH:.0f} lpm) y tu sueño con {insights.SHORT_SLEEP_H:.0f}
 horas. Si tu VFC está baja, o hay dos señales a la vez, el resumen te sugiere ir suave aunque tu carga diga que puedes
-exigirte.</p></section>
+exigirte; con una sola, como una noche corta, te avisa.</p>
+<p>La <b>Frescura</b> no incluye el sueño: sale solo de lo que entrenas. Por eso puede estar alta después de varios días
+de descanso aunque hayas dormido mal. Van separadas porque son dos cosas distintas, y el titular de arriba las junta. En
+promedio, una noche de poco sueño baja el rendimiento físico cerca de un 7,5%, con mucha diferencia entre estudios
+(Craven y cols., 2022).</p></section>
 <section><h3>Picos de distancia y monotonía</h3>
 <p>Cada salida se compara con la más larga de los {insights.SPIKE_WINDOW} días anteriores: hasta +10% sin pico,
 +10 a +30% pequeño, +30 a +100% moderado y más del doble grande. <b>Monotonía</b> = carga media de 7 días ÷ su
@@ -757,9 +765,10 @@ con tu esfuerzo, serie por serie: cada serie efectiva (sin calentamiento ni card
 vale 10 si la marcaste «al fallo» o «drop set» y, si no, tu RPE habitual ({fmt(typical, 1)}). Ese esfuerzo se lleva a
 la escala del pulso con la tabla de intensidades del ACSM, <code>x = (esfuerzo + 3) / 13</code>, y entra a la misma
 fórmula del TRIMP por lo que dura la serie (40 s si no anotaste tiempo): <code>carga = minutos × x ×
-{fmt(a.model.a, 2)}·e^({fmt(a.model.b, 2)}·x)</code>. El resto de la sesión, descansos y calentamiento, cuenta como
-esfuerzo suave (40% de tu FC de reserva): el RPE dice qué tan cerca del fallo quedó cada serie, no qué tan dura fue la
-hora entera. Se usa la mayor entre esta carga y la de tu pulso.</p>
+{fmt(a.model.a, 2)}·e^({fmt(a.model.b, 2)}·x)</code>. El resto de la sesión, descansos y calentamiento, cuenta según tu
+pulso: el de esa sesión si la grabó el reloj o, si no, el típico de tus sesiones de fuerza (con menos de
+{gym.MIN_TYPICAL} sesiones con pulso, {gym.REST_RESERVE:.0%} de tu FC de reserva). El RPE dice qué tan cerca del fallo
+quedó cada serie, no qué tan dura fue la hora entera. Se usa la mayor entre esta carga y la de tu pulso.</p>
 <p>Cada entrenamiento de Hevy se une a la sesión del reloj que comparte al menos la mitad de su horario y usa la
 duración del reloj; si no hay ninguna, a la sesión de fuerza del reloj de ese mismo día (un día con Hevy es un día de
 gimnasio) y, si tampoco hay, cuenta solo, con su propia duración (hasta 3 horas). Las sesiones de fuerza del reloj que
@@ -905,7 +914,7 @@ def build_html(a: Analysis, *, generated: datetime | None = None) -> str:
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="author" content="Matías Hernán">
 <meta name="generator" content="Pulsar">
 <title>Pulsar · Dashboard</title>
