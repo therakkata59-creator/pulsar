@@ -341,7 +341,7 @@ def _strength(a: Analysis, d: Day, who: insights.Focus) -> Answer:
     text += f" De tus {total} ejercicios con historial, {trend.up} {'sube' if trend.up == 1 else 'suben'}"
     text += f" y {trend.down} {'baja' if trend.down == 1 else 'bajan'}." if trend.down else "."
     figures = f"Fuerza estimada {fmt(change, 1, signed=True)}% en 4 semanas"
-    top, low = trend.lifts[0], trend.lifts[-1]
+    top, low = (trend.solid[0], trend.solid[-1]) if trend.solid else (("", 0.0), ("", 0.0))
     if top[1] >= progresion.STRENGTH_STEP:
         figures += f" · el que más sube: {top[0]} ({fmt(top[1], 0, signed=True)}%)"
     if low[1] <= -progresion.STRENGTH_STEP:

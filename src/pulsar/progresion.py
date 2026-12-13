@@ -305,6 +305,7 @@ def elsewhere(per_routine: dict[str, list[Session]], routine: str, since: date, 
 STRENGTH_RECENT = 28  # un ejercicio cuenta si lo hiciste en las últimas 4 semanas
 STRENGTH_MIN = 3  # ejercicios medibles para responder
 STRENGTH_STEP = 1.0  # % en 4 semanas que ya cuenta como cambio
+STRENGTH_SOLID = 6  # sesiones para nombrar un ejercicio: con pocas, una buena o mala tarde parece un gran cambio
 
 
 @dataclass(frozen=True)
@@ -313,6 +314,7 @@ class Strength:
 
     change: float  # %, la mediana de tus ejercicios
     lifts: tuple[tuple[str, float], ...]  # (ejercicio, % en 4 semanas), del que más sube al que más baja
+    solid: tuple[tuple[str, float], ...] = ()  # los que tienen STRENGTH_SOLID sesiones o más, en el mismo orden
 
     @property
     def up(self) -> int:
@@ -327,7 +329,7 @@ def strength(workouts: Sequence[gym.GymWorkout], today: date) -> Strength | None
     """La tendencia de cada ejercicio en la rutina donde más lo haces (en otro gimnasio el peso no se compara)."""
     h = history(w for w in workouts if w.date <= today.isoformat())
     usual = gym.typical_rpe(workouts)
-    found: list[tuple[str, float]] = []
+    found: list[tuple[str, float, int]] = []
     for ex, routines in h.exercises.items():
         best: tuple[int, float] | None = None
         for sessions in routines.values():
@@ -341,11 +343,12 @@ def strength(workouts: Sequence[gym.GymWorkout], today: date) -> Strength | None
             if change is not None and (best is None or len(points) > best[0]):
                 best = (len(points), change)
         if best is not None:
-            found.append((h.names[ex], best[1]))
+            found.append((h.names[ex], best[1], best[0]))
     if len(found) < STRENGTH_MIN:
         return None
     found.sort(key=lambda f: -f[1])
-    return Strength(median(c for _, c in found), tuple(found))
+    return Strength(median(c for _, c, _ in found), tuple((name, c) for name, c, _ in found),
+                    tuple((name, c) for name, c, n in found if n >= STRENGTH_SOLID))
 
 
 # ------------------------------------------------------------------ recomendaciones
