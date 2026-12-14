@@ -599,6 +599,8 @@
     if (!bar) return;
     if (!profile) { bar.innerHTML = ""; return; }
     const summary = profile.summary || (profile.has_session ? "Sin datos todavía" : "Sin sesión de Garmin");
+    // sin Hevy, el botón no ocupa la barra: queda en el menú ⋯, por si algún día quiere conectarlo
+    const usesHevy = Boolean(profile.hevy?.conectado || Number(profile.hevy?.entrenamientos || 0));
     bar.innerHTML = `
       <div class="title">
         <h1>${esc(profile.name)}</h1>
@@ -608,7 +610,7 @@
       <div class="actions">
         <button type="button" class="primary" data-action="sync">${REFRESH}<span>Actualizar</span></button>
         <button type="button" data-action="races">Carreras</button>
-        <button type="button" data-action="hevy" title="Tu gimnasio anotado en Hevy">Hevy</button>
+        ${usesHevy ? '<button type="button" data-action="hevy" title="Tu gimnasio anotado en Hevy">Hevy</button>' : ""}
         <button type="button" class="bell" data-action="notices">${BELL}<span>Avisos</span></button>
         <div class="menu">
           <button type="button" class="icon" data-action="menu" aria-haspopup="menu" aria-expanded="false"
@@ -616,6 +618,7 @@
           <div class="menu-items" role="menu" hidden>
             <button type="button" role="menuitem" data-action="rename">Cambiar nombre</button>
             <button type="button" role="menuitem" data-action="relogin">Volver a iniciar sesión</button>
+            ${usesHevy ? "" : '<button type="button" role="menuitem" data-action="hevy">Conectar Hevy…</button>'}
             <button type="button" role="menuitem" data-action="sync-all">Actualizar todos los perfiles</button>
             <button type="button" role="menuitem" class="danger-text" data-action="delete">Quitar perfil…</button>
             <button type="button" role="menuitem" data-action="disconnect">Desconectar este dispositivo…</button>

@@ -323,6 +323,11 @@ def profile_page(
     else:
         content, summary = _no_activities_card(), "Sin actividades"
     account = masked_email(profile.email)
+    # sin Hevy, el botón no ocupa la barra: queda en el menú ⋯, por si algún día quiere conectarlo
+    uses_hevy = bool(hevy_status and (hevy_status.connected or hevy_status.workouts))
+    hevy_button = ('<button type="button" data-action="hevy" title="Tu gimnasio anotado en Hevy">Hevy</button>'
+                   if uses_hevy else "")
+    hevy_item = "" if uses_hevy else '<button type="button" role="menuitem" data-action="hevy">Conectar Hevy…</button>'
     status = ago(profile.last_sync)
     status_text = "Actualizado " + status if profile.last_sync else "Sin actualizar"
     body = f"""
@@ -338,13 +343,14 @@ def profile_page(
       <span class="sync-status" id="sync-status">{esc(status_text)}</span>
       <button type="button" class="primary" data-action="sync">{REFRESH_ICON}<span>Actualizar</span></button>
       <button type="button" data-action="races">Carreras</button>
-      <button type="button" data-action="hevy" title="Tu gimnasio anotado en Hevy">Hevy</button>
+      {hevy_button}
       <div class="menu">
         <button type="button" class="icon" data-action="menu" aria-haspopup="menu" aria-expanded="false"
           aria-label="Más opciones">⋯</button>
         <div class="menu-items" role="menu" hidden>
           <button type="button" role="menuitem" data-action="rename">Cambiar nombre</button>
           <button type="button" role="menuitem" data-action="relogin">Volver a iniciar sesión</button>
+          {hevy_item}
           <button type="button" role="menuitem" class="danger-text" data-action="delete">Eliminar perfil…</button>
         </div>
       </div>

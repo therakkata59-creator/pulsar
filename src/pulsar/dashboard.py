@@ -305,8 +305,6 @@ def _training_panel(r: entreno.Review, index: int, siblings: Sequence[tuple[int,
         inside.append(_zone_bars(r.zones))
     if r.splits:
         inside.append(_split_table(r.splits))
-    if r.note:
-        inside.append(f"<p class='fine'>{_esc(r.note)}</p>")
     other = "".join(f"<button type='button' class='tr-other' data-training-to='{i}'>{_esc(s.title)}</button>"
                     for i, s in siblings)
     return (f"<div class='tr-panel' data-training='{index}' data-training-label='{_esc(entreno.day_label(r.day, today))} · "
@@ -333,13 +331,15 @@ def _training_card(found: Sequence[entreno.Review], today: date) -> str:
             f"{_esc(entreno.day_label(found[0].day, today))} · {_esc(found[0].title)}</p></div>{nav}</div>{panels}</section>")
 
 
-def _howto(in_app: bool, who: insights.Focus) -> str:
+def _howto(in_app: bool, who: insights.Focus, with_gym: bool) -> str:
     races = ("márcala con el botón «Carreras»" if in_app
              else 'márcala con <code>.\\pulsar.cmd carrera AAAA-MM-DD "Nombre"</code>')
     update = ("aprieta «Actualizar» después de entrenar" if in_app
               else "corre <code>.\\pulsar.cmd sync</code> después de entrenar")
-    hevy = ("conéctalo con el botón «Hevy»" if in_app
-            else "impórtalo con <code>.\\pulsar.cmd hevy importar ARCHIVO</code>")
+    # a quien no usa Hevy no se le nombra en ninguna parte de la página
+    lifting = """
+<li><b>Si vas al gimnasio.</b> Pulsar cuenta tu esfuerzo real (las series, el peso y el RPE que anotas en Hevy) y no solo tu
+pulso, que en las pesas sube poco. Te dice qué músculos conviene entrenar hoy; la rutina la eliges tú.</li>""" if with_gym else ""
     long_run = (f"""
 <li><b>Antes de una salida larga.</b> Mira «{coach.Q_DISTANCE}»: no corras de una vez más de un 10% por sobre tu
 salida más larga del último mes.</li>""" if who.runner else "")
@@ -359,10 +359,7 @@ suave.</li>
 <li><b>Para revisar un día.</b> Toca o desliza el dedo sobre cualquier gráfico, o elige la fecha en la barra: verás todo
 lo de ese día. Con <span class="kbd">⤢</span> abres un gráfico en grande y haces zoom con dos dedos.</li>
 <li><b>Antes de una carrera.</b> {races} (sirve para fechas futuras): Pulsar te dice cuándo empezar a bajar la carga
-y con qué frescura llegarías.</li>
-<li><b>Si vas al gimnasio.</b> Si anotas tus series en Hevy, {hevy}: Pulsar contará tu esfuerzo real (series,
-peso y RPE) y no solo tu pulso, que en las pesas sube poco. Te dice qué músculos conviene entrenar hoy; la rutina la eliges
-tú.</li>
+y con qué frescura llegarías.</li>{lifting}
 <li><b>Para que sea preciso.</b> Usa el reloj también para dormir y {update}.</li>
 </ol>
 <p>Cada gráfico tiene su explicación en <span class="kbd">i</span>. No necesitas entenderlos todos para usar Pulsar.</p>
@@ -912,8 +909,8 @@ def _week_plan_card(a: Analysis, *, in_app: bool) -> str:
             "</section>")
 
 
-def _gym_by_watch(a: Analysis, *, in_app: bool) -> str:
-    """Entrenas fuerza pero no hay nada de Hevy: lo que sí sabe el reloj y cómo sumar el resto."""
+def _gym_by_watch(a: Analysis) -> str:
+    """Entrenas fuerza y no usas Hevy: lo que sabe el reloj, sin recordarte lo que falta."""
     sessions = [x for x in a.activities if insights.is_strength(x)]
     if not insights.focus(a).lifter:
         return ""
@@ -933,14 +930,8 @@ def _gym_by_watch(a: Analysis, *, in_app: bool) -> str:
               f"<p class='sub'>promedio: {_hours(sum(month) / 4)} por semana</p>",
               help_text=f"la última, {_ago(last, today)}"),
     ]
-    connect = ('<button type="button" class="pill" data-action="hevy">Conectar Hevy</button>' if in_app else
-               "<p class='fine'><code>.\\pulsar.cmd hevy importar ARCHIVO</code></p>")
-    invite = ("<section class='card list-card'><h3>¿Anotas tus series en Hevy?</h3><p>El reloj sabe cuánto duró tu "
-              "sesión y tu pulso, pero no cuánto peso levantaste. Con Hevy, aquí verás qué pesos y repeticiones hacer "
-              "en tu próxima sesión, cuántas series hace cada músculo y si estás más fuerte.</p>" + connect
-              + "</section>")
     return _group("Gimnasio", "Tus sesiones de fuerza, según tu reloj.",
-                  f"<div class='kpis'>{''.join(tiles)}</div>{invite}", group_id="fuerza")
+                  f"<div class='kpis'>{''.join(tiles)}</div>", group_id="fuerza")
 
 
 def _ago(day: date, today: date) -> str:
@@ -1337,13 +1328,24 @@ def _explain(a: Analysis, races_hint: str) -> str:
     who = {"FEMALE": "mujer", "MALE": "hombre"}.get((a.athlete.gender or "").upper(), "hombre (por defecto)")
     source = {"garmin": "de tu perfil de Garmin", "manual": "ingresada a mano",
               "observada": "la más alta registrada en tus actividades"}[a.athlete.hr_max_source]
+    lifts = records = ""  # lo que sale de tus series: solo si las anotas
+    if a.gym:
+        lifts = f"""<p>Cada ejercicio se compara con la vez anterior en la misma rutina. Con el mismo peso mandan las repeticiones
+(una menos cuenta como igual); si el peso cambió, tu 1RM estimado: mejor desde +{fmt(entreno.E1RM_UP, 0)}% y menos desde
+{fmt(entreno.E1RM_DOWN)}%, y subir de peso sin bajar de ahí también es mejorar. «Tocaba» es la meta que salía de tu historial ese día.
+Si un ejercicio del final bajó, se sugiere adelantarlo: la fuerza sube más en los que van primero, aunque el músculo crece
+parecido en cualquier orden (Nunes y cols., 2021).</p>
+"""
+        records = ("Un récord de fuerza es una serie con un 1RM estimado más alto que todas las anteriores de ese ejercicio en el "
+                   "mismo gimnasio (o en la misma rutina, si su nombre no dice cuál), con "
+                   f"{semana.MIN_SESSIONS} sesiones previas o más. ")
     return f"""
 <div class='explain'>
 <section><h3>Carga de cada sesión: TRIMP</h3>
 <p><code>TRIMP = Σ minutos × x × {fmt(m.a, 2)}·e^({fmt(m.b, 2)}·x)</code>, con
 <code>x = (FC − {fmt(m.hr_rest, 0)}) / ({fmt(m.hr_max, 0)} − {fmt(m.hr_rest, 0)})</code>, sumado muestra a muestra.</p>
 <p>FC máxima {fmt(m.hr_max, 0)} ({source}), FC de reposo {fmt(m.hr_rest, 0)} y coeficientes de Banister
-para {who}. Dominio <b>Fuerza</b>: fuerza, HIIT y lo anotado en Hevy. Todo lo demás es <b>Aeróbico</b>.</p></section>
+para {who}. Dominio <b>Fuerza</b>: {"fuerza, HIIT y lo anotado en Hevy" if a.gym else "fuerza y HIIT"}. Todo lo demás es <b>Aeróbico</b>.</p></section>
 {_explain_gym(a)}
 <section><h3>Fitness, Fatiga y Frescura (modelo de Banister)</h3>
 <p><code>Fit = Fit₋₁ + (TRIMP − Fit₋₁) / {load.CTL_DAYS}</code> ·
@@ -1384,7 +1386,7 @@ cuerpo. Lo normal en ti se calcula igual que con la VFC. Si tu reloj no mide alg
 <section><h3>Sueño que te falta</h3>
 <p>Cada noche Garmin estima cuánto necesitabas dormir. Pulsar le resta lo que dormiste y promedia las últimas
 {insights.SLEEP_WEEK} noches (con {insights.SLEEP_MIN_NIGHTS} o más con datos). Una noche larga compensa una corta
-dentro de la semana. Es información de fondo y está en Recuperación: no cambia el titular ni los pesos que te propongo,
+dentro de la semana. Es información de fondo y está en Recuperación: no cambia el titular{" ni los pesos que te propongo" if a.gym else ""},
 porque a casi nadie le alcanza para esa meta y un aviso de todos los días no avisa nada.</p>
 <p>Es una estimación de tu reloj, no un examen. En hombres jóvenes, cinco noches con 4 horas en cama bajaron la
 fabricación de proteína muscular (Saner y cols., 2020); ese estudio no midió faltas más chicas.</p></section>
@@ -1402,12 +1404,7 @@ propósito: un aviso que suena siempre se ignora.</p>
 <p>No es un diagnóstico. En un estudio con relojes y avisos parecidos, solo entre 4 y 10% terminó siendo una infección
 (Esmaeilpour y cols., 2024): casi siempre hay otra explicación.</p></section>
 <section><h3>Cómo te fue</h3>
-<p>Cada ejercicio se compara con la vez anterior en la misma rutina. Con el mismo peso mandan las repeticiones (una menos
-cuenta como igual); si el peso cambió, tu 1RM estimado: mejor desde +{fmt(entreno.E1RM_UP, 0)}% y menos desde {fmt(entreno.E1RM_DOWN)}%, y
-subir de peso sin bajar de ahí también es mejorar. «Tocaba» es la meta que salía de tu historial ese día. Si un
-ejercicio del final bajó, se sugiere adelantarlo: la fuerza sube más en los que van primero, aunque el músculo crece parecido
-en cualquier orden (Nunes y cols., 2021).</p>
-<p>Al correr, tu eficiencia se compara con tu nivel del día anterior: desde +{fmt(entreno.EF_GOOD, 0)}% fue mejor que lo habitual y
+{lifts}<p>Al correr, tu eficiencia se compara con tu nivel del día anterior: desde +{fmt(entreno.EF_GOOD, 0)}% fue mejor que lo habitual y
 desde {fmt(entreno.EF_BAD, 0)}%, peor. Si el nombre de la sesión dice que era suave (rodaje, largo, zona 2…), se espera al menos
 {fmt(entreno.EASY_OK * 100, 0)}% del tiempo en zonas 1 y 2; si dice «zona 2», al menos {fmt(entreno.ZONE_IN * 100, 0)}% en ella. Poder conversar
 sin cortarte es una forma probada de saber que vas suave (Bok y cols., 2022). Las zonas son las que tienes en Garmin: si
@@ -1415,12 +1412,11 @@ están mal puestas, esto también se equivoca.</p></section>
 <section><h3>Tu semana</h3>
 <p>De lunes a domingo, contra el promedio de tus {semana.USUAL_WEEKS} semanas anteriores. Solo se nombra lo que cambió lo
 suficiente: {round(semana.SLEEP_STEP_H * 60)} minutos de sueño por noche, {fmt(semana.HRV_STEP * 100, 0)}% de VFC o
-{fmt(semana.RHR_STEP, 0)} lpm de pulso en reposo. Un récord de fuerza es una serie con un 1RM estimado más alto que todas
-las anteriores de ese ejercicio en el mismo gimnasio (o en la misma rutina, si su nombre no dice cuál), con {semana.MIN_SESSIONS} sesiones previas o más. El consejo es uno
+{fmt(semana.RHR_STEP, 0)} lpm de pulso en reposo. {records}El consejo es uno
 solo, por orden: tu cuerpo, la carga, el sueño (si dormiste menos que de costumbre), la constancia y al final los detalles.</p></section>
 <section><h3>Qué preguntas responde tu resumen</h3>
 <p>Depende de lo que entrenaste las últimas 12 semanas. Con {insights.MIN_STRENGTH} sesiones de fuerza o más aparece
-«{coach.Q_STRENGTH}»; con {insights.MIN_RUNS} salidas a correr o más, las preguntas de correr. Primero va lo que más haces.</p></section>
+«{coach.Q_STRENGTH if a.gym else coach.Q_SESSIONS}»; con {insights.MIN_RUNS} salidas a correr o más, las preguntas de correr. Primero va lo que más haces.</p></section>
 <section><h3>Picos de distancia y monotonía</h3>
 <p>Cada salida se compara con la más larga de los {insights.SPIKE_WINDOW} días anteriores: hasta +10% sin pico,
 +10 a +30% pequeño, +30 a +100% moderado y más del doble grande. <b>Monotonía</b> = carga media de 7 días ÷ su
@@ -1586,7 +1582,7 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
     who = insights.focus(a)
     inside = {
         "hoy": form,
-        "gimnasio": _gym(a, built, _muscle_card(a) + (_week_plan_card(a, in_app=in_app) if plan else "") + plan) or _gym_by_watch(a, in_app=in_app),
+        "gimnasio": _gym(a, built, _muscle_card(a) + (_week_plan_card(a, in_app=in_app) if plan else "") + plan) or _gym_by_watch(a),
         "recuperacion": _recovery(a, built),
         "correr": _training(a, built) + _performance(a, built),
         "mas": f"""<details class="group garmin" data-lazy-group><summary><h2>¿Cuadra con Garmin?</h2>
@@ -1612,7 +1608,7 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
     fresh = bool(done) and done[0].day == a.today.date  # hoy ya entrenaste: lo primero es saber cómo te fue
     head = f"""{training if fresh else ''}
 {_today_panel(reading, tabs, gym_plan=session, training='' if fresh or not done else 'Cómo te fue la última vez')}
-{_howto(in_app, who)}
+{_howto(in_app, who, bool(a.gym))}
 {'' if fresh else training}
 {_week_card(a)}
 <h2 class="section-title">Tus números de hoy</h2>

@@ -35,6 +35,7 @@ Q_RACE = "¿Cómo llego a mi carrera?"
 Q_RECOVERY = "¿Dormí y me recuperé bien?"
 Q_SLEEP = "¿Cuánto sueño me falta?"
 Q_STRENGTH = "¿Estoy más fuerte?"
+Q_SESSIONS = "¿Cuánta fuerza estoy haciendo?"  # sin Hevy: lo que sí sabe el reloj
 Q_DISTANCE = "¿Cuánto puedo correr?"
 Q_MUSCLES = "¿Qué músculos me conviene entrenar {when}?"
 RECOVERY_SCALE = {"bien": 1, "atencion": 2, "baja": 3}
@@ -364,11 +365,20 @@ def _strength_by_watch(a: Analysis, d: Day) -> Answer:
         return sum(1 for x in a.activities
                    if insights.is_strength(x) and first.isoformat() <= x.date <= last.isoformat()) / (days / 7)
 
+    def number(value: float) -> str:
+        return fmt(value, 0 if round(value, 1) == round(value) else 1)
+
     now, before = per_week(0, 28), per_week(28, 56)
-    return Answer("fuerza", Q_STRENGTH, "Falta anotar tus pesos",
-                  f"Las últimas 4 semanas hiciste {fmt(now)} sesiones de fuerza por semana; las 8 anteriores, "
-                  f"{fmt(before)}. Pero el reloj no sabe cuánto peso levantas: si anotas tus series en Hevy y lo "
-                  "conectas, aquí verás si estás más fuerte.", "", None, tab="gimnasio")
+    if not now:
+        return Answer("fuerza", Q_SESSIONS, "Ninguna sesión en 4 semanas",
+                      f"Las 8 semanas anteriores hacías {number(before)} por semana.", "", None, tab="gimnasio")
+    text = "Es tu promedio de las últimas 4 semanas"
+    if before:
+        change = now - before
+        text += (f", {'más' if change > 0 else 'menos'} que antes: " if abs(change) >= 0.5 else ", parecido a lo de antes: ")
+        text += f"las 8 semanas anteriores hacías {number(before)}"
+    return Answer("fuerza", Q_SESSIONS, f"{number(now)} {'sesión' if now == 1 else 'sesiones'} por semana", f"{text}.", "", None,
+                  tab="gimnasio")
 
 
 def _body(d: Day, night: dict[str, senales.Signal], usual_short: bool) -> str:

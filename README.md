@@ -48,9 +48,10 @@ las últimas 12 semanas (6 sesiones de fuerza o más; 4 salidas a correr o más)
   noche solo cuenta como mala si fue peor que las tuyas de siempre; el sueño que te falta en la semana está en Recuperación
   y no cambia el consejo de hoy.
 - **¿Cómo va mi entrenamiento?** Si estás construyendo forma, manteniéndola o perdiéndola.
-- **¿Estoy más fuerte?** Si haces fuerza: cómo cambia tu 1RM estimado en 4 semanas. Necesita Hevy. Si entrenas en varios
+- **¿Estoy más fuerte?** Si haces fuerza: cómo cambia tu 1RM estimado en 4 semanas, con Hevy. Si entrenas en varios
   gimnasios, los kilos de uno nunca se comparan con los de otro: termina el nombre de cada rutina con el gimnasio, como
-  «Tirón (Centro)», y Pulsar lo reconoce.
+  «Tirón (Centro)», y Pulsar lo reconoce. Sin Hevy, la pregunta es **¿Cuánta fuerza estoy haciendo?**: tus sesiones por
+  semana según el reloj. La página no te recuerda que falta: si algún día quieres usarlo, está en el menú **⋯**.
 - **¿Estoy corriendo mejor?** Si corres más rápido con el mismo pulso que hace unas semanas.
 - **¿Cómo llego a mi carrera?** Cuántos días faltan para la próxima que marques y cómo llegar con las piernas descansadas.
 

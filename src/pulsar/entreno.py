@@ -96,7 +96,6 @@ class Review:
     muscles: tuple[tuple[str, float], ...] = ()
     zones: tuple[float, ...] | None = None
     splits: tuple[Split, ...] = ()
-    note: str = ""
 
 
 def _plural(n: int, one: str, many: str) -> str:
@@ -681,9 +680,7 @@ def _watch_strength(a: Analysis, x: ActivityMetrics) -> Review:
     facts += _pulse_fact(x) + _load_fact(a, x, insights.is_strength)
     return Review(key=str(x.activity_id), kind="fuerza", day=day, end=_end(x), title=clean_name(x.name) or "Fuerza",
                   numbers=" · ".join([_minutes(x.duration_s)] + ([f"{fmt(x.avg_hr, 0)} lpm"] if x.avg_hr else [])),
-                  scale=1, headline="Fuerza hecha", text=text, facts=tuple(facts), zones=x.zones_s,
-                  note="" if a.gym else "El reloj no sabe cuánto peso levantaste. Si anotas tus series en Hevy, aquí verás en "
-                                        "qué ejercicios mejoraste.")
+                  scale=1, headline="Fuerza hecha", text=text, facts=tuple(facts), zones=x.zones_s)
 
 
 def _ordinal(n: int) -> str:
