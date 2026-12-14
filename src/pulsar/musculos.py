@@ -1,0 +1,152 @@
+# Escrito por Matías Hernán
+"""Qué músculos te conviene entrenar hoy. La rutina la eliges tú: entrenas en varios gimnasios y solo tú sabes en cuál
+vas a estar, así que Pulsar habla de grupos musculares y nunca de rutinas.
+
+De cada músculo se miran dos cosas, con las series duras que anotas en Hevy (1 al principal, ½ a los secundarios):
+
+* cuánto le falta: sus series de los últimos 7 días contra la meta de 10, y también su promedio de 4 semanas, para que
+  pese más el que siempre queda corto que el que solo tiene su día pendiente. Crecer más con más series, cada vez
+  menos, es lo que muestran 67 estudios (Pelland y cols., 2026; la marca de 10, Schoenfeld y cols., 2017);
+* si ya descansó: 2 días desde la última vez, o 3 si esa vez terminó casi todo al fallo. En personas entrenadas, a las
+  24 h todavía se levantaba más lento y a las 48 h ya no se notaba (Refalo y cols., 2023); llegar al fallo en todas las
+  series atrasa la recuperación hasta 24 a 48 h (Morán-Navarro y cols., 2017). Son estudios chicos: es una regla
+  práctica, no una prohibición.
+
+En cuántos días se reparten las series importa poco para crecer (Schoenfeld y cols., 2019), pero pasadas unas 11 en
+una misma sesión las siguientes casi no suman (Remmert y cols., 2026): por eso no conviene dejarlas todas para un día.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from datetime import date, timedelta
+
+from . import gym
+from .analysis import Analysis
+from .formats import join_words
+
+# Antebrazos y aductores quedan fuera: casi siempre trabajan de paso con otros. Siguen en el mapa del cuerpo.
+MAIN = ("pecho", "espalda", "hombros", "biceps", "triceps", "cuadriceps", "isquios", "gluteos", "pantorrillas", "abdomen")
+DIRECT, PARTIAL = 2, 3.0  # desde cuántas series una sesión cuenta como entrenar ese músculo: directas o sumando las ½
+REST_DAYS, REST_FAILURE = 2, 3  # días hasta volver a entrenarlo; el segundo, si terminó casi todo al fallo
+MIN_FAILURE = 3  # series al fallo desde las que ese músculo descansa un día más
+SESSION_MAX = 11.0  # series de un músculo en una sesión desde las que las siguientes casi no suman (Remmert, 2026)
+PAUSE_DAYS = 14  # sin gimnasio desde hace tanto, ningún músculo viene cansado ni hay semana que completar
+TOP = 3  # los que se nombran primero
+EASY = "Hoy tu cuerpo pide ir suave: si entrenas, haz menos series, o déjalo para mañana."  # si amaneciste mal o cargado
+
+
+@dataclass(frozen=True)
+class Muscle:
+    key: str
+    week: float  # series duras en los 7 días que terminan ese día
+    usual: float  # series duras por semana, promedio de 4 semanas
+    last: date | None  # la última vez que lo entrenaste (None: no en los datos)
+    ready: date | None  # desde qué día ya descansó
+    state: str  # conviene | al-dia | espera
+
+    @property
+    def label(self) -> str:
+        return gym.GROUP_LABELS[self.key]
+
+    @property
+    def missing(self) -> int:
+        """Series que le faltan para la meta de la semana."""
+        return max(round(gym.TARGET_SETS - self.week), 0)
+
+    @property
+    def need(self) -> float:
+        """Cuánto conviene priorizarlo, de 0 a 2: lo que le falta esta semana más lo que le falta siempre."""
+        return sum(max(gym.TARGET_SETS - sets, 0.0) / gym.TARGET_SETS for sets in (self.week, self.usual))
+
+
+@dataclass(frozen=True)
+class Advice:
+    day: date  # para qué día es el consejo
+    tomorrow: bool  # hoy ya entrenaste: el consejo es para mañana
+    last: date  # tu último entrenamiento
+    pause: int  # días sin gimnasio, si son muchos (0 si no)
+    muscles: tuple[Muscle, ...]  # de más a menos prioridad
+
+    def _in(self, state: str) -> tuple[Muscle, ...]:
+        return tuple(m for m in self.muscles if m.state == state)
+
+    @property
+    def now(self) -> tuple[Muscle, ...]:
+        return self._in("conviene")
+
+    @property
+    def done(self) -> tuple[Muscle, ...]:
+        return self._in("al-dia")
+
+    @property
+    def waiting(self) -> tuple[Muscle, ...]:
+        return tuple(sorted(self._in("espera"), key=lambda m: (m.ready or self.day, MAIN.index(m.key))))
+
+
+def names(labels: Iterable[str]) -> str:
+    """«Espalda, glúteos e isquiotibiales»."""
+    items = [x if i == 0 else x.lower() for i, x in enumerate(labels)]
+    return join_words(items) if items else ""
+
+
+def _session(w: gym.GymWorkout, key: str) -> tuple[int, float, int]:
+    """(series directas, series contando las ½, directas al fallo) de un músculo en una sesión."""
+    direct = [s for s in w.sets if s.hard and gym.group_of(s.muscle) == key]
+    partial = sum(0.5 for s in w.sets if s.hard and gym.group_of(s.muscle) != key
+                  and key in {gym.group_of(m) for m in s.secondary if m != "cardio"})
+    return len(direct), len(direct) + partial, sum(1 for s in direct if s.to_failure)
+
+
+def _last(workouts: Sequence[gym.GymWorkout], key: str) -> tuple[date | None, date | None]:
+    """(la última vez que entrenaste ese músculo, desde qué día ya descansó)."""
+    for w in sorted(workouts, key=lambda w: w.start, reverse=True):
+        direct, total, failed = _session(w, key)
+        if direct >= DIRECT or total >= PARTIAL:
+            day = date.fromisoformat(w.date)
+            hard = failed >= MIN_FAILURE and failed * 2 >= total
+            return day, day + timedelta(days=REST_FAILURE if hard else REST_DAYS)
+    return None, None
+
+
+def advice(a: Analysis) -> Advice | None:
+    """None si no hay gimnasio anotado con series duras."""
+    workouts = [w for w in a.gym if w.hard_sets]
+    if not workouts:
+        return None
+    today = a.today.date
+    last = max(date.fromisoformat(w.date) for w in workouts)
+    tomorrow = last >= today
+    day = today + timedelta(days=1) if tomorrow else today
+    week = gym.group_sets(workouts, day - timedelta(days=6), day)
+    usual = gym.weekly_group_sets(workouts, today)
+    found = []
+    for key in MAIN:
+        sets, (trained, ready) = week.get(key, 0.0), _last(workouts, key)
+        if ready is not None and ready > day:
+            state = "espera"
+        else:
+            state = "conviene" if round(sets) < gym.TARGET_SETS else "al-dia"
+        found.append(Muscle(key, sets, usual.get(key, 0.0), trained, ready, state))
+    found.sort(key=lambda m: (-m.need, m.last or date.min))
+    pause = (today - last).days
+    return Advice(day, tomorrow, last, pause if pause >= PAUSE_DAYS else 0, tuple(found))
+
+
+@dataclass(frozen=True)
+class Fit:
+    """Cómo calza una rutina que tú elegiste con lo que necesitan tus músculos."""
+
+    good: tuple[str, ...]  # los que conviene entrenar
+    waiting: tuple[str, ...]  # los que todavía se recuperan
+    heavy: tuple[tuple[str, float], ...]  # los que pasan de unas 11 series en esa sesión
+
+
+def fit(found: Advice | None, sets: Iterable[tuple[str, float]]) -> Fit:
+    """``sets``: (músculo, series duras) de la rutina."""
+    trained = [(key, value) for key, value in sets if key in MAIN and value >= DIRECT]
+    state = {m.key: m.state for m in found.muscles} if found and not found.pause else {}
+    return Fit(tuple(k for k, _ in trained if state.get(k) == "conviene"),
+               tuple(k for k, _ in trained if state.get(k) == "espera"),
+               tuple((k, v) for k, v in trained if v > SESSION_MAX + 0.5))

@@ -58,6 +58,10 @@ Otras cosas que conviene conocer:
 - **Algo cambió en tu cuerpo** (en Hoy, solo cuando pasa). Avisa si 3 o más de estas señales se salen a la vez de lo tuyo:
   pulso en reposo, VFC, respiración y estrés. No es un diagnóstico; el detalle de cada día está en Recuperación.
 - **Regularidad de tu sueño** (en Recuperación). Qué tan parecidas son tus horas de dormirte y de despertar, de 0 a 100.
+- **Qué músculos te conviene entrenar** (en Gimnasio y en Hoy, con Hevy). Ordena tus grupos musculares según las series que
+  les faltan para 10 por semana y si ya descansaron (2 días, o 3 si terminaste casi todo al fallo). Si hoy ya entrenaste,
+  mira el día siguiente. Nunca te dice qué rutina hacer: cuando tú eliges una, muestra cómo calza con eso. «En qué se
+  basa» tiene los estudios.
 - **Tu semana de gimnasio** (en Gimnasio, con Hevy). Tú eliges qué rutina va cada día; Pulsar no propone ninguna. El plan
   se repite cada semana, marca lo que ya hiciste (aunque lo hayas cambiado de día) y cuenta cuántas series suma cada
   músculo. «Poner lo que hice la semana pasada» lo llena de una vez. El día que toca, «Tu próxima sesión» abre en esa
@@ -289,6 +293,7 @@ Código en `src/pulsar/`:
 | `insights.py`, `horarios.py`, `senales.py` | Recuperación, sueño que falta, regularidad de tus horarios y el aviso de «algo cambió en tu cuerpo». |
 | `gym.py`, `progresion.py`, `cuerpo.py` | El gimnasio: series, próxima sesión y mapa de los músculos. |
 | `hevy.py`, `rutinas.py` | Conexión con Hevy: leer tus entrenamientos y mandar tu próxima sesión. |
+| `musculos.py` | Qué grupos musculares conviene entrenar hoy, según tus series y tu descanso. |
 | `plan_semanal.py` | Tu semana de gimnasio: las rutinas que elegiste para cada día y cómo vas. |
 | `charts.py`, `dashboard.py`, `web/graficos.js` | Los gráficos, la página que los ordena y cómo se recorren (día elegido, zoom). |
 | `cli.py`, `config.py`, `formats.py` | Comandos, rutas y formato de números y fechas. |

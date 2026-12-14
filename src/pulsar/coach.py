@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 
-from . import insights, progresion, senales, states
+from . import gym, insights, musculos, progresion, senales, states
 from .analysis import Analysis, Day
 from .formats import clock_words as _bedtime
 from .formats import duration as shortage
@@ -36,6 +36,7 @@ Q_RECOVERY = "¿Dormí y me recuperé bien?"
 Q_SLEEP = "¿Cuánto sueño me falta?"
 Q_STRENGTH = "¿Estoy más fuerte?"
 Q_DISTANCE = "¿Cuánto puedo correr?"
+Q_MUSCLES = "¿Qué músculos me conviene entrenar {when}?"
 RECOVERY_SCALE = {"bien": 1, "atencion": 2, "baja": 3}
 TIRED_WEEK_H = 1.5  # sueño que falta por noche desde el que ya no es «un buen día para exigirte»
 ENOUGH_SLEEP_H = 7.0  # lo mínimo recomendado para un adulto (Watson y cols., 2015)
@@ -85,7 +86,7 @@ TODAY_LIFTER = {
 class Answer:
     """Una respuesta del resumen: la pregunta, el veredicto corto y qué significa."""
 
-    key: str  # "hoy", "recuperacion", "sueno", "entrenamiento", "fuerza", "correr", "distancia" o "carrera"
+    key: str  # "hoy", "recuperacion", "sueno", "entrenamiento", "musculos", "fuerza", "correr", "distancia" o "carrera"
     question: str
     verdict: str
     text: str
@@ -336,6 +337,32 @@ def _strength(a: Analysis, d: Day, who: insights.Focus) -> Answer:
     return Answer("fuerza", Q_STRENGTH, verdict, text, figures, scale, tab="gimnasio")
 
 
+def _muscles(a: Analysis, *, easy: bool = False) -> Answer | None:
+    """Los grupos musculares que más lo necesitan hoy (o mañana, si hoy ya entrenaste). Nunca una rutina.
+
+    ``easy``: el resto del resumen pide suave o descanso, y esto no puede decir lo contrario."""
+    found = musculos.advice(a)
+    if found is None or found.pause:
+        return None
+    question = Q_MUSCLES.format(when="mañana" if found.tomorrow else "hoy")
+    top = found.now[:musculos.TOP]
+    if not top:
+        resting = bool(found.waiting)
+        return Answer("musculos", question, "Ninguno con apuro",
+                      ("Los que no están al día todavía se recuperan. " if resting else "Todos llegaron a su meta de la "
+                       "semana. ") + "Es buen momento para descansar o hacer algo suave.", "", 2, tab="gimnasio")
+    short = [m for m in top if round(m.usual) < gym.TARGET_SETS]
+    one = len(top) == 1
+    text = (f"{'Es el que' if one else 'Son los que'} más series {'necesita' if one else 'necesitan'} esta semana y ya "
+            f"{'descansó' if one else 'descansaron'}."
+            + (f" {musculos.names(m.label for m in short)} suele{'n' if len(short) > 1 or short[0].key in gym.PLURAL else ''} "
+               "quedar bajo la meta." if short and len(short) < len(top) else "")
+            + (f" {musculos.EASY}" if easy and not found.tomorrow else " La rutina la eliges tú."))
+    figures = "Series en 7 días: " + " · ".join(f"{m.label.lower()} {fmt(m.week, 0)}" for m in top)
+    return Answer("musculos", question, musculos.names(m.label for m in top), text,
+                  f"{figures} (la meta es {gym.TARGET_SETS})", 2 if easy and not found.tomorrow else 1, tab="gimnasio")
+
+
 def _strength_by_watch(a: Analysis, d: Day) -> Answer:
     def per_week(start: int, days: int) -> float:
         first, last = d.date - timedelta(days=start + days - 1), d.date - timedelta(days=start)
@@ -501,6 +528,10 @@ def read(a: Analysis, *, races_hint: str = "con el botón «Carreras»") -> Read
         answers.append(replace(_recovery(rec, d, debt), tab="recuperacion"))
     if debt is not None:
         answers.append(replace(_sleep(debt, who), tab="recuperacion"))
+    odd = senales.alert(a)
+    easy = odd is not None or d.fatigue in HIGH_LOAD or (rec is not None and rec.level == "baja")
+    if who.lifter and a.gym and (muscles := _muscles(a, easy=easy)) is not None:
+        answers.append(muscles)
     answers.append(_training(a, d))
     strength = [_strength(a, d, who)] if who.lifter else []
     running = []
@@ -511,7 +542,6 @@ def read(a: Analysis, *, races_hint: str = "con el botón «Carreras»") -> Read
         answers.append(_race(a, d, races_hint))
     headline, scale = _headline(d, rec, debt)
     summary = _summary(d, None if stale_runs(a) or not who.runner else d.trend, warming_up, rec, debt)
-    odd = senales.alert(a)
     if odd is not None:
         answers = [_odd_answer(x, d, rec) for x in answers]
         if d.fatigue not in HIGH_LOAD:  # con carga alta el titular ya pide suave o descanso

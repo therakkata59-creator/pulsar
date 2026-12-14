@@ -29,6 +29,7 @@ from . import (
     horarios,
     insights,
     load,
+    musculos,
     plan_semanal,
     progresion,
     rutinas,
@@ -262,8 +263,8 @@ lo de ese día. Con <span class="kbd">⤢</span> abres un gráfico en grande y h
 <li><b>Antes de una carrera.</b> {races} (sirve para fechas futuras): Pulsar te dice cuándo empezar a bajar la carga
 y con qué frescura llegarías.</li>
 <li><b>Si vas al gimnasio.</b> Si anotas tus series en Hevy, {hevy}: Pulsar contará tu esfuerzo real (series,
-peso y RPE) y no solo tu pulso, que en las pesas sube poco. En «Tu semana de gimnasio» eliges tú qué rutina va cada
-día.</li>
+peso y RPE) y no solo tu pulso, que en las pesas sube poco. Te dice qué músculos conviene entrenar hoy; la rutina la eliges
+tú.</li>
 <li><b>Para que sea preciso.</b> Usa el reloj también para dormir y {update}.</li>
 </ol>
 <p>Cada gráfico tiene su explicación en <span class="kbd">i</span>. No necesitas entenderlos todos para usar Pulsar.</p>
@@ -603,6 +604,91 @@ def _number(value: float) -> str:
     return fmt(value, 1 if value % 1 else 0)
 
 
+def _need_row(m: musculos.Muscle, today: date) -> str:
+    when = "sin entrenarlo hace tiempo" if m.last is None else f"la última vez, {_ago(m.last, today)}"
+    share = min(m.week / gym.TARGET_SETS, 1.0) * 100
+    return (f"<li><div class='need-top'><b>{_esc(m.label)}</b><span>{'Le' if m.key not in gym.PLURAL else 'Les'} "
+            f"{'falta' if m.missing == 1 else 'faltan'} {m.missing}</span></div><div class='need-bar' aria-hidden='true'>"
+            f"<i style='width:{share:.0f}%'></i></div><p>{_number(m.week)} de {gym.TARGET_SETS} series en 7 días · "
+            f"{_esc(when)}</p></li>")
+
+
+def _until(day: date, today: date) -> str:
+    days = (day - today).days
+    return "mañana" if days == 1 else "pasado mañana" if days == 2 else f"el {plan_semanal.DAYS[day.weekday()]}"
+
+
+NEED_ROWS = 4  # los que se ven con detalle; el resto va en una línea
+
+
+def _muscle_card(a: Analysis) -> str:
+    """Qué grupos musculares conviene entrenar hoy. Habla de músculos, nunca de rutinas: esas las eliges tú."""
+    found = musculos.advice(a)
+    if found is None:
+        return ""
+    when = "mañana" if found.tomorrow else "hoy"
+    head = (f"<section class='card need-card' id='musculos'><h3>Qué músculos te conviene entrenar {when}</h3>"
+            f"<p class='sub muted'>{'Hoy ya entrenaste, así que miro el día siguiente. ' if found.tomorrow else ''}"
+            "Según las series que llevas y lo que ha descansado cada uno. Es una guía: la rutina la eliges tú.</p>")
+    if found.pause:
+        return (f"{head}<p class='need-line'>Lo último que anotaste en Hevy es de {_ago(found.last, a.today.date)}. Si de "
+                "verdad paraste, ningún músculo viene cansado: parte por el que quieras, con menos series que antes.</p>"
+                "</section>")
+    today, rest = a.today.date, found.now[NEED_ROWS:]
+    parts = []
+    ready = rutinas.readiness(a)
+    if ready and ready.level == "baja" and not found.tomorrow:
+        parts.append(f"<p class='plan-ready'>{_swatch(READY_SCALE['baja'])}{_esc(musculos.EASY)}</p>")
+    if found.now:
+        parts.append(f"<ol class='need-list'>{''.join(_need_row(m, today) for m in found.now[:NEED_ROWS])}</ol>")
+    else:
+        parts.append("<p class='need-line'>Ninguno con apuro: los que no llegan a su meta todavía se recuperan.</p>"
+                     if any(m.missing for m in found.waiting) else
+                     "<p class='need-line'>Ninguno con apuro: todos llegaron a su meta de la semana.</p>")
+    if rest:
+        parts.append("<p class='need-line'><b>También:</b> "
+                     + _esc(" · ".join(f"{m.label} (faltan {m.missing})" for m in rest)) + "</p>")
+    if found.waiting:
+        parts.append("<p class='need-line'><b>Mejor esperar:</b> "
+                     + _esc(" · ".join(f"{m.label}, desde {_until(m.ready or found.day, today)}" for m in found.waiting))
+                     + "</p>")
+    if found.done:
+        parts.append("<p class='need-line'><b>Al día:</b> "
+                     + _esc(" · ".join(f"{m.label} ({_number(m.week)})" for m in found.done)) + "</p>")
+    why = (
+        "<details class='need-why'><summary>En qué se basa</summary><ul>"
+        f"<li><b>La meta, {gym.TARGET_SETS} series duras por semana.</b> Con más series se crece más, pero cada vez menos: "
+        "así salió al juntar 67 estudios (Pelland y cols., 2026). Van primero los que más lejos están de la meta, esta semana "
+        "y en tu promedio de 4.</li>"
+        "<li><b>El descanso, 2 días.</b> Un día después de series cerca del fallo todavía se levanta algo más lento y a los "
+        "dos días ya no se nota (Refalo y cols., 2023). Si terminaste casi todo al fallo, cuento 3, porque demora más (Morán-Navarro y cols., "
+        "2017). Son estudios con pocas personas: entrenar antes no es peligroso, solo suele rendir menos.</li>"
+        f"<li><b>No todo en un día.</b> Pasadas unas {fmt(musculos.SESSION_MAX, 0)} series de un músculo en una sesión, las "
+        "siguientes casi no suman (Remmert y cols., 2026). En cuántos días las repartes importa poco (Schoenfeld y cols., "
+        "2019).</li></ul><p class='fine'>Mira solo lo que anotas en Hevy: si corriste o pedaleaste fuerte, tus piernas "
+        "también vienen cansadas. Antebrazos y aductores no salen aquí porque casi siempre trabajan de paso con otros.</p>"
+        "</details>")
+    return f"{head}{''.join(parts)}{why}</section>"
+
+
+def _fit_line(p: progresion.RoutinePlan, found: musculos.Advice | None) -> str:
+    """La rutina que elegiste, comparada con lo que necesitan tus músculos."""
+    fit = musculos.fit(found, ((g, n) for g, n, _ in p.muscles))
+
+    def said(keys: Sequence[str]) -> str:
+        return _esc(musculos.names(gym.GROUP_LABELS[k] for k in keys))
+
+    lines = []
+    if fit.good:
+        lines.append(f"<b>Les faltan series y ya descansaron:</b> {said(fit.good)}.")
+    if fit.waiting:
+        lines.append(f"<b>Todavía se recuperan:</b> {said(fit.waiting)}.")
+    for key, value in fit.heavy:
+        lines.append(f"<b>Muchas para un solo día:</b> {_number(value)} series de {gym.GROUP_LABELS[key].lower()}. Pasadas unas "
+                     f"{fmt(musculos.SESSION_MAX, 0)}, las siguientes casi no suman: puedes dejar algunas para otro día.")
+    return f"<ul class='plan-fit'>{''.join(f'<li>{x}</li>' for x in lines)}</ul>" if lines else ""
+
+
 def _week_plan_card(a: Analysis, *, in_app: bool) -> str:
     """Tu semana de gimnasio: la armas tú y aquí ves qué llevas hecho y cuántas series suma cada músculo."""
     week = plan_semanal.week(a)
@@ -736,7 +822,7 @@ def _exercise_row(x: progresion.Advice, today: date) -> str:
             f"<div class='ex-hist'>{spark}<span>{_esc(' · '.join(facts))}</span></div></li>")
 
 
-def _routine_panel(p: progresion.RoutinePlan, today: date, *, hidden: bool) -> str:
+def _routine_panel(p: progresion.RoutinePlan, today: date, *, hidden: bool, found: musculos.Advice | None = None) -> str:
     meta = [f"{p.sessions} {'vez' if p.sessions == 1 else 'veces'}", f"la última, {_ago(p.last, today)}"]
     if p.every:
         meta.append(f"sueles hacerla cada {fmt(p.every, 0)} días")
@@ -745,7 +831,7 @@ def _routine_panel(p: progresion.RoutinePlan, today: date, *, hidden: bool) -> s
     muscles = " · ".join(f"{gym.GROUP_LABELS[g]} {fmt(n, 0 if n == int(n) else 1)}" for g, n, _ in p.muscles[:6])
     rows = "".join(_exercise_row(x, today) for x in p.exercises)
     return (f"<div class='plan' data-plan-id='{_esc(p.key)}'{' hidden' if hidden else ''}>"
-            f"<p class='plan-meta'>{_esc(' · '.join(meta))}</p><ol class='plan-list'>{rows}</ol>"
+            f"<p class='plan-meta'>{_esc(' · '.join(meta))}</p>{_fit_line(p, found)}<ol class='plan-list'>{rows}</ol>"
             + (f"<p class='plan-muscles'>Series duras de la última vez: {_esc(muscles)}</p>" if muscles else "")
             + "</div>")
 
@@ -771,7 +857,8 @@ def _plan_card(a: Analysis, *, in_app: bool = False) -> str:
     options = ("" if chosen else "<option value='' selected>Elige tu rutina…</option>") + "".join(
         f"<option value='{_esc(p.key)}'{' selected' if p.key == chosen else ''}>{_esc(p.title)}"
         f" · {'tu plan de hoy' if p.key == chosen else _ago(p.last, today)}</option>" for p in routines)
-    panels = "".join(_routine_panel(p, today, hidden=p.key != chosen) for p in routines)
+    found = musculos.advice(a)
+    panels = "".join(_routine_panel(p, today, hidden=p.key != chosen, found=found) for p in routines)
     ready_html = (f"<p class='plan-ready'>{_swatch(READY_SCALE[ready.level])}"
                   f"{_esc(READY_TEXT[ready.level].format(reason=ready.reason))}</p>") if ready else ""
     return (f"<section class='card plan-card' id='proxima-sesion' data-plan{'' if chosen else ' data-plan-none'}>"
@@ -802,15 +889,16 @@ def _muscle_tips(weekly: Sequence[tuple[str, float]], freq: dict[str, float]) ->
 
     tips = []
     low = [(k, v) for k, v in weekly if k != "otros" and v < progresion.VOLUME_LOW - 0.5]
-    once = [(k, v) for k, v in weekly if k != "otros" and v >= 6 and freq.get(k, 0.0) < 1.25]
+    # cuántas series le tocan cada vez que lo entrenas: sobre unas 11, las siguientes casi no suman
+    packed = [(k, v / freq[k]) for k, v in weekly if k != "otros" and freq.get(k) and v / freq[k] > musculos.SESSION_MAX + 0.5]
     high = [(k, v) for k, v in weekly if k != "otros" and v > progresion.VOLUME_HIGH]
     if low:
         tips.append(f"<li><b>Les faltan series:</b> {_esc(names(low))}. Súmales 1 o 2 series por sesión en su ejercicio "
                     "principal hasta llegar a 10 por semana; «Tu próxima sesión» ya te lo propone.</li>")
-    if once:
-        tips.append(f"<li><b>Una vez por semana:</b> {_esc(', '.join(gym.GROUP_LABELS[k] for k, _ in once))}. Repartir "
-                    "sus series en 2 días suele rendir más (Schoenfeld y cols., 2016), sobre todo porque deja sumar más "
-                    "series de calidad: con el mismo total, la frecuencia importa poco (Schoenfeld y cols., 2019).</li>")
+    if packed:
+        tips.append(f"<li><b>Muchas series en un solo día:</b> {_esc(names(packed))} por sesión. Pasadas unas "
+                    f"{fmt(musculos.SESSION_MAX, 0)}, las siguientes casi no suman (Remmert y cols., 2026): reparte algunas "
+                    "en otro día. Por lo demás, en cuántos días lo entrenas importa poco (Schoenfeld y cols., 2019).</li>")
     if high:
         tips.append(f"<li><b>Sobre 20 series:</b> {_esc(names(high))}. Con más series se sigue ganando, pero cada vez "
                     "menos; si te cuesta recuperarte, quita alguna.</li>")
@@ -995,8 +1083,12 @@ GYM_REFS = [
      "Sports Exerc 41:687–708.", "https://pubmed.ncbi.nlm.nih.gov/19204579/"),
     ("Helms y cols. (2016). La escala RPE de repeticiones en reserva en el entrenamiento de fuerza. Strength Cond J "
      "38:42–49.", "https://pubmed.ncbi.nlm.nih.gov/27531969/"),
-    ("Schoenfeld y cols. (2016). Frecuencia de entrenamiento e hipertrofia: un metaanálisis. Sports Med "
-     "46:1689–1697.", "https://pubmed.ncbi.nlm.nih.gov/27102172/"),
+    ("Remmert y cols. (2026). Series por sesión, hipertrofia y fuerza: metarregresiones. Sports Med, publicado en línea.",
+     "https://pubmed.ncbi.nlm.nih.gov/43155272/"),
+    ("Morán-Navarro y cols. (2017). Cuánto demora la recuperación al llegar o no al fallo. Eur J Appl Physiol "
+     "117:2387–2399.", "https://pubmed.ncbi.nlm.nih.gov/28965198/"),
+    ("Refalo y cols. (2023). Cercanía al fallo y fatiga muscular, hasta 48 horas después. Sports Med Open 9:10.",
+     "https://pubmed.ncbi.nlm.nih.gov/36752989/"),
     ("Schoenfeld y cols. (2016). Descansos más largos entre series: más fuerza e hipertrofia. J Strength Cond Res "
      "30:1805–1812.", "https://pubmed.ncbi.nlm.nih.gov/26605807/"),
     ("Schoenfeld y cols. (2019). ¿Cuántas veces por semana entrenar un músculo? Un metaanálisis. J Sports Sci "
@@ -1155,6 +1247,12 @@ no anotaste usan tu carga típica por minuto en Hevy.</p>
 <p><b>«{coach.Q_STRENGTH}»</b>: la tendencia de tu 1RM estimado en cada ejercicio con peso (una recta robusta sobre sus
 sesiones de 12 semanas, en la rutina donde más lo haces) y, de todas, la del medio. Desde +{progresion.STRENGTH_STEP:.0f}% en
 4 semanas cuenta como subida.</p>
+<h3>Qué músculos te conviene entrenar</h3>
+<p>De cada músculo se suman sus series duras de los últimos 7 días y su promedio de 4 semanas. La prioridad es lo que le
+falta para {gym.TARGET_SETS}, en las dos cuentas: así pesa más el que siempre queda corto. Un músculo espera 2 días desde la
+última vez que hiciste {musculos.DIRECT} series directas o más ({fmt(musculos.PARTIAL, 0)} contando las ½), o 3 días si al
+menos la mitad terminó al fallo (RPE 9,5 o más). Si hoy ya entrenaste, el consejo es para mañana. Pulsar no recomienda
+rutinas: al elegir una, te dice qué músculos de esa rutina lo necesitan y cuáles todavía se recuperan.</p>
 <h3>Tu semana de gimnasio</h3>
 <p>La rutina de cada día la eliges tú: Pulsar no propone ninguna. Una rutina del plan cuenta como hecha si la hiciste
 cualquier día de la semana (lunes a domingo). Las series por músculo suman las que ya hiciste y, por cada rutina que
@@ -1263,7 +1361,7 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
     who = insights.focus(a)
     inside = {
         "hoy": form,
-        "gimnasio": _gym(a, built, (_week_plan_card(a, in_app=in_app) if plan else "") + plan) or _gym_by_watch(a, in_app=in_app),
+        "gimnasio": _gym(a, built, _muscle_card(a) + (_week_plan_card(a, in_app=in_app) if plan else "") + plan) or _gym_by_watch(a, in_app=in_app),
         "recuperacion": _recovery(a, built),
         "correr": _training(a, built) + _performance(a, built),
         "mas": f"""<details class="group garmin" data-lazy-group><summary><h2>¿Cuadra con Garmin?</h2>

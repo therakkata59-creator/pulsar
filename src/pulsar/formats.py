@@ -31,7 +31,8 @@ def fmt_short(day: date, today: date) -> str:
 
 def join_words(parts: Sequence[str]) -> str:
     """«a», «a y b», «a, b y c»."""
-    return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " y " + parts[-1]
+    link = " e " if parts[-1].lower().startswith("i") else " y "  # «glúteos e isquiotibiales»
+    return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + link + parts[-1]
 
 
 def clock(hour: float, step: int = 1) -> str:
