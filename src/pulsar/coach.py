@@ -351,16 +351,16 @@ def _muscles(a: Analysis, *, easy: bool = False) -> Answer | None:
         return Answer("musculos", question, "Ninguno con apuro",
                       ("Los que no están al día todavía se recuperan. " if resting else "Todos llegaron a su meta de la "
                        "semana. ") + "Es buen momento para descansar o hacer algo suave.", "", 2, tab="gimnasio")
-    short = [m for m in top if round(m.usual) < gym.TARGET_SETS]
+    short = [m for m in top if round(m.usual) < m.target]
     one = len(top) == 1
     text = (f"{'Es el que' if one else 'Son los que'} más series {'necesita' if one else 'necesitan'} esta semana y ya "
             f"{'descansó' if one else 'descansaron'}."
             + (f" {musculos.names(m.label for m in short)} suele{'n' if len(short) > 1 or short[0].key in gym.PLURAL else ''} "
                "quedar bajo la meta." if short and len(short) < len(top) else "")
             + (f" {musculos.EASY}" if easy and not found.tomorrow else " La rutina la eliges tú."))
-    figures = "Series en 7 días: " + " · ".join(f"{m.label.lower()} {fmt(m.week, 0)}" for m in top)
+    figures = "Series en 7 días: " + " · ".join(f"{m.label.lower()} {fmt(m.week, 0)} de {m.target}" for m in top)
     return Answer("musculos", question, musculos.names(m.label for m in top), text,
-                  f"{figures} (la meta es {gym.TARGET_SETS})", 2 if easy and not found.tomorrow else 1, tab="gimnasio")
+                  figures, 2 if easy and not found.tomorrow else 1, tab="gimnasio")
 
 
 def _strength_by_watch(a: Analysis, d: Day) -> Answer:

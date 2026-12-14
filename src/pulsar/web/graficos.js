@@ -1069,19 +1069,31 @@ window.PulsarGraficos = (() => {
       detail.hidden = false;
       paint();
     }
-    // Tu semana: las flechas pasan por las anteriores.
-    const weekCard = $(".week-card");
-    const weekNav = weekCard && weekCard.querySelector("[data-week-nav]");
-    if (weekNav) {
-      const panels = Array.from(weekCard.querySelectorAll("[data-week]"));
-      const steps = Array.from(weekNav.querySelectorAll("[data-week-step]"));
+    // Tu semana y cómo te fue en cada entrenamiento: las flechas pasan por los anteriores.
+    const pages = (card, name) => {
+      const nav = card && card.querySelector(`[data-${name}-nav]`);
+      if (!nav) return null;
+      const panels = Array.from(card.querySelectorAll(`[data-${name}]`));
+      const steps = Array.from(nav.querySelectorAll(`[data-${name}-step]`));
       let shown = 0;
-      weekNav.hidden = false;
-      steps.forEach(b => on(b, "click", () => {
-        shown = Math.max(0, Math.min(panels.length - 1, shown + Number(b.dataset.weekStep)));
-        panels.forEach((p, i) => { p.hidden = i !== shown; });
-        weekCard.querySelector("[data-week-title]").textContent = panels[shown].dataset.weekLabel;
-        steps.forEach(x => { x.disabled = Number(x.dataset.weekStep) > 0 ? shown === panels.length - 1 : shown === 0; });
+      const show = i => {
+        shown = Math.max(0, Math.min(panels.length - 1, i));
+        panels.forEach((p, k) => { p.hidden = k !== shown; });
+        card.querySelector(`[data-${name}-title]`).textContent = panels[shown].dataset[`${name}Label`];
+        steps.forEach(x => { x.disabled = Number(x.dataset[`${name}Step`]) > 0 ? shown === panels.length - 1 : shown === 0; });
+      };
+      nav.hidden = false;
+      steps.forEach(b => on(b, "click", () => show(shown + Number(b.dataset[`${name}Step`]))));
+      return show;
+    };
+    pages($(".week-card"), "week");
+    const training = $(".training-card");
+    const showTraining = pages(training, "training");
+    if (showTraining) {
+      training.querySelectorAll("[data-training-same]").forEach(p => { p.hidden = false; });
+      training.querySelectorAll("[data-training-to]").forEach(b => on(b, "click", () => {
+        showTraining(Number(b.dataset.trainingTo));
+        training.scrollIntoView({behavior: "smooth", block: "start"});
       }));
     }
     // Tus noches: al tocar una barra se leen sus horas.

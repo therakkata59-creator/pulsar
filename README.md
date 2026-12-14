@@ -53,13 +53,16 @@ las últimas 12 semanas (6 sesiones de fuerza o más; 4 salidas a correr o más)
 
 Otras cosas que conviene conocer:
 
+- **Cómo te fue** (en Hoy). Tus últimos 12 entrenamientos: en qué mejoraste, qué corregir y la próxima vez. En el gimnasio,
+  cada ejercicio contra la vez anterior en la misma rutina; corriendo, tu eficiencia, tus zonas y la distancia. El detalle
+  (series, kilómetro a kilómetro, zonas) se abre solo si lo quieres.
 - **Tu semana** (en Hoy). De lunes a domingo, contra tus 4 semanas anteriores: qué mejoró, qué faltó, tus récords y un
   solo consejo. Las flechas muestran las semanas anteriores. Aparece cuando la semana ya cerró y están todos sus datos.
 - **Algo cambió en tu cuerpo** (en Hoy, solo cuando pasa). Avisa si 3 o más de estas señales se salen a la vez de lo tuyo:
   pulso en reposo, VFC, respiración y estrés. No es un diagnóstico; el detalle de cada día está en Recuperación.
 - **Regularidad de tu sueño** (en Recuperación). Qué tan parecidas son tus horas de dormirte y de despertar, de 0 a 100.
 - **Qué músculos te conviene entrenar** (en Gimnasio y en Hoy, con Hevy). Ordena tus grupos musculares según las series que
-  les faltan para 10 por semana y si ya descansaron (2 días, o 3 si terminaste casi todo al fallo). Si hoy ya entrenaste,
+  les faltan para su meta semanal (10; 12 en pantorrillas y tríceps) y si ya descansaron (2 días, o 3 si terminaste casi todo al fallo). Si hoy ya entrenaste,
   mira el día siguiente. Nunca te dice qué rutina hacer: cuando tú eliges una, muestra cómo calza con eso. «En qué se
   basa» tiene los estudios.
 - **Tu semana de gimnasio** (en Gimnasio, con Hevy). Tú eliges qué rutina va cada día; Pulsar no propone ninguna. El plan
@@ -69,8 +72,9 @@ Otras cosas que conviene conocer:
 - **El mapa de tus músculos** (en Gimnasio). Cada uno se pinta según sus series duras, de los últimos 7 días o en
   promedio. Toca un músculo para ver de qué ejercicios vienen.
 - **Mandar a Hevy** (en Gimnasio, con Hevy Pro conectado). Deja «Tu próxima sesión» en Hevy con los pesos y las
-  repeticiones puestos, en una carpeta llamada «Pulsar». Tus rutinas no se tocan, y si la mandas de nuevo se actualiza la
-  misma.
+  repeticiones puestos en cada serie, en una carpeta llamada «Pulsar». Cada ejercicio lleva una nota con la meta, el esfuerzo
+  y lo que hiciste la última vez; las notas tuyas se mantienen. Tus rutinas no se tocan, y si la mandas de nuevo se actualiza
+  la misma.
 
 La primera vez aparece también **Cómo sacarle provecho**: qué mirar cada día, cada semana, cada mes y
 antes de una carrera. Se cierra con «Entendido» y se vuelve a abrir con «¿Cómo uso Pulsar?».
@@ -89,7 +93,7 @@ lectura de hoy. Al final hay una comparación con los números de Garmin y una t
 ## En el iPhone, sin el PC prendido
 
 Pulsar también puede vivir en **tu cuenta de GitHub**. Un servidor de GitHub trae lo nuevo de Garmin
-cada 3 horas, más o menos, y tú lo miras desde el iPhone como una app, con el PC apagado.
+varias veces al día, y también cuando abres la app, y tú lo miras desde el iPhone con el PC apagado.
 
 | Qué | Dónde |
 |---|---|
@@ -139,18 +143,21 @@ sesión otra vez. Para subir cambios del código o un perfil nuevo del PC, vuelv
 | **Carreras** y **⋯** | Igual que en el PC: carreras, cambiar nombre, volver a iniciar sesión, actualizar todos, quitar perfil y desconectar este teléfono. |
 
 **Los avisos.** Toca **Avisos** en la app abierta desde su ícono (en una pestaña de Safari el iPhone no los permite; necesita
-iOS 16.4 o más nuevo), elige cuáles quieres y acepta el permiso. Llega uno de prueba al activarlos. Son tres:
+iOS 16.4 o más nuevo), elige cuáles quieres y acepta el permiso. Llega uno de prueba al activarlos. Son cuatro:
 
+- **Cómo te fue al entrenar**: cuando tu sesión ya está revisada, hasta un día y medio después.
 - **Tu semana está lista**: el domingo desde las 18:00, o el lunes si faltaban datos.
 - **Algo cambió en tu cuerpo**: una vez por racha, solo si varias señales del reloj se salen de lo tuyo a la vez.
 - **Garmin te pide iniciar sesión**: cuando la sesión vence y la app dejó de recibir datos.
 
-Llegan entre las 8:00 y las 22:00, junto con las actualizaciones automáticas, así que pueden tardar hasta unas 3 horas. Se
+Llegan entre las 8:00 y las 22:00, junto con las actualizaciones automáticas: GitHub intenta una cada hora, pero a veces se
+salta varias. Se
 activan por perfil y por teléfono, y al tocarlos se abre justo lo que avisan.
 
 A tener en cuenta:
 
-- GitHub a veces atrasa la actualización automática; **Actualizar** siempre está a mano.
+- GitHub a veces atrasa la actualización automática por horas. Por eso Pulsar pide una al abrirse, si tus datos tienen más
+  de 45 minutos; **Actualizar** siempre está a mano.
 - Garmin podría bloquear inicios de sesión desde los servidores de GitHub. Si pasa, agrega la cuenta
   en el PC y vuelve a correr `.\pulsar.cmd nube`: sube la sesión ya iniciada.
 - Si la página no alcanza a cargar (poca señal, o GitHub la entrega incompleta), se abre la última copia buena que guardó
@@ -158,7 +165,7 @@ A tener en cuenta:
 - La llave del iPhone vence en un año y GitHub te avisa por correo. Para cambiarla: **⋯ → Desconectar
   este dispositivo** y crea otra.
 - El plan gratis de GitHub incluye unos 2.000 minutos de servidor al mes para repositorios privados
-  (GitHub lo cuenta como US$ 12 de uso). Pulsar usa alrededor de 500. Si se acabaran y no tienes
+  (GitHub lo cuenta como US$ 12 de uso). Pulsar usa entre 600 y 1.200. Si se acabaran y no tienes
   tarjeta registrada en GitHub, las actualizaciones se pausan hasta el mes siguiente; no te cobra.
 
 ### Que otra persona lo use con su propio GitHub
@@ -294,6 +301,7 @@ Código en `src/pulsar/`:
 | `gym.py`, `progresion.py`, `cuerpo.py` | El gimnasio: series, próxima sesión y mapa de los músculos. |
 | `hevy.py`, `rutinas.py` | Conexión con Hevy: leer tus entrenamientos y mandar tu próxima sesión. |
 | `musculos.py` | Qué grupos musculares conviene entrenar hoy, según tus series y tu descanso. |
+| `entreno.py` | Cómo te fue en cada entrenamiento: gimnasio, correr y otro cardio. |
 | `plan_semanal.py` | Tu semana de gimnasio: las rutinas que elegiste para cada día y cómo vas. |
 | `charts.py`, `dashboard.py`, `web/graficos.js` | Los gráficos, la página que los ordena y cómo se recorren (día elegido, zoom). |
 | `cli.py`, `config.py`, `formats.py` | Comandos, rutas y formato de números y fechas. |

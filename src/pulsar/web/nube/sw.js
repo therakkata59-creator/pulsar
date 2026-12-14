@@ -131,10 +131,19 @@ const SEE = new URL("__pulsar/ver", PAGE).href;  // qué aviso tocaste: lo lee l
 self.addEventListener("push", event => {
   let note = {};
   try { note = event.data ? event.data.json() : {}; } catch (e) { /* se muestra igual: el iPhone lo exige */ }
-  event.waitUntil(self.registration.showNotification(note.titulo || "Pulsar", {
-    body: note.texto || "Hay algo nuevo en Pulsar.", icon: "icono-192.png", lang: "es",
-    tag: `pulsar-${note.tipo || "aviso"}-${note.perfil || ""}`, data: {perfil: note.perfil || "", ver: note.ver || ""},
-  }));
+  const tag = `pulsar-${note.tipo || "aviso"}-${note.perfil || ""}`;
+  event.waitUntil((async () => {
+    const pages = await self.clients.matchAll({type: "window", includeUncontrolled: true}).catch(() => []);
+    // con Pulsar a la vista, los datos nuevos aparecen solos en la pantalla: el aviso no suena y se quita
+    const looking = note.tipo === "entreno" && pages.some(c => c.visibilityState === "visible");
+    await self.registration.showNotification(note.titulo || "Pulsar", {
+      body: note.texto || "Hay algo nuevo en Pulsar.", icon: "icono-192.png", lang: "es", tag, silent: looking,
+      data: {perfil: note.perfil || "", ver: note.ver || ""},
+    });
+    if (!looking) return;
+    await new Promise(done => setTimeout(done, 4000));
+    for (const shown of await self.registration.getNotifications({tag})) shown.close();
+  })());
 });
 
 // Al tocar un aviso se abre Pulsar justo en lo que avisa. Queda anotado en el teléfono porque, si la app estaba

@@ -6,7 +6,8 @@ De cada músculo se miran dos cosas, con las series duras que anotas en Hevy (1 
 
 * cuánto le falta: sus series de los últimos 7 días contra la meta de 10, y también su promedio de 4 semanas, para que
   pese más el que siempre queda corto que el que solo tiene su día pendiente. Crecer más con más series, cada vez
-  menos, es lo que muestran 67 estudios (Pelland y cols., 2026; la marca de 10, Schoenfeld y cols., 2017);
+  menos, es lo que muestran 67 estudios (Pelland y cols., 2026; la marca de 10, Schoenfeld y cols., 2017). En
+  pantorrillas y tríceps la meta es 12 (ver gym.TARGETS);
 * si ya descansó: 2 días desde la última vez, o 3 si esa vez terminó casi todo al fallo. En personas entrenadas, a las
   24 h todavía se levantaba más lento y a las 48 h ya no se notaba (Refalo y cols., 2023); llegar al fallo en todas las
   series atrasa la recuperación hasta 24 a 48 h (Morán-Navarro y cols., 2017). Son estudios chicos: es una regla
@@ -14,6 +15,10 @@ De cada músculo se miran dos cosas, con las series duras que anotas en Hevy (1 
 
 En cuántos días se reparten las series importa poco para crecer (Schoenfeld y cols., 2019), pero pasadas unas 11 en
 una misma sesión las siguientes suman muy poco (Remmert y cols., 2026): por eso no conviene dejarlas todas para un día.
+
+Además, la dosis que le sirve a cada uno es distinta: subir un 20% lo que esa persona ya hacía hizo crecer más que darles
+a todos las mismas 22 series (Scarpelli y cols., 2022). Por eso ``doses`` mira cómo va tu fuerza en cada músculo con las
+series que haces, y solo propone sumar cuando está estancado.
 """
 
 from __future__ import annotations
@@ -21,8 +26,9 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
+from statistics import median
 
-from . import gym
+from . import gym, progresion
 from .analysis import Analysis
 from .formats import join_words
 
@@ -34,6 +40,7 @@ MIN_FAILURE = 3  # series al fallo desde las que ese músculo descansa un día m
 SESSION_MAX = 11.0  # series de un músculo en una sesión desde las que las siguientes suman muy poco (Remmert, 2026)
 PAUSE_DAYS = 14  # sin gimnasio desde hace tanto, ningún músculo viene cansado ni hay semana que completar
 TOP = 3  # los que se nombran primero
+RAISE, TOO_MANY = 1.2, 20.0  # estancado: subir un 20% lo que ya haces (Scarpelli y cols., 2022), sin pasar de unas 20
 EASY = "Hoy tu cuerpo pide ir suave: si entrenas, haz menos series, o déjalo para mañana."  # si amaneciste mal o cargado
 
 
@@ -53,12 +60,16 @@ class Muscle:
     @property
     def missing(self) -> int:
         """Series que le faltan para la meta de la semana."""
-        return max(round(gym.TARGET_SETS - self.week), 0)
+        return max(round(self.target - self.week), 0)
+
+    @property
+    def target(self) -> int:
+        return gym.target(self.key)
 
     @property
     def need(self) -> float:
         """Cuánto conviene priorizarlo, de 0 a 2: lo que le falta esta semana más lo que le falta siempre."""
-        return sum(max(gym.TARGET_SETS - sets, 0.0) / gym.TARGET_SETS for sets in (self.week, self.usual))
+        return sum(max(self.target - sets, 0.0) / self.target for sets in (self.week, self.usual))
 
 
 @dataclass(frozen=True)
@@ -127,11 +138,49 @@ def advice(a: Analysis) -> Advice | None:
         if ready is not None and ready > day:
             state = "espera"
         else:
-            state = "conviene" if round(sets) < gym.TARGET_SETS else "al-dia"
+            state = "conviene" if round(sets) < gym.target(key) else "al-dia"
         found.append(Muscle(key, sets, usual.get(key, 0.0), trained, ready, state))
     found.sort(key=lambda m: (-m.need, m.last or date.min))
     pause = (today - last).days
     return Advice(day, tomorrow, last, pause if pause >= PAUSE_DAYS else 0, tuple(found))
+
+
+@dataclass(frozen=True)
+class Dose:
+    """Las series que haces de un músculo y cómo va tu fuerza con ellas."""
+
+    key: str
+    usual: float  # series duras por semana, promedio de 4 semanas
+    change: float | None  # % de tu 1RM estimado en 4 semanas, la mediana de sus ejercicios (None: faltan sesiones)
+
+    @property
+    def next(self) -> tuple[str, str]:
+        """(qué hacer en dos palabras, por qué)."""
+        goal, low = gym.target(self.key), self.usual < gym.target(self.key) - 0.5
+        more = max(round(self.usual * RAISE), round(self.usual) + 1)
+        if self.change is None:
+            return (f"Llega a {goal}", "Está bajo la meta.") if low else ("Sigue igual", "Faltan sesiones para ver tu fuerza.")
+        if self.change >= progresion.STRENGTH_STEP:
+            return "Sigue igual", ("Mejora incluso con menos de la meta." if low else "Mejora con las que haces.")
+        falling = self.change <= -progresion.STRENGTH_STEP
+        if low:
+            return f"Llega a {goal}", "Viene bajando y hace pocas series." if falling else "Casi no cambia y hace pocas series."
+        if falling:
+            return "No sumes más", "Viene bajando: suele ser cansancio. Descansa mejor o quita algunas 1 o 2 semanas."
+        if self.usual > TOO_MANY - 0.5:
+            return "No sumes más", "Ya hace muchas: si no mejora, cambia de ejercicio o de rango."
+        return f"Prueba {min(more, round(TOO_MANY))}", "Está estancado: un 20% más suele servir."
+
+
+def doses(a: Analysis) -> list[Dose]:
+    """Cada músculo con sus series y tu fuerza, del que más series hace al que menos. Vacío sin gimnasio anotado."""
+    usual = gym.weekly_group_sets(a.gym, a.today.date)
+    trends: dict[str, list[float]] = {}
+    for lift in progresion.lift_trends(a.gym, a.today.date):
+        trends.setdefault(lift.group, []).append(lift.change)
+    found = [Dose(key, usual.get(key, 0.0), median(trends[key]) if key in trends else None) for key in MAIN
+             if usual.get(key) or key in trends]
+    return sorted(found, key=lambda d: -d.usual)
 
 
 @dataclass(frozen=True)

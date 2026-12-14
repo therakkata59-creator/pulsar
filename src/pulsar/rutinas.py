@@ -4,9 +4,11 @@
 Solo corre cuando lo pides. La rutina va en una carpeta aparte, «Pulsar», con el mismo nombre que la tuya: así
 los entrenamientos que hagas con ella quedan en la misma historia y Pulsar sigue tu progreso sin cortes. La
 próxima vez se reemplaza esa misma rutina, en vez de juntar copias. Las rutinas que hiciste tú nunca se tocan;
-si está la original, se copian de ella los descansos, las superseries y tus notas.
+si está la original, se copian de ella los descansos, las superseries y tus notas. Las notas que escribas en la de
+la carpeta «Pulsar» también se conservan.
 
-Cada ejercicio lleva el peso y las repeticiones que recomienda progresion.py. Los calentamientos y lo que Pulsar
+Cada ejercicio lleva el peso y las repeticiones que recomienda progresion.py, y una nota con lo que conviene tener a
+la vista al entrenar: la meta, por qué, el esfuerzo y lo que hiciste la última vez. Los calentamientos y lo que Pulsar
 no recomienda (el cardio) van como la última vez. Necesita la llave de Hevy (Hevy Pro): con el archivo
 importado no se sabe a qué ejercicio de Hevy corresponde cada nombre.
 """
@@ -17,14 +19,16 @@ import time
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from typing import Any
 
 from . import analysis, gym, hevy, insights, progresion, senales
 from .analysis import Analysis
-from .formats import fmt_date
+from .formats import fmt_date, fmt_short
 
 FOLDER = "Pulsar"
+SIGN = "Pulsar"  # así parten sus notas: en el próximo envío se cambian esas y se conservan las tuyas
 NO_KEY = "Para mandarla hace falta tu llave de Hevy (botón «Hevy»). Con el archivo importado no se puede."
 GONE = "Esa rutina ya no está entre tus próximas sesiones. Recarga la página y vuelve a elegirla."
 NOTHING = "Hevy no reconoce los ejercicios de esta rutina. Actualiza Pulsar y vuelve a intentar."
@@ -74,8 +78,20 @@ def _notes(exercise: Mapping[str, Any]) -> list[str]:
     return [n for n in pinned if n] or ([str(exercise["notes"]).strip()] if exercise.get("notes") else [])
 
 
-def build(plan: progresion.RoutinePlan, workouts: Sequence[gym.GymWorkout],
-          original: Mapping[str, Any] | None = None) -> tuple[list[dict[str, Any]], list[str]]:
+def note(x: progresion.Advice, today: date) -> str:
+    """Lo que conviene tener a la vista en Hevy al hacer el ejercicio, de lo más a lo menos importante."""
+    lines = [f"{SIGN} · {x.plan}", x.why, *x.notes, f"Esfuerzo: {x.effort.replace(' · ', ', ')}.",
+             f"Última vez ({fmt_short(x.last_day, today)}): {x.last}"]
+    return "\n".join(line for line in lines if line)
+
+
+def _by_template(routine: Mapping[str, Any] | None) -> dict[str, Mapping[str, Any]]:
+    return {str(x.get("exercise_template_id")): x for x in (routine or {}).get("exercises") or [] if isinstance(x, Mapping)}
+
+
+def build(plan: progresion.RoutinePlan, workouts: Sequence[gym.GymWorkout], today: date,
+          original: Mapping[str, Any] | None = None,
+          ours: Mapping[str, Any] | None = None) -> tuple[list[dict[str, Any]], list[str]]:
     """Los ejercicios de la rutina, como los pide Hevy, y los que no se pudieron incluir."""
     ids = templates(workouts)
     mine = sorted((w for w in workouts if progresion.routine_key(w.title) == plan.key), key=lambda w: w.start)
@@ -88,8 +104,7 @@ def build(plan: progresion.RoutinePlan, workouts: Sequence[gym.GymWorkout],
             done.setdefault(gym.plain(s.exercise) or s.exercise, []).append(s)
         warmups.update({key: [s for s in sets if s.set_type == "warmup"] for key, sets in done.items()})
         last = done
-    yours = {str(x.get("exercise_template_id")): x for x in (original or {}).get("exercises") or []
-             if isinstance(x, Mapping)}
+    yours, sent = _by_template(original), _by_template(ours)
     exercises, missing = [], []
     for key in dict.fromkeys([*last, *advice]):  # en el orden de la última vez y, al final, los que te saltaste
         x, sets = advice.get(key), last.get(key, [])
@@ -102,8 +117,9 @@ def build(plan: progresion.RoutinePlan, workouts: Sequence[gym.GymWorkout],
             series += [_set(s.kind, s.weight, s.reps, s.seconds) for s in x.series]
         else:
             series = [_as_done(s) for s in sets]
-        own = yours.get(template, {})
-        notes = [*_notes(own), *([f"Pulsar: {x.plan} · {x.effort}"] if x else [])]
+        own = yours.get(template) or sent.get(template) or {}
+        mine_notes = [n for n in (*_notes(yours.get(template, {})), *_notes(sent.get(template, {}))) if not n.startswith(SIGN)]
+        notes = [*([note(x, today)] if x else []), *dict.fromkeys(mine_notes)]
         exercises.append({
             "exercise_template_id": template, "superset_id": own.get("superset_id"),
             "rest_seconds": own.get("rest_seconds"), "pinned_notes": [{"content": n} for n in notes], "sets": series,
@@ -148,13 +164,14 @@ def send(api: hevy.HevyApi, a: Analysis, key: str) -> Sent:
             ours = ours or routine
         elif original is None or str(routine.get("updated_at") or "") > str(original.get("updated_at") or ""):
             original = routine
-    exercises, missing = build(plan, a.gym, original)
+    exercises, missing = build(plan, a.gym, a.today.date, original, ours)
     if not exercises:
         raise hevy.HevyError(NOTHING)
     if folder is None:
         folder = api.create_folder(FOLDER)
     routine = {"title": plan.title, "folder_id": folder,
-               "notes": f"Tu próxima sesión según Pulsar, del {fmt_date(a.today.date)}. Se reemplaza cada vez que la "
+               "notes": f"Tu próxima sesión según Pulsar, del {fmt_date(a.today.date)}. Si una serie muestra un rango, "
+                        "como 9–12, haz al menos el primer número: la meta es el segundo. Se reemplaza cada vez que la "
                         "mandas de nuevo.",
                "exercises": exercises}
     updated = bool(ours and ours.get("id") and api.update_routine(str(ours["id"]), routine))

@@ -192,19 +192,19 @@ def _review(a: Analysis, h: progresion.History, start: date) -> Week:
             better.insert(0, f"Estás más fuerte: {fmt(trend.change, 1, signed=True)}% en 4 semanas.")
         elif trend is not None and trend.change <= -1:
             missing.append(f"Tu fuerza bajó un {fmt(-trend.change, 1)}% en 4 semanas.")
-        reached = [k for k in BIG if groups.get(k, 0) >= gym.TARGET_SETS and before.get(k, 99) < gym.TARGET_SETS]
+        reached = [k for k in BIG if groups.get(k, 0) >= gym.target(k) and before.get(k, 99) < gym.target(k)]
         if reached:
             better.append(f"{join_words([gym.GROUP_LABELS[reached[0]], *map(_muscle, reached[1:])])} "
                           f"{'llegó' if len(reached) == 1 and reached[0] not in gym.PLURAL else 'llegaron'} a "
-                          f"{gym.TARGET_SETS} series o más.")
+                          "su meta de series.")
         if hard or hard_usual:
-            short = sorted(((k, groups.get(k, 0.0)) for k in BIG if groups.get(k, 0.0) < gym.TARGET_SETS),
-                           key=lambda p: p[1])
+            short = sorted(((k, groups.get(k, 0.0)) for k in BIG if groups.get(k, 0.0) < gym.target(k)),
+                           key=lambda p: p[1] / gym.target(p[0]))
         if short:
             names = [f"{_muscle(k)} ({_number(v)})" for k, v in short[:3]]
             rest = len(short) - len(names)
             listed = ", ".join(names) + f" y {rest} más" if rest else join_words(names)
-            missing.append(f"Bajo {gym.TARGET_SETS} series: {listed}.")
+            missing.append(f"Bajo su meta de series: {listed}.")
 
     # correr
     if who.runner or _km(a, start, end) >= 1:

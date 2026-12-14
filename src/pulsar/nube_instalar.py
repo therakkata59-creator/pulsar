@@ -2,7 +2,7 @@
 """``pulsar nube``: deja Pulsar funcionando en tu GitHub (o lo actualiza si ya estaba).
 
 Crea dos repositorios en tu cuenta:
-  * uno privado (``pulsar-privado``) con el código, el flujo de trabajo que corre cada 3 horas y tus
+  * uno privado (``pulsar-privado``) con el código, el flujo de trabajo que corre varias veces al día y tus
     datos cifrados;
   * uno público (``pulsar``) con la página para el iPhone, que no tiene ningún dato tuyo.
 
@@ -460,7 +460,7 @@ def _follow(repo: GitHub, rid: str, out: Callable[[str], None], sleep: Callable[
 def _instructions(out: Callable[[str], None], site: str, login: str, options: Options, uploaded: list[str],
                   *, shared: bool = False) -> None:
     out("")
-    out("Listo. Pulsar quedó en tu GitHub y se actualiza solo cada 3 horas.")
+    out("Listo. Pulsar quedó en tu GitHub y se actualiza solo varias veces al día.")
     out("")
     out("En tu iPhone:")
     out(f"  1. Abre en Safari: {site}")

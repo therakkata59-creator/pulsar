@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from statistics import median
@@ -25,6 +26,17 @@ class Athlete:
     gender: str | None
     lthr: float | None
     hr_max_source: str  # "garmin", "manual" u "observada"
+    zone_floors: tuple[float, ...] = ()  # desde qué pulso parte cada zona de Garmin (1 a 5)
+
+
+@dataclass(frozen=True)
+class Split:
+    """Un kilómetro de una salida (el último puede ser una parte)."""
+
+    km: float
+    seconds: float
+    hr: float | None
+    climb: float | None  # metros de diferencia entre su inicio y su final
 
 
 @dataclass(frozen=True)
@@ -47,6 +59,11 @@ class ActivityMetrics:
     decoupling: float | None = None  # en fondos de 1 hora o más: cuánto se despegó el pulso, en %
     gym: gym.Summary | None = None  # lo que anotaste en Hevy de esta sesión
     start: str = ""  # hora local de inicio (AAAA-MM-DDTHH:MM:SS), para ordenar
+    max_hr: float | None = None
+    elev_gain: float | None = None
+    gap_speed: float | None = None  # m/s ajustada por pendiente
+    cadence: float | None = None
+    splits: tuple[Split, ...] = ()  # kilómetro a kilómetro, solo en tus últimas salidas
 
 
 @dataclass(frozen=True)
@@ -141,7 +158,57 @@ def athlete_from_db(conn: sqlite3.Connection) -> Athlete:
         gender=params.get("gender", (None,))[0],
         lthr=_float(params.get("lthr", (None,))[0]),
         hr_max_source=source,
+        zone_floors=_floors(params.get("hr_zone_floors", (None,))[0]),
     )
+
+
+def _floors(text: str | None) -> tuple[float, ...]:
+    values = [_float(part) for part in (text or "").split(",")]
+    good = [v for v in values if v is not None]
+    return tuple(good) if len(good) == 5 and good == sorted(good) else ()
+
+
+SPLIT_RUNS = 14  # de cuántas salidas se calcula el kilómetro a kilómetro
+SPLIT_M, SPLIT_LAST_M = 1000.0, 100.0
+
+
+def splits(samples: Sequence[tuple[float | None, float | None, float | None, float | None]]) -> tuple[Split, ...]:
+    """Kilómetro a kilómetro, con muestras (segundos, FC, altura, metros acumulados). Entre dos muestras se interpola."""
+    points = [(t, hr, alt, m) for t, hr, alt, m in samples if t is not None and m is not None]
+    out: list[Split] = []
+    if len(points) < 2:
+        return ()
+    start_t, start_m, start_alt = points[0][0], points[0][3], points[0][2]
+    beats = timed = 0.0
+    edge = start_m + SPLIT_M
+    for (t0, hr, alt0, m0), (t1, _, alt1, m1) in zip(points, points[1:]):
+        if m1 < m0 or t1 < t0:
+            continue
+        now = t0
+        while m1 >= edge and m1 > m0:
+            part = (edge - m0) / (m1 - m0)
+            t, alt = t0 + part * (t1 - t0), alt0 + part * (alt1 - alt0) if alt0 is not None and alt1 is not None else alt1
+            if hr:
+                beats, timed = beats + hr * (t - now), timed + t - now
+            out.append(Split((edge - start_m) / SPLIT_M, t - start_t, beats / timed if timed > 0 else None,
+                             alt - start_alt if alt is not None and start_alt is not None else None))
+            start_t, start_alt, now, edge, beats, timed = t, alt, t, edge + SPLIT_M, 0.0, 0.0
+        if hr:
+            beats, timed = beats + hr * (t1 - now), timed + t1 - now
+    t, _, alt, m = points[-1]
+    rest = m - (edge - SPLIT_M)
+    if rest >= SPLIT_LAST_M:
+        out.append(Split((m - start_m) / SPLIT_M, t - start_t, beats / timed if timed > 0 else None,
+                         alt - start_alt if alt is not None and start_alt is not None else None))
+    return tuple(out)
+
+
+def _run_splits(conn: sqlite3.Connection) -> dict[int, tuple[Split, ...]]:
+    """El kilómetro a kilómetro de tus últimas salidas a correr."""
+    recent = [r[0] for r in conn.execute("SELECT activity_id FROM activities WHERE type_key LIKE '%running%' AND "
+                                         "distance_m >= 1000 ORDER BY start_gmt DESC LIMIT ?", (SPLIT_RUNS,))]
+    return {i: splits([tuple(r) for r in conn.execute("SELECT t_s, hr, altitude, distance_m FROM activity_samples WHERE "
+                                                      "activity_id = ? ORDER BY idx", (i,))]) for i in recent}
 
 
 def _samples_by_activity(conn: sqlite3.Connection) -> dict[int, list[efficiency.Sample]]:
@@ -188,6 +255,7 @@ def analyze(conn: sqlite3.Connection, today: date | None = None) -> Analysis | N
     """Calcula carga, Fitness/Fatiga/Frescura, fI y estados. None si no hay actividades."""
     rows = conn.execute(
         f"""SELECT activity_id, date, name, type_key, start_local, duration_s, distance_m, avg_hr, garmin_load,
+                  max_hr, elev_gain, avg_gap_speed, avg_cadence,
                   hr_z1_s, hr_z2_s, hr_z3_s, hr_z4_s, hr_z5_s, {", ".join(f for f, _ in BEST_EFFORTS)}
            FROM activities WHERE date IS NOT NULL ORDER BY start_gmt"""
     ).fetchall()
@@ -196,6 +264,7 @@ def analyze(conn: sqlite3.Connection, today: date | None = None) -> Analysis | N
     athlete = athlete_from_db(conn)
     model = load.HeartRateModel.for_athlete(athlete.hr_max, athlete.hr_rest, athlete.gender)
     samples = _samples_by_activity(conn)
+    by_km = _run_splits(conn)
 
     # Gimnasio anotado en Hevy: cada entrenamiento se empareja con la sesión del reloj de ese horario.
     workouts = gym.load_workouts(conn)
@@ -262,6 +331,11 @@ def analyze(conn: sqlite3.Connection, today: date | None = None) -> Analysis | N
             decoupling=drift,
             gym=summary,
             start=(_when(r["start_local"]) or datetime.fromisoformat(r["date"])).isoformat(),
+            max_hr=r["max_hr"],
+            elev_gain=r["elev_gain"],
+            gap_speed=r["avg_gap_speed"],
+            cadence=r["avg_cadence"],
+            splits=by_km.get(r["activity_id"], ()),
         )
         for r, trimp, method, domain, summary, run, drift in partial
     ]

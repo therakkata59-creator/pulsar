@@ -2,7 +2,7 @@
 """Pulsar en la nube: lo que corre en GitHub Actions (``pulsar nube ejecutar``).
 
 Dónde vive cada cosa, todo dentro de tu repositorio privado:
-  * rama ``main``: el flujo de trabajo que corre Pulsar cada 3 horas (y el código, si lo instaló
+  * rama ``main``: el flujo de trabajo que corre Pulsar varias veces al día (y el código, si lo instaló
     «pulsar nube»; si lo instaló la página, el flujo trae el código público de Pulsar en cada vuelta);
   * release ``almacen`` (archivo ``pulsar.bin``): tus bases de datos y las sesiones de Garmin,
     cifradas con la llave que guardan los secretos de GitHub Actions;

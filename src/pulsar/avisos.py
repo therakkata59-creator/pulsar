@@ -1,8 +1,8 @@
 # Escrito por Matías Hernán
 """Avisos en el teléfono (Web Push), sin librerías ni servicios de por medio.
 
-Son tres, pocos a propósito: el resumen de la semana (domingo en la tarde), «algo cambió en tu cuerpo» y «Garmin
-te pide iniciar sesión». Cada uno llega una sola vez y nunca de noche.
+Son cuatro, pocos a propósito: cómo te fue en tu entrenamiento, el resumen de la semana (domingo en la tarde), «algo
+cambió en tu cuerpo» y «Garmin te pide iniciar sesión». Cada uno llega una sola vez y nunca de noche.
 
 Cómo viajan: al activarlos, el teléfono entrega una dirección de su servicio de avisos (la de Apple, en el iPhone)
 y una llave. El servidor cifra cada aviso con esa llave (RFC 8291), así que el servicio que lo reparte no puede
@@ -38,13 +38,16 @@ from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF, HKDFExpand
 
-from . import semana, senales
+from . import entreno, semana, senales
 from .analysis import Analysis
 
 log = logging.getLogger("pulsar.avisos")
 
 FILE = "avisos.json"
-KINDS = ("semana", "cuerpo", "sesion")
+KINDS = ("entreno", "semana", "cuerpo", "sesion")
+FIRST_KINDS = frozenset({"semana", "cuerpo", "sesion"})  # los que había antes de «entreno»
+PREFS = 2  # versión de lo que eligió cada teléfono
+TRAINING_HOURS = 36  # después de esto, contar cómo te fue ya no es novedad
 DAY_FROM, DAY_TO = 8, 22  # los avisos llegan entre las 8:00 y las 22:00; lo de la noche espera a la mañana
 SUNDAY_HOUR = 18  # el domingo, el resumen espera a que el día esté casi completo
 WEEK_LATE_DAYS = 2  # si el domingo faltaban datos, el resumen puede llegar el lunes o el martes
@@ -193,6 +196,12 @@ class Book:
                 self.devices = list(json.loads(self.path.read_text(encoding="utf-8"))["equipos"])
             except (ValueError, KeyError, TypeError):
                 log.warning("avisos.json no se pudo leer: se parte de cero")
+        for d in self.devices:  # quien tenía todos los avisos recibe también el de los entrenamientos, una vez que existe
+            for prefs in d.get("perfiles", {}).values():
+                if prefs.get("v", 1) < PREFS:
+                    if FIRST_KINDS <= set(prefs["tipos"]):
+                        prefs["tipos"] = list(KINDS)
+                    prefs["v"] = PREFS
 
     def save(self) -> None:
         if self.devices or self.path.exists():
@@ -212,7 +221,7 @@ class Book:
             del self.devices[:-MAX_DEVICES]
         found.update(device)
         sent = found["perfiles"].get(profile, {}).get("mandados", {})
-        found["perfiles"][profile] = {"tipos": kinds, "mandados": {**already, **sent}}
+        found["perfiles"][profile] = {"tipos": kinds, "mandados": {**already, **sent}, "v": PREFS}
 
     def unsubscribe(self, identity: str, profile: str) -> None:
         found = self.find(identity)
@@ -249,6 +258,7 @@ class Notice:
     title: str
     text: str
     to: str = ""  # la parte de Pulsar que abre
+    until: datetime | None = None  # hasta cuándo sirve (hora local)
 
     def message(self, profile: str, who: str = "") -> bytes:
         """Lo que recibe el teléfono (sw.js lo muestra). ``who``: de quién es, si el teléfono sigue varios perfiles."""
@@ -288,6 +298,20 @@ def body_notice(a: Analysis) -> Notice | None:
                   "Varias señales se salieron de lo tuyo a la vez. Toca para ver cuáles y qué hacer hoy.", "cuerpo")
 
 
+TRAINING_TITLES = {"gimnasio": "Así te fue en el gimnasio", "correr": "Así te fue corriendo"}
+
+
+def training_notice(a: Analysis) -> Notice | None:
+    """Tu último entrenamiento ya está revisado. La fuerza que solo vio el reloj no se avisa: hay poco que contar (y, si
+    usas Hevy, se espera a que lleguen tus series)."""
+    found = next((r for r in entreno.reviews(a, 4) if r.kind != "fuerza"), None)
+    if found is None:
+        return None
+    return Notice("entreno", found.key, TRAINING_TITLES.get(found.kind, "Así te fue en tu entrenamiento"),
+                  "Ya está revisado. Toca para ver lo mejor, qué corregir y qué sigue.", "entreno",
+                  found.end + timedelta(hours=TRAINING_HOURS))
+
+
 def login_notice(last_sync: str | None) -> Notice:
     return Notice("sesion", last_sync or "nunca", "Garmin te pide iniciar sesión",
                   "Mientras tanto, Pulsar no puede traer tus datos. Toca para entrar de nuevo.", "sesion")
@@ -295,7 +319,7 @@ def login_notice(last_sync: str | None) -> Notice:
 
 def notices(a: Analysis | None, *, expired: bool, last_sync: str | None) -> list[Notice]:
     """Todo lo que hoy sería un aviso, sin mirar la hora ni si ya se mandó."""
-    found = [week_notice(a), body_notice(a)] if a is not None else []
+    found = [training_notice(a), week_notice(a), body_notice(a)] if a is not None else []
     return [n for n in (*found, login_notice(last_sync) if expired else None) if n is not None]
 
 
@@ -311,7 +335,7 @@ def seen(found: Iterable[Notice], now: datetime) -> dict[str, str]:
 
 def on_time(notice: Notice, now: datetime) -> bool:
     """¿Es buena hora para este aviso? Nunca de noche, y el resumen solo al cierre de la semana."""
-    if not DAY_FROM <= now.hour < DAY_TO:
+    if not DAY_FROM <= now.hour < DAY_TO or (notice.until is not None and now.replace(tzinfo=None) > notice.until):
         return False
     if notice.kind != "semana":
         return True

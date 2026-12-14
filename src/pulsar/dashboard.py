@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import html
 import json
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -25,6 +26,7 @@ from . import (
     coach,
     cuerpo,
     efficiency,
+    entreno,
     gym,
     horarios,
     insights,
@@ -37,7 +39,7 @@ from . import (
     senales,
     states,
 )
-from .analysis import Analysis, Day
+from .analysis import Analysis, Day, Split
 from .charts import comparison, pearson, split_by_sign  # noqa: F401  (se usan desde fuera)
 from .formats import fmt, fmt_date, fmt_short, join_words
 
@@ -166,7 +168,7 @@ def _more(tab: str, tabs: dict[str, str], question: str) -> str:
             f"{_esc(tabs[tab])}'>Ver en {_esc(tabs[tab])}</button>")
 
 
-def _today_panel(r: coach.Reading, tabs: dict[str, str], *, gym_plan: str = "") -> str:
+def _today_panel(r: coach.Reading, tabs: dict[str, str], *, gym_plan: str = "", training: str = "") -> str:
     """Lo primero que se ve: qué hacer hoy y las respuestas en palabras simples."""
     answers = "".join(
         f"<section class='answer'><h3>{_esc(x.question)}</h3>"
@@ -181,7 +183,8 @@ def _today_panel(r: coach.Reading, tabs: dict[str, str], *, gym_plan: str = "") 
 <div><p class="eyebrow">Tu resumen de hoy · {fmt_date(r.day)}</p>
 <h2 id="hoy-titulo">{_swatch(r.scale)}{_esc(r.headline)}</h2>
 <p class="lead">{_esc(r.summary)}</p></div>
-<div class="today-actions">{'<button type="button" class="pill" data-goto="proxima-sesion">' + _esc(gym_plan) + '</button>' if gym_plan else ''}
+<div class="today-actions">{'<button type="button" class="pill" data-goto="ultimo-entreno">' + _esc(training) + '</button>' if training else ''}
+{'<button type="button" class="pill" data-goto="proxima-sesion">' + _esc(gym_plan) + '</button>' if gym_plan else ''}
 <button type="button" class="pill howto-open" data-howto-open>¿Cómo uso Pulsar?</button></div>
 </div>
 {_odd_box(r)}<div class="answers">{answers}</div>
@@ -237,6 +240,99 @@ def _week_card(a: Analysis) -> str:
             f"{_esc(_week_label(weeks[0], a.today.date))}</p></div>{nav}</div>{panels}</section>")
 
 
+UNITS = re.compile(r"(\d) (kg|km|min|lpm|series|repeticiones)\b")
+
+
+def _tight(text: str) -> str:
+    """Que una cifra no quede en una línea y su unidad en la siguiente."""
+    return UNITS.sub("\\1\u00a0\\2", text)
+
+
+def _ex_result(e: entreno.Exercise, today: date) -> str:
+    """Un ejercicio de la sesión: qué cambió, lo que hiciste, lo de antes y lo que viene."""
+    lines = [f"<p>Esta vez: {_esc(e.done)}</p>"]
+    if e.before and e.before_day:
+        lines.append(f"<p>Antes ({fmt_short(e.before_day, today)}): {_esc(e.before)}</p>")
+    if e.goal:
+        lines.append(f"<p>Tocaba {_esc(e.goal)}{' <b class=tr-ok>✓ Lo lograste</b>' if e.reached else ''}</p>")
+    if e.next:
+        lines.append(f"<p>La próxima vez: <b>{_esc(e.next)}</b></p>")
+    return (f"<li><div class='tr-ex'><b>{_esc(e.name)}</b><span class='tr-tag tr-{e.tag}'>{entreno.TAGS[e.tag]}</span></div>"
+            f"<p class='tr-change'>{_esc(e.change)}</p>{''.join(lines)}</li>")
+
+
+def _zone_bars(zones: Sequence[float]) -> str:
+    total = sum(zones)
+    rows = "".join(
+        f"<li><span>Zona {i}</span><span class='tr-bar' aria-hidden='true'><i style='width:{z / total * 100:.0f}%'></i></span>"
+        f"<b>{fmt(z / 60, 0)} min</b><small>{fmt(z / total * 100, 0)}%</small></li>" for i, z in enumerate(zones, 1))
+    return f"<h4>Tiempo en cada zona de pulso</h4><ul class='tr-zones'>{rows}</ul>"
+
+
+def _split_table(splits: Sequence[Split]) -> str:
+    """Kilómetro a kilómetro. El último puede ser una parte: su ritmo también va en min/km."""
+    rows, done = [], 0.0
+    climbs = any(s.climb is not None for s in splits)
+    for s in splits:
+        length = s.km - done
+        done = s.km
+        label = fmt(s.km, 0) if abs(length - 1) < 0.01 else f"{fmt(s.km, 2)}"
+        rows.append(f"<tr><td>{label}</td><td>{insights.clock(s.seconds / length)}</td><td>{fmt(s.hr, 0)}</td>"
+                    + (f"<td>{fmt(s.climb, 0, signed=True)} m</td>" if climbs else "") + "</tr>")
+    return ("<h4>Kilómetro a kilómetro</h4><div class='table-wrap'><table class='tr-splits'><thead><tr><th>Km</th>"
+            f"<th>Ritmo</th><th>Pulso</th>{'<th>Desnivel</th>' if climbs else ''}</tr></thead><tbody>{''.join(rows)}</tbody>"
+            "</table></div>")
+
+
+def _training_panel(r: entreno.Review, index: int, siblings: Sequence[tuple[int, entreno.Review]], today: date) -> str:
+    """Una sesión: lo importante a la vista y todo lo demás al abrir el detalle."""
+    lines = "".join(
+        f"<li class='tr-{css}'><b>{title}</b><span>{_esc(_tight(text))}</span></li>"
+        for css, title, text in (("best", "Lo mejor", r.best), ("improve", "Para mejorar", r.improve),
+                                 ("next", "La próxima vez", r.next)) if text)
+    facts = "".join(f"<div><dt>{_esc(f.label)}</dt><dd>{_esc(f.value)}<small>{_esc(f.note)}</small></dd></div>" for f in r.facts)
+    inside = []
+    if r.exercises:
+        inside.append(f"<h4>Ejercicio por ejercicio</h4><ul class='tr-list'>{''.join(_ex_result(e, today) for e in r.exercises)}</ul>")
+    if r.skipped:
+        inside.append(f"<p class='fine'>Esta vez no hiciste: {_esc(join_words(r.skipped))}.</p>")
+    if r.muscles:
+        said = " · ".join(f"{gym.GROUP_LABELS[k]} {_number(v)}" for k, v in r.muscles)
+        inside.append(f"<h4>Series duras por músculo</h4><p>{_esc(said)}</p>")
+    if facts:
+        inside.append(f"<h4>Los números</h4><dl class='wk-facts'>{facts}</dl>")
+    if r.zones:
+        inside.append(_zone_bars(r.zones))
+    if r.splits:
+        inside.append(_split_table(r.splits))
+    if r.note:
+        inside.append(f"<p class='fine'>{_esc(r.note)}</p>")
+    other = "".join(f"<button type='button' class='tr-other' data-training-to='{i}'>{_esc(s.title)}</button>"
+                    for i, s in siblings)
+    return (f"<div class='tr-panel' data-training='{index}' data-training-label='{_esc(entreno.day_label(r.day, today))} · "
+            f"{_esc(r.title)}'{' hidden' if index else ''}><p class='tr-headline'>{_swatch(r.scale)}{_esc(r.headline)}</p>"
+            f"<p class='tr-numbers'>{_esc(r.numbers)}</p>" + (f"<p class='tr-text'>{_esc(_tight(r.text))}</p>" if r.text else "")
+            + (f"<ul class='tr-lines'>{lines}</ul>" if lines else "")
+            + f"<details class='tr-more'><summary>{'Ver ejercicio por ejercicio' if r.exercises else 'Ver todos los datos'}"
+              f"</summary><div class='tr-inside'>{''.join(inside)}</div></details>"
+            + (f"<p class='tr-same' data-training-same hidden>Ese día también: {other}</p>" if other else "") + "</div>")
+
+
+def _training_card(found: Sequence[entreno.Review], today: date) -> str:
+    """Cómo te fue en tu último entrenamiento. Con las flechas se ven los anteriores."""
+    if not found:
+        return ""
+    panels = "".join(_training_panel(r, i, [(j, s) for j, s in enumerate(found) if s.day == r.day and j != i], today)
+                     for i, r in enumerate(found))
+    nav = (f"<div class='wk-nav' data-training-nav hidden><button type='button' class='db-btn' data-training-step='1' "
+           f"aria-label='Entrenamiento anterior'>{ICONS['prev']}</button><button type='button' class='db-btn' "
+           f"data-training-step='-1' aria-label='Entrenamiento siguiente' disabled>{ICONS['next']}</button></div>"
+           if len(found) > 1 else "")
+    return (f"<section class='card training-card' id='ultimo-entreno' aria-labelledby='entreno-titulo'><div class='wk-head'>"
+            f"<div><h2 id='entreno-titulo'>Cómo te fue</h2><p class='sub muted' data-training-title aria-live='polite'>"
+            f"{_esc(entreno.day_label(found[0].day, today))} · {_esc(found[0].title)}</p></div>{nav}</div>{panels}</section>")
+
+
 def _howto(in_app: bool, who: insights.Focus) -> str:
     races = ("márcala con el botón «Carreras»" if in_app
              else 'márcala con <code>.\\pulsar.cmd carrera AAAA-MM-DD "Nombre"</code>')
@@ -253,6 +349,8 @@ salida más larga del último mes.</li>""" if who.runner else "")
 <ol>
 <li><b>Cada día, 10 segundos.</b> Lee el resumen de arriba: te dice si hoy toca entrenar fuerte, suave o
 descansar, si tu cuerpo amaneció recuperado y cuánto sueño te falta.</li>
+<li><b>Después de entrenar.</b> «Cómo te fue» te dice en qué mejoraste, qué corregir y qué hacer la próxima vez. Con las
+flechas ves tus entrenamientos anteriores y al abrir el detalle están todos los datos.</li>
 <li><b>El detalle, en las pestañas.</b> Gimnasio, Recuperación y las demás tienen sus propios números y gráficos. Las
 preguntas del resumen cambian según lo que más entrenas.</li>{long_run}
 <li><b>Cada semana.</b> Lee «Tu semana»: qué mejoró, qué faltó, tus récords y un solo consejo. Con las flechas ves las
@@ -593,7 +691,7 @@ def _wp_sets(week: plan_semanal.Week, groups: Sequence[str]) -> str:
         done, left = week.done.get(key, 0.0), week.left.get(key, 0.0)
         wide = [min(v, plan_semanal.SCALE) / plan_semanal.SCALE * 100 for v in (done, done + left)]
         said = f"{_number(done)} hechas" + (f" y {_number(left)} por hacer" if left else "")
-        rows.append(f"<li data-wp-m='{key}'{'' if done + left or key in semana.BIG else ' hidden'}>"
+        rows.append(f"<li data-wp-m='{key}' style='--goal:{gym.target(key) / plan_semanal.SCALE:.0%}'{'' if done + left or key in semana.BIG else ' hidden'}>"
                     f"<span class='wp-name'>{_esc(gym.GROUP_LABELS[key])}</span><span class='wp-bar' aria-hidden='true'>"
                     f"<i class='wp-left' style='width:{wide[1]:.0f}%'></i><i class='wp-done' style='width:{wide[0]:.0f}%'></i>"
                     f"</span><b>{_number(done + left)}</b><span class='vh'>{said}</span></li>")
@@ -606,10 +704,10 @@ def _number(value: float) -> str:
 
 def _need_row(m: musculos.Muscle, today: date) -> str:
     when = "sin entrenarlo hace tiempo" if m.last is None else f"la última vez, {_ago(m.last, today)}"
-    share = min(m.week / gym.TARGET_SETS, 1.0) * 100
+    share = min(m.week / m.target, 1.0) * 100
     return (f"<li><div class='need-top'><b>{_esc(m.label)}</b><span>{'Le' if m.key not in gym.PLURAL else 'Les'} "
             f"{'falta' if m.missing == 1 else 'faltan'} {m.missing}</span></div><div class='need-bar' aria-hidden='true'>"
-            f"<i style='width:{share:.0f}%'></i></div><p>{_number(m.week)} de {gym.TARGET_SETS} series en 7 días · "
+            f"<i style='width:{share:.0f}%'></i></div><p>{_number(m.week)} de {m.target} series en 7 días · "
             f"{_esc(when)}</p></li>")
 
 
@@ -656,10 +754,10 @@ def _muscle_card(a: Analysis) -> str:
         parts.append("<p class='need-line'><b>Al día:</b> "
                      + _esc(" · ".join(f"{m.label} ({_number(m.week)})" for m in found.done)) + "</p>")
     why = (
-        "<details class='need-why'><summary>En qué se basa</summary><ul>"
-        f"<li><b>La meta, {gym.TARGET_SETS} series duras por semana.</b> Con más series se crece más, pero cada vez menos: "
-        "así salió al juntar 67 estudios (Pelland y cols., 2026). Van primero los que más lejos están de la meta, esta semana "
-        "y en tu promedio de 4.</li>"
+        f"{_dose_table(a)}<details class='need-why'><summary>En qué se basa</summary><ul>"
+        f"<li><b>La meta, unas {gym.TARGET_SETS} series duras por semana</b> ({gym.TARGETS['pantorrillas']} en pantorrillas y "
+        "tríceps). Con más series se crece más, pero cada vez menos: así salió al juntar 67 estudios (Pelland y cols., 2026). "
+        "Van primero los que más lejos están de la meta, esta semana y en tu promedio de 4.</li>"
         "<li><b>El descanso, 2 días.</b> Un día después de series cerca del fallo todavía se levanta algo más lento y a los "
         "dos días ya no se nota (Refalo y cols., 2023). Si terminaste casi todo al fallo, cuento 3, porque demora más (Morán-Navarro y cols., "
         "2017). Son estudios con pocas personas: entrenar antes no es peligroso, solo suele rendir menos.</li>"
@@ -669,6 +767,43 @@ def _muscle_card(a: Analysis) -> str:
         "también vienen cansadas. Antebrazos y aductores no salen aquí porque casi siempre trabajan de paso con otros.</p>"
         "</details>")
     return f"{head}{''.join(parts)}{why}</section>"
+
+
+def _dose_table(a: Analysis) -> str:
+    """¿Todos los músculos necesitan las mismas series? Lo que dicen los estudios y lo que muestra tu propia fuerza."""
+    found = musculos.doses(a)
+    if not found:
+        return ""
+
+    def trend(change: float | None) -> str:
+        if change is None:
+            return "<span class='muted'>—</span>"
+        way = "up" if change >= progresion.STRENGTH_STEP else "down" if change <= -progresion.STRENGTH_STEP else "same"
+        return f"<span class='dose-{way}'>{fmt(change, 0, signed=True) if round(change) else '0'}%</span>"
+
+    rows = "".join(f"<li><b>{_esc(gym.GROUP_LABELS[d.key])}</b><span class='dose-n'>{_number(round(d.usual, 1))}<small> de "
+                   f"{gym.target(d.key)}</small></span>{trend(d.change)}<p><strong>{_esc(d.next[0])}.</strong> "
+                   f"{_esc(d.next[1])}</p></li>" for d in found)
+    return (
+        "<details class='need-why'><summary>¿Cuántas series necesita cada músculo?</summary>"
+        "<p class='dose-lead'>No hay una cifra comprobada para cada uno. La mejor guía es partir de una meta común y mirar "
+        "si mejoras con lo que haces. Así vas tú:</p>"
+        "<p class='dose-head' aria-hidden='true'><span>Músculo</span><span>Series por semana</span><span>Tu fuerza, 4 "
+        f"semanas</span></p><ul class='dose-list'>{rows}</ul>"
+        "<p class='dose-lead'><b>Lo que se sabe de cada músculo</b></p><ul>"
+        f"<li><b>Pantorrillas y tríceps: {gym.TARGETS['pantorrillas']}.</b> En pantorrillas, 12 series por semana hicieron crecer "
+        "más que 6, en principiantes (Kassiano y cols., 2024). En tríceps, más de 20, contando enteros los presses, fueron "
+        "mejores que 12 a 20 (Baz-Valle y cols., 2022); aquí cada press suma ½, por eso dejo 12.</li>"
+        "<li><b>Cuádriceps y bíceps.</b> Con más de 20 por semana crecieron lo mismo que con 12 a 20 (Baz-Valle y cols., "
+        "2022).</li>"
+        "<li><b>Piernas.</b> Al empezar, 3 series hicieron crecer el muslo más que 1; en el trapecio dio lo mismo (Rønnestad y "
+        "cols., 2007).</li>"
+        "<li><b>Pecho, espalda, hombros, glúteos, isquiotibiales y abdomen.</b> No encontré estudios que comparen cuántas "
+        "series les convienen por separado: uso la meta común.</li>"
+        "<li><b>Cada persona es distinta.</b> Subir un 20% lo que cada uno ya hacía hizo crecer más que darles a todos 22 "
+        "series (Scarpelli y cols., 2022). Por eso, solo si un músculo se estanca te propongo ese 20%.</li></ul>"
+        "<p class='fine'>Tu fuerza es una pista, no una medida del músculo. Es el cambio de tu 1RM estimado en los ejercicios "
+        "de cada uno.</p></details>")
 
 
 def _fit_line(p: progresion.RoutinePlan, found: musculos.Advice | None, session: dict[str, float]) -> str:
@@ -735,7 +870,7 @@ def _week_plan_card(a: Analysis, *, in_app: bool) -> str:
                "cada músculo</summary><p class='sub muted' data-wp-said data-wp-full='Una semana completa con este plan.'>Esta "
                f"semana: lo que ya hiciste y lo que queda del plan.</p>{_wp_sets(week, groups)}"
                "<p class='wp-legend'><span class='wp-key-done'><i class='wp-done'></i>Hechas</span><span><i class='wp-left'></i>"
-               f"Por hacer</span><span><i class='wp-goal'></i>{gym.TARGET_SETS} series</span></p>"
+               f"Por hacer</span><span><i class='wp-goal'></i>Su meta</span></p>"
                "<p class='fine'>Series duras, contando las que hiciste la última vez en cada rutina. Cada una suma 1 al "
                "músculo principal y ½ a los secundarios.</p></details>")
     own = _esc(_json({k: {g: v for g, v in sets.get(k, {}).items()} for k in {**routines, **dict.fromkeys(
@@ -840,8 +975,9 @@ def _routine_panel(p: progresion.RoutinePlan, today: date, *, hidden: bool, foun
 # Nace escondido: lo muestra la app (app.js, nube.js) si el perfil tiene su llave de Hevy.
 SEND_TO_HEVY = (
     "<div class='plan-send' data-hevy-send hidden><button type='button' class='pill' data-action='hevy-send'>"
-    "<span class='label'>Mandar a Hevy</span></button><p>Te deja esta sesión en Hevy con los pesos y las repeticiones "
-    "puestos, en una carpeta «Pulsar». Tus rutinas no se tocan.</p>"
+    "<span class='label'>Mandar a Hevy</span></button><p>Te deja esta sesión en Hevy, en una carpeta «Pulsar», con los pesos "
+    "y las repeticiones de aquí, y una nota en cada ejercicio con la meta y lo que hiciste la última vez. Tus rutinas no se "
+    "tocan.</p>"
     "<p class='plan-sent' data-hevy-sent role='status' hidden></p></div>")
 
 
@@ -891,12 +1027,12 @@ def _muscle_tips(weekly: Sequence[tuple[str, float]], sessions: dict[str, float]
         return ", ".join(f"{gym.GROUP_LABELS[k]} ({fmt(v, 0)})" for k, v in items)
 
     tips = []
-    low = [(k, v) for k, v in weekly if k != "otros" and v < progresion.VOLUME_LOW - 0.5]
+    low = [(k, v) for k, v in weekly if k != "otros" and v < gym.target(k) - 0.5]
     packed = ", ".join(f"{gym.muscle_label(m)} ({_number(v)})" for m, v in musculos.heavy(sessions))
     high = [(k, v) for k, v in weekly if k != "otros" and v > progresion.VOLUME_HIGH]
     if low:
         tips.append(f"<li><b>Les faltan series:</b> {_esc(names(low))}. Súmales 1 o 2 series por sesión en su ejercicio "
-                    "principal hasta llegar a 10 por semana; «Tu próxima sesión» ya te lo propone.</li>")
+                    "principal hasta llegar a su meta; «Tu próxima sesión» ya te lo propone.</li>")
     if packed:
         tips.append(f"<li><b>Muchas series en un solo día:</b> {_esc(packed)} por sesión. Pasadas unas "
                     f"{fmt(musculos.SESSION_MAX, 0)}, las siguientes suman muy poco (Remmert y cols., 2026): reparte algunas "
@@ -948,7 +1084,7 @@ def _muscles(a: Analysis) -> str:
             "se deduce de su nombre; con la llave de Hevy Pro llega exacto.") if guessed else ""
     return (f"<section class='card list-card map-card' data-map='7'><div class='map-head'><div>"
             f"<h3>Series duras por músculo</h3><p class='sub'><span data-p='7'>en los últimos 7 días</span>"
-            f" <span data-p='28'>por semana, promedio de las últimas 4</span> · la meta es {gym.TARGET_SETS} o más</p></div>"
+            f" <span data-p='28'>por semana, promedio de las últimas 4</span> · la meta es {gym.TARGET_SETS} o más ({gym.TARGETS['pantorrillas']} en pantorrillas y tríceps)</p></div>"
             "<div class='seg' role='group' aria-label='Período del mapa' data-map-picker hidden>"
             "<button type='button' data-map-to='7' aria-pressed='true'>7 días</button>"
             "<button type='button' data-map-to='28' aria-pressed='false'>Promedio</button></div></div>"
@@ -1079,6 +1215,16 @@ GYM_REFS = [
      "35:1073–1082.", "https://pubmed.ncbi.nlm.nih.gov/27433992/"),
     ("Pelland y cols. (2026). Volumen y frecuencia semanal, hipertrofia y fuerza: metarregresiones. Sports Med "
      "56:481–505.", "https://pubmed.ncbi.nlm.nih.gov/41343037/"),
+    ("Nunes y cols. (2021). El orden de los ejercicios, la fuerza y la hipertrofia: un metaanálisis. Eur J Sport Sci "
+     "21:149–157.", "https://pubmed.ncbi.nlm.nih.gov/32077380/"),
+    ("Baz-Valle y cols. (2022). Efectos de distintos volúmenes en la hipertrofia, por músculo. J Hum Kinet 81:199–210.",
+     "https://pubmed.ncbi.nlm.nih.gov/35291645/"),
+    ("Kassiano y cols. (2024). ¿Pantorrillas más grandes con más series? Int J Sports Med 45:739–747.",
+     "https://pubmed.ncbi.nlm.nih.gov/38684187/"),
+    ("Rønnestad y cols. (2007). Una o tres series: efectos distintos en piernas y tren superior. J Strength Cond Res "
+     "21:157–163.", "https://pubmed.ncbi.nlm.nih.gov/17313291/"),
+    ("Scarpelli y cols. (2022). La hipertrofia depende del volumen que ya hacías. J Strength Cond Res 36:1153–1157.",
+     "https://pubmed.ncbi.nlm.nih.gov/32108724/"),
     ("Robinson y cols. (2024). Cercanía al fallo, fuerza e hipertrofia: metarregresiones. Sports Med "
      "54:2209–2231.", "https://pubmed.ncbi.nlm.nih.gov/38970765/"),
     ("Colegio Americano de Medicina del Deporte (2009). Modelos de progresión en el entrenamiento de fuerza. Med Sci "
@@ -1099,6 +1245,8 @@ GYM_REFS = [
      "revisado. Sports 9:32.", "https://pubmed.ncbi.nlm.nih.gov/33671664/"),
     ("Plotkin y cols. (2022). Progresar en carga o en repeticiones: efectos en fuerza e hipertrofia. PeerJ "
      "10:e14142.", "https://pubmed.ncbi.nlm.nih.gov/36199287/"),
+    ("Kassiano y cols. (2026). Subir la carga de a poco y cuánto crece el músculo. Med Sci Sports Exerc 58:1556–1565.",
+     "https://pubmed.ncbi.nlm.nih.gov/41718594/"),
     ("Refalo y cols. (2024). Hipertrofia similar llegando al fallo o quedándose a 1–2 repeticiones. J Sports Sci "
      "42:85–101.", "https://pubmed.ncbi.nlm.nih.gov/38393985/"),
     ("Bosquet y cols. (2013). Qué pasa con la fuerza al dejar de entrenar: un metaanálisis. Scand J Med Sci Sports "
@@ -1130,6 +1278,8 @@ def _studies(with_gym: bool = False) -> str:
          "https://link.springer.com/article/10.1007/s40279-022-01680-5"),
         ("Muniz-Pumares y cols. (2024). Distribución de la intensidad en 151.813 maratonistas. Sports Med Open "
          "10:59.", "https://link.springer.com/article/10.1186/s40798-024-00717-5"),
+        ("Bok y cols. (2022). Métodos subjetivos para medir la intensidad: la prueba del habla. Sports Med 52:2085–2109.",
+         "https://pubmed.ncbi.nlm.nih.gov/35507232/"),
         ("Foster (1998). Monitoreo del entrenamiento: monotonía y tensión. Med Sci Sports Exerc 30:1164–1168.", ""),
         ("Banister (1991). Modelo de impulso-respuesta del entrenamiento (Fitness y Fatiga).", ""),
     ] + (GYM_REFS if with_gym else [])
@@ -1198,6 +1348,17 @@ hacia el lado malo. Con {senales.ALERT} o más a la vez, el resumen te avisa y t
 propósito: un aviso que suena siempre se ignora.</p>
 <p>No es un diagnóstico. En un estudio con relojes y avisos parecidos, solo entre 4 y 10% terminó siendo una infección
 (Esmaeilpour y cols., 2024): casi siempre hay otra explicación.</p></section>
+<section><h3>Cómo te fue</h3>
+<p>Cada ejercicio se compara con la vez anterior en la misma rutina. Con el mismo peso mandan las repeticiones (una menos
+cuenta como igual); si el peso cambió, tu 1RM estimado: mejor desde +{fmt(entreno.E1RM_UP, 0)}% y menos desde {fmt(entreno.E1RM_DOWN)}%, y
+subir de peso sin bajar de ahí también es mejorar. «Tocaba» es la meta que salía de tu historial ese día. Si un
+ejercicio del final bajó, se sugiere adelantarlo: la fuerza sube más en los que van primero, aunque el músculo crece parecido
+en cualquier orden (Nunes y cols., 2021).</p>
+<p>Al correr, tu eficiencia se compara con tu nivel del día anterior: desde +{fmt(entreno.EF_GOOD, 0)}% fue mejor que lo habitual y
+desde {fmt(entreno.EF_BAD, 0)}%, peor. Si el nombre de la sesión dice que era suave (rodaje, largo, zona 2…), se espera al menos
+{fmt(entreno.EASY_OK * 100, 0)}% del tiempo en zonas 1 y 2; si dice «zona 2», al menos {fmt(entreno.ZONE_IN * 100, 0)}% en ella. Poder conversar
+sin cortarte es una forma probada de saber que vas suave (Bok y cols., 2022). Las zonas son las que tienes en Garmin: si
+están mal puestas, esto también se equivoca.</p></section>
 <section><h3>Tu semana</h3>
 <p>De lunes a domingo, contra el promedio de tus {semana.USUAL_WEEKS} semanas anteriores. Solo se nombra lo que cambió lo
 suficiente: {round(semana.SLEEP_STEP_H * 60)} minutos de sueño por noche, {fmt(semana.HRV_STEP * 100, 0)}% de VFC o
@@ -1251,7 +1412,8 @@ sesiones de 12 semanas, en la rutina donde más lo haces) y, de todas, la del me
 4 semanas cuenta como subida.</p>
 <h3>Qué músculos te conviene entrenar</h3>
 <p>De cada músculo se suman sus series duras de los últimos 7 días y su promedio de 4 semanas. La prioridad es lo que le
-falta para {gym.TARGET_SETS}, en las dos cuentas: así pesa más el que siempre queda corto. Un músculo espera 2 días desde la
+falta para su meta ({gym.TARGET_SETS} series; {gym.TARGETS['pantorrillas']} en pantorrillas y tríceps), en las dos cuentas:
+así pesa más el que siempre queda corto. Un músculo espera 2 días desde la
 última vez que hiciste {musculos.DIRECT} series directas o más ({fmt(musculos.PARTIAL, 0)} contando las ½), o 3 días si al
 menos la mitad terminó al fallo (RPE 9,5 o más). Si hoy ya entrenaste, el consejo es para mañana. Pulsar no recomienda
 rutinas: al elegir una, te dice qué músculos de esa rutina lo necesitan y cuáles todavía se recuperan.</p>
@@ -1268,16 +1430,19 @@ que anotas: <code>peso × (1 + (repeticiones + en reserva) / 30)</code>, con <co
 (Helms y cols., 2016).</p>
 <p>La regla es la doble progresión, la misma de Hevy. Si llegaste al tope de tu rango en todas las series (o te
 sobraron 4 repeticiones o más), toca subir: el peso nuevo es el que te dejaría hacer la base de tu rango + 1 con 2 en
-reserva, redondeado a tus saltos, entre un salto y un 10% más (ACSM, 2009). Dentro del rango: mismo peso y una
-repetición más por serie. Dos sesiones seguidas bajo el rango (o 3 repeticiones menos de una vez): baja. Si el salto es
+reserva, redondeado a tus saltos, entre un salto y un 10% más (ACSM, 2009). Dentro del rango: mismo peso y la
+meta es el tope de tu rango en todas las series. Si la última vez quedaste lejos en alguna, esa serie va como rango
+(«9–12»): al menos una repetición más que esa vez. A Hevy se mandan esas mismas metas. Progresar así importa: en 55
+principiantes, el brazo que subía el peso al llegar al tope creció más que el que repitió siempre lo mismo (Kassiano y cols.,
+2026). Dos sesiones seguidas bajo el rango (o 3 repeticiones menos de una vez): baja. Si el salto es
 mayor a un 12% (mancuernas livianas), primero se suman hasta 4 repeticiones: progresar en repeticiones hace crecer
 igual (Plotkin y cols., 2022).</p>
 <p>Además: si llevas 3 semanas o más sin hacer el ejercicio en ninguna rutina, se retoma un 5 a 15% más liviano
 (Bosquet y cols., 2013). Si desde la última vez en esa rutina mejoraste o empeoraste el mismo ejercicio en otra, el
 peso se ajusta con ese cambio. Si tu 1RM estimado lleva 3 sesiones sin mejorar, se propone una salida: una serie más
-si ese músculo hace menos de 10 series duras por semana, acercarte más al fallo, quitar una serie si vienes cargado o
-cambiar de rango; si bajó más de un 5%, una sesión más liviana. Al primer ejercicio de cada músculo con menos de 10
-series duras por semana se le suma una serie (Schoenfeld y cols., 2017). Y si tu reloj dice que amaneciste mal (VFC
+si ese músculo no llega a su meta semanal, acercarte más al fallo, quitar una serie si vienes cargado o
+cambiar de rango; si bajó más de un 5%, una sesión más liviana. Al primer ejercicio de cada músculo que no llega a
+su meta semanal se le suma una serie (Schoenfeld y cols., 2017). Y si tu reloj dice que amaneciste mal (VFC
 baja, pulso en reposo alto, poco sueño o mucha carga acumulada), hoy no se sube.</p>
 <p>Las series terminan a 1–2 repeticiones del fallo (RPE 8–9): acercarse al fallo hace crecer más (Robinson y cols.,
 2024), pero llegar a él rinde lo mismo que quedarse a 1–2 (Refalo y cols., 2024); con barra, en los ejercicios
@@ -1384,8 +1549,13 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
         tabs["correr"] = "Cardio"
     chosen = plan_semanal.week(a).today if plan else None
     session = f"Hoy planificaste: {chosen.title}" if chosen else "Tu próxima sesión de gimnasio" if plan else ""
-    head = f"""{_today_panel(reading, tabs, gym_plan=session)}
+    done = entreno.reviews(a)
+    training = _training_card(done, a.today.date)
+    fresh = bool(done) and done[0].day == a.today.date  # hoy ya entrenaste: lo primero es saber cómo te fue
+    head = f"""{training if fresh else ''}
+{_today_panel(reading, tabs, gym_plan=session, training='' if fresh or not done else 'Cómo te fue la última vez')}
 {_howto(in_app, who)}
+{'' if fresh else training}
 {_week_card(a)}
 <h2 class="section-title">Tus números de hoy</h2>
 <section class="kpis">{_tiles(a)}</section>"""

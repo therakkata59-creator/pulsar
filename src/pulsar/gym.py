@@ -50,6 +50,10 @@ MINUTES_PER_SET = 3.0  # serie y descanso, para estimar una sesión sin hora de 
 OVERLAP = 0.5  # parte de la sesión más corta que deben compartir Hevy y el reloj para ser la misma
 E1RM_MAX_REPS = 12  # con más repeticiones la fórmula de Epley ya no es confiable
 TARGET_SETS = 10  # series duras semanales por músculo desde las que se gana más (Schoenfeld y cols., 2017)
+# Los dos músculos en que los estudios muestran que conviene algo más: en pantorrillas, 12 series hicieron crecer más que
+# 6 (Kassiano y cols., 2024); en tríceps, más de 20 contando enteros los presses fueron mejores que 12 a 20 (Baz-Valle y
+# cols., 2022). Aquí cada press suma ½, así que 12 es la versión prudente. En los demás no hay base para otra cifra.
+TARGETS = {"pantorrillas": 12, "triceps": 12}
 
 # Grupos musculares de Hevy -> cómo se muestran.
 GROUPS: tuple[tuple[str, str, frozenset[str]], ...] = (
@@ -132,6 +136,11 @@ def guess_muscle(exercise: str) -> str:
 
 def group_of(muscle: str) -> str:
     return GROUP_OF.get(muscle, "otros")
+
+
+def target(key: str) -> int:
+    """La meta de series duras por semana de un grupo muscular."""
+    return TARGETS.get(key, TARGET_SETS)
 
 
 # Sin la API tampoco llegan los músculos secundarios: en los ejercicios compuestos se deducen del nombre, como los
@@ -445,6 +454,7 @@ class Summary:
     failure: int
     volume_kg: float
     exercises: tuple[tuple[str, int, str, str], ...]  # (ejercicio, series efectivas, mejor serie, cada serie)
+    workout_id: str = ""  # el entrenamiento de Hevy del que sale
 
 
 def summarize(w: GymWorkout) -> Summary:
@@ -459,7 +469,7 @@ def summarize(w: GymWorkout) -> Summary:
     rpes = [s.rpe for s in w.sets if s.working and s.rpe is not None]
     volume = sum((s.weight_kg or 0) * (s.reps or 0) for s in w.sets if s.working)
     return Summary(w.title, w.hard_sets, w.working_sets, sum(rpes) / len(rpes) if rpes else None,
-                   sum(1 for s in w.sets if s.to_failure), volume, tuple(exercises))
+                   sum(1 for s in w.sets if s.to_failure), volume, tuple(exercises), w.workout_id)
 
 
 def _between(workouts: Iterable[GymWorkout], start: date, end: date) -> list[GymWorkout]:
