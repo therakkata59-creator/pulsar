@@ -7,8 +7,10 @@ Dónde vive cada cosa, todo dentro de tu repositorio privado:
   * release ``almacen`` (archivo ``pulsar.bin``): tus bases de datos y las sesiones de Garmin,
     cifradas con la llave que guardan los secretos de GitHub Actions;
   * rama ``datos``: lo que muestra la página del iPhone (perfiles y dashboards ya calculados);
-  * rama ``buzon``: avisos cortos entre la página y el servidor mientras trabaja (el progreso, o
+  * rama ``buzon``: notas cortas entre la página y el servidor mientras trabaja (el progreso, o
     el código de verificación de Garmin, que también va cifrado).
+
+Al final de cada vuelta, si alguien los activó, manda los avisos al teléfono (avisos.py).
 
 La página del iPhone pide cada acción (actualizar, agregar una cuenta, carreras, Hevy...) lanzando este
 flujo de trabajo con un número de solicitud, y lee el resultado en el buzón. El archivo de Hevy, que no
@@ -41,7 +43,7 @@ from garminconnect import (
 )
 from plotly.utils import PlotlyJSONEncoder
 
-from . import analysis, cifrado, dashboard, db, garmin, hevy, rutinas
+from . import analysis, avisos, cifrado, dashboard, db, garmin, hevy, plan_semanal, rutinas
 from .app import APP_RACES_HINT, PHASES, import_message
 from .github import GitHub, GitHubError
 from .profiles import PLACEHOLDER_NAME, Profile, ProfileStore, masked_email, now_iso
@@ -58,14 +60,16 @@ STORE_ASSET = "pulsar.bin"
 STORE_ASSET_NEW = "pulsar-nuevo.bin"
 IMPORT_PREFIX = "importar-"
 ACTIONS = ("actualizar", "agregar", "carrera", "quitar-carrera", "renombrar", "quitar", "importar", "hevy",
-           "hevy-archivo", "hevy-rutina")
-PROFILE_ACTIONS = ("carrera", "quitar-carrera", "renombrar", "quitar", "hevy", "hevy-archivo", "hevy-rutina")
+           "hevy-archivo", "hevy-rutina", "plan-semana", "avisos")
+PROFILE_ACTIONS = ("carrera", "quitar-carrera", "renombrar", "quitar", "hevy", "hevy-archivo", "hevy-rutina",
+                   "plan-semana", "avisos")
 AUTHOR_NAME = "Matías Hernán"
 CODE_WAIT_S = 10 * 60
 CODE_TRIES = 3
 POLL_S = 3.0
 PROGRESS_EVERY_S = 8.0
 MAILBOX_TTL_S = 3 * 3600
+LOGIN_SURE_S = 5 * 3600  # la sesión de Garmin se da por vencida para avisar si falló dos vueltas seguidas
 FORMAT_VERSION = 2  # 2: gráficos por tarjeta y los números de cada día (graficos.js)
 
 REQUEST_ID = re.compile(r"^[a-z0-9]{4,16}-[a-z0-9]{4,32}$")
@@ -155,6 +159,8 @@ class Cloud:
     sleep: Callable[[float], None] = time.sleep
     say: Callable[[str], None] = print
     hevy_transport: Any = hevy.urllib_transport
+    push_transport: avisos.Transport = avisos.urllib_transport
+    now: Callable[[], datetime] = datetime.now  # la hora de quien usa Pulsar (TZ del flujo)
     store: ProfileStore = field(init=False)
 
     def __post_init__(self) -> None:
@@ -743,6 +749,108 @@ def hevy_routine_action(cloud: Cloud, mailbox: Mailbox, request: Request) -> Out
     return Outcome("listo", sent.message, profile.id)
 
 
+def week_plan_action(cloud: Cloud, request: Request) -> Outcome:
+    """Guarda la rutina que elegiste para cada día de la semana."""
+    store = cloud.store
+    profile = store.get(request.profile)
+    if profile is None or not store.db_path(request.profile).exists():
+        return Outcome("error", "Ese perfil ya no existe.")
+    try:
+        data = _payload(cloud, request)
+    except cifrado.DecryptError:
+        return Outcome("error", "No se pudieron leer los datos. Cierra y vuelve a abrir Pulsar.", profile.id)
+    conn = db.connect(store.db_path(profile.id))
+    try:
+        days = plan_semanal.save(conn, data.get("dias"))
+    except ValueError as exc:
+        return Outcome("error", str(exc), profile.id)
+    finally:
+        conn.close()
+    return Outcome("listo", plan_semanal.message(days), profile.id)
+
+
+# ------------------------------------------------------- avisos en el teléfono
+
+
+def push_sender(cloud: Cloud) -> avisos.Sender:
+    return avisos.Sender(avisos.signing_key(cloud.key), cloud.push_transport, cloud.clock,
+                         {p.id: p.name for p in cloud.store.list()})
+
+
+def profile_notices(cloud: Cloud, profile: Profile, result: analysis.Analysis | None) -> list[avisos.Notice]:
+    """Lo que habría que avisar hoy de un perfil."""
+    expired = profile.last_status == STATUS_LOGIN
+    if expired and profile.last_sync:  # una falla suelta de Garmin no es una sesión vencida: espera otra vuelta
+        expired = (cloud.now() - datetime.fromisoformat(profile.last_sync)).total_seconds() >= LOGIN_SURE_S
+    return avisos.notices(result, expired=expired, last_sync=profile.last_sync)
+
+
+def notices_action(cloud: Cloud, mailbox: Mailbox, request: Request) -> Outcome:
+    """Activar los avisos de un perfil en un teléfono (con uno de bienvenida), cambiarlos o apagarlos."""
+    profile = cloud.store.get(request.profile)
+    if profile is None:
+        return Outcome("error", "Ese perfil ya no existe.")
+    try:
+        data = _payload(cloud, request)
+    except cifrado.DecryptError:
+        return Outcome("error", "No se pudieron leer los datos. Cierra y vuelve a abrir Pulsar.", profile.id)
+    book = avisos.Book(cloud.workdir)
+    if data.get("quitar"):
+        book.unsubscribe(str(data["quitar"]), profile.id)
+        book.save()
+        return Outcome("listo", "Avisos apagados en este teléfono.", profile.id)
+    kinds = [k for k in avisos.KINDS if k in (data.get("tipos") or [])]
+    if not kinds:
+        return Outcome("error", "Elige al menos un aviso.", profile.id)
+    try:
+        device = avisos.clean_device(data.get("equipo"))
+    except avisos.BadDevice as exc:
+        return Outcome("error", str(exc), profile.id)
+    new = not any(d["id"] == avisos.device_id(device["endpoint"]) for d in book.for_profile(profile.id))
+    if new:
+        mailbox.post("trabajando", force=True, etapa="Mandando el primer aviso", perfil=profile.id)
+        if push_sender(cloud).send(device, avisos.WELCOME, profile.id) != "ok":
+            return Outcome("error", "Tu teléfono no recibió el aviso de prueba. Vuelve a intentar en un rato.", profile.id)
+    found = profile_notices(cloud, profile, analyze(cloud.store, profile))
+    book.subscribe(device, profile.id, kinds, avisos.seen(found, cloud.now()))
+    book.save()
+    cloud.say("Avisos activados en un teléfono" if new else "Avisos cambiados en un teléfono")
+    return Outcome("listo", "Avisos activados: te mandé uno de prueba." if new else "Avisos guardados.", profile.id)
+
+
+def due_notices(cloud: Cloud, results: Mapping[str, analysis.Analysis | None]) -> tuple[avisos.Book, list[avisos.Pending]]:
+    """Los avisos que tocan en esta vuelta, ya anotados como mandados (así, si algo se corta, no se repiten)."""
+    book = avisos.Book(cloud.workdir)
+    book.prune(p.id for p in cloud.store.list())
+    due: list[avisos.Pending] = []
+    if book.devices:
+        try:
+            found = {p.id: profile_notices(cloud, p, results.get(p.id)) for p in cloud.store.list() if book.wanted(p.id)}
+            due = avisos.pending(book, found, cloud.now())
+            avisos.mark(due)
+        except Exception:  # un aviso nunca puede impedir que se guarden y publiquen tus datos
+            log.exception("No se pudieron preparar los avisos")
+            due = []
+    book.save()
+    return book, due
+
+
+def send_notices(cloud: Cloud, vault: Vault, book: avisos.Book, due: list[avisos.Pending]) -> None:
+    """Manda los avisos cuando los datos ya están publicados. Los que fallan se intentan en la próxima vuelta."""
+    if not due:
+        return
+    before = len(book.devices)
+    try:
+        retry = avisos.deliver(push_sender(cloud), book, due)
+        cloud.say(f"Avisos: {len(due) - len(retry)} de {len(due)} entregados")  # nunca de quién ni qué decían
+        if retry or len(book.devices) != before:
+            avisos.unmark(retry)
+            book.save()
+            vault.save()
+    except Exception:
+        log.exception("No se pudieron mandar los avisos")
+
+
 def hevy_info(store: ProfileStore, profile: Profile) -> dict[str, Any]:
     """Lo que muestra la página sobre Hevy (sin la llave, claro)."""
     token_dir, path = store.token_dir(profile.id), store.db_path(profile.id)
@@ -763,13 +871,23 @@ def hevy_info(store: ProfileStore, profile: Profile) -> dict[str, Any]:
 # ------------------------------------------------------- página del iPhone
 
 
-def render_view(store: ProfileStore, profile: Profile) -> dict[str, Any] | None:
+def analyze(store: ProfileStore, profile: Profile) -> analysis.Analysis | None:
     path = store.db_path(profile.id)
     if not path.exists():
         return None
     conn = db.connect(path)
     try:
-        result = analysis.analyze(conn)
+        return analysis.analyze(conn)
+    finally:
+        conn.close()
+
+
+def render_view(store: ProfileStore, profile: Profile, result: analysis.Analysis | None) -> dict[str, Any] | None:
+    path = store.db_path(profile.id)
+    if not path.exists():
+        return None
+    conn = db.connect(path)
+    try:
         races = [list(r) for r in db.races(conn)]
     finally:
         conn.close()
@@ -781,17 +899,19 @@ def render_view(store: ProfileStore, profile: Profile) -> dict[str, Any] | None:
     return view
 
 
-def publish(cloud: Cloud) -> None:
-    """Calcula el dashboard de cada perfil y deja la rama de datos con la foto de hoy."""
+def publish(cloud: Cloud, results: Mapping[str, analysis.Analysis | None], book: avisos.Book) -> None:
+    """Dibuja el dashboard de cada perfil y deja la rama de datos con la foto de hoy."""
     store = cloud.store
     active = store.active()
     index: dict[str, Any] = {"version": FORMAT_VERSION, "generado": aware(),
                              "activo": active.id if active else None, "perfiles": [],
                              # la llave pública: con ella cada dispositivo cifra tu contraseña de Garmin
-                             "clave": cifrado.public_b64(cloud.key)}
+                             "clave": cifrado.public_b64(cloud.key),
+                             # y la de los avisos: el teléfono la pide para saber quién se los va a mandar
+                             "avisos": avisos.public_key(cloud.key)}
     files: dict[str, bytes] = {"LEEME.md": DATA_README.encode("utf-8")}
     for profile in store.list():
-        view = render_view(store, profile)
+        view = render_view(store, profile, results.get(profile.id))
         if view is not None:
             raw = json.dumps(view, cls=PlotlyJSONEncoder, ensure_ascii=False, separators=(",", ":"))
             files[f"perfiles/{profile.id}.json.gz"] = gzip.compress(raw.encode("utf-8"), 6, mtime=0)
@@ -807,6 +927,7 @@ def publish(cloud: Cloud) -> None:
             "has_data": bool(view and view["body"]),
             "summary": view["summary"] if view else None,
             "hevy": hevy_info(store, profile),
+            "avisos": book.for_profile(profile.id),
         })
     files["perfiles.json"] = json.dumps(index, ensure_ascii=False, indent=1).encode("utf-8")
     cloud.gh.commit_files(DATA_BRANCH, files, message=f"Pulsar: datos al {date.today().isoformat()}",
@@ -870,6 +991,10 @@ def run(cloud: Cloud, request: Request) -> int:
             outcome = hevy_file_action(cloud, mailbox, request)
         elif request.action == "hevy-rutina":
             outcome = hevy_routine_action(cloud, mailbox, request)
+        elif request.action == "plan-semana":
+            outcome = week_plan_action(cloud, request)
+        elif request.action == "avisos":
+            outcome = notices_action(cloud, mailbox, request)
         elif request.action == "importar":
             outcome = sync_many(cloud, mailbox, imported_ids or [p.id for p in store.list()])
         elif request.profile:
@@ -882,14 +1007,31 @@ def run(cloud: Cloud, request: Request) -> int:
         outcome = Outcome("error", f"Algo falló en el servidor ({type(exc).__name__}). Vuelve a intentar.")
 
     mailbox.post("trabajando", force=True, etapa="Guardando", perfil=outcome.profile)
+    results: dict[str, analysis.Analysis | None] = {}
+    problem: Exception | None = None
+    try:
+        results = {p.id: analyze(store, p) for p in store.list()}
+    except Exception as exc:  # primero se guarda lo que llegó de Garmin; recién después se reclama
+        problem = exc
+    book, due = due_notices(cloud, results)
     if restored or store.list() or imported_assets:
         vault.save()
         for asset_id in imported_assets:
             cloud.gh.delete_asset(asset_id)
+    if problem:
+        raise problem
     mailbox.post("trabajando", force=True, etapa="Preparando tus gráficos", perfil=outcome.profile)
-    publish(cloud)
+    try:
+        publish(cloud, results, book)
+    except Exception:
+        if due:  # nada se mandó todavía: quedan pendientes para la próxima vuelta
+            avisos.unmark(due)
+            book.save()
+            vault.save()
+        raise
     mailbox.post(outcome.state, force=True, mensaje=outcome.message, perfil=outcome.profile,
                  nuevas=outcome.new_activities, hevy=outcome.hevy_problem)
+    send_notices(cloud, vault, book, due)
     cloud.say(f"Resultado: {outcome.state}" + (f" · {outcome.message}" if outcome.message else ""))
     return 1 if failure else 0
 

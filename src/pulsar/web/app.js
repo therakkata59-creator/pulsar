@@ -356,6 +356,20 @@
     hevyAction($("button[type=submit]", form), "Importando…", "archivo", {csv});
   });
 
+  // «Tu semana de gimnasio»: guarda la rutina que elegiste para cada día
+  $("[data-wp-form]")?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const submit = $("button[type=submit]", form);
+    showError($(".wp-error", form), "");
+    busy(submit, true, "Guardando…");
+    const dias = Object.fromEntries($$("[data-wp-day]", form).map(s => [s.dataset.wpDay, s.value]));
+    const result = await api(`${base}/plan-semana`, {dias});
+    if (result.ok) { location.reload(); return; }
+    busy(submit, false);
+    showError($(".wp-error", form), result.message || "No se pudo guardar.");
+  });
+
   // «Mandar a Hevy»: la próxima sesión de la rutina elegida, como rutina en tu app de Hevy
   const send = $("[data-hevy-send]");
   if (send && profile?.hevy_key) {

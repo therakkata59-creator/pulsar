@@ -29,6 +29,7 @@ from . import (
     horarios,
     insights,
     load,
+    plan_semanal,
     progresion,
     rutinas,
     semana,
@@ -37,7 +38,7 @@ from . import (
 )
 from .analysis import Analysis, Day
 from .charts import comparison, pearson, split_by_sign  # noqa: F401  (se usan desde fuera)
-from .formats import fmt, fmt_date, fmt_short
+from .formats import fmt, fmt_date, fmt_short, join_words
 
 WEB = Path(__file__).with_name("web")
 CSS = (WEB / "pulsar.css").read_text(encoding="utf-8")
@@ -164,7 +165,7 @@ def _more(tab: str, tabs: dict[str, str], question: str) -> str:
             f"{_esc(tabs[tab])}'>Ver en {_esc(tabs[tab])}</button>")
 
 
-def _today_panel(r: coach.Reading, tabs: dict[str, str], *, gym_plan: bool = False) -> str:
+def _today_panel(r: coach.Reading, tabs: dict[str, str], *, gym_plan: str = "") -> str:
     """Lo primero que se ve: qué hacer hoy y las respuestas en palabras simples."""
     answers = "".join(
         f"<section class='answer'><h3>{_esc(x.question)}</h3>"
@@ -179,7 +180,7 @@ def _today_panel(r: coach.Reading, tabs: dict[str, str], *, gym_plan: bool = Fal
 <div><p class="eyebrow">Tu resumen de hoy · {fmt_date(r.day)}</p>
 <h2 id="hoy-titulo">{_swatch(r.scale)}{_esc(r.headline)}</h2>
 <p class="lead">{_esc(r.summary)}</p></div>
-<div class="today-actions">{'<button type="button" class="pill" data-goto="proxima-sesion">Tu próxima sesión de gimnasio</button>' if gym_plan else ''}
+<div class="today-actions">{'<button type="button" class="pill" data-goto="proxima-sesion">' + _esc(gym_plan) + '</button>' if gym_plan else ''}
 <button type="button" class="pill howto-open" data-howto-open>¿Cómo uso Pulsar?</button></div>
 </div>
 {_odd_box(r)}<div class="answers">{answers}</div>
@@ -261,7 +262,8 @@ lo de ese día. Con <span class="kbd">⤢</span> abres un gráfico en grande y h
 <li><b>Antes de una carrera.</b> {races} (sirve para fechas futuras): Pulsar te dice cuándo empezar a bajar la carga
 y con qué frescura llegarías.</li>
 <li><b>Si vas al gimnasio.</b> Si anotas tus series en Hevy, {hevy}: Pulsar contará tu esfuerzo real (series,
-peso y RPE) y no solo tu pulso, que en las pesas sube poco.</li>
+peso y RPE) y no solo tu pulso, que en las pesas sube poco. En «Tu semana de gimnasio» eliges tú qué rutina va cada
+día.</li>
 <li><b>Para que sea preciso.</b> Usa el reloj también para dormir y {update}.</li>
 </ol>
 <p>Cada gráfico tiene su explicación en <span class="kbd">i</span>. No necesitas entenderlos todos para usar Pulsar.</p>
@@ -571,6 +573,92 @@ def _gym(a: Analysis, cards: dict[str, str], plan: str = "") -> str:
     return _group("Gimnasio", _esc(sub), inner, group_id="gimnasio")
 
 
+WP_TAGS = {"hecha": "✓ hecha", "hoy": "hoy", "sin-hacer": "sin hacer", "pendiente": "", "libre": ""}
+
+
+def _wp_day(d: plan_semanal.Day, today: date) -> str:
+    tag = f"✓ el {plan_semanal.DAYS[d.when.weekday()]}" if d.state == "otro-dia" and d.when else WP_TAGS.get(d.state, "")
+    extra = f"<small>Hiciste {_esc(join_words([*d.extra]))}</small>" if d.extra else ""
+    classes = f"wp-{d.state}" + (" is-today" if d.date == today else "")
+    return (f"<li class='{classes}'><span class='wp-when'>{plan_semanal.SHORT[d.date.weekday()]} {d.date.day}</span>"
+            f"<span class='wp-what'><b>{_esc(d.title) or 'Libre'}</b>{extra}</span>"
+            f"<span class='wp-tag'>{tag}</span></li>")
+
+
+def _wp_sets(week: plan_semanal.Week, groups: Sequence[str]) -> str:
+    """Series duras por músculo: lo hecho y lo que queda. La escala es fija (0 a 20) y la raya marca la meta."""
+    rows = []
+    for key in groups:
+        done, left = week.done.get(key, 0.0), week.left.get(key, 0.0)
+        wide = [min(v, plan_semanal.SCALE) / plan_semanal.SCALE * 100 for v in (done, done + left)]
+        said = f"{_number(done)} hechas" + (f" y {_number(left)} por hacer" if left else "")
+        rows.append(f"<li data-wp-m='{key}'{'' if done + left or key in semana.BIG else ' hidden'}>"
+                    f"<span class='wp-name'>{_esc(gym.GROUP_LABELS[key])}</span><span class='wp-bar' aria-hidden='true'>"
+                    f"<i class='wp-left' style='width:{wide[1]:.0f}%'></i><i class='wp-done' style='width:{wide[0]:.0f}%'></i>"
+                    f"</span><b>{_number(done + left)}</b><span class='vh'>{said}</span></li>")
+    return f"<ul class='wp-muscles'>{''.join(rows)}</ul>"
+
+
+def _number(value: float) -> str:
+    return fmt(value, 1 if value % 1 else 0)
+
+
+def _week_plan_card(a: Analysis, *, in_app: bool) -> str:
+    """Tu semana de gimnasio: la armas tú y aquí ves qué llevas hecho y cuántas series suma cada músculo."""
+    week = plan_semanal.week(a)
+    if not (week.planned or in_app):
+        return ""
+    today = a.today.date
+    names = plan_semanal.titles(a.gym)
+    sets = plan_semanal.routine_sets(a.gym)
+    routines = {p.key: p.title for p in progresion.plans(a.gym, today)}
+    if not routines:
+        return ""
+    end = week.start + timedelta(days=6)
+    span = f"{week.start.day if week.start.month == end.month else fmt_short(week.start, end)} al {fmt_short(end, today)}"
+    groups = [k for k in gym.GROUP_LABELS if k != "otros"]
+    if week.planned:
+        body = (f"<div data-wp-view><ol class='wp-days'>{''.join(_wp_day(d, today) for d in week.days)}</ol></div>")
+        sub = f"Del {span}. La armaste tú y se repite cada semana."
+    else:
+        body = ""
+        sub = ("Elige qué rutina haces cada día y verás cuántas series suma cada músculo en la semana. Pulsar no te "
+               "propone ninguna.")
+    edit = form = ""
+    if in_app:
+        edit = (f"<button type='button' class='pill' data-wp-edit hidden>"
+                f"{'Cambiar' if week.planned else 'Planificar mi semana'}</button>")
+
+        def select(day: int) -> str:
+            now = a.week_plan.get(day, "")
+            known = {**routines, **({now: names[now]} if now in names and now not in routines else {})}
+            options = "".join(f"<option value='{_esc(k)}'{' selected' if k == now else ''}>{_esc(t)}</option>"
+                              for k, t in known.items())
+            return (f"<label><span>{plan_semanal.DAYS[day].capitalize()}</span><select name='d{day}' data-wp-day='{day}'>"
+                    f"<option value=''>Libre</option>{options}</select></label>")
+
+        before = {str(d): k for d, k in plan_semanal.last_week(a).items() if k in routines}
+        copy = (f"<button type='button' class='pill' data-wp-copy='{_esc(_json(before))}'>Poner lo que hice la semana "
+                "pasada</button>" if before else "")
+        form = (f"<form class='wp-form' data-wp-form novalidate hidden>{''.join(select(d) for d in range(7))}"
+                f"<div class='wp-tools'>{copy}<button type='button' class='pill' data-wp-clear>Dejar todo libre</button></div>"
+                "<p class='wp-error' role='alert' hidden></p><div class='wp-actions'><button type='button' class='pill' "
+                "data-wp-cancel>Cancelar</button><button type='submit' class='pill wp-save'><span class='label'>Guardar"
+                "</span></button></div></form>")
+    numbers = ("<details class='wp-more' data-wp-more" + ("" if week.planned else " hidden") + "><summary>Cuántas series suma "
+               "cada músculo</summary><p class='sub muted' data-wp-said data-wp-full='Una semana completa con este plan.'>Esta "
+               f"semana: lo que ya hiciste y lo que queda del plan.</p>{_wp_sets(week, groups)}"
+               "<p class='wp-legend'><span class='wp-key-done'><i class='wp-done'></i>Hechas</span><span><i class='wp-left'></i>"
+               f"Por hacer</span><span><i class='wp-goal'></i>{gym.TARGET_SETS} series</span></p>"
+               "<p class='fine'>Series duras, contando las que hiciste la última vez en cada rutina. Cada una suma 1 al "
+               "músculo principal y ½ a los secundarios.</p></details>")
+    own = _esc(_json({k: {g: v for g, v in sets.get(k, {}).items()} for k in {**routines, **dict.fromkeys(
+        a.week_plan.values())}}))
+    return (f"<section class='card wp-card' id='plan-semana' data-wp data-wp-sets='{own}'><div class='plan-head'><div>"
+            f"<h3>Tu semana de gimnasio</h3><p class='sub muted'>{_esc(sub)}</p></div>{edit}</div>{body}{form}{numbers}"
+            "</section>")
+
+
 def _gym_by_watch(a: Analysis, *, in_app: bool) -> str:
     """Entrenas fuerza pero no hay nada de Hevy: lo que sí sabe el reloj y cómo sumar el resto."""
     sessions = [x for x in a.activities if insights.is_strength(x)]
@@ -677,18 +765,22 @@ def _plan_card(a: Analysis, *, in_app: bool = False) -> str:
     routines = progresion.plans(a.gym, today, ready)
     if not routines:
         return ""
-    chosen = progresion.suggested(routines, today) or routines[0].key
-    options = "".join(
+    # La rutina la eliges tú: solo viene puesta la que planificaste para hoy. Sin plan, la lista parte vacía.
+    planned = plan_semanal.for_today(a)
+    chosen = planned if any(p.key == planned for p in routines) else ""
+    options = ("" if chosen else "<option value='' selected>Elige tu rutina…</option>") + "".join(
         f"<option value='{_esc(p.key)}'{' selected' if p.key == chosen else ''}>{_esc(p.title)}"
-        f"{' (te toca)' if p.key == chosen else ''} · {_ago(p.last, today)}</option>" for p in routines)
+        f" · {'tu plan de hoy' if p.key == chosen else _ago(p.last, today)}</option>" for p in routines)
     panels = "".join(_routine_panel(p, today, hidden=p.key != chosen) for p in routines)
     ready_html = (f"<p class='plan-ready'>{_swatch(READY_SCALE[ready.level])}"
                   f"{_esc(READY_TEXT[ready.level].format(reason=ready.reason))}</p>") if ready else ""
-    return (f"<section class='card plan-card' id='proxima-sesion' data-plan data-plan-default='{_esc(chosen)}'>"
+    return (f"<section class='card plan-card' id='proxima-sesion' data-plan{'' if chosen else ' data-plan-none'}>"
             "<div class='plan-head'><div><h3>Tu próxima sesión</h3><p class='sub muted'>Elige la rutina que harás hoy. "
             "Cada rutina lleva sus propios pesos: el mismo ejercicio en otro gimnasio no se confunde.</p></div>"
             f"<label class='plan-pick'><span>Rutina</span><select data-plan-pick>{options}</select></label></div>"
-            f"{ready_html}{SEND_TO_HEVY if in_app and rutinas.can_send(a.gym) else ''}{panels}"
+            f"{ready_html}{SEND_TO_HEVY if in_app and rutinas.can_send(a.gym) else ''}"
+            "<p class='plan-none'>Elige la rutina que vas a hacer y aquí verás el peso, las repeticiones y las series de "
+            f"cada ejercicio.</p>{panels}"
             "<p class='fine'>Con todo tu historial en cada rutina: tu rango de repeticiones, tus saltos de peso, tu 1RM "
             "estimado y su tendencia, tus semanas sin hacerlo y lo que hiciste del mismo ejercicio en otros gimnasios. "
             "Sube cuando llegas al tope de tu rango en todas las series (la doble progresión de Hevy). Termina cada "
@@ -1063,6 +1155,10 @@ no anotaste usan tu carga típica por minuto en Hevy.</p>
 <p><b>«{coach.Q_STRENGTH}»</b>: la tendencia de tu 1RM estimado en cada ejercicio con peso (una recta robusta sobre sus
 sesiones de 12 semanas, en la rutina donde más lo haces) y, de todas, la del medio. Desde +{progresion.STRENGTH_STEP:.0f}% en
 4 semanas cuenta como subida.</p>
+<h3>Tu semana de gimnasio</h3>
+<p>La rutina de cada día la eliges tú: Pulsar no propone ninguna. Una rutina del plan cuenta como hecha si la hiciste
+cualquier día de la semana (lunes a domingo). Las series por músculo suman las que ya hiciste y, por cada rutina que
+queda de hoy en adelante, las series duras de la última vez que la hiciste.</p>
 <h3>Tu próxima sesión</h3>
 <p>Cada rutina (el nombre del entrenamiento en Hevy) se sigue por separado, porque en otro gimnasio las máquinas pesan
 distinto. De cada ejercicio se usa todo lo que has hecho en esa rutina: tu <b>rango de repeticiones</b> (las que
@@ -1167,7 +1263,7 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
     who = insights.focus(a)
     inside = {
         "hoy": form,
-        "gimnasio": _gym(a, built, plan) or _gym_by_watch(a, in_app=in_app),
+        "gimnasio": _gym(a, built, (_week_plan_card(a, in_app=in_app) if plan else "") + plan) or _gym_by_watch(a, in_app=in_app),
         "recuperacion": _recovery(a, built),
         "correr": _training(a, built) + _performance(a, built),
         "mas": f"""<details class="group garmin" data-lazy-group><summary><h2>¿Cuadra con Garmin?</h2>
@@ -1186,7 +1282,9 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
     tabs = {key: TAB_LABELS[key] for key in TABS if inside[key]}
     if "correr" in tabs and not who.runner:
         tabs["correr"] = "Cardio"
-    head = f"""{_today_panel(reading, tabs, gym_plan=bool(plan))}
+    chosen = plan_semanal.week(a).today if plan else None
+    session = f"Hoy planificaste: {chosen.title}" if chosen else "Tu próxima sesión de gimnasio" if plan else ""
+    head = f"""{_today_panel(reading, tabs, gym_plan=session)}
 {_howto(in_app, who)}
 {_week_card(a)}
 <h2 class="section-title">Tus números de hoy</h2>

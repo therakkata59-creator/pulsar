@@ -15,6 +15,7 @@ from . import db, efficiency, gym, load, parsers, states
 DEFAULT_HR_REST = 60.0
 HEVY_ONLY = "hevy"  # método de la carga: esfuerzo anotado en Hevy
 TYPICAL = "esfuerzo_tipico"  # sesión de fuerza del reloj sin Hevy: tu esfuerzo típico en Hevy
+PLAN_KEY = "plan_semana"  # tu semana de gimnasio, en la tabla meta (plan_semanal.py)
 
 
 @dataclass(frozen=True)
@@ -103,6 +104,7 @@ class Analysis:
     warmup_until: date
     wellness: dict[str, Wellness] = field(default_factory=dict)  # fecha ISO -> registro
     gym: tuple[gym.GymWorkout, ...] = ()  # lo registrado en Hevy (vacío si no usa Hevy)
+    week_plan: dict[int, str] = field(default_factory=dict)  # día (0 = lunes) -> la rutina que planificaste
 
     @property
     def today(self) -> Day:
@@ -328,7 +330,16 @@ def analyze(conn: sqlite3.Connection, today: date | None = None) -> Analysis | N
         warmup_until=start + timedelta(days=load.CTL_DAYS - 1),
         wellness=_wellness(conn),
         gym=tuple(workouts),
+        week_plan=_week_plan(conn),
     )
+
+
+def _week_plan(conn: sqlite3.Connection) -> dict[int, str]:
+    try:
+        saved = json.loads(db.get_meta(conn, PLAN_KEY) or "{}")
+        return {int(day): str(key) for day, key in sorted(saved.items()) if day in tuple("0123456") and key}
+    except (ValueError, AttributeError):
+        return {}
 
 
 def _when(text: str | None) -> datetime | None:

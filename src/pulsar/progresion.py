@@ -438,8 +438,6 @@ class RoutinePlan:
     minutes: float | None  # cuánto suele durar
     exercises: tuple[Advice, ...]
     muscles: tuple[tuple[str, float, float], ...]  # (grupo, series duras en la rutina, series por semana)
-    recent: int = 0  # veces que la hiciste en las últimas 8 semanas
-    on_this_day: float = 0.0  # parte de esas veces que fue un día como hoy (lunes, martes...)
 
 
 @dataclass
@@ -843,23 +841,9 @@ def plans(workouts: Sequence[gym.GymWorkout], today: date, ready: Readiness | No
                     trained[other] += 0.5
         muscles = tuple(sorted(((g, v, ctx.weekly.get(g, 0.0)) for g, v in trained.items() if g != "otros"),
                                key=lambda m: -m[1]))
-        recent = [d for d in days if (today - d).days <= 56]
         out.append(RoutinePlan(
             key=routine, title=h.titles[routine], sessions=len(done), last=last_day,
             every=float(median(gaps)) if len(gaps) >= 2 else None,
-            minutes=float(median(w.minutes for w in done[-5:])), exercises=tuple(advice), muscles=muscles,
-            recent=len(recent),
-            on_this_day=sum(1 for d in recent if d.weekday() == today.weekday()) / len(recent) if recent else 0.0))
+            minutes=float(median(w.minutes for w in done[-5:])), exercises=tuple(advice), muscles=muscles))
     out.sort(key=lambda p: p.last, reverse=True)
     return out[:MAX_ROUTINES]
-
-
-def suggested(routines: Sequence[RoutinePlan], today: date) -> str | None:
-    """La rutina que te toca: entre tus habituales (2 o más veces en 8 semanas), la que lleva más tiempo sin hacer
-    en proporción a cada cuánto la haces, con ventaja para la que sueles hacer un día como hoy."""
-    due = [((today - p.last).days / p.every + (1.0 if p.on_this_day >= 0.5 else 0.0), p.key) for p in routines
-           if p.every and p.recent >= 2 and (today - p.last).days > 0]
-    if due:
-        return max(due)[1]
-    recent = [p for p in routines if 0 < (today - p.last).days <= 30]
-    return recent[-1].key if recent else (routines[0].key if routines else None)

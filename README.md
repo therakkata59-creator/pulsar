@@ -58,6 +58,10 @@ Otras cosas que conviene conocer:
 - **Algo cambió en tu cuerpo** (en Hoy, solo cuando pasa). Avisa si 3 o más de estas señales se salen a la vez de lo tuyo:
   pulso en reposo, VFC, respiración y estrés. No es un diagnóstico; el detalle de cada día está en Recuperación.
 - **Regularidad de tu sueño** (en Recuperación). Qué tan parecidas son tus horas de dormirte y de despertar, de 0 a 100.
+- **Tu semana de gimnasio** (en Gimnasio, con Hevy). Tú eliges qué rutina va cada día; Pulsar no propone ninguna. El plan
+  se repite cada semana, marca lo que ya hiciste (aunque lo hayas cambiado de día) y cuenta cuántas series suma cada
+  músculo. «Poner lo que hice la semana pasada» lo llena de una vez. El día que toca, «Tu próxima sesión» abre en esa
+  rutina; sin plan, la eliges tú. Los planes del iPhone y del PC se guardan por separado, como las carreras.
 - **El mapa de tus músculos** (en Gimnasio). Cada uno se pinta según sus series duras, de los últimos 7 días o en
   promedio. Toca un músculo para ver de qué ejercicios vienen.
 - **Mandar a Hevy** (en Gimnasio, con Hevy Pro conectado). Deja «Tu próxima sesión» en Hevy con los pesos y las
@@ -127,7 +131,18 @@ sesión otra vez. Para subir cambios del código o un perfil nuevo del PC, vuelv
 | **Actualizar** | Le pide al servidor que traiga lo nuevo de Garmin. Tarda 1 a 2 minutos; puedes salir de la app y volver. |
 | **＋ Agregar cuenta** | Email, contraseña y, si Garmin lo pide, el código que te llega. La contraseña viaja cifrada, se usa una vez y no se guarda. La primera descarga tarda unos 10 minutos (más si tienes años de historia). |
 | Los círculos de arriba | Tus perfiles: tocas uno y cambias de persona. |
+| **Avisos** | Activa, cambia o apaga los avisos de ese teléfono. Más abajo está cómo funcionan. |
 | **Carreras** y **⋯** | Igual que en el PC: carreras, cambiar nombre, volver a iniciar sesión, actualizar todos, quitar perfil y desconectar este teléfono. |
+
+**Los avisos.** Toca **Avisos** en la app abierta desde su ícono (en una pestaña de Safari el iPhone no los permite; necesita
+iOS 16.4 o más nuevo), elige cuáles quieres y acepta el permiso. Llega uno de prueba al activarlos. Son tres:
+
+- **Tu semana está lista**: el domingo desde las 18:00, o el lunes si faltaban datos.
+- **Algo cambió en tu cuerpo**: una vez por racha, solo si varias señales del reloj se salen de lo tuyo a la vez.
+- **Garmin te pide iniciar sesión**: cuando la sesión vence y la app dejó de recibir datos.
+
+Llegan entre las 8:00 y las 22:00, junto con las actualizaciones automáticas, así que pueden tardar hasta unas 3 horas. Se
+activan por perfil y por teléfono, y al tocarlos se abre justo lo que avisan.
 
 A tener en cuenta:
 
@@ -234,6 +249,8 @@ las respuestas originales de Garmin: si Garmin cambia un formato, basta con ajus
   Garmin y las bases completas van además cifradas; la llave para abrirlas está solo en un secreto
   de ese repositorio y en este PC. La página pública no tiene datos, y la llave del iPhone sirve
   solo para `pulsar-privado`.
+- Los avisos pasan por el servicio de tu teléfono (el de Apple, en el iPhone), cifrados para que solo ese teléfono los lea.
+  Nunca llevan tus datos de salud, porque se ven con la pantalla bloqueada.
 - La app solo atiende a este computador (`127.0.0.1`), con una clave nueva cada vez que se abre,
   así que otras páginas web no pueden usarla.
 - El botón de Plotly para "compartir en la nube" está desactivado.
@@ -272,10 +289,12 @@ Código en `src/pulsar/`:
 | `insights.py`, `horarios.py`, `senales.py` | Recuperación, sueño que falta, regularidad de tus horarios y el aviso de «algo cambió en tu cuerpo». |
 | `gym.py`, `progresion.py`, `cuerpo.py` | El gimnasio: series, próxima sesión y mapa de los músculos. |
 | `hevy.py`, `rutinas.py` | Conexión con Hevy: leer tus entrenamientos y mandar tu próxima sesión. |
+| `plan_semanal.py` | Tu semana de gimnasio: las rutinas que elegiste para cada día y cómo vas. |
 | `charts.py`, `dashboard.py`, `web/graficos.js` | Los gráficos, la página que los ordena y cómo se recorren (día elegido, zoom). |
 | `cli.py`, `config.py`, `formats.py` | Comandos, rutas y formato de números y fechas. |
 | `nube.py` | Lo que corre en GitHub Actions: actualizar, agregar cuentas, carreras y el almacén cifrado. |
 | `nube_instalar.py`, `nube_web.py`, `web/nube/` | El instalador `pulsar nube` y la página del iPhone (que también instala Pulsar en el GitHub de otras personas; `sello.js` cifra la llave para los secretos de GitHub). |
+| `avisos.py`, `web/nube/sw.js` | Los avisos en el teléfono: qué avisar, a qué hora, cifrarlos y mostrarlos. |
 | `github.py`, `cifrado.py` | Conexión con GitHub y cifrado. |
 
 Para probar la página del iPhone sin GitHub ni Garmin de verdad (los datos de prueba están al
