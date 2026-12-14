@@ -294,7 +294,7 @@ def _gym(a: Analysis, x: ActivityMetrics, w: gym.GymWorkout, *, upcoming: dict[s
 
     # lo mejor: un récord o, si no, lo que más subió
     names = {r.name for r in rows}
-    records = [t for _, t in semana.strength_records(h, day, day) if t.split(":")[0] in names]
+    records = [f"{r.exercise}: {r.sets}" for r in semana.strength_records(h, day, day) if r.exercise in names]
     up = sorted((r for r in rows if r.tag == "mejor"), key=lambda r: -r.gain)
     if records:
         best = f"Récord en {records[0]}" + (f" y {_plural(len(records) - 1, 'récord', 'récords')} más" if len(records) > 1

@@ -33,7 +33,6 @@ from datetime import date, timedelta
 from statistics import median
 
 from . import gym
-from .efficiency import theil_sen
 from .formats import fmt, join_words
 
 TARGET_RIR = 2.0  # repeticiones en reserva con las que se calculan los pesos: RPE 8
@@ -178,6 +177,15 @@ class History:
     exercises: dict[str, dict[str, list[Session]]] = field(
         default_factory=lambda: defaultdict(lambda: defaultdict(list)))  # ejercicio -> rutina -> sesiones
     order: dict[str, list[list[str]]] = field(default_factory=lambda: defaultdict(list))  # rutina -> ejercicios
+    gyms: dict[str, str] = field(default_factory=dict)  # rutina -> su gimnasio, si el nombre lo dice
+
+    def by_gym(self, exercise: str) -> dict[str, list[Session]]:
+        """Las sesiones de un ejercicio en cada gimnasio, en orden. Una rutina que no dice su gimnasio va por su lado: no se
+        sabe si esa máquina es la misma."""
+        found: dict[str, list[Session]] = defaultdict(list)
+        for routine, sessions in self.exercises[exercise].items():
+            found[self.gyms.get(routine, routine)] += sessions
+        return {key: sorted(sessions, key=lambda x: x.day) for key, sessions in found.items()}
 
 
 def history(workouts: Iterable[gym.GymWorkout]) -> History:
@@ -196,6 +204,8 @@ def history(workouts: Iterable[gym.GymWorkout]) -> History:
         for key, sets in grouped.items():
             h.exercises[key][routine].append(Session(day, routine, tuple(sets)))
         h.order[routine].append(list(grouped))
+    known = gym.places(h.titles.values())
+    h.gyms = {routine: known[title] for routine, title in h.titles.items() if title in known}
     return h
 
 
@@ -260,14 +270,18 @@ def steps(sessions: Sequence[Session], equip: str, *, assisted: bool = False) ->
     return grid, max(usual, grid)
 
 
-def trend(points: Sequence[tuple[date, float]]) -> float | None:
-    """Cuánto cambia tu 1RM estimado en 4 semanas, en %: una recta robusta (Theil-Sen) sobre tus sesiones."""
-    if len(points) < 3 or (points[-1][0] - points[0][0]).days < 14:
-        return None
-    origin = points[0][0]
-    slope = theil_sen([((d - origin).days, v) for d, v in points])
-    level = median(v for _, v in points)
-    return slope * 28 / level * 100 if level else None
+def trend(*routines: Sequence[tuple[date, float]]) -> float | None:
+    """Cuánto cambia tu 1RM estimado en 4 semanas, en %: una recta robusta (Theil-Sen) sobre tus sesiones.
+
+    Con varias rutinas, cada sesión se compara solo con otras de su misma rutina (en otro gimnasio el peso no se compara) y
+    se juntan los cambios, en %, nunca los kilos."""
+    slopes = []
+    for points in routines:
+        level = median(v for _, v in points) if points else 0.0
+        if len(points) < 3 or (points[-1][0] - points[0][0]).days < 14 or not level:
+            continue
+        slopes += [(v1 - v0) / (d1 - d0).days / level for i, (d0, v0) in enumerate(points) for d1, v1 in points[i + 1:] if d1 != d0]
+    return median(slopes) * 28 * 100 if slopes else None
 
 
 def stall(points: Sequence[tuple[date, float]]) -> tuple[str, float] | None:
@@ -328,39 +342,63 @@ class Strength:
 
 
 @dataclass(frozen=True)
+class LiftAt:
+    """Un ejercicio en un gimnasio, en las últimas 12 semanas."""
+
+    place: str  # el gimnasio o, si el nombre de la rutina no lo dice, la rutina
+    sessions: int
+    last: date
+    best: gym.GymSet  # tu mejor serie de las últimas 4 semanas que lo hiciste ahí
+    change: float | None  # % de tu 1RM estimado en 4 semanas (None: faltan sesiones)
+
+
+@dataclass(frozen=True)
 class LiftTrend:
     exercise: str
     group: str  # su grupo muscular principal
-    change: float  # % de tu 1RM estimado en 4 semanas
+    change: float | None  # % de tu 1RM estimado en 4 semanas, con todos tus gimnasios (None: faltan sesiones)
     sessions: int
+    places: tuple[LiftAt, ...] = ()  # primero donde lo hiciste hace menos
 
 
-def lift_trends(workouts: Sequence[gym.GymWorkout], today: date) -> list[LiftTrend]:
-    """La tendencia de cada ejercicio en la rutina donde más lo haces (en otro gimnasio el peso no se compara)."""
+def lifts(workouts: Sequence[gym.GymWorkout], today: date) -> list[LiftTrend]:
+    """Cada ejercicio con peso de las últimas 12 semanas: cómo va en cada gimnasio y en total."""
     h = history(w for w in workouts if w.date <= today.isoformat())
     usual = gym.typical_rpe(workouts)
     found = []
     for ex, routines in h.exercises.items():
-        best: tuple[int, float] | None = None
-        for sessions in routines.values():
+        series: dict[str, list[list[tuple[date, float]]]] = defaultdict(list)  # gimnasio -> rutinas -> (día, 1RM)
+        done: dict[str, list[Session]] = defaultdict(list)
+        for routine, sessions in routines.items():
             recent = [x for x in sessions if x.day >= today - WINDOW]
-            if not recent or (today - recent[-1].day).days > STRENGTH_RECENT:
+            if not recent or _kind([s for x in recent for s in x.sets], h.names[ex]) != "peso":
                 continue
-            if _kind([s for x in recent for s in x.sets], h.names[ex]) != "peso":
-                continue
-            points = [(x.day, b) for x in recent if (b := session_best(x.sets, usual))]
-            change = trend(points)
-            if change is not None and (best is None or len(points) > best[0]):
-                best = (len(points), change)
-        if best is not None:
+            place = h.gyms.get(routine) or h.titles[routine]
+            done[place] += recent
+            if (today - recent[-1].day).days <= STRENGTH_RECENT:
+                series[place].append([(x.day, b) for x in recent if (b := session_best(x.sets, usual))])
+        places = []
+        for place, sessions in done.items():
+            last = max(x.day for x in sessions)
+            tops = [(v, s.weight_kg or 0.0, s) for x in sessions if (last - x.day).days < STRENGTH_RECENT for s in x.sets
+                    if (v := estimate(s.weight_kg or 0.0, s.reps or 0))]
+            if tops:
+                places.append(LiftAt(place, len(sessions), last, max(tops, key=lambda p: p[:2])[2], trend(*series[place])))
+        if places:
             muscle = next(iter(routines.values()))[-1].sets[0].muscle
-            found.append(LiftTrend(h.names[ex], gym.group_of(muscle), best[1], best[0]))
+            found.append(LiftTrend(h.names[ex], gym.group_of(muscle), trend(*(p for at in series.values() for p in at)),
+                                   sum(p.sessions for p in places), tuple(sorted(places, key=lambda p: p.last, reverse=True))))
     return found
+
+
+def lift_trends(workouts: Sequence[gym.GymWorkout], today: date) -> list[LiftTrend]:
+    """Los ejercicios con sesiones suficientes para saber si suben o bajan."""
+    return [x for x in lifts(workouts, today) if x.change is not None]
 
 
 def strength(workouts: Sequence[gym.GymWorkout], today: date) -> Strength | None:
     """Cómo va tu fuerza en general, con todos tus ejercicios con peso."""
-    found = [(t.exercise, t.change, t.sessions) for t in lift_trends(workouts, today)]
+    found = [(x.exercise, x.change or 0.0, x.sessions) for x in lift_trends(workouts, today)]
     if len(found) < STRENGTH_MIN:
         return None
     found.sort(key=lambda f: -f[1])

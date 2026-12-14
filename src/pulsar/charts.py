@@ -685,10 +685,11 @@ def day_payload(a: Analysis) -> dict[str, Any]:
 
     spikes = insights.spikes(a)
     acts: dict[str, list[dict[str, Any]]] = {}
+    titles = {w.workout_id: " ".join(w.title.split()) for w in a.gym}  # el nombre de la rutina dice en qué gimnasio fue
     for x in a.activities:
         spike = spikes.get(x.activity_id)
         entry: dict[str, Any] = {
-            "n": x.name, "k": type_label(x.type_key), "d": x.domain,
+            "n": (titles.get(x.gym.workout_id) if x.gym else None) or x.name, "k": type_label(x.type_key), "d": x.domain,
             "km": round(x.distance_m / 1000, 2) if x.distance_m and x.distance_m >= 100 else None,
             "t": round(x.duration_s or 0), "p": _pace(x.duration_s or 0, x.distance_m or 0) if insights.is_run(x) else None,
             "hr": round(x.avg_hr) if x.avg_hr else None, "trimp": round(x.trimp) if x.trimp is not None else None,

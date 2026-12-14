@@ -47,7 +47,9 @@ las últimas 12 semanas (6 sesiones de fuerza o más; 4 salidas a correr o más)
 - **¿Dormí y me recuperé bien?** Tu sueño, tu VFC y tu pulso en reposo. El titular junta las dos respuestas.
 - **¿Cuánto sueño me falta?** Lo que dormiste esta semana contra lo que Garmin estima que necesitas cada noche.
 - **¿Cómo va mi entrenamiento?** Si estás construyendo forma, manteniéndola o perdiéndola.
-- **¿Estoy más fuerte?** Si haces fuerza: cómo cambia tu 1RM estimado en 4 semanas. Necesita Hevy.
+- **¿Estoy más fuerte?** Si haces fuerza: cómo cambia tu 1RM estimado en 4 semanas. Necesita Hevy. Si entrenas en varios
+  gimnasios, los kilos de uno nunca se comparan con los de otro: termina el nombre de cada rutina con el gimnasio, como
+  «Tirón (Centro)», y Pulsar lo reconoce.
 - **¿Estoy corriendo mejor?** Si corres más rápido con el mismo pulso que hace unas semanas.
 - **¿Cómo llego a mi carrera?** Cuántos días faltan para la próxima que marques y cómo llegar con las piernas descansadas.
 

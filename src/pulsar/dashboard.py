@@ -803,7 +803,7 @@ def _dose_table(a: Analysis) -> str:
         "<li><b>Cada persona es distinta.</b> Subir un 20% lo que cada uno ya hacía hizo crecer más que darles a todos 22 "
         "series (Scarpelli y cols., 2022). Por eso, solo si un músculo se estanca te propongo ese 20%.</li></ul>"
         "<p class='fine'>Tu fuerza es una pista, no una medida del músculo. Es el cambio de tu 1RM estimado en los ejercicios "
-        "de cada uno.</p></details>")
+        "de cada uno, comparando cada gimnasio solo consigo mismo.</p></details>")
 
 
 def _fit_line(p: progresion.RoutinePlan, found: musculos.Advice | None, session: dict[str, float]) -> str:
@@ -1099,25 +1099,30 @@ def _muscles(a: Analysis) -> str:
 
 
 def _lifts(a: Analysis) -> str:
-    lifts = [lift for lift in gym.top_lifts(a.gym, a.today.date) if lift.now or lift.before]
-    if not lifts:
+    """Tus ejercicios con peso más frecuentes, en cada gimnasio por separado: la misma máquina pesa distinto en otro."""
+    today = a.today.date
+    main = sorted((x for x in progresion.lifts(a.gym, today) if x.sessions >= 2), key=lambda x: (-x.sessions, x.exercise))[:5]
+    if not main:
         return ""
     rows = []
-    for lift in lifts:
-        change = lift.change
-        if change is None:
-            tag = "nuevo" if lift.now and not lift.before else "sin series recientes"
-        else:
-            tag = f"<span class='{'up-good' if change >= 1 else 'down-bad' if change <= -3 else ''}'>{fmt(change, 0, signed=True)}%</span>"
-        best = f" · {lift.now_set}" if lift.now_set else ""
-        rows.append(f"<li><span class='what'>{_esc(lift.exercise)}<small>{lift.sessions} sesiones{best}</small></span>"
-                    f"<b>{fmt(lift.now or lift.before, 0)} kg</b><span class='tag'>{tag}</span></li>")
+    for x in main:
+        lines = []
+        for at in x.places:
+            if at.change is not None:
+                css = "up-good" if at.change >= progresion.STRENGTH_STEP else "down-bad" if at.change <= -progresion.STRENGTH_STEP else ""
+                tag = f"<b class='{css}'>{fmt(at.change, 0, signed=True)}%</b>"
+            else:
+                away = (today - at.last).days
+                tag = f"<small>{f'hace {away // 7} sem.' if away > progresion.STRENGTH_RECENT else 'faltan sesiones'}</small>"
+            lines.append(f"<li><span class='lift-at'>{_esc(at.place)}</span><span>{gym.kg(at.best.weight_kg or 0)} kg × "
+                         f"{fmt(at.best.reps, 0)}</span>{tag}</li>")
+        rows.append(f"<li><h4>{_esc(x.exercise)}</h4><ul>{''.join(lines)}</ul></li>")
     return ("<section class='card list-card'><h3>Tus levantamientos principales</h3>"
-            "<p class='sub muted'>1RM estimado: lo máximo que podrías levantar una vez</p>"
-            f"<ul class='rows lifts'>{''.join(rows)}</ul>"
-            "<p class='fine'>Con tu mejor serie de 1 a 12 repeticiones de las últimas 4 semanas (fórmula de Epley: "
-            "peso × (1 + repeticiones / 30)), comparada con las 8 semanas anteriores. Si sube, estás ganando fuerza; "
-            "si se estanca varias semanas, puede convenir cambiar el estímulo.</p></section>")
+            "<p class='sub muted'>Tu mejor serie reciente y cuánto cambió tu fuerza en 4 semanas, en cada gimnasio por separado</p>"
+            f"<ul class='lifts'>{''.join(rows)}</ul>"
+            "<p class='fine'>La misma máquina puede pesar distinto en otro gimnasio: los kilos de uno nunca se comparan con los de "
+            "otro. Pulsar reconoce el gimnasio por el final del nombre de tus rutinas, como «Tirón (Centro)». El cambio es el de "
+            "tu 1RM estimado, en %.</p></section>")
 
 
 SPIKE_WORDS = {"pequeño": ("Pico pequeño", 3), "moderado": ("Pico moderado", 3), "grande": ("Pico grande", 4)}
@@ -1363,7 +1368,7 @@ están mal puestas, esto también se equivoca.</p></section>
 <p>De lunes a domingo, contra el promedio de tus {semana.USUAL_WEEKS} semanas anteriores. Solo se nombra lo que cambió lo
 suficiente: {round(semana.SLEEP_STEP_H * 60)} minutos de sueño por noche, {fmt(semana.HRV_STEP * 100, 0)}% de VFC o
 {fmt(semana.RHR_STEP, 0)} lpm de pulso en reposo. Un récord de fuerza es una serie con un 1RM estimado más alto que todas
-las anteriores de ese ejercicio en la misma rutina, con {semana.MIN_SESSIONS} sesiones previas o más. El consejo es uno
+las anteriores de ese ejercicio en el mismo gimnasio (o en la misma rutina, si su nombre no dice cuál), con {semana.MIN_SESSIONS} sesiones previas o más. El consejo es uno
 solo, por orden: tu cuerpo, la carga, el sueño, la constancia y al final los detalles.</p></section>
 <section><h3>Qué preguntas responde tu resumen</h3>
 <p>Depende de lo que entrenaste las últimas 12 semanas. Con {insights.MIN_STRENGTH} sesiones de fuerza o más aparece
@@ -1408,7 +1413,8 @@ no anotaste usan tu carga típica por minuto en Hevy.</p>
 <p><b>Series duras</b>: series efectivas con RPE 7 o más (hasta 3 repeticiones en reserva) o sin RPE anotado.
 <b>1RM estimado</b> = peso × (1 + repeticiones / 30), con 1 a 12 repeticiones.</p>
 <p><b>«{coach.Q_STRENGTH}»</b>: la tendencia de tu 1RM estimado en cada ejercicio con peso (una recta robusta sobre sus
-sesiones de 12 semanas, en la rutina donde más lo haces) y, de todas, la del medio. Desde +{progresion.STRENGTH_STEP:.0f}% en
+sesiones de 12 semanas) y, de todas, la del medio. Cada sesión se compara solo con otras de la misma rutina: si entrenas en
+varios gimnasios se juntan los cambios en %, nunca los kilos. Desde +{progresion.STRENGTH_STEP:.0f}% en
 4 semanas cuenta como subida.</p>
 <h3>Qué músculos te conviene entrenar</h3>
 <p>De cada músculo se suman sus series duras de los últimos 7 días y su promedio de 4 semanas. La prioridad es lo que le

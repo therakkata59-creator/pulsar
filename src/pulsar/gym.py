@@ -601,46 +601,31 @@ def e1rm(s: GymSet) -> float | None:
     return s.weight_kg if s.reps == 1 else s.weight_kg * (1 + s.reps / 30)
 
 
-@dataclass(frozen=True)
-class Lift:
-    exercise: str
-    sessions: int  # en las últimas 12 semanas
-    now: float | None  # mejor 1RM estimado de las últimas 4 semanas
-    now_set: str
-    before: float | None  # el de las 8 semanas anteriores
-
-    @property
-    def change(self) -> float | None:
-        return (self.now / self.before - 1) * 100 if self.now and self.before else None
+# Lo que va al final del nombre de una rutina: «Tirón (Centro)», «Tirón · Centro», «Tirón @Centro»
+_PLACE = re.compile(r"^(.+?)\s*(?:\(([^()]+)\)|[·|@]\s*([^·|@()]+?))\W*$")
+_COPY = re.compile(r"\s*\((?:copy|copia)[^()]*\)\W*$", re.IGNORECASE)  # lo agrega Hevy al duplicar una rutina
 
 
-def top_lifts(workouts: Sequence[GymWorkout], today: date, n: int = 5) -> list[Lift]:
-    """Tus ejercicios con peso más frecuentes de las últimas 12 semanas y cómo va su 1RM estimado."""
-    since, recent = (today - timedelta(days=83)).isoformat(), (today - timedelta(days=27)).isoformat()
-    sessions: dict[str, set[str]] = defaultdict(set)
-    best_now: dict[str, tuple[float, GymSet]] = {}
-    best_before: dict[str, float] = {}
-    for w in workouts:
-        if w.date < since or w.date > today.isoformat():
-            continue
-        for s in w.sets:
-            value = e1rm(s)
-            if value is None:
-                continue
-            sessions[s.exercise].add(w.workout_id)
-            if w.date >= recent:
-                if s.exercise not in best_now or value > best_now[s.exercise][0]:
-                    best_now[s.exercise] = (value, s)
-            elif value > best_before.get(s.exercise, 0.0):
-                best_before[s.exercise] = value
-    ranked = sorted((name for name, ids in sessions.items() if len(ids) >= 2),
-                    key=lambda name: (-len(sessions[name]), name))[:n]
-    out = []
-    for name in ranked:
-        now = best_now.get(name)
-        label = f"{kg(now[1].weight_kg or 0)} kg × {fmt(now[1].reps, 0)}" if now else ""
-        out.append(Lift(name, len(sessions[name]), now[0] if now else None, label, best_before.get(name)))
-    return out
+def places(titles: Iterable[str]) -> dict[str, str]:
+    """El gimnasio de cada rutina, según su nombre: {nombre: gimnasio}.
+
+    Cuenta como gimnasio lo que va al final, entre paréntesis o tras un «·», si al menos dos rutinas distintas terminan
+    igual: «Tirón (Centro)» y «Empuje (Centro)» son del mismo; «Pierna (cuádriceps)» no dice ninguno. Las que no dicen su
+    gimnasio no aparecen, y quien llama las sigue cada una por su lado."""
+    muscles = {plain(label) for label in GROUP_LABELS.values()}
+    found: dict[str, tuple[str, str, str]] = {}
+    for title in titles:
+        match = _PLACE.match(_COPY.sub("", " ".join(title.split())))
+        if match:
+            label = (match[2] or match[3]).strip()
+            if plain(label) and not muscles & set(plain(label).split()):
+                found[title] = (plain(label), plain(match[1]), label)
+    routines: dict[str, set[str]] = defaultdict(set)
+    labels: dict[str, str] = {}
+    for key, routine, label in found.values():
+        routines[key].add(routine)
+        labels[key] = label
+    return {title: labels[key] for title, (key, _, _) in found.items() if len(routines[key]) >= 2}
 
 
 def share(value: float | None) -> str:

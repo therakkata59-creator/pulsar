@@ -95,11 +95,22 @@ def _muscle(key: str) -> str:
 # ------------------------------------------------------------------ récords
 
 
-def strength_records(h: progresion.History, start: date, end: date) -> list[tuple[float, str]]:
-    """Ejercicios en que tu mejor serie de la semana superó a todas las anteriores, en la misma rutina."""
-    found: dict[str, tuple[float, str]] = {}
-    for key, routines in h.exercises.items():
-        for sessions in routines.values():
+@dataclass(frozen=True)
+class Record:
+    """Un ejercicio en que tu mejor serie superó a todas las que habías hecho en ese gimnasio."""
+
+    exercise: str
+    sets: str  # «85 kg × 12 (antes, 80 kg × 12)»
+    place: str  # el gimnasio, si el nombre de la rutina lo dice
+    gain: float
+
+
+def strength_records(h: progresion.History, start: date, end: date) -> list[Record]:
+    """Tus récords de esos días, del mayor al menor. Cada gimnasio se compara solo consigo mismo."""
+    found: dict[str, Record] = {}
+    known = set(h.gyms.values())
+    for key in h.exercises:
+        for place, sessions in h.by_gym(key).items():
             before = [x for x in sessions if x.day < start]
             now = [x for x in sessions if start <= x.day <= end]
             if not now or len(before) < MIN_SESSIONS:
@@ -111,9 +122,10 @@ def strength_records(h: progresion.History, start: date, end: date) -> list[tupl
             if old is None or new is None or new[0] < old[0] * RECORD_GAIN:
                 continue
             gain = new[0] / old[0]
-            if key not in found or gain > found[key][0]:
-                found[key] = (gain, f"{h.names[key]}: {_set(_most(now, new[1]))} (antes, {_set(_most(before, old[1]))})")
-    return sorted(found.values(), key=lambda f: -f[0])
+            if key not in found or gain > found[key].gain:
+                found[key] = Record(h.names[key], f"{_set(_most(now, new[1]))} (antes, {_set(_most(before, old[1]))})",
+                                    place if place in known else "", gain)
+    return sorted(found.values(), key=lambda r: -r.gain)
 
 
 def _most(sessions: Sequence[progresion.Session], best: gym.GymSet) -> gym.GymSet:
@@ -245,7 +257,8 @@ def _review(a: Analysis, h: progresion.History, start: date) -> Week:
             (better if down else missing).append(
                 f"Tu pulso en reposo {'bajó' if down else 'subió'} de {fmt(rhr_usual, 0)} a {fmt(rhr, 0)} lpm.")
 
-    records = [text for _, text in strength_records(h, start, end)]
+    several = len(set(h.gyms.values())) > 1  # con un solo gimnasio, nombrarlo sobra
+    records = [f"{r.exercise}{f' en {r.place}' if several and r.place else ''}: {r.sets}" for r in strength_records(h, start, end)]
     records = running_records(a, start, end) + records
     key, advice = _advice(a, start, end, lacking=lacking, total=total, total_usual=total_usual, sessions=sessions,
                           sessions_usual=sessions_usual, short=short, trend=trend)
