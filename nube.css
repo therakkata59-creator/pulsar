@@ -42,6 +42,17 @@ body { background: var(--page, #f9f9f9); }
 
 .step-wait { text-align: center; padding: 6px 0 2px; }
 .step-wait .spinner { margin: 6px auto 12px; }
+/* los avisos: un interruptor por cada uno */
+.bell.is-on { color: var(--accent); }
+.app label.check-row { flex-direction: row; align-items: flex-start; gap: 12px; margin: 0; padding: 12px 2px; color: var(--ink);
+  border-top: 1px solid var(--grid); cursor: pointer; }
+.app .check-row input { flex: none; width: 22px; height: 22px; margin: 0; padding: 0; accent-color: var(--btn); }
+.check-row b { display: block; font-size: 15px; font-weight: 600; }
+.check-row small { color: var(--ink2); font-size: 13px; line-height: 1.4; }
+#dlg-notices [data-notices-can] { margin-top: 12px; }
+#dlg-notices .form-actions { margin-top: 14px; }
+#dlg-notices [data-notices-off] { margin-right: auto; }
+
 .wait-text { font-weight: 600; margin: 0 0 4px; }
 .progress .bar.indeterminate { width: 35% !important; animation: pulsar-slide 1.3s ease-in-out infinite; }
 @keyframes pulsar-slide { from { transform: translateX(-110%); } to { transform: translateX(310%); } }
@@ -62,7 +73,10 @@ body { background: var(--page, #f9f9f9); }
   .app button.add { white-space: nowrap; flex: none; }
 
   .content { padding: 14px max(14px, env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
-  .topbar { flex-direction: column; align-items: stretch; gap: 12px; }
+  .topbar { position: relative; flex-direction: column; align-items: stretch; gap: 12px; }
+  /* «Avisos» va arriba, junto al nombre: abajo no cabe con Actualizar, Carreras, Hevy y ⋯ */
+  .topbar .title h1 { padding-right: 112px; min-height: 40px; }
+  .topbar .bell { position: absolute; top: 0; right: 0; min-height: 40px; padding: 8px 12px; }
   .topbar h1 { font-size: 24px; }
   .actions { width: 100%; flex-wrap: nowrap; }
   .actions [data-action=sync] { flex: 1; justify-content: center; }

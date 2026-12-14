@@ -988,7 +988,10 @@ window.PulsarGraficos = (() => {
       const panels = Array.from(plan.querySelectorAll("[data-plan-id]"));
       const now = new Date();
       const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-      const show = key => panels.forEach(p => { p.hidden = p.dataset.planId !== key; });
+      const show = key => {
+        panels.forEach(p => { p.hidden = p.dataset.planId !== key; });
+        plan.toggleAttribute("data-plan-none", !panels.some(p => p.dataset.planId === key));
+      };
       let remembered = null;
       try { remembered = JSON.parse(saved(KEYS.routine, "null")); } catch (e) { remembered = null; }
       if (pick && remembered && remembered.day === day && panels.some(p => p.dataset.planId === remembered.key)) {
@@ -999,6 +1002,49 @@ window.PulsarGraficos = (() => {
         show(pick.value);
         store(KEYS.routine, JSON.stringify({day, key: pick.value}));
       });
+    }
+    // «Tu semana de gimnasio»: eliges la rutina de cada día y las series por músculo se suman al momento. Guardar es
+    // de cada app (app.js en el PC, nube.js en el iPhone).
+    const weekPlan = $("[data-wp]");
+    const weekForm = weekPlan && weekPlan.querySelector("[data-wp-form]");
+    if (weekForm) {
+      const part = name => weekPlan.querySelector(`[data-wp-${name}]`);
+      const edit = part("edit"), view = part("view"), more = part("more"), said = part("said"), copy = part("copy");
+      const picks = Array.from(weekForm.querySelectorAll("[data-wp-day]"));
+      const rows = Array.from(weekPlan.querySelectorAll("[data-wp-m]"));
+      const sets = JSON.parse(weekPlan.dataset.wpSets || "{}");
+      const atStart = {open: more.open, hidden: more.hidden, said: said.textContent, rows: rows.map(r => [r.hidden, r.innerHTML])};
+      const SCALE = 20;  // plan_semanal.SCALE
+      const add = () => {  // una semana completa con lo elegido
+        const total = {};
+        picks.forEach(p => Object.entries(sets[p.value] || {}).forEach(([m, n]) => { total[m] = (total[m] || 0) + n; }));
+        rows.forEach((row, i) => {
+          const n = total[row.dataset.wpM] || 0;
+          row.hidden = atStart.rows[i][0] && !n;
+          row.querySelector(".wp-done").style.width = "0";
+          row.querySelector(".wp-left").style.width = `${Math.min(n, SCALE) / SCALE * 100}%`;
+          row.querySelector("b").textContent = fmt(n, n % 1 ? 1 : 0);
+          row.querySelector(".vh").textContent = "series en la semana";
+        });
+      };
+      const editing = open => {
+        weekForm.hidden = !open;
+        edit.hidden = open;
+        if (view) view.hidden = open;
+        weekPlan.classList.toggle("is-editing", open);
+        more.hidden = open ? false : atStart.hidden;
+        more.open = open || atStart.open;
+        said.textContent = open ? said.dataset.wpFull : atStart.said;
+        if (open) add();
+        else rows.forEach((row, i) => { [row.hidden, row.innerHTML] = atStart.rows[i]; });
+      };
+      const fill = days => { picks.forEach(p => { p.value = days[p.dataset.wpDay] || ""; }); add(); };
+      edit.hidden = false;
+      on(edit, "click", () => { editing(true); weekPlan.scrollIntoView({behavior: "smooth", block: "start"}); });
+      on(part("cancel"), "click", () => { weekForm.reset(); editing(false); });
+      on(part("clear"), "click", () => fill({}));
+      if (copy) on(copy, "click", () => fill(JSON.parse(copy.dataset.wpCopy)));
+      picks.forEach(p => on(p, "change", add));
     }
     // El mapa del cuerpo: de los últimos 7 días o el promedio; al tocar un músculo se ve de dónde vienen sus series.
     const map = $(".map-card");
@@ -1090,14 +1136,15 @@ window.PulsarGraficos = (() => {
       else window.scrollTo({top: tabTop(), behavior: "smooth"});  // la que ya miras: vuelve arriba
     }));
     $$("[data-go]").forEach(b => on(b, "click", () => showTab(b.dataset.go)));
-    $$("[data-goto]").forEach(b => on(b, "click", () => {
-      const target = root.querySelector("#" + CSS.escape(b.dataset.goto));
-      if (!target) return;
+    const goTo = target => {
+      if (!target) return false;
       const holder = target.closest("[data-in]");
       const same = !holder || holder.dataset.in === html.dataset.tab;
       if (!same) showTab(holder.dataset.in, {move: false});
       target.scrollIntoView({behavior: same ? "smooth" : "auto", block: "start"});
-    }));
+      return true;
+    };
+    $$("[data-goto]").forEach(b => on(b, "click", () => goTo(root.querySelector("#" + CSS.escape(b.dataset.goto)))));
 
     // ------------------------------------------------------------------ arranque
     applyTheme();
@@ -1121,6 +1168,7 @@ window.PulsarGraficos = (() => {
 
     const handle = {
       select: i => select(i, {reveal: true}),
+      goTo: selector => goTo(root.querySelector(selector)),  // nube.js: al tocar un aviso
       selected: () => D.dates[S.sel],
       dispose() {
         listeners.forEach(([t, type, h, o]) => t.removeEventListener(type, h, o));

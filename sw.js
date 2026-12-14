@@ -3,6 +3,7 @@
 // publicar y la app quedaba en blanco: aquí se guarda la última versión que llegó completa, y una nueva solo la
 // reemplaza cuando todos sus archivos llegaron bien. También deja abrir la app sin internet.
 // Solo mira los archivos de la propia página: nunca toca api.github.com ni guarda tus datos.
+// Y es quien muestra los avisos (avisos.py los manda cifrados; solo este teléfono puede leerlos).
 "use strict";
 
 const CACHE = "pulsar-app-1";
@@ -123,6 +124,34 @@ self.addEventListener("activate", event => event.waitUntil((async () => {
   }
   await self.clients.claim();
 })()));
+
+// ------------------------------------------------------------------ avisos
+const SEE = new URL("__pulsar/ver", PAGE).href;  // qué aviso tocaste: lo lee la página (nube.js)
+
+self.addEventListener("push", event => {
+  let note = {};
+  try { note = event.data ? event.data.json() : {}; } catch (e) { /* se muestra igual: el iPhone lo exige */ }
+  event.waitUntil(self.registration.showNotification(note.titulo || "Pulsar", {
+    body: note.texto || "Hay algo nuevo en Pulsar.", icon: "icono-192.png", lang: "es",
+    tag: `pulsar-${note.tipo || "aviso"}-${note.perfil || ""}`, data: {perfil: note.perfil || "", ver: note.ver || ""},
+  }));
+});
+
+// Al tocar un aviso se abre Pulsar justo en lo que avisa. Queda anotado en el teléfono porque, si la app estaba
+// dormida, el mensaje puede perderse: la página lo busca al abrirse o al volver a verse.
+self.addEventListener("notificationclick", event => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    try {
+      await (await caches.open("pulsar-datos-v1")).put(SEE, json(JSON.stringify({...event.notification.data, hora: Date.now()})));
+    } catch (e) { /* se abre igual, en el resumen */ }
+    const pages = await self.clients.matchAll({type: "window", includeUncontrolled: true});
+    const open = pages.find(c => c.url.startsWith(PAGE));
+    if (!open) return self.clients.openWindow(PAGE);
+    open.postMessage({pulsar: "ver"});
+    return open.focus();
+  })());
+});
 
 self.addEventListener("fetch", event => {
   const {request} = event;

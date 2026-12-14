@@ -17,6 +17,7 @@
   const STORE_TAG = "almacen";
   const KEY_ACTIVE = "pulsar-perfil";
   const KEY_TASK = "pulsar-tarea";
+  const KEY_NOTICES = "pulsar-avisos";       // {perfil: teléfono}: lo que este dispositivo activó
   const CACHE = "pulsar-datos-v1";
   const WORKFLOW = "pulsar.yml";
   const POLL_MS = 3000;
@@ -30,6 +31,10 @@
     'stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const REFRESH = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3.5v3.7h-3.7" ' +
     'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+  const BELL = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3a4.5 4.5 0 0 0-4.5 4.5c0 4-1.6 5-1.6 5.9h12.2' +
+    'c0-.9-1.6-1.9-1.6-5.9A4.5 4.5 0 0 0 10 3zM8.3 16.2a1.8 1.8 0 0 0 3.4 0" fill="none" stroke="currentColor" ' +
+    'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
   let config = null;
   let token = "";
@@ -595,6 +600,7 @@
         <button type="button" class="primary" data-action="sync">${REFRESH}<span>Actualizar</span></button>
         <button type="button" data-action="races">Carreras</button>
         <button type="button" data-action="hevy" title="Tu gimnasio anotado en Hevy">Hevy</button>
+        <button type="button" class="bell" data-action="notices">${BELL}<span>Avisos</span></button>
         <div class="menu">
           <button type="button" class="icon" data-action="menu" aria-haspopup="menu" aria-expanded="false"
             aria-label="Más opciones">⋯</button>
@@ -608,6 +614,7 @@
         </div>
       </div>`;
     setBusy(Boolean(task));
+    paintBell();
   }
 
   function profileNotice(profile) {
@@ -701,7 +708,7 @@
   }
 
   function pickProfile() {
-    const fromHash = decodeURIComponent((location.hash.match(/^#p=(.+)$/) || [])[1] || "");
+    const fromHash = decodeURIComponent((location.hash.match(/^#p=([^&]+)/) || [])[1] || "");
     const wanted = [fromHash, currentId, local.get(KEY_ACTIVE), index?.activo];
     for (const id of wanted) if (id && profileById(id)) return id;
     return index?.perfiles?.[0]?.id || null;
@@ -759,6 +766,7 @@
     const id = pickProfile();
     if (!id) return renderNoProfiles();
     await openProfile(id);
+    checkNotices();
   }
 
   // Recién instalado: el servidor todavía está preparando los datos por primera vez.
@@ -831,7 +839,7 @@
 
   function setBusy(on) {
     $$("[data-action=sync]").forEach(b => { b.disabled = on; b.classList.toggle("is-busy", on); });
-    $$("[data-action=races], [data-action=rename], [data-action=delete], [data-action=sync-all], [data-action=hevy], [data-action=hevy-send]")
+    $$("[data-action=races], [data-action=rename], [data-action=delete], [data-action=sync-all], [data-action=hevy], [data-action=hevy-send], [data-action=notices]")
       .forEach(b => { b.disabled = on; });
   }
 
@@ -1076,6 +1084,26 @@
         <p class="form-error" role="alert" hidden></p>
         <div class="form-actions"><button type="button" data-close>Listo</button></div>
       </dialog>
+      <dialog id="dlg-notices" class="dlg" aria-labelledby="dlg-notices-title">
+        <form data-notices novalidate>
+          <h2 id="dlg-notices-title">Avisos en este dispositivo</h2>
+          <p class="muted">Del perfil <b data-notices-who></b>. Llegan entre las 8:00 y las 22:00, pocos y sin tus datos
+          de salud a la vista.</p>
+          <p class="hint" data-notices-cannot hidden></p>
+          <div data-notices-can>
+            <label class="check-row"><input type="checkbox" name="semana"><span><b>Tu semana está lista</b>
+              <small>El domingo en la tarde: qué mejoró, qué faltó y un consejo.</small></span></label>
+            <label class="check-row"><input type="checkbox" name="cuerpo"><span><b>Algo cambió en tu cuerpo</b>
+              <small>Solo si varias señales del reloj se salen de lo tuyo a la vez.</small></span></label>
+            <label class="check-row"><input type="checkbox" name="sesion"><span><b>Garmin te pide iniciar sesión</b>
+              <small>Para que no te quedes sin datos nuevos.</small></span></label>
+          </div>
+          <p class="form-error" role="alert" hidden></p>
+          <div class="form-actions"><button type="button" class="danger-soft" data-notices-off hidden><span
+              class="label">Apagar</span></button><button type="button" data-close>Cerrar</button>
+            <button type="submit" class="primary"><span class="label">Activar avisos</span></button></div>
+        </form>
+      </dialog>
       <dialog id="dlg-disconnect" class="dlg" aria-labelledby="dlg-disconnect-title">
         <form data-disconnect>
           <h2 id="dlg-disconnect-title">¿Desconectar este dispositivo?</h2>
@@ -1104,6 +1132,8 @@
     $("form[data-hevy-key]").addEventListener("submit", submitHevyKey);
     $("form[data-hevy-file]").addEventListener("submit", submitHevyFile);
     $$("[data-hevy-off]").forEach(b => b.addEventListener("click", () => hevyOff(b)));
+    $("form[data-notices]").addEventListener("submit", submitNotices);
+    $("[data-notices-off]").addEventListener("click", noticesOff);
     $("form[data-disconnect]").addEventListener("submit", disconnect);
     if (globalWired) return;  // los manejadores de la página entera se registran una sola vez
     globalWired = true;
@@ -1129,16 +1159,23 @@
       else if (action === "races") openRaces();
       else if (action === "hevy") openHevy();
       else if (action === "hevy-send") sendToHevy(target);
+      else if (action === "notices") openNotices();
       else if (action === "rename") openRename();
       else if (action === "delete") $("#dlg-delete").showModal();
       else if (action === "disconnect") $("#dlg-disconnect").showModal();
     });
     document.addEventListener("keydown", event => { if (event.key === "Escape") closeMenu(); });
+    document.addEventListener("submit", event => {
+      if (!event.target.matches("[data-wp-form]")) return;
+      event.preventDefault();
+      saveWeekPlan(event.target);
+    });
   }
 
   async function disconnect(event) {
     event.preventDefault();
-    for (const key of [KEY_TOKEN, KEY_TASK, KEY_ACTIVE, KEY_HOME, KEY_PUBLIC]) local.del(key);
+    pushSubscription().then(s => s?.unsubscribe()).catch(() => {});  // el servidor lo nota y lo olvida
+    for (const key of [KEY_TOKEN, KEY_TASK, KEY_ACTIVE, KEY_HOME, KEY_PUBLIC, KEY_NOTICES]) local.del(key);
     home = null;
     homeChecked = false;
     publicKey = null;
@@ -1528,6 +1565,188 @@
     await hevyDone(result);
   }
 
+  // ------------------------------------------------- tu semana de gimnasio
+  const editingPlan = () => Boolean($("[data-wp-form]:not([hidden])"));
+
+  async function saveWeekPlan(form) {
+    const error = $(".wp-error", form), submit = $("button[type=submit]", form);
+    const dias = Object.fromEntries($$("[data-wp-day]", form).map(s => [s.dataset.wpDay, s.value]));
+    showError(error, "");
+    busy(submit, true, "Guardando, tarda un minuto…");
+    const result = await runTask("plan-semana", {perfil: currentId, datos: {dias}, label: "Guardando tu semana…"});
+    busy(submit, false);
+    if (!result) return;
+    if (result.estado === "listo") toast(result.mensaje || "Plan guardado", 5000);
+    else showError(error, result.mensaje || "No se pudo guardar.");
+  }
+
+  // ------------------------------------------------- avisos en el teléfono
+  // Este dispositivo se suscribe al servicio de avisos de su sistema (el de Apple, en el iPhone) y le pasa la
+  // dirección, cifrada, al servidor de Pulsar. El servidor la guarda en su almacén y en perfiles.json deja solo una
+  // huella: con ella la página sabe si los avisos siguen activos aquí.
+  let pushId = "";  // la huella de este dispositivo ("" si no está suscrito)
+
+  const canPush = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+
+  async function pushRegistration() {
+    if (!canPush()) return null;
+    return Promise.race([navigator.serviceWorker.ready, sleep(8000).then(() => null)]);
+  }
+
+  async function pushSubscription() {
+    return (await (await pushRegistration())?.pushManager.getSubscription()) || null;
+  }
+
+  async function readPushId() {
+    let subscription = null;
+    try { subscription = await pushSubscription(); } catch (e) { /* sin avisos */ }
+    if (!subscription) return (pushId = "");
+    const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(subscription.endpoint)));
+    return (pushId = Array.from(hash, b => b.toString(16).padStart(2, "0")).join("").slice(0, 16));
+  }
+
+  const myNotices = () => (pushId && (profileById(currentId)?.avisos || []).find(d => d.id === pushId)) || null;
+  const remembered = () => { try { return JSON.parse(local.get(KEY_NOTICES) || "{}"); } catch (e) { return {}; } };
+
+  function rememberNotices(on) {
+    const all = remembered();
+    if (on) all[currentId] = true; else delete all[currentId];
+    local.set(KEY_NOTICES, JSON.stringify(all));
+  }
+
+  function paintBell() {
+    const bell = $("[data-action=notices]");
+    if (!bell) return;
+    const on = Boolean(myNotices());
+    bell.classList.toggle("is-on", on);
+    bell.setAttribute("aria-label", on ? "Avisos: activados en este dispositivo" : "Avisos: sin activar en este dispositivo");
+  }
+
+  // Después de traer los perfiles: ¿siguen activos los avisos que activaste aquí?
+  async function checkNotices() {
+    await readPushId();
+    paintBell();
+    if (!remembered()[currentId] || myNotices() || task) return;
+    rememberNotices(false);
+    toast("Los avisos dejaron de llegar a este dispositivo. Toca «Avisos» para activarlos de nuevo.", 9000);
+  }
+
+  function noticesProblem() {
+    if (!canPush()) {
+      return isIOS && !standalone
+        ? "Los avisos llegan solo a la app del inicio. Abre Pulsar desde su ícono o, si no lo tienes, toca Compartir y «Agregar a inicio»."
+        : isIOS ? "Tu iPhone necesita iOS 16.4 o más nuevo para recibir avisos." : "Este navegador no puede recibir avisos.";
+    }
+    if (Notification.permission === "denied") {
+      return isIOS ? "Los avisos de Pulsar están bloqueados. Actívalos en Ajustes → Notificaciones → Pulsar y vuelve a abrir la app."
+        : "Los avisos de Pulsar están bloqueados en este navegador. Actívalos en los permisos del sitio y recarga la página.";
+    }
+    if (!index?.avisos) return "Toca «Actualizar» una vez para terminar de preparar los avisos y vuelve aquí.";
+    return "";
+  }
+
+  async function openNotices() {
+    const dialog = $("#dlg-notices"), form = $("form[data-notices]");
+    const paint = () => {
+      const mine = myNotices(), problem = noticesProblem();
+      $("[data-notices-who]", dialog).textContent = profileById(currentId)?.name || "";
+      $("[data-notices-cannot]", dialog).textContent = problem;
+      $("[data-notices-cannot]", dialog).hidden = !problem;
+      $("[data-notices-can]", dialog).hidden = Boolean(problem);
+      $("button[type=submit]", form).hidden = Boolean(problem);
+      $("button[type=submit] .label", form).textContent = mine ? "Guardar" : "Activar avisos";
+      $("[data-notices-off]", dialog).hidden = !mine;
+      $$("input[type=checkbox]", form).forEach(box => { box.checked = mine ? mine.tipos.includes(box.name) : true; });
+    };
+    showError($(".form-error", form), "");
+    paint();
+    dialog.showModal();
+    await readPushId();
+    if (dialog.open) paint();
+  }
+
+  async function submitNotices(event) {
+    event.preventDefault();
+    const form = event.currentTarget, error = $(".form-error", form), submit = $("button[type=submit]", form);
+    const tipos = $$("input[type=checkbox]", form).filter(box => box.checked).map(box => box.name);
+    if (!tipos.length) return showError(error, "Elige al menos uno. Para no recibir ninguno, toca «Apagar».");
+    showError(error, "");
+    const first = !myNotices();
+    busy(submit, true, first ? "Activando…" : "Guardando…");
+    let equipo;
+    try {
+      // el permiso se pide primero: el iPhone solo deja pedirlo como respuesta directa a un toque
+      if (await Notification.requestPermission() !== "granted") throw new Error("Sin tu permiso no se pueden mandar avisos.");
+      const registration = await pushRegistration();
+      if (!registration) throw new Error("Pulsar todavía se está guardando en este dispositivo. Cierra la app, ábrela y vuelve a intentar.");
+      const key = Uint8Array.from(atob(index.avisos.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+      let subscription = await registration.pushManager.getSubscription();
+      const used = subscription?.options?.applicationServerKey;
+      if (used && b64uLong(new Uint8Array(used)) !== index.avisos) {  // de otro repositorio de Pulsar
+        await subscription.unsubscribe();
+        subscription = null;
+      }
+      subscription = subscription || await registration.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: key});
+      equipo = subscription.toJSON();
+      await readPushId();
+    } catch (e) {
+      busy(submit, false);
+      return showError(error, /^(Sin tu permiso|Pulsar todavía)/.test(e.message || "") ? e.message
+        : "Este dispositivo no dejó activar los avisos. Cierra Pulsar, ábrelo y vuelve a intentar.");
+    }
+    const result = await runTask("avisos", {perfil: currentId, datos: {equipo, tipos},
+      label: first ? "Activando los avisos…" : "Guardando los avisos…"});
+    busy(submit, false);
+    noticesDone(result, true);
+  }
+
+  async function noticesOff(event) {
+    const button = event.currentTarget;
+    busy(button, true, "Apagando…");
+    const result = await runTask("avisos", {perfil: currentId, datos: {quitar: pushId}, label: "Apagando los avisos…"});
+    busy(button, false);
+    noticesDone(result, false);
+  }
+
+  function noticesDone(result, on) {
+    if (!result) return;
+    if (result.estado !== "listo") return showError($("#dlg-notices .form-error"), result.mensaje || "No se pudo.");
+    rememberNotices(on);
+    paintBell();
+    $("#dlg-notices").close();
+    toast(result.mensaje || "Listo", 7000);
+  }
+
+  // Tocaste un aviso (sw.js lo dejó anotado): se traen los datos nuevos y se muestra justo eso.
+  const SEE = {semana: ".week-card", cuerpo: ".odd"};
+  let seeing = false;
+  async function seeNotice() {
+    if (seeing) return;
+    seeing = true;
+    try { await showNotice(); } finally { seeing = false; }
+  }
+
+  async function showNotice() {
+    let wanted = null;
+    try {
+      const cache = await caches.open(CACHE);
+      wanted = await (await cache.match("./__pulsar/ver"))?.json();
+      await cache.delete("./__pulsar/ver");
+    } catch (e) { return; }
+    if (!wanted || Date.now() - wanted.hora > 5 * 60 * 1000 || !index || !token) return;
+    if (document.querySelector("dialog[open]") || editingPlan()) return;
+    if (profileById(wanted.perfil) && wanted.perfil !== currentId) {
+      history.replaceState(null, "", `#p=${encodeURIComponent(wanted.perfil)}`);
+      currentId = wanted.perfil;
+      shownVersion[currentId] = null;
+    }
+    if (!task) await refreshIndex();
+    if (wanted.ver === "sesion") {
+      if (profileById(currentId)?.message && !task) openLogin({relogin: true});
+    } else if (SEE[wanted.ver]) charts?.goTo?.(SEE[wanted.ver]);
+  }
+  navigator.serviceWorker?.addEventListener("message", event => { if (event.data?.pulsar === "ver") seeNotice(); });
+
   // ----------------------------------------------------------------- inicio
   // El repositorio de este dispositivo. Los que se conectaron antes de que existiera esta opción usan el de
   // quien publicó la página (config.json).
@@ -1566,6 +1785,7 @@
       root.innerHTML = '<div class="boot"><div class="spinner" aria-hidden="true"></div></div>';
     }
     await refreshIndex();
+    seeNotice();
     if (local.get(KEY_TASK) && !task) resumeTask();
   }
 
@@ -1582,7 +1802,7 @@
   const KEY_RELOAD = "pulsar-recarga";
 
   function reloadFor(build) {
-    if (!BUILD || !build || build === BUILD || task || document.querySelector("dialog[open]")) return false;
+    if (!BUILD || !build || build === BUILD || task || editingPlan() || document.querySelector("dialog[open]")) return false;
     try {
       if (sessionStorage.getItem(KEY_RELOAD) === build) return false;  // ya se intentó: nunca recargar en bucle
       sessionStorage.setItem(KEY_RELOAD, build);
@@ -1606,7 +1826,8 @@
       lastBuildCheck = Date.now();
       if (await newVersion()) return;
     }
-    if (!token || task) return;
+    if (!token || task || editingPlan()) return;
+    seeNotice();
     if (Date.now() - lastCheck > 5 * 60 * 1000) { lastCheck = Date.now(); refreshIndex(); }
   });
 
