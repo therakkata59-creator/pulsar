@@ -496,6 +496,37 @@ def group_sets(workouts: Iterable[GymWorkout], start: date, end: date) -> dict[s
     return dict(out)
 
 
+# Los grupos que juntan varios músculos grandes, con su nombre: para lo que los estudios miden en un solo músculo.
+MUSCLE_LABELS = {"lats": "dorsales", "upper_back": "espalda alta", "traps": "trapecios", "lower_back": "zona lumbar",
+                 "abductors": "abductores"}
+
+
+def muscle_label(muscle: str) -> str:
+    return MUSCLE_LABELS.get(muscle) or GROUP_LABELS[group_of(muscle)].lower()
+
+
+def session_sets(w: GymWorkout) -> dict[str, float]:
+    """Series duras de una sesión por músculo de Hevy (sin juntarlos en grupos): 1 al principal y ½ a cada secundario."""
+    out: dict[str, float] = defaultdict(float)
+    for s in w.sets:
+        if s.hard:
+            out[s.muscle] += 1.0
+            for other in {*s.secondary} - {s.muscle, "cardio"}:
+                out[other] += 0.5
+    return {m: v for m, v in out.items() if group_of(m) != "otros"}
+
+
+def usual_session_sets(workouts: Iterable[GymWorkout], start: date, end: date) -> dict[str, float]:
+    """Músculo -> las series que suele llevar en una sesión, entre las que lo entrenan como principal (la mediana)."""
+    seen: dict[str, list[float]] = defaultdict(list)
+    for w in _between(workouts, start, end):
+        main = {s.muscle for s in w.sets if s.hard}
+        for muscle, value in session_sets(w).items():
+            if muscle in main:
+                seen[muscle].append(value)
+    return {muscle: float(median(values)) for muscle, values in seen.items()}
+
+
 def _weeks(workouts: Sequence[GymWorkout], today: date, days: int) -> tuple[date, float]:
     """(desde, semanas) para promediar por semana: las últimas ``days`` o, si usas Hevy hace menos, desde entonces."""
     start = today - timedelta(days=days - 1)

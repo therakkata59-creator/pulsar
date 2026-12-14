@@ -13,12 +13,12 @@ De cada músculo se miran dos cosas, con las series duras que anotas en Hevy (1 
   práctica, no una prohibición.
 
 En cuántos días se reparten las series importa poco para crecer (Schoenfeld y cols., 2019), pero pasadas unas 11 en
-una misma sesión las siguientes casi no suman (Remmert y cols., 2026): por eso no conviene dejarlas todas para un día.
+una misma sesión las siguientes suman muy poco (Remmert y cols., 2026): por eso no conviene dejarlas todas para un día.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 
@@ -31,7 +31,7 @@ MAIN = ("pecho", "espalda", "hombros", "biceps", "triceps", "cuadriceps", "isqui
 DIRECT, PARTIAL = 2, 3.0  # desde cuántas series una sesión cuenta como entrenar ese músculo: directas o sumando las ½
 REST_DAYS, REST_FAILURE = 2, 3  # días hasta volver a entrenarlo; el segundo, si terminó casi todo al fallo
 MIN_FAILURE = 3  # series al fallo desde las que ese músculo descansa un día más
-SESSION_MAX = 11.0  # series de un músculo en una sesión desde las que las siguientes casi no suman (Remmert, 2026)
+SESSION_MAX = 11.0  # series de un músculo en una sesión desde las que las siguientes suman muy poco (Remmert, 2026)
 PAUSE_DAYS = 14  # sin gimnasio desde hace tanto, ningún músculo viene cansado ni hay semana que completar
 TOP = 3  # los que se nombran primero
 EASY = "Hoy tu cuerpo pide ir suave: si entrenas, haz menos series, o déjalo para mañana."  # si amaneciste mal o cargado
@@ -140,13 +140,19 @@ class Fit:
 
     good: tuple[str, ...]  # los que conviene entrenar
     waiting: tuple[str, ...]  # los que todavía se recuperan
-    heavy: tuple[tuple[str, float], ...]  # los que pasan de unas 11 series en esa sesión
+    heavy: tuple[tuple[str, float], ...]  # (músculo de Hevy, series) de los que pasan de unas 11 en esa sesión
 
 
-def fit(found: Advice | None, sets: Iterable[tuple[str, float]]) -> Fit:
-    """``sets``: (músculo, series duras) de la rutina."""
+def heavy(sets: Mapping[str, float]) -> tuple[tuple[str, float], ...]:
+    """Los músculos que pasan de unas 11 series en una sesión. Por músculo y no por grupo: 15 series de espalda pueden ser
+    8 de dorsales y 7 de espalda alta, y eso no es demasiado para ninguno."""
+    return tuple(sorted(((m, v) for m, v in sets.items() if v > SESSION_MAX + 0.5), key=lambda mv: -mv[1]))
+
+
+def fit(found: Advice | None, sets: Iterable[tuple[str, float]], session: Mapping[str, float] | None = None) -> Fit:
+    """``sets``: (grupo, series duras) de la rutina; ``session``: lo mismo por músculo de Hevy."""
     trained = [(key, value) for key, value in sets if key in MAIN and value >= DIRECT]
     state = {m.key: m.state for m in found.muscles} if found and not found.pause else {}
     return Fit(tuple(k for k, _ in trained if state.get(k) == "conviene"),
                tuple(k for k, _ in trained if state.get(k) == "espera"),
-               tuple((k, v) for k, v in trained if v > SESSION_MAX + 0.5))
+               heavy(session or {}))
