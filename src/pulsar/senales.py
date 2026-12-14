@@ -34,13 +34,15 @@ SPREAD = 1.4826  # de desviación mediana a desviación estándar
 SIGNALS = (
     ("resting_hr", "Pulso en reposo", "lpm", 0, 1, 1.5),
     ("hrv", "VFC de anoche", "ms", 0, -1, 3.0),
-    ("respiration", "Respiración", "por min", 0, 1, 0.75),  # Garmin la redondea: 1 más por minuto todavía es normal
+    ("breath", "Respiración de noche", "por min", 1, 1, 0.6),
+    ("respiration", "Respiración", "por min", 0, 1, 0.75),  # la del día, solo si falta la de noche. Viene redondeada: 1 más es normal
     ("stress", "Estrés del día", "de 100", 0, 1, 3.0),
     ("skin_temp", "Temperatura de la piel", "°C", 1, 1, 0.25),  # ya viene como diferencia con tu nivel de siempre
 )
 IN_WORDS = {"resting_hr": "tu pulso en reposo subió", "hrv": "tu VFC bajó", "respiration": "respiras más rápido",
+            "breath": "respiraste más rápido de noche",
             "stress": "tu estrés subió", "skin_temp": "tu piel estuvo más caliente de noche"}
-FEMININE = frozenset({"hrv", "respiration", "skin_temp"})
+FEMININE = frozenset({"hrv", "respiration", "breath", "skin_temp"})
 
 
 @dataclass(frozen=True)
@@ -111,7 +113,7 @@ def check(a: Analysis, day: date) -> Check | None:
     for key, label, unit, decimals, bad, floor in SIGNALS:
         value = getattr(today, key)
         usual = [v for w in previous if (v := getattr(w, key)) is not None]
-        if value is None or len(usual) < MIN_DAYS:
+        if value is None or len(usual) < MIN_DAYS or (key == "respiration" and any(s.key == "breath" for s in signals)):
             continue
         middle = median(usual)
         spread = max(median(abs(v - middle) for v in usual) * SPREAD, floor)

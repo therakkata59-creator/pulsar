@@ -404,8 +404,9 @@ def _recovery(rec: insights.Recovery, d: Day, night: dict[str, senales.Signal] |
         parts.append(f"sueño {_hours(rec.sleep_h)}")
         if rec.sleep_week_h is not None:
             parts.append(f"{_hours(rec.sleep_week_h)} de promedio en 7 días")
-    if "skin_temp" in night:
-        parts.append(f"temperatura de la piel {night['skin_temp'].text(night['skin_temp'].value)} °C")
+    for key, name, unit in (("breath", "respiración de noche", ""), ("skin_temp", "temperatura de la piel", " °C")):
+        if key in night and night[key].beyond:  # lo normal está en Recuperación: aquí, solo si se salió de lo tuyo
+            parts.append(f"{name} {night[key].text(night[key].value)}{unit} ({night[key].state.lower()})")
     figures = " · ".join(parts)
     if rec.day != d.date:
         figures += f" · datos del {fmt_short(rec.day, d.date)}"

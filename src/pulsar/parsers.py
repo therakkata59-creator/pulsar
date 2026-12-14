@@ -423,6 +423,20 @@ def skin_temp(payload: Any) -> float | None:
     return float(value) + 0.0  # Garmin a veces manda −0,0
 
 
+BREATHS = (5.0, 40.0)  # respiraciones por minuto creíbles
+
+
+def sleep_respiration(payload: Any) -> float | None:
+    """Respiraciones por minuto mientras dormías, con decimales. None si el reloj no las mide."""
+    sleep = _first_item({"sleep": payload if isinstance(payload, list) else [payload]}, "sleep")
+    if not sleep:
+        return None
+    value = pick(_sleep_values(sleep), "respiration", "averageRespirationValue")
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not BREATHS[0] <= value <= BREATHS[1]:
+        return None
+    return float(value)
+
+
 def parse_daily(day: str, items_by_kind: dict[str, list[Any]]) -> dict[str, Any]:
     """Combina todo lo que Garmin dio para un día en una fila de ``daily``."""
     row: dict[str, Any] = dict.fromkeys(DAILY_COLUMNS)

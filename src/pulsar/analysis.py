@@ -81,9 +81,10 @@ class Wellness:
     sleep_need_h: float | None = None  # lo que Garmin estima que necesitabas dormir esa noche
     bed_h: float | None = None  # a qué hora te dormiste, contada desde la medianoche (−0,5 = 23:30)
     wake_h: float | None = None  # a qué hora despertaste, contada desde la misma medianoche
-    respiration: float | None = None  # respiraciones por minuto, despierto
+    respiration: float | None = None  # respiraciones por minuto, despierto (Garmin lo redondea)
     stress: float | None = None  # estrés promedio del día, de 0 a 100
     skin_temp: float | None = None  # temperatura de la piel de noche: °C sobre o bajo tu nivel de siempre (algunos relojes)
+    breath: float | None = None  # respiraciones por minuto mientras dormías
 
 
 @dataclass(frozen=True)
@@ -231,8 +232,9 @@ BEST_EFFORTS = (("fastest_1k_s", 1000.0), ("fastest_mile_s", 1609.344), ("fastes
 
 
 def _wellness(conn: sqlite3.Connection) -> dict[str, Wellness]:
-    # el sueño que necesitabas, tus horas y la temperatura de la piel salen de la respuesta original de Garmin
-    targets = {r["date"]: (*parsers.sleep_target(payload), parsers.wake_time(payload), parsers.skin_temp(payload))
+    # el sueño que necesitabas, tus horas, la temperatura de la piel y tu respiración dormido salen de la respuesta original
+    targets = {r["date"]: (*parsers.sleep_target(payload), parsers.wake_time(payload), parsers.skin_temp(payload),
+                           parsers.sleep_respiration(payload))
                for r in conn.execute("SELECT date, payload FROM raw_daily WHERE kind = 'sleep'")
                for payload in (json.loads(r["payload"]),)}
     out: dict[str, Wellness] = {}
@@ -241,13 +243,14 @@ def _wellness(conn: sqlite3.Connection) -> dict[str, Wellness]:
                   sleep_s, sleep_score, respiration_avg, stress_avg FROM daily ORDER BY date"""
     ):
         sleep = _float(r["sleep_s"])
-        need, bed, wake, temp = targets.get(r["date"], (None, None, None, None))
+        need, bed, wake, temp, breath = targets.get(r["date"], (None,) * 5)
         out[r["date"]] = Wellness(
             resting_hr=_float(r["resting_hr"]), hrv=_float(r["hrv_last_night"]), hrv_week=_float(r["hrv_weekly_avg"]),
             hrv_low=_float(r["hrv_baseline_low"]), hrv_high=_float(r["hrv_baseline_high"]),
             hrv_status=r["hrv_status"], sleep_h=sleep / 3600 if sleep else None, sleep_score=_float(r["sleep_score"]),
             sleep_need_h=need if sleep else None, bed_h=bed if sleep else None, wake_h=wake if sleep else None,
             respiration=_float(r["respiration_avg"]) or None, stress=_float(r["stress_avg"]), skin_temp=temp,
+            breath=breath,
         )
     return out
 

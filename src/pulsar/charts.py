@@ -448,18 +448,19 @@ def _resting(a: Analysis, xs: list[str]) -> Chart | None:
     )
 
 
-TEMP_DAYS = 30  # si el reloj lleva este tiempo sin medirla, la temperatura deja de mostrarse
+NIGHT_DAYS = 30  # si el reloj lleva este tiempo sin medir algo, deja de mostrarse
+NIGHTLY = {"breath": "resp", "skin_temp": "temp"}  # lo que solo miden algunos relojes -> su columna en ``day_payload``
 
 
-def records_temperature(a: Analysis) -> bool:
-    """Tu reloj mide la temperatura de la piel: hay una semana de noches con dato y alguna es reciente."""
-    nights = [day for day, w in a.wellness.items() if w.skin_temp is not None]
-    return len(nights) >= 7 and max(nights) >= (a.today.date - timedelta(days=TEMP_DAYS)).isoformat()
+def records(a: Analysis, key: str) -> bool:
+    """Tu reloj mide esto de noche: hay una semana de noches con dato y alguna es reciente."""
+    nights = [day for day, w in a.wellness.items() if getattr(w, key) is not None]
+    return len(nights) >= 7 and max(nights) >= (a.today.date - timedelta(days=NIGHT_DAYS)).isoformat()
 
 
-def _temperatures(a: Analysis, xs: Sequence[str]) -> tuple[list[float | None], list[float | None]]:
-    """La temperatura de cada noche y su promedio de 7 días (con 3 noches o más)."""
-    nightly = [w.skin_temp if (w := a.wellness.get(x)) else None for x in xs]
+def _nights(a: Analysis, xs: Sequence[str], key: str) -> tuple[list[float | None], list[float | None]]:
+    """El valor de cada noche y su promedio de 7 días (con 3 noches o más)."""
+    nightly = [getattr(w, key) if (w := a.wellness.get(x)) else None for x in xs]
     week = []
     for i in range(len(nightly)):
         last = [v for v in nightly[max(0, i - 6):i + 1] if v is not None]
@@ -467,25 +468,44 @@ def _temperatures(a: Analysis, xs: Sequence[str]) -> tuple[list[float | None], l
     return clean(nightly, 1), clean(week, 2)
 
 
-def _temperature(a: Analysis, xs: list[str]) -> Chart | None:
-    if not records_temperature(a):
+def _night_chart(a: Analysis, xs: list[str], key: str, *, title: str, sub: str, info: str, color: str, unit: str,
+                 tick: str = "", signed: bool = False) -> Chart | None:
+    """Cada noche, su promedio de 7 días y la franja de lo normal en ti. Nada si tu reloj no lo mide."""
+    if not records(a, key):
         return None
-    nightly, week = _temperatures(a, xs)
-    usual = [senales.night(a, date.fromisoformat(x)).get("skin_temp") for x in xs]
+    nightly, week = _nights(a, xs, key)
+    usual = [senales.night(a, date.fromisoformat(x)).get(key) for x in xs]
     band_x, band_y = _band(xs, [s.low if s else None for s in usual], [s.high if s else None for s in usual], 2)
-    layout = _layout(170, y={"rangemode": "normal", "ticksuffix": "°", "zeroline": True, "zerolinecolor": "@axis"})
+    layout = _layout(170, y={"rangemode": "normal", "ticksuffix": tick, "zeroline": signed, "zerolinecolor": "@axis"})
+    name = NIGHTLY[key]
     return Chart(
-        "c-temp", "Temperatura de la piel", "En °C, de noche. El 0 es tu nivel de siempre y la franja, lo normal en ti",
-        "Tu reloj mide la temperatura de tu piel mientras duermes y Garmin la compara con la tuya de siempre: +0,5 es medio "
-        "grado más que lo habitual. No es la temperatura de tu cuerpo ni sirve para saber si tienes fiebre. Cambia con el "
-        "calor de la pieza, la ropa de cama, un entrenamiento tarde, el alcohol o el ciclo menstrual; a veces sube cuando te "
-        "estás enfermando. Una noche suelta no dice mucho: fíjate si se mantiene o si coincide con otras señales.",
+        f"c-{name}", title, sub, info,
         [{"type": "scatter", "x": band_x, "y": band_y, "name": "Lo normal en ti", "mode": "lines", "fill": "toself",
-          "fillcolor": "@atl@0.14", "line": {"width": 0, "color": "@atl@0"}, "connectgaps": False},
-         _line(xs, week, "Promedio 7 días", "@atl", width=2.25), _dots(xs, nightly, "Anoche", "@muted", size=5)], layout,
-        [item("7 días", "tempw", "@atl", d=1, s=True, u=" °C", trace=1),
-         item("Anoche", "temp", "@muted", d=1, s=True, u=" °C", mark="dot", trace=2)],
+          "fillcolor": f"{color}@0.14", "line": {"width": 0, "color": f"{color}@0"}, "connectgaps": False},
+         _line(xs, week, "Promedio 7 días", color, width=2.25), _dots(xs, nightly, "Anoche", "@muted", size=5)], layout,
+        [item("7 días", f"{name}w", color, d=1, s=signed, u=unit, trace=1),
+         item("Anoche", name, "@muted", d=1, s=signed, u=unit, mark="dot", trace=2)],
     )
+
+
+def _respiration(a: Analysis, xs: list[str]) -> Chart | None:
+    return _night_chart(
+        a, xs, "breath", title="Respiración de noche", sub="Veces por minuto, dormido. La franja es lo normal en ti",
+        info="Cuántas veces respiras por minuto mientras duermes. En adultos sanos suele ir de 12 a 19 (Natarajan y cols., "
+             "2021). Casi no cambia de una noche a otra, así que un aumento se nota: suele subir cuando te estás enfermando, "
+             "con fiebre o en altura. Más baja no es mejor ni peor: lo que importa es si se aleja de lo tuyo.",
+        color="@ctl", unit=" por min")
+
+
+def _temperature(a: Analysis, xs: list[str]) -> Chart | None:
+    return _night_chart(
+        a, xs, "skin_temp", title="Temperatura de la piel",
+        sub="En °C, de noche. El 0 es tu nivel de siempre y la franja, lo normal en ti",
+        info="Tu reloj mide la temperatura de tu piel mientras duermes y Garmin la compara con la tuya de siempre: +0,5 es medio "
+             "grado más que lo habitual. No es la temperatura de tu cuerpo ni sirve para saber si tienes fiebre. Cambia con el "
+             "calor de la pieza, la ropa de cama, un entrenamiento tarde, el alcohol o el ciclo menstrual; a veces sube cuando te "
+             "estás enfermando. Una noche suelta no dice mucho: fíjate si se mantiene o si coincide con otras señales.",
+        color="@atl", unit=" °C", tick="°", signed=True)
 
 
 def _sleep(a: Analysis, xs: list[str]) -> Chart | None:
@@ -653,7 +673,8 @@ def charts(a: Analysis) -> list[Chart]:
     weeks = weekly(a)
     built = [
         _fitness(a, xs), _freshness(a, days), _strips(a, xs), _daily_load(a, xs), _trend(a, days), _level(a, xs),
-        _hrv(a, xs), _resting(a, xs), _sleep(a, xs), _temperature(a, xs), _volume(a, weeks), _zones(a, weeks), _sets(a, weeks),
+        _hrv(a, xs), _resting(a, xs), _sleep(a, xs), _respiration(a, xs), _temperature(a, xs),
+        _volume(a, weeks), _zones(a, weeks), _sets(a, weeks),
         _versus(a, xs, "c-cmp-atl", "atl", "garmin_acute", "Fatiga", "Garmin aguda", "@atl", ("ia", "iga")),
         _versus(a, xs, "c-cmp-ctl", "ctl", "garmin_chronic", "Fitness", "Garmin crónica", "@ctl", ("ic", "igc")),
         _versus(a, xs, "c-cmp-level", "level", "vo2max", "Nivel", "VO2max de Garmin", "@ctl", ("il", "igl")),
@@ -721,9 +742,10 @@ def day_payload(a: Analysis) -> dict[str, Any]:
     }
     beyond = [senales.night(a, d.date) for d in days]  # 1 o −1 si esa noche se salió de lo normal en ti
     columns["hrvx"] = [n["hrv"].beyond if "hrv" in n else None for n in beyond]
-    if records_temperature(a):  # sin temperatura, ni la columna: la página no la nombra
-        columns["temp"], columns["tempw"] = _temperatures(a, xs)
-        columns["tempx"] = [n["skin_temp"].beyond if "skin_temp" in n else None for n in beyond]
+    for key, name in NIGHTLY.items():
+        if records(a, key):  # si tu reloj no lo mide, ni la columna: la página no lo nombra
+            columns[name], columns[f"{name}w"] = _nights(a, xs, key)
+            columns[f"{name}x"] = [n[key].beyond if key in n else None for n in beyond]
     for keys, ours, garmin in ((("ia", "iga"), "atl", "garmin_acute"), (("ic", "igc"), "ctl", "garmin_chronic"),
                                (("il", "igl"), "level", "vo2max")):
         mine, theirs, _ = comparison(a, ours, garmin)

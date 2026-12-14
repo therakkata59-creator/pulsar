@@ -521,7 +521,7 @@ HRV_STATES = {"normal": ("Normal", 1), "alta": ("Sobre tu rango", 2), "desequili
 
 def _recovery(a: Analysis, cards: dict[str, str]) -> str:
     rec = insights.recovery(a)
-    blocks = [cards.get(name, "") for name in ("c-hrv", "c-rhr", "c-sleep", "c-temp")]
+    blocks = [cards.get(name, "") for name in ("c-hrv", "c-rhr", "c-sleep", "c-resp", "c-temp")]
     if rec is None and not any(blocks):
         return ""
     tiles = ""
@@ -539,13 +539,17 @@ def _recovery(a: Analysis, cards: dict[str, str]) -> str:
         week = (f"<p class='sub'>promedio 7 días: {fmt(rec.hrv_week, 0)} ms <span class='chip'>{_swatch(scale)}{_esc(state)}</span> "
                 f"{band}{when}</p>")
         last = f"<p class='sub'>{_state_chip(night['hrv'])} lo normal en ti: {night['hrv'].band}</p>" if "hrv" in night else ""
-        temp = ""
-        if charts.records_temperature(a) and (w := a.wellness[rec.day.isoformat()]).skin_temp is not None:
-            sub = f"{_state_chip(night['skin_temp'])} lo normal en ti: {night['skin_temp'].band}" if "skin_temp" in night else ""
-            temp = _tile("Temperatura de la piel", f"{fmt(w.skin_temp, 1, signed=True)} <small>°C</small>", f"<p class='sub'>{sub}</p>",
-                         spark=_spark([w.skin_temp if w else None for w in recent], zero=True),
-                         help_text="anoche, contra tu nivel de siempre")
-        tiles = f"<div class='kpis{'' if temp else ' three'}'>" + "".join([
+        some = []  # lo que solo miden algunos relojes: si anoche no lo midió, no aparece
+        for key, label, unit, about, signed in (
+                ("breath", "Respiración de noche", "por min", "veces que respiras, dormido", False),
+                ("skin_temp", "Temperatura de la piel", "°C", "anoche, contra tu nivel de siempre", True)):
+            value = getattr(a.wellness[rec.day.isoformat()], key)
+            if value is None or not charts.records(a, key):
+                continue
+            sub = f"<p class='sub'>{_state_chip(night[key])} lo normal en ti: {night[key].band}</p>" if key in night else ""
+            some.append(_tile(label, f"{fmt(value, 1, signed=signed)} <small>{unit}</small>", sub, help_text=about,
+                              spark=_spark([getattr(w, key) if w else None for w in recent], zero=signed)))
+        tiles = f"<div class='kpis{'' if len(some) == 1 else ' three'}'>" + "".join([
             _tile("VFC", f"{fmt(rec.hrv, 0)} <small>ms</small>", last + week,
                   spark=_spark([w.hrv if w else None for w in recent]), help_text="variabilidad del pulso, anoche"),
             _tile("Pulso en reposo", f"{fmt(rec.rhr, 0)} <small>lpm</small>", f"<p class='sub'>{rhr_sub}</p>",
@@ -554,7 +558,7 @@ def _recovery(a: Analysis, cards: dict[str, str]) -> str:
                   f"<p class='sub'>promedio 7 días {_hours(rec.sleep_week_h)}"
                   + (f" · puntaje {fmt(rec.sleep_score, 0)}" if rec.sleep_score is not None else "") + "</p>",
                   spark=_spark([w.sleep_h if w else None for w in recent]), help_text="anoche"),
-            temp,
+            *some,
         ]) + "</div>"
     return _group("Recuperación", "Cómo amanece tu cuerpo: lo mide el reloj mientras duermes. Si tu VFC cae bajo tu "
                   "rango normal, hoy conviene ir suave aunque tu carga diga lo contrario.",
@@ -1301,6 +1305,12 @@ def _studies(with_gym: bool = False) -> str:
          "https://pubmed.ncbi.nlm.nih.gov/25979105/"),
         ("Saner y cols. (2020). Dormir poco cinco noches seguidas y la fabricación de proteína muscular en hombres "
          "jóvenes. J Physiol 598:1523–1536.", "https://pubmed.ncbi.nlm.nih.gov/32078168/"),
+        ("Knowles y cols. (2018). Dormir poco y la fuerza muscular: revisión de 17 estudios. J Sci Med Sport 21:959–968.",
+         "https://pubmed.ncbi.nlm.nih.gov/29422383/"),
+        ("Le Meur y cols. (2013). VFC más alta en atletas sobrecargados por el entrenamiento. Med Sci Sports Exerc "
+         "45:2061–2071.", "https://pubmed.ncbi.nlm.nih.gov/24136138/"),
+        ("Natarajan y cols. (2021). La respiración de noche medida con relojes y la COVID-19. npj Digit Med 4:136.",
+         "https://pmc.ncbi.nlm.nih.gov/articles/PMC8443549/"),
         ("Windred y cols. (2023). La regularidad del sueño predice la mortalidad mejor que su duración. Sleep 47:zsad253.",
          "https://pmc.ncbi.nlm.nih.gov/articles/PMC10782501/"),
         ("Esmaeilpour y cols. (2024). Detección de infecciones respiratorias con relojes en 470 trabajadores de la salud. "
@@ -1363,13 +1373,14 @@ pero lo de siempre, no es un aviso: solo se guarda el «día ideal» para cuando
 de descanso aunque hayas dormido mal. Van separadas porque son dos cosas distintas, y el titular de arriba las junta. En
 promedio, una noche de poco sueño baja el rendimiento físico cerca de un 7,5%, con mucha diferencia entre estudios
 (Craven y cols., 2022).</p></section>
-<section><h3>VFC de anoche y temperatura</h3>
+<section><h3>VFC de anoche, respiración y temperatura</h3>
 <p>Hay dos rangos. El de Garmin es para tu promedio de 7 días. El de una noche lo calcula Pulsar con tus {senales.BASE_DAYS} noches
 anteriores y es más ancho, porque una noche suelta varía más. Una VFC alta suele ser descanso; pero en atletas con
 semanas de mucha carga también subió cuando ya estaban sobrecargados (Le Meur y cols., 2013), y por eso con carga alta no se
 toma como buena señal.</p>
-<p>La temperatura de la piel es la diferencia con tu nivel de siempre, según Garmin. No es la temperatura de tu cuerpo. Si
-tu reloj no la mide, no aparece en ninguna parte.</p></section>
+<p>La respiración es la de mientras duermes: casi no cambia de una noche a otra y suele subir al enfermarse (Natarajan y
+cols., 2021). La temperatura de la piel es la diferencia con tu nivel de siempre, según Garmin; no es la temperatura de tu
+cuerpo. Lo normal en ti se calcula igual que con la VFC. Si tu reloj no mide alguna, no aparece en ninguna parte.</p></section>
 <section><h3>Sueño que te falta</h3>
 <p>Cada noche Garmin estima cuánto necesitabas dormir. Pulsar le resta lo que dormiste y promedia las últimas
 {insights.SLEEP_WEEK} noches (con {insights.SLEEP_MIN_NIGHTS} o más con datos). Una noche larga compensa una corta
@@ -1494,7 +1505,8 @@ descansos de unos 3 minutos rindieron más que los de 1 (Schoenfeld y cols., 201
 
 
 def _tables(a: Analysis) -> str:
-    temp = charts.records_temperature(a)
+    some = [(key, label, signed) for key, label, signed in (("breath", "Respiración de noche", False),
+                                                            ("skin_temp", "Temperatura (°C)", True)) if charts.records(a, key)]
     day_rows = "".join(
         "<tr>"
         f"<td class='text'>{d.date.isoformat()}</td><td>{fmt(d.load, 0)}</td><td>{fmt(d.ctl)}</td>"
@@ -1502,8 +1514,8 @@ def _tables(a: Analysis) -> str:
         f"<td class='text'>{_esc(states.LABELS[d.fatigue])}</td><td>{fmt(d.trend, 2, signed=True)}</td>"
         f"<td>{fmt(d.level, 3)}</td><td>{fmt(w.hrv if w else None, 0)}</td><td>{fmt(w.resting_hr if w else None, 0)}</td>"
         f"<td>{fmt(w.sleep_h if w else None, 1)}</td>"
-        + (f"<td>{fmt(w.skin_temp if w else None, 1, signed=True)}</td>" if temp else "")
-        + f"<td>{fmt(d.garmin_acute, 0)}</td><td>{fmt(d.garmin_chronic, 0)}</td></tr>"
+        + "".join(f"<td>{fmt(getattr(w, key) if w else None, 1, signed=signed)}</td>" for key, _, signed in some) +
+        f"<td>{fmt(d.garmin_acute, 0)}</td><td>{fmt(d.garmin_chronic, 0)}</td></tr>"
         for d in reversed(a.days) for w in [a.wellness.get(d.date.isoformat())]
     )
     spikes = insights.spikes(a)
@@ -1521,7 +1533,7 @@ def _tables(a: Analysis) -> str:
 <h3>Por día</h3>
 <div class='table-wrap'><table><thead><tr><th class='text'>Fecha</th><th>Carga</th><th>Fitness</th><th>Fatiga</th>
 <th>Frescura</th><th class='text'>Fase</th><th class='text'>Fatiga</th><th>Tendencia</th><th>Nivel</th><th>VFC</th>
-<th>Reposo</th><th>Sueño (h)</th>{"<th>Temperatura (°C)</th>" if temp else ""}<th>Garmin aguda</th><th>Garmin crónica</th></tr></thead><tbody>{day_rows}</tbody></table></div>
+<th>Reposo</th><th>Sueño (h)</th>{"".join(f"<th>{label}</th>" for _, label, _ in some)}<th>Garmin aguda</th><th>Garmin crónica</th></tr></thead><tbody>{day_rows}</tbody></table></div>
 <h3>Por actividad</h3>
 <div class='table-wrap'><table><thead><tr><th class='text'>Fecha</th><th class='text'>Actividad</th>
 <th class='text'>Tipo</th><th>Min</th><th>Km</th><th>FC media</th><th>TRIMP</th><th>Garmin</th><th>Eficiencia</th>

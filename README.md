@@ -36,7 +36,7 @@ La app está ordenada en pestañas (abajo en el teléfono, arriba en el PC). Cad
 |---|---|
 | **Hoy** | Tu resumen, tu semana, tus números y los gráficos de tu forma física. |
 | **Gimnasio** | Tu próxima sesión, el mapa de tus músculos y tus series, con Hevy. Sin Hevy, tus sesiones de fuerza según el reloj. |
-| **Recuperación** | VFC, pulso en reposo, sueño, temperatura de la piel (si tu reloj la mide), el sueño que te falta, qué tan regulares son tus horarios y si algo cambió en tu cuerpo. |
+| **Recuperación** | VFC, pulso en reposo, sueño, respiración y temperatura de la piel (si tu reloj las mide), el sueño que te falta, qué tan regulares son tus horarios y si algo cambió en tu cuerpo. |
 | **Correr** (o **Cardio**, si casi no corres) | Tu semana, la intensidad y cómo vas al correr. |
 | **Más** | La comparación con Garmin, cómo se calcula todo, los datos en tablas y el tema claro u oscuro. |
 
@@ -210,6 +210,7 @@ grande: ahí puedes acercar con dos dedos y elegir el período.
 | **Variabilidad del pulso (VFC)** | Tu VFC de cada noche y tu rango normal. Si el promedio de 7 días cae bajo la franja, tu cuerpo pide calma. |
 | **Pulso en reposo** | Cada mañana. Varios latidos sobre lo normal suelen ser cansancio, estrés o un resfrío que viene. |
 | **Sueño** | Horas dormidas cada noche; la línea punteada es lo que Garmin estima que necesitabas (o 7 horas, si tu reloj no lo calcula). |
+| **Respiración de noche** | Cuántas veces respiras por minuto, dormido. Aparece solo si tu reloj la mide. |
 | **Temperatura de la piel** | Cuánto se alejó cada noche de tu nivel de siempre. Aparece solo si tu reloj la mide. |
 | **Kilómetros por semana** | Lo que corres de lunes a domingo; el punto es tu salida más larga. |
 | **Intensidad por semana** | Minutos en cada zona de pulso de Garmin. |
