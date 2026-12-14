@@ -112,8 +112,13 @@ def strength_records(h: progresion.History, start: date, end: date) -> list[tupl
                 continue
             gain = new[0] / old[0]
             if key not in found or gain > found[key][0]:
-                found[key] = (gain, f"{h.names[key]}: {_set(new[1])} (antes, {_set(old[1])})")
+                found[key] = (gain, f"{h.names[key]}: {_set(_most(now, new[1]))} (antes, {_set(_most(before, old[1]))})")
     return sorted(found.values(), key=lambda f: -f[0])
+
+
+def _most(sessions: Sequence[progresion.Session], best: gym.GymSet) -> gym.GymSet:
+    """La serie con más repeticiones con ese peso: el 1RM se estima solo con series cortas, pero tú recuerdas la mejor."""
+    return max((s for x in sessions for s in x.sets if s.weight_kg == best.weight_kg), key=lambda s: s.reps or 0)
 
 
 def _set(s: gym.GymSet) -> str:

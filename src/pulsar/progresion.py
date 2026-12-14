@@ -573,6 +573,7 @@ def _advise(ex: str, routine: str, ctx: _Context, *, first_of_group: bool, skipp
     status = stall(points) if kind == "peso" else None
     weight: float | None = None
     extras: list[tuple[float, int]] = []
+    climbing = False  # va bajo su rango, pero con más repeticiones que la vez anterior
     changed = False  # la última vez cambiaste el peso: tu 1RM estimado todavía no dice si te estancaste
 
     if kind in ("peso", "asistido"):
@@ -594,7 +595,7 @@ def _advise(ex: str, routine: str, ctx: _Context, *, first_of_group: bool, skipp
         prev_below = (w0 is not None and abs(w0 - w) < 0.01 and prev_reps
                       and sum(1 for r in prev_reps if r < low) * 2 > len(prev_reps))
         both = min(len(reps), len(prev_reps))
-        climbing = bool(prev_below) and sum(reps[:both]) > sum(prev_reps[:both])  # va bajo su rango, pero sumando
+        climbing = bool(prev_below) and sum(reps[:both]) > sum(prev_reps[:both])
         just_changed = changed = w0 is not None and abs(w0 - w) >= 0.01
         all_top = bool(reps) and all(r >= high for r in reps)
         easy = logged and bool(reps) and median(reserves) >= 3.5 and min(reps) >= low
@@ -703,7 +704,7 @@ def _advise(ex: str, routine: str, ctx: _Context, *, first_of_group: bool, skipp
                        f"repite {gym.kg(w)} kg.")
 
         # tu fuerza en este ejercicio, sesión a sesión
-        if status and status[0] == "bajando" and action == "repite" and not assisted:
+        if status and status[0] == "bajando" and action == "repite" and not (assisted or climbing):
             weight = max(snap(w * 0.9, w, grid, "down"), grid)
             if weight >= w and w - grid > 0:
                 weight = w - grid
@@ -768,7 +769,7 @@ def _advise(ex: str, routine: str, ctx: _Context, *, first_of_group: bool, skipp
 
     # el volumen semanal de ese músculo
     if kind != "tiempo" and action not in ("retoma", "baja", "mas_ayuda", "aguanta"):
-        if status and status[0] == "estancado" and kind == "peso" and action == "repite" and not changed:
+        if status and status[0] == "estancado" and kind == "peso" and action == "repite" and not (changed or climbing):
             recent_rpe = [s.rpe for x in hist[-STALL:] for s in x.sets if s.rpe is not None]
             if weekly < goal - 0.5 and len(targets) < MAX_SETS and len(targets) <= usual_sets:
                 targets = [*targets, targets[-1]]
