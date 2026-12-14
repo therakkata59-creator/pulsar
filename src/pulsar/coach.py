@@ -38,8 +38,7 @@ Q_STRENGTH = "¿Estoy más fuerte?"
 Q_DISTANCE = "¿Cuánto puedo correr?"
 Q_MUSCLES = "¿Qué músculos me conviene entrenar {when}?"
 RECOVERY_SCALE = {"bien": 1, "atencion": 2, "baja": 3}
-TIRED_WEEK_H = 1.5  # sueño que falta por noche desde el que ya no es «un buen día para exigirte»
-ENOUGH_SLEEP_H = 7.0  # lo mínimo recomendado para un adulto (Watson y cols., 2015)
+SAME_SLEEP_H = 0.25  # hasta aquí, esta semana te falta lo mismo que siempre
 
 # estado de fatiga -> (titular: qué hacer hoy, veredicto: cuánto te pesa lo entrenado, explicación). Mira solo tu
 # carga: el sueño y la VFC van aparte (Q_RECOVERY) y el titular junta las dos cosas (read).
@@ -86,7 +85,7 @@ TODAY_LIFTER = {
 class Answer:
     """Una respuesta del resumen: la pregunta, el veredicto corto y qué significa."""
 
-    key: str  # "hoy", "recuperacion", "sueno", "entrenamiento", "musculos", "fuerza", "correr", "distancia" o "carrera"
+    key: str  # "hoy", "recuperacion", "entrenamiento", "musculos", "fuerza", "correr", "distancia" o "carrera"
     question: str
     verdict: str
     text: str
@@ -140,9 +139,15 @@ def _last_night(d: Day, rec: insights.Recovery | None) -> bool:
     return rec is not None and rec.day == d.date and rec.sleep_h is not None
 
 
-def _short_night(d: Day, rec: insights.Recovery | None) -> bool:
-    return (rec is not None and rec.day == d.date and rec.sleep_h is not None
-            and rec.sleep_h < insights.SHORT_SLEEP_H)
+def _bad_night(d: Day, rec: insights.Recovery | None) -> str:
+    """«poco» o «mal» si anoche dormiste peor que de costumbre. El promedio de la semana no cuenta: ver ``sleep``."""
+    return rec.bad_night if rec is not None and _last_night(d, rec) else ""
+
+
+def _usual_short_night(d: Day, rec: insights.Recovery | None) -> bool:
+    """Anoche dormiste poco, pero lo de siempre: no es un aviso, aunque tampoco el día ideal para buscar marcas."""
+    return (rec is not None and _last_night(d, rec) and not rec.bad_night and not rec.good_night
+            and (rec.sleep_h or 0) < insights.SHORT_SLEEP_H)
 
 
 def _careful(d: Day, rec: insights.Recovery | None) -> bool:
@@ -150,32 +155,26 @@ def _careful(d: Day, rec: insights.Recovery | None) -> bool:
     return rec is not None and rec.day == d.date and rec.level == "atencion" and d.fatigue not in HIGH_LOAD
 
 
-def _tired_week(d: Day, debt: insights.SleepDebt | None) -> bool:
-    """Lo entrenado no te pesa, pero llevas una semana durmiendo mucho menos de lo que necesitas."""
-    return debt is not None and debt.missing_h >= TIRED_WEEK_H and d.fatigue in FRESH
-
-
-def _headline(d: Day, rec: insights.Recovery | None, debt: insights.SleepDebt | None = None) -> tuple[str, int]:
-    """Qué hacer hoy, juntando lo que entrenaste con cómo dormiste, y su color."""
+def _headline(d: Day, rec: insights.Recovery | None) -> tuple[str, int]:
+    """Qué hacer hoy, juntando lo que entrenaste con cómo dormiste anoche, y su color."""
     if _hold_back(d, rec):
         return "Hoy, mejor suave", RECOVERY_SCALE["baja"]
     if _careful(d, rec):
-        return ("Puedes entrenar, pero dormiste poco" if _short_night(d, rec) else "Puedes entrenar, con calma",
-                RECOVERY_SCALE["atencion"])
-    if _tired_week(d, debt):
-        return "Puedes entrenar, pero te falta sueño", RECOVERY_SCALE["atencion"]
+        bad = _bad_night(d, rec)
+        return f"Puedes entrenar, pero dormiste {bad}" if bad else "Puedes entrenar, con calma", RECOVERY_SCALE["atencion"]
+    if d.fatigue in FRESH and _usual_short_night(d, rec):
+        return "Buen día para entrenar", FATIGUE_SCALE["fresco"]
     return TODAY[d.fatigue][0], FATIGUE_SCALE[d.fatigue]
 
 
-def _today(a: Analysis, d: Day, rec: insights.Recovery | None, debt: insights.SleepDebt | None,
-           who: insights.Focus) -> Answer:
+def _today(a: Analysis, d: Day, rec: insights.Recovery | None, who: insights.Focus) -> Answer:
     _, verdict, text = TODAY[d.fatigue]
     if who.strength_first:
         text = TODAY_LIFTER.get(d.fatigue, text)
     streak = high_load_streak(a)
     if streak >= LONG_HIGH_LOAD_DAYS:
         text += f" Ya llevas {streak} días seguidos así: planifica 2 o 3 días tranquilos pronto."
-    if d.fatigue in FRESH and (_careful(d, rec) or _tired_week(d, debt)):
+    if d.fatigue in FRESH and _careful(d, rec):
         text = ("Estos días entrenaste menos que lo habitual, así que lo entrenado no te pesa. Eso no es lo mismo que tener "
                 "energía: cómo dormiste va en la respuesta siguiente.")
     if _hold_back(d, rec):
@@ -279,24 +278,20 @@ def _hours(h: float) -> str:
     return f"{hours} h {minutes:02d}"
 
 
-def _sleep(debt: insights.SleepDebt, who: insights.Focus) -> Answer:
-    figures = f"Promedio de {debt.nights} noches"
+def sleep(debt: insights.SleepDebt) -> Answer:
+    """Tu sueño de la semana, para la pestaña Recuperación. Es información de fondo: no cambia el consejo de hoy."""
+    text = f"Duermes {_hours(debt.slept_h)} por noche y Garmin estima que necesitas {_hours(debt.need_h)}."
     if debt.month_h is not None:
-        figures += (f" · en las últimas 4 semanas te faltaron {shortage(debt.month_h)} por noche"
-                    if debt.month_h >= insights.SLEEP_FINE_H else " · en las últimas 4 semanas tampoco te faltó")
-    week = (f"Esta semana duermes {_hours(debt.slept_h)} por noche y Garmin estima que necesitas "
-            f"{_hours(debt.need_h)}.")
+        diff = debt.missing_h - debt.month_h
+        month = (f"te faltaron {shortage(debt.month_h)} por noche" if debt.month_h >= insights.SLEEP_FINE_H
+                 else "no te faltó casi nada")
+        text += (f" En tus últimas 4 semanas {month}: "
+                 + ("vas parecido." if abs(diff) < SAME_SLEEP_H else "esta va peor." if diff > 0 else "esta va mejor."))
     if debt.missing_h < insights.SLEEP_FINE_H:
-        return Answer("sueno", Q_SLEEP, "Casi nada", f"{week} Vas bien: mantén tus horarios.", figures, 1)
-    if debt.missing_h < insights.SLEEP_SHORT_H:
-        scale, text = 2, f"{week} Es poco, pero se va sumando."
-    else:
-        scale = 4 if debt.missing_h >= insights.SLEEP_VERY_SHORT_H else 3
-        text = f"{week} Así cuesta más recuperarse"
-        text += " y ganar músculo." if who.strength_first else " y rendir."
-    text += " No hace falta arreglarlo de golpe: prueba acostarte 30 minutos antes"
+        return Answer("sueno", Q_SLEEP, "Casi nada", text, "", None)
+    text += " No hace falta llegar a esa meta de golpe: acostarte 30 minutos antes ya suma"
     text += f" (sueles dormirte cerca de {_bedtime(debt.bed_h)})." if debt.bed_h is not None else "."
-    return Answer("sueno", Q_SLEEP, f"{shortage(debt.missing_h)} por noche", text, figures, scale)
+    return Answer("sueno", Q_SLEEP, f"{shortage(debt.missing_h)} por noche", text, "", None)
 
 
 def _strength(a: Analysis, d: Day, who: insights.Focus) -> Answer:
@@ -376,7 +371,7 @@ def _strength_by_watch(a: Analysis, d: Day) -> Answer:
                   "conectas, aquí verás si estás más fuerte.", "", None, tab="gimnasio")
 
 
-def _recovery(rec: insights.Recovery, d: Day, debt: insights.SleepDebt | None = None) -> Answer:
+def _recovery(rec: insights.Recovery, d: Day) -> Answer:
     parts = []
     if rec.hrv_week is not None:
         band = (f" (tu rango: {fmt(rec.hrv_low, 0)}–{fmt(rec.hrv_high, 0)})"
@@ -389,29 +384,26 @@ def _recovery(rec: insights.Recovery, d: Day, debt: insights.SleepDebt | None = 
         if rec.sleep_week_h is not None:
             parts.append(f"{_hours(rec.sleep_week_h)} de promedio en 7 días")
     figures = " · ".join(parts)
-    habit = ""
-    if debt is None and _short_night(d, rec) and rec.sleep_week_h is not None and rec.sleep_week_h < ENOUGH_SLEEP_H:
-        habit = (f" Y no fue solo anoche: esta semana promedias {_hours(rec.sleep_week_h)}, y a un adulto se le "
-                 f"recomiendan {ENOUGH_SLEEP_H:.0f} horas o más.")
     if rec.day != d.date:
         figures += f" · datos del {fmt_short(rec.day, d.date)}"
-    if rec.level == "bien" and debt is not None and debt.missing_h >= insights.SLEEP_SHORT_H:
-        return Answer("recuperacion", Q_RECOVERY, "Recuperado, pero con poco sueño",
-                      "Tu VFC y tu pulso en reposo están dentro de lo normal para ti: tu cuerpo aguanta lo que "
-                      "entrenas. Lo que falta es dormir: va en la respuesta siguiente.", figures,
-                      RECOVERY_SCALE["atencion"])
     if rec.level == "bien":
-        return Answer("recuperacion", Q_RECOVERY, "Sí, bien recuperado",
-                      "Tu VFC, tu pulso en reposo y tu sueño están dentro de lo normal para ti: tu cuerpo está listo "
-                      "para entrenar.", figures, RECOVERY_SCALE["bien"])
+        usual_short = _usual_short_night(d, rec)
+        night = ""
+        if _last_night(d, rec):
+            score = (f", con {rec.sleep_score:.0f} puntos de 100 (noche {insights.night_label(rec.sleep_score)})"
+                     if rec.good_night and rec.sleep_score is not None else ", parecido a lo tuyo" if usual_short else "")
+            night = f"Dormiste {_hours(rec.sleep_h or 0)}{score}. "
+        return Answer("recuperacion", Q_RECOVERY, "Sí, lo normal en ti" if usual_short else "Sí, bien recuperado",
+                      f"{night}Tu VFC y tu pulso en reposo están dentro de lo normal para ti: "
+                      + ("puedes entrenar como siempre." if usual_short else "tu cuerpo está listo para entrenar."),
+                      figures, RECOVERY_SCALE["bien"])
     if rec.level == "atencion":
         return Answer("recuperacion", Q_RECOVERY, "A medias",
-                      f"Ojo: {_join(rec.flags)}. Puedes entrenar, pero escucha a tu cuerpo y no fuerces si te cuesta."
-                      + habit,
+                      f"Ojo: {_join(rec.flags)}. Puedes entrenar, pero escucha a tu cuerpo y no fuerces si te cuesta.",
                       figures, RECOVERY_SCALE["atencion"])
     return Answer("recuperacion", Q_RECOVERY, "Poco recuperado",
                   f"{_join(rec.flags).capitalize()}. Tu cuerpo todavía está asimilando: hoy descanso o algo muy suave. "
-                  "Si te sientes enfermo o dura varios días, para." + habit, figures, RECOVERY_SCALE["baja"])
+                  "Si te sientes enfermo o dura varios días, para.", figures, RECOVERY_SCALE["baja"])
 
 
 def _distance(a: Analysis, d: Day) -> Answer | None:
@@ -468,15 +460,15 @@ def _race(a: Analysis, d: Day, races_hint: str) -> Answer:
     return Answer("carrera", Q_RACE, verdict, text, f"{name} · {fmt_short(when, d.date)}", None)
 
 
-def _summary(d: Day, trend: float | None, warming_up: bool, rec: insights.Recovery | None = None,
-             debt: insights.SleepDebt | None = None) -> str:
-    """Una frase que junta el cansancio de hoy con cómo vienes corriendo (``trend`` None = sin datos recientes)."""
+def _summary(d: Day, trend: float | None, warming_up: bool, rec: insights.Recovery | None = None) -> str:
+    """Una frase que junta el cansancio de hoy con cómo dormiste y cómo vienes corriendo (``trend`` None = sin datos)."""
     flags = _join(rec.flags) if rec is not None and rec.flags else ""
+    slept = " y anoche dormiste bien" if rec is not None and _last_night(d, rec) and rec.good_night else ""
     if _hold_back(d, rec):
         text = "Tu carga está bien, pero tu cuerpo amaneció sin recuperarse: hoy prioriza descansar y dormir bien."
-    elif _short_night(d, rec) and _careful(d, rec):
+    elif _bad_night(d, rec) and _careful(d, rec):
         text = (f"Por lo que has entrenado podrías exigirte, pero {flags}. Entrena normal y, si te cuesta "
-                "más de la cuenta, baja la intensidad: con poco sueño se rinde menos.")
+                "más de la cuenta, baja la intensidad: después de una mala noche se rinde menos.")
     elif _careful(d, rec):
         text = (f"Por lo que has entrenado podrías exigirte, pero {flags}: entrena normal y no fuerces si "
                 "te cuesta.")
@@ -488,16 +480,14 @@ def _summary(d: Day, trend: float | None, warming_up: bool, rec: insights.Recove
         text = "Vienes con carga alta, pero tu eficiencia aguanta: estás asimilando bien el entrenamiento."
     elif d.fatigue in HIGH_LOAD:
         text = "Vienes con carga alta: equilibra con días suaves."
-    elif _tired_week(d, debt):
-        text = "Por lo que has entrenado podrías exigirte, pero vienes durmiendo poco: entrena normal y no fuerces si te cuesta."
+    elif d.fatigue in FRESH and _usual_short_night(d, rec):
+        text = "El entrenamiento no te pesa y amaneciste como siempre: haz tu sesión normal."
     elif d.fatigue in FRESH and trend is not None and trend >= 0.1:
         text = "El entrenamiento no te pesa y estás corriendo mejor: buen momento para exigirte o competir."
     elif d.fatigue in FRESH:
-        text = "El entrenamiento no te pesa: aprovecha para una sesión de calidad."
+        text = f"El entrenamiento no te pesa{slept}: aprovecha para una sesión de calidad."
     else:
-        text = "Tu entrenamiento está en equilibrio: sigue con tu plan."
-    if debt is not None and debt.missing_h >= insights.SLEEP_SHORT_H:
-        text += f" Esta semana te faltan cerca de {shortage(debt.missing_h)} de sueño por noche."
+        text = f"Tu entrenamiento está en equilibrio{slept}: sigue con tu plan."
     if d.fatigue in FRESH and not _last_night(d, rec) and not _hold_back(d, rec):
         text += " Falta el dato de tu sueño de anoche: si dormiste poco, tómatelo con más calma."
     if warming_up:
@@ -521,13 +511,10 @@ def read(a: Analysis, *, races_hint: str = "con el botón «Carreras»") -> Read
     d = a.today
     warming_up = d.date < a.warmup_until
     rec = insights.recovery(a)
-    debt = insights.sleep_debt(a)
     who = insights.focus(a)
-    answers = [_today(a, d, rec, debt, who)]
+    answers = [_today(a, d, rec, who)]
     if rec is not None:
-        answers.append(replace(_recovery(rec, d, debt), tab="recuperacion"))
-    if debt is not None:
-        answers.append(replace(_sleep(debt, who), tab="recuperacion"))
+        answers.append(replace(_recovery(rec, d), tab="recuperacion"))
     odd = senales.alert(a)
     easy = odd is not None or d.fatigue in HIGH_LOAD or (rec is not None and rec.level == "baja")
     if who.lifter and a.gym and (muscles := _muscles(a, easy=easy)) is not None:
@@ -540,8 +527,8 @@ def read(a: Analysis, *, races_hint: str = "con el botón «Carreras»") -> Read
     answers += strength + running if who.strength_first else running + strength
     if who.runner or any(date.fromisoformat(day) >= d.date for day, _, _ in a.races):
         answers.append(_race(a, d, races_hint))
-    headline, scale = _headline(d, rec, debt)
-    summary = _summary(d, None if stale_runs(a) or not who.runner else d.trend, warming_up, rec, debt)
+    headline, scale = _headline(d, rec)
+    summary = _summary(d, None if stale_runs(a) or not who.runner else d.trend, warming_up, rec)
     if odd is not None:
         answers = [_odd_answer(x, d, rec) for x in answers]
         if d.fatigue not in HIGH_LOAD:  # con carga alta el titular ya pide suave o descanso

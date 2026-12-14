@@ -237,12 +237,16 @@ def _review(a: Analysis, h: progresion.History, start: date) -> Week:
     if slept is not None:
         fact("Sueño por noche", _hours(slept), slept_usual, _hours)
     lacking = _avg(a, start, end, lambda w: w.sleep_need_h - w.sleep_h if w.sleep_need_h and w.sleep_h else None, MIN_NIGHTS)
-    if slept is not None and slept_usual is not None and slept - slept_usual >= SLEEP_STEP_H:
-        better.append(f"Dormiste {duration(slept - slept_usual)} más por noche que tu promedio.")
-    if lacking is not None and lacking >= SHORT_OF_SLEEP_H:
-        missing.insert(0, f"Te faltó dormir {duration(lacking)} por noche.")
-    elif slept is not None and slept_usual is not None and slept_usual - slept >= SLEEP_STEP_H:
-        missing.insert(0, f"Dormiste {duration(slept_usual - slept)} menos por noche que tu promedio.")
+    short_of_sleep = lacking is not None and lacking >= SHORT_OF_SLEEP_H
+    worse_sleep = short_of_sleep  # sin tu promedio, se compara con lo que Garmin dice que necesitas
+    if slept is not None and slept_usual is not None:  # con él, solo es noticia si dormiste menos que de costumbre
+        worse_sleep = slept_usual - slept >= SLEEP_STEP_H
+        if worse_sleep:
+            missing.insert(0, f"Dormiste {duration(slept_usual - slept)} menos por noche que tu promedio.")
+        elif slept - slept_usual >= SLEEP_STEP_H:
+            better.append(f"Dormiste {duration(slept - slept_usual)} más por noche que tu promedio.")
+    elif worse_sleep:
+        missing.insert(0, f"Te faltó dormir {duration(lacking or 0)} por noche.")
     if prior_start and prior_end:
         hrv, hrv_usual = _avg(a, start, end, lambda w: w.hrv, MIN_NIGHTS), _avg(a, prior_start, prior_end, lambda w: w.hrv, 10)
         rhr = _avg(a, start, end, lambda w: w.resting_hr, MIN_NIGHTS)
@@ -260,7 +264,7 @@ def _review(a: Analysis, h: progresion.History, start: date) -> Week:
     several = len(set(h.gyms.values())) > 1  # con un solo gimnasio, nombrarlo sobra
     records = [f"{r.exercise}{f' en {r.place}' if several and r.place else ''}: {r.sets}" for r in strength_records(h, start, end)]
     records = running_records(a, start, end) + records
-    key, advice = _advice(a, start, end, lacking=lacking, total=total, total_usual=total_usual, sessions=sessions,
+    key, advice = _advice(a, start, end, short_of_sleep=short_of_sleep, worse_sleep=worse_sleep, total=total, total_usual=total_usual, sessions=sessions,
                           sessions_usual=sessions_usual, short=short, trend=trend)
     return Week(start, end, end >= a.today.date, tuple(facts), tuple(better[:MAX_LINES]), tuple(missing[:MAX_LINES]),
                 tuple(records[:MAX_RECORDS]), max(len(records) - MAX_RECORDS, 0), key, advice)
@@ -271,8 +275,8 @@ def _hours(h: float) -> str:
     return f"{hours} h {minutes:02d}"
 
 
-def _advice(a: Analysis, start: date, end: date, *, lacking: float | None, total: float, total_usual: float | None,
-            sessions: int, sessions_usual: float | None, short: Sequence[tuple[str, float]],
+def _advice(a: Analysis, start: date, end: date, *, short_of_sleep: bool, worse_sleep: bool, total: float,
+            total_usual: float | None, sessions: int, sessions_usual: float | None, short: Sequence[tuple[str, float]],
             trend: progresion.Strength | None) -> tuple[str, str]:
     """Una sola cosa, la que más te ayudaría: primero el cuerpo, después la carga, después los detalles."""
     last = a.day(min(end, a.today.date))
@@ -284,10 +288,10 @@ def _advice(a: Analysis, start: date, end: date, *, lacking: float | None, total
         return "carga", (f"Esta semana hiciste un {fmt((total / total_usual - 1) * 100, 0)}% más de carga que tu promedio. "
                          "La próxima repite lo mismo, sin subir más: el cuerpo necesita unos días para asimilarlo.")
     regular = horarios.regularity(a, end)
-    if lacking is not None and lacking >= SHORT_OF_SLEEP_H:
-        bed = f" Sueles dormirte cerca de {clock_words(regular.bed[1], 5)}." if regular else ""
-        return "sueno", (f"Acuéstate 30 minutos antes, todos los días de la semana.{bed} Es lo que más te ayudaría a "
-                         "recuperarte.")
+    bed = f" Sueles dormirte cerca de {clock_words(regular.bed[1], 5)}." if regular else ""
+    to_bed = "sueno", f"Acuéstate 30 minutos antes, todos los días de la semana.{bed} Es lo que más te ayudaría a recuperarte."
+    if short_of_sleep and worse_sleep:
+        return to_bed
     if sessions_usual and sessions_usual >= 2 and sessions <= sessions_usual * 0.6:
         return "constancia", (f"Vuelve a tus {fmt(sessions_usual, 0)} entrenamientos de siempre. Si fue una semana de "
                               "descanso a propósito, ignora este consejo.")
@@ -300,6 +304,8 @@ def _advice(a: Analysis, start: date, end: date, *, lacking: float | None, total
     if trend is not None and trend.change < 1:
         return "fuerza", ("Tu fuerza está estable: busca 1 repetición más por serie antes de subir el peso. «Tu próxima "
                           "sesión» ya te lo calcula.")
+    if short_of_sleep:  # dormir corto como siempre: vale la pena decirlo, pero después de todo lo demás
+        return to_bed
     return "seguir", "Vas bien: repite la próxima semana lo mismo que esta."
 
 

@@ -7,8 +7,10 @@
 - Recuperación: tu VFC (HRV) contra tu rango normal, el pulso en reposo y el sueño. Entrenar fuerte
   solo cuando la VFC está en su rango dio mejores resultados en corredores recreativos
   (Vesterinen et al., Med Sci Sports Exerc 2016).
-- Sueño que te falta: lo que dormiste contra lo que Garmin estima que necesitas cada noche. Dormir poco
-  varias noches baja la fabricación de proteína muscular (Saner et al., J Physiol 2020).
+- Sueño que te falta: lo que dormiste contra lo que Garmin estima que necesitas cada noche. Es información de fondo: el
+  consejo de hoy sale solo de anoche, porque a casi nadie le alcanza y un aviso de todos los días no avisa nada. Una mala
+  noche casi no cambia la fuerza; varias seguidas pueden bajarla en ejercicios de varias articulaciones
+  (Knowles et al., J Sci Med Sport 2018).
 - Intensidad: minutos por zona de pulso cada semana. Los maratonistas más rápidos suman más volumen
   sobre todo a intensidad baja (Muniz-Pumares et al., Sports Med 2024).
 - Puesta a punto: 2 semanas bajando el volumen 41–60%, sin tocar intensidad ni frecuencia
@@ -119,6 +121,9 @@ def week(a: Analysis, end: int | None = None) -> Week:
 # ------------------------------------------------------------ recuperación
 RHR_HIGH = 5.0  # lpm sobre tu pulso en reposo habitual
 SHORT_SLEEP_H = 6.0
+SLEEP_DROP_H = 1.0  # una noche corta solo es señal si además dormiste esto menos que de costumbre
+NIGHT = ((90, "excelente"), (80, "buena"), (60, "regular"), (0, "mala"))  # cómo llama Garmin a cada puntaje de sueño
+GOOD_NIGHT, POOR_NIGHT = 80, 60
 STATUS = {"BALANCED": "normal", "UNBALANCED": "desequilibrada", "LOW": "baja", "POOR": "muy baja"}
 
 
@@ -137,6 +142,28 @@ class Recovery:
     sleep_week_h: float | None
     flags: tuple[str, ...]  # razones para ir con calma, en palabras
     level: str  # "bien", "atencion" o "baja"
+    bad_night: str = ""  # «poco» o «mal», si dormiste claramente peor que de costumbre
+
+    @property
+    def good_night(self) -> bool:
+        """Una noche buena o excelente según Garmin o, sin puntaje, de 7 horas o más."""
+        return self.sleep_score >= GOOD_NIGHT if self.sleep_score is not None else (self.sleep_h or 0) >= 7
+
+
+def night_label(score: float) -> str:
+    return next(label for low, label in NIGHT if score >= low)
+
+
+def _bad_night(w: Wellness, usual_h: float | None) -> str:
+    """Si anoche fue una mala noche para ti: dormiste «poco» o «mal». Dormir lo de siempre, aunque sea corto, no lo es."""
+    if w.sleep_h is None:
+        return ""
+    short = w.sleep_h < SHORT_SLEEP_H
+    if short and (usual_h is None or usual_h - w.sleep_h >= SLEEP_DROP_H):
+        return "poco"
+    if w.sleep_score is not None and w.sleep_score < POOR_NIGHT:
+        return "poco" if short else "mal"
+    return ""
 
 
 def _hrv_state(w: Wellness) -> str | None:
@@ -172,15 +199,19 @@ def recovery(a: Analysis) -> Recovery | None:
         flags.append("tu VFC está desequilibrada")
     if w.resting_hr and rhr_usual and w.resting_hr - rhr_usual >= RHR_HIGH:
         flags.append(f"tu pulso en reposo está {w.resting_hr - rhr_usual:.0f} lpm sobre lo habitual")
-    if w.sleep_h is not None and w.sleep_h < SHORT_SLEEP_H:
-        hours, minutes = divmod(round(w.sleep_h * 60), 60)
+    nights = [p.sleep_h for p in previous if p and p.sleep_h]
+    bad_night = _bad_night(w, median(nights) if len(nights) >= 7 else None)
+    if bad_night == "poco":
+        hours, minutes = divmod(round((w.sleep_h or 0) * 60), 60)
         flags.append(f"dormiste {hours} h {minutes:02d}")
+    elif bad_night:
+        flags.append(f"dormiste mal ({w.sleep_score:.0f} puntos de 100)")
     strong = hrv_state in ("baja", "muy baja") or len(flags) >= 2
     return Recovery(
         day=day, hrv=w.hrv, hrv_week=w.hrv_week, hrv_low=w.hrv_low, hrv_high=w.hrv_high, hrv_state=hrv_state,
         rhr=w.resting_hr, rhr_usual=rhr_usual, sleep_h=w.sleep_h, sleep_score=w.sleep_score,
         sleep_week_h=mean(week_sleep) if week_sleep else None, flags=tuple(flags),
-        level="baja" if strong else "atencion" if flags else "bien",
+        level="baja" if strong else "atencion" if flags else "bien", bad_night=bad_night,
     )
 
 

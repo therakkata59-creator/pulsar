@@ -217,6 +217,9 @@ details.group > summary p { color: var(--ink2); margin: 0 0 12px; }
 .rows .bar i { display: block; height: 100%; border-radius: 99px; background: var(--accent); }
 .rows .bar i.warn { background: var(--bad); }
 .rows b { font-variant-numeric: tabular-nums; min-width: 44px; text-align: right; }
+.sleep-week p { margin: 0 0 8px; font-size: 14px; line-height: 1.5; }
+.sleep-week .big { font-size: 20px; font-weight: 700; margin: 0 0 4px; }
+.sleep-week .fine { font-size: 12.5px; margin: 0; }
 .list-card .sub { color: var(--ink2); font-size: 12.5px; margin: -4px 0 6px; }
 .rows .what small { display: block; color: var(--ink2); font-size: 12px; white-space: nowrap; overflow: hidden;
   text-overflow: ellipsis; }

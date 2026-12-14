@@ -44,8 +44,9 @@ En **Hoy**, arriba de todo, está **Tu resumen de hoy**, en palabras simples. La
 las últimas 12 semanas (6 sesiones de fuerza o más; 4 salidas a correr o más):
 
 - **¿Traigo cansancio de entrenar?** Cuánto te pesa lo que entrenaste estos días. Mira solo tu entrenamiento.
-- **¿Dormí y me recuperé bien?** Tu sueño, tu VFC y tu pulso en reposo. El titular junta las dos respuestas.
-- **¿Cuánto sueño me falta?** Lo que dormiste esta semana contra lo que Garmin estima que necesitas cada noche.
+- **¿Dormí y me recuperé bien?** Tu sueño de anoche, tu VFC y tu pulso en reposo. El titular junta las dos respuestas. Una
+  noche solo cuenta como mala si fue peor que las tuyas de siempre; el sueño que te falta en la semana está en Recuperación
+  y no cambia el consejo de hoy.
 - **¿Cómo va mi entrenamiento?** Si estás construyendo forma, manteniéndola o perdiéndola.
 - **¿Estoy más fuerte?** Si haces fuerza: cómo cambia tu 1RM estimado en 4 semanas. Necesita Hevy. Si entrenas en varios
   gimnasios, los kilos de uno nunca se comparan con los de otro: termina el nombre de cada rutina con el gimnasio, como

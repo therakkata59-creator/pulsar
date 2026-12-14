@@ -348,7 +348,7 @@ salida más larga del último mes.</li>""" if who.runner else "")
 <h2>Cómo sacarle provecho</h2>
 <ol>
 <li><b>Cada día, 10 segundos.</b> Lee el resumen de arriba: te dice si hoy toca entrenar fuerte, suave o
-descansar, si tu cuerpo amaneció recuperado y cuánto sueño te falta.</li>
+descansar, y si tu cuerpo amaneció recuperado según cómo dormiste anoche.</li>
 <li><b>Después de entrenar.</b> «Cómo te fue» te dice en qué mejoraste, qué corregir y qué hacer la próxima vez. Con las
 flechas ves tus entrenamientos anteriores y al abrir el detalle están todos los datos.</li>
 <li><b>El detalle, en las pestañas.</b> Gimnasio, Recuperación y las demás tienen sus propios números y gráficos. Las
@@ -370,11 +370,27 @@ tú.</li>
 </section>"""
 
 
-def _sleep_tile(debt: insights.SleepDebt) -> str:
-    missing = debt.missing_h >= insights.SLEEP_FINE_H
-    return _tile("Sueño que te falta", f"{coach.shortage(debt.missing_h)} <small>por noche</small>" if missing else "Casi nada",
-                 f"<p class='sub'>duermes {_hours(debt.slept_h)} · necesitas {_hours(debt.need_h)}</p>",
-                 help_text="promedio de la última semana")
+def _night_tile(a: Analysis) -> str:
+    """Cómo dormiste anoche. El promedio de la semana va en Recuperación."""
+    rec = insights.recovery(a)
+    if rec is None or rec.sleep_h is None:
+        return ""
+    sub = f"puntaje {fmt(rec.sleep_score, 0)} · noche {insights.night_label(rec.sleep_score)}" if rec.sleep_score is not None else ""
+    return _tile("Sueño", _hours(rec.sleep_h), f"<p class='sub'>{sub}</p>" if sub else "",
+                 help_text="anoche" if rec.day == a.today.date else f"noche del {fmt_short(rec.day, a.today.date)}")
+
+
+def _sleep_card(a: Analysis) -> str:
+    """El sueño que te falta esta semana: información de fondo, que no cambia el consejo de hoy."""
+    debt = insights.sleep_debt(a)
+    if debt is None:
+        return ""
+    x = coach.sleep(debt)
+    study = ("En una revisión de 17 estudios, una mala noche casi no cambió la fuerza, pero varias seguidas pueden bajarla en "
+             "ejercicios como la sentadilla o el press (Knowles y cols., 2018). " if insights.focus(a).lifter else "")
+    return (f"<section class='card list-card sleep-week'><h3>{_esc(x.question)}</h3><p class='big'>{_esc(x.verdict)}</p>"
+            f"<p>{_esc(x.text)}</p><p class='fine'>{study}Es el promedio de tus últimas {debt.nights} noches y no cambia lo que "
+            "te digo en Hoy: eso depende de cómo dormiste anoche.</p></section>")
 
 
 def _strength_tile(a: Analysis) -> str:
@@ -413,8 +429,7 @@ def _tiles(a: Analysis) -> str:
               _delta(_level_change(a), good_when_up=True, suffix="%", period="en 6 semanas"),
               spark=_spark(_recent(a, "level")), help_text="metros por latido sobre tu reposo"),
     ]
-    debt = insights.sleep_debt(a)
-    other = ([_strength_tile(a)] if who.lifter else []) + ([_sleep_tile(debt)] if debt else [])
+    other = ([_strength_tile(a)] if who.lifter else []) + [_night_tile(a)]
     return "".join([
         _tile("Fitness", fmt(today.ctl),
               _delta(today.ctl - week.ctl if week else None, good_when_up=True, suffix="", period="en 7 días"),
@@ -520,8 +535,7 @@ def _recovery(a: Analysis, cards: dict[str, str]) -> str:
         if rec.rhr is not None and rec.rhr_usual:
             diff = rec.rhr - rec.rhr_usual
             rhr_sub += f" · hoy <span class='{'down-bad' if diff >= insights.RHR_HIGH else ''}'>{fmt(diff, 0, signed=True)}</span>"
-        debt = insights.sleep_debt(a)
-        tiles = f"<div class='kpis{'' if debt else ' three'}'>" + "".join([
+        tiles = "<div class='kpis three'>" + "".join([
             _tile("VFC · 7 días", f"{fmt(rec.hrv_week, 0)} <small>ms</small>",
                   f"<p class='sub'><span class='chip'>{_swatch(scale)}{_esc(state)}</span> {band}{when}</p>",
                   spark=_spark([w.hrv_week if w else None for w in recent]), help_text="variabilidad del pulso de noche"),
@@ -531,11 +545,10 @@ def _recovery(a: Analysis, cards: dict[str, str]) -> str:
                   f"<p class='sub'>promedio 7 días {_hours(rec.sleep_week_h)}"
                   + (f" · puntaje {fmt(rec.sleep_score, 0)}" if rec.sleep_score is not None else "") + "</p>",
                   spark=_spark([w.sleep_h if w else None for w in recent]), help_text="anoche"),
-            *([_sleep_tile(debt)] if debt else []),
         ]) + "</div>"
     return _group("Recuperación", "Cómo amanece tu cuerpo: lo mide el reloj mientras duermes. Si tu VFC cae bajo tu "
                   "rango normal, hoy conviene ir suave aunque tu carga diga lo contrario.",
-                  tiles + _signals(a) + _regularity(a) + (_periods(a) if any(blocks) else "") + "".join(blocks),
+                  tiles + _sleep_card(a) + _signals(a) + _regularity(a) + (_periods(a) if any(blocks) else "") + "".join(blocks),
                   group_id="recuperacion")
 
 
@@ -1326,9 +1339,11 @@ atenuada si hay pocas carreras recientes. Ojo: no está corregida por calor, que
 −30 a −10% cargado (carga productiva) y &lt; −30% sobrecarga.</p></section>
 <section><h3>Recuperación</h3>
 <p>Se compara tu VFC promedio de 7 días con tu rango normal (el que calcula Garmin), tu pulso en reposo con la mediana
-de tus 30 días anteriores (alerta desde +{insights.RHR_HIGH:.0f} lpm) y tu sueño con {insights.SHORT_SLEEP_H:.0f}
-horas. Si tu VFC está baja, o hay dos señales a la vez, el resumen te sugiere ir suave aunque tu carga diga que puedes
-exigirte; con una sola, como una noche corta, te avisa.</p>
+de tus 30 días anteriores (alerta desde +{insights.RHR_HIGH:.0f} lpm) y tu sueño de anoche con el tuyo de siempre. Cuenta como
+mala noche si dormiste menos de {insights.SHORT_SLEEP_H:.0f} horas y al menos {fmt(insights.SLEEP_DROP_H, 0)} hora menos que de costumbre (la
+mediana de 30 noches), o si el puntaje de Garmin fue menor que {insights.POOR_NIGHT}. Si tu VFC está baja, o hay dos señales a la
+vez, el resumen te sugiere ir suave aunque tu carga diga que puedes exigirte; con una sola, como una mala noche, te avisa. Y si dormiste poco
+pero lo de siempre, no es un aviso: solo se guarda el «día ideal» para cuando dormiste bien.</p>
 <p>La <b>Frescura</b> no incluye el sueño: sale solo de lo que entrenas. Por eso puede estar alta después de varios días
 de descanso aunque hayas dormido mal. Van separadas porque son dos cosas distintas, y el titular de arriba las junta. En
 promedio, una noche de poco sueño baja el rendimiento físico cerca de un 7,5%, con mucha diferencia entre estudios
@@ -1336,8 +1351,8 @@ promedio, una noche de poco sueño baja el rendimiento físico cerca de un 7,5%,
 <section><h3>Sueño que te falta</h3>
 <p>Cada noche Garmin estima cuánto necesitabas dormir. Pulsar le resta lo que dormiste y promedia las últimas
 {insights.SLEEP_WEEK} noches (con {insights.SLEEP_MIN_NIGHTS} o más con datos). Una noche larga compensa una corta
-dentro de la semana. Si vienes descansado de entrenar pero te faltan {fmt(coach.TIRED_WEEK_H)} horas o más por noche, el
-titular deja de decir que es un buen día para exigirte.</p>
+dentro de la semana. Es información de fondo y está en Recuperación: no cambia el titular ni los pesos que te propongo,
+porque a casi nadie le alcanza para esa meta y un aviso de todos los días no avisa nada.</p>
 <p>Es una estimación de tu reloj, no un examen. En hombres jóvenes, cinco noches con 4 horas en cama bajaron la
 fabricación de proteína muscular (Saner y cols., 2020); ese estudio no midió faltas más chicas.</p></section>
 <section><h3>Regularidad del sueño</h3>
@@ -1369,7 +1384,7 @@ están mal puestas, esto también se equivoca.</p></section>
 suficiente: {round(semana.SLEEP_STEP_H * 60)} minutos de sueño por noche, {fmt(semana.HRV_STEP * 100, 0)}% de VFC o
 {fmt(semana.RHR_STEP, 0)} lpm de pulso en reposo. Un récord de fuerza es una serie con un 1RM estimado más alto que todas
 las anteriores de ese ejercicio en el mismo gimnasio (o en la misma rutina, si su nombre no dice cuál), con {semana.MIN_SESSIONS} sesiones previas o más. El consejo es uno
-solo, por orden: tu cuerpo, la carga, el sueño, la constancia y al final los detalles.</p></section>
+solo, por orden: tu cuerpo, la carga, el sueño (si dormiste menos que de costumbre), la constancia y al final los detalles.</p></section>
 <section><h3>Qué preguntas responde tu resumen</h3>
 <p>Depende de lo que entrenaste las últimas 12 semanas. Con {insights.MIN_STRENGTH} sesiones de fuerza o más aparece
 «{coach.Q_STRENGTH}»; con {insights.MIN_RUNS} salidas a correr o más, las preguntas de correr. Primero va lo que más haces.</p></section>
