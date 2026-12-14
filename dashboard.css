@@ -111,7 +111,7 @@ html, body { margin: 0; }
 .tabs svg { width: 19px; height: 19px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9;
   stroke-linecap: round; stroke-linejoin: round; }
 .tabbed [data-in="hoy"] > .today { margin-top: 10px; }
-.tabbed :is(.plan-card, .wp-card, .week-card, .odd) { scroll-margin-top: calc(env(safe-area-inset-top) + 76px); }
+.tabbed :is(.plan-card, .wp-card, .need-card, .week-card, .odd) { scroll-margin-top: calc(env(safe-area-inset-top) + 76px); }
 :root[data-tab="mas"] .tabbed .day-panel { display: none; }
 
 /* ---------------------------------------------------------------- números */
@@ -317,6 +317,27 @@ details.group > summary p { color: var(--ink2); margin: 0 0 12px; }
 
 /* lo que solo leen los lectores de pantalla */
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* «Qué músculos te conviene entrenar»: grupos musculares, nunca rutinas */
+.need-card { margin: 0 0 14px; }
+.need-card h3 { font-size: 17px; margin: 0 0 4px; }
+.need-card .sub { margin: 0; max-width: 70ch; }
+.need-list { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 14px 26px; }
+.need-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.need-top b { font-size: 15px; font-weight: 650; }
+.need-top span { flex: none; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.need-bar { height: 8px; margin: 6px 0 5px; border-radius: 4px; background: var(--surface2); overflow: hidden; }
+.need-bar i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--wp-done); }
+.need-list p { margin: 0; color: var(--ink2); font-size: 12.5px; line-height: 1.4; }
+.need-line { margin: 12px 0 0; font-size: 13.5px; line-height: 1.5; }
+.need-line + .need-line { margin-top: 6px; }
+.need-line b, .plan-fit b { font-weight: 600; }
+.need-why { margin: 10px 0 0; }
+.need-why summary { cursor: pointer; color: var(--accent); font-size: 13.5px; font-weight: 600; padding: 6px 0; }
+.need-why ul { margin: 4px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.5; display: flex; flex-direction: column;
+  gap: 6px; }
+.plan-fit { list-style: none; margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft);
+  font-size: 13.5px; line-height: 1.45; display: flex; flex-direction: column; gap: 4px; }
 
 /* «Tu semana de gimnasio»: la rutina de cada día la eliges tú */
 .wp-card { margin: 0 0 14px; }
@@ -595,6 +616,7 @@ footer { color: var(--ink2); font-size: 12.5px; margin-top: 24px; text-align: ce
   .nights text { font-size: 13px; }
   .today-actions .pill { white-space: normal; text-align: left; line-height: 1.3; }
   .wp-card .plan-head .pill { align-self: stretch; justify-content: center; }
+  .need-list { grid-template-columns: 1fr; }
   .wp-muscles { grid-template-columns: minmax(0, 1fr); }
   .wp-form select { font-size: 16px; padding: 10px; }
   .map-figure, .map-side { flex: none; }
