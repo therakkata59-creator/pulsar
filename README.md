@@ -36,7 +36,7 @@ La app está ordenada en pestañas (abajo en el teléfono, arriba en el PC). Cad
 |---|---|
 | **Hoy** | Tu resumen, tu semana, tus números y los gráficos de tu forma física. |
 | **Gimnasio** | Tu próxima sesión, el mapa de tus músculos y tus series, con Hevy. Sin Hevy, tus sesiones de fuerza según el reloj. |
-| **Recuperación** | VFC, pulso en reposo, sueño, el sueño que te falta, qué tan regulares son tus horarios y si algo cambió en tu cuerpo. |
+| **Recuperación** | VFC, pulso en reposo, sueño, temperatura de la piel (si tu reloj la mide), el sueño que te falta, qué tan regulares son tus horarios y si algo cambió en tu cuerpo. |
 | **Correr** (o **Cardio**, si casi no corres) | Tu semana, la intensidad y cómo vas al correr. |
 | **Más** | La comparación con Garmin, cómo se calcula todo, los datos en tablas y el tema claro u oscuro. |
 
@@ -62,7 +62,7 @@ Otras cosas que conviene conocer:
 - **Tu semana** (en Hoy). De lunes a domingo, contra tus 4 semanas anteriores: qué mejoró, qué faltó, tus récords y un
   solo consejo. Las flechas muestran las semanas anteriores. Aparece cuando la semana ya cerró y están todos sus datos.
 - **Algo cambió en tu cuerpo** (en Hoy, solo cuando pasa). Avisa si 3 o más de estas señales se salen a la vez de lo tuyo:
-  pulso en reposo, VFC, respiración y estrés. No es un diagnóstico; el detalle de cada día está en Recuperación.
+  pulso en reposo, VFC, respiración, estrés y, si tu reloj la mide, la temperatura de tu piel. No es un diagnóstico; el detalle de cada día está en Recuperación.
 - **Regularidad de tu sueño** (en Recuperación). Qué tan parecidas son tus horas de dormirte y de despertar, de 0 a 100.
 - **Qué músculos te conviene entrenar** (en Gimnasio y en Hoy, con Hevy). Ordena tus grupos musculares según las series que
   les faltan para su meta semanal (10; 12 en pantorrillas y tríceps) y si ya descansaron (2 días, o 3 si terminaste casi todo al fallo). Si hoy ya entrenaste,
@@ -207,9 +207,10 @@ grande: ahí puedes acercar con dos dedos y elegir el período.
 | **Carga de cada día** | El esfuerzo de cada día (TRIMP): minutos ponderados por la intensidad del pulso. |
 | **Tendencia al correr** | ¿Corres mejor o peor que hace unas semanas? Tu eficiencia de 2 semanas contra la de 6. |
 | **Nivel de corredor** | Metros que avanzas por cada latido sobre tu pulso de reposo. Más alto = más en forma. |
-| **Variabilidad del pulso (VFC)** | Tu VFC de cada noche y tu rango normal. Fuera de la franja, tu cuerpo pide calma. |
+| **Variabilidad del pulso (VFC)** | Tu VFC de cada noche y tu rango normal. Si el promedio de 7 días cae bajo la franja, tu cuerpo pide calma. |
 | **Pulso en reposo** | Cada mañana. Varios latidos sobre lo normal suelen ser cansancio, estrés o un resfrío que viene. |
 | **Sueño** | Horas dormidas cada noche; la línea punteada es lo que Garmin estima que necesitabas (o 7 horas, si tu reloj no lo calcula). |
+| **Temperatura de la piel** | Cuánto se alejó cada noche de tu nivel de siempre. Aparece solo si tu reloj la mide. |
 | **Kilómetros por semana** | Lo que corres de lunes a domingo; el punto es tu salida más larga. |
 | **Intensidad por semana** | Minutos en cada zona de pulso de Garmin. |
 | **Pulsar vs Garmin** | La carga de cada actividad según Pulsar y según Garmin, para comparar. |

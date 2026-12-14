@@ -371,38 +371,59 @@ def _strength_by_watch(a: Analysis, d: Day) -> Answer:
                   "conectas, aquí verás si estás más fuerte.", "", None, tab="gimnasio")
 
 
-def _recovery(rec: insights.Recovery, d: Day) -> Answer:
+def _body(d: Day, night: dict[str, senales.Signal], usual_short: bool) -> str:
+    """Cómo amaneció tu cuerpo cuando no hay nada que avisar. Una VFC de anoche atípica se nombra, hacia el lado que sea."""
+    ready = "puedes entrenar como siempre." if usual_short else "tu cuerpo está listo para entrenar."
+    hrv, rhr = night.get("hrv"), night.get("resting_hr")
+    if hrv is None or not hrv.beyond:
+        return f"Tu VFC y tu pulso en reposo están dentro de lo normal para ti: {ready}"
+    said = (f"Tu VFC de anoche fue un valor atípico: {hrv.text(hrv.value)} ms, más {'alta' if hrv.beyond > 0 else 'baja'} que lo "
+            f"normal en ti ({hrv.band}).")
+    if hrv.beyond < 0:
+        return (f"{said} Una noche baja suelta no cambia el plan: cuenta más tu promedio de 7 días, que sigue en tu rango.")
+    if d.fatigue in HIGH_LOAD:
+        return (f"{said} Suele ser descanso, pero con tanta carga encima no siempre lo es: guíate por cómo te sientes.")
+    if rhr is not None and rhr.beyond < 0:
+        return f"{said} Tu pulso en reposo también está más bajo que de costumbre. Las dos cosas suelen ser buena señal: {ready}"
+    return f"{said} Suele ser buena señal: {ready}"
+
+
+def _recovery(rec: insights.Recovery, d: Day, night: dict[str, senales.Signal] | None = None) -> Answer:
+    night = night or {}
     parts = []
+    if rec.hrv is not None:
+        odd = f" ({night['hrv'].state.lower()})" if "hrv" in night and night["hrv"].beyond else ""
+        parts.append(f"VFC anoche {fmt(rec.hrv, 0)} ms{odd}")
     if rec.hrv_week is not None:
         band = (f" (tu rango: {fmt(rec.hrv_low, 0)}–{fmt(rec.hrv_high, 0)})"
                 if rec.hrv_low is not None and rec.hrv_high is not None else "")
-        parts.append(f"VFC 7 días {fmt(rec.hrv_week, 0)} ms{band}")
+        parts.append(f"promedio de VFC en 7 días {fmt(rec.hrv_week, 0)} ms{band}")
     if rec.rhr is not None:
         parts.append(f"reposo {fmt(rec.rhr, 0)} lpm" + (f" (normal {fmt(rec.rhr_usual, 0)})" if rec.rhr_usual else ""))
     if rec.sleep_h is not None:
         parts.append(f"sueño {_hours(rec.sleep_h)}")
         if rec.sleep_week_h is not None:
             parts.append(f"{_hours(rec.sleep_week_h)} de promedio en 7 días")
+    if "skin_temp" in night:
+        parts.append(f"temperatura de la piel {night['skin_temp'].text(night['skin_temp'].value)} °C")
     figures = " · ".join(parts)
     if rec.day != d.date:
         figures += f" · datos del {fmt_short(rec.day, d.date)}"
     if rec.level == "bien":
         usual_short = _usual_short_night(d, rec)
-        night = ""
+        slept = ""
         if _last_night(d, rec):
             score = (f", con {rec.sleep_score:.0f} puntos de 100 (noche {insights.night_label(rec.sleep_score)})"
                      if rec.good_night and rec.sleep_score is not None else ", parecido a lo tuyo" if usual_short else "")
-            night = f"Dormiste {_hours(rec.sleep_h or 0)}{score}. "
+            slept = f"Dormiste {_hours(rec.sleep_h or 0)}{score}. "
         return Answer("recuperacion", Q_RECOVERY, "Sí, lo normal en ti" if usual_short else "Sí, bien recuperado",
-                      f"{night}Tu VFC y tu pulso en reposo están dentro de lo normal para ti: "
-                      + ("puedes entrenar como siempre." if usual_short else "tu cuerpo está listo para entrenar."),
-                      figures, RECOVERY_SCALE["bien"])
+                      slept + _body(d, night, usual_short), figures, RECOVERY_SCALE["bien"])
     if rec.level == "atencion":
         return Answer("recuperacion", Q_RECOVERY, "A medias",
                       f"Ojo: {_join(rec.flags)}. Puedes entrenar, pero escucha a tu cuerpo y no fuerces si te cuesta.",
                       figures, RECOVERY_SCALE["atencion"])
     return Answer("recuperacion", Q_RECOVERY, "Poco recuperado",
-                  f"{_join(rec.flags).capitalize()}. Tu cuerpo todavía está asimilando: hoy descanso o algo muy suave. "
+                  f"{_join(rec.flags)[:1].upper()}{_join(rec.flags)[1:]}. Tu cuerpo todavía está asimilando: hoy descanso o algo muy suave. "
                   "Si te sientes enfermo o dura varios días, para.", figures, RECOVERY_SCALE["baja"])
 
 
@@ -514,7 +535,7 @@ def read(a: Analysis, *, races_hint: str = "con el botón «Carreras»") -> Read
     who = insights.focus(a)
     answers = [_today(a, d, rec, who)]
     if rec is not None:
-        answers.append(replace(_recovery(rec, d), tab="recuperacion"))
+        answers.append(replace(_recovery(rec, d, senales.night(a, rec.day)), tab="recuperacion"))
     odd = senales.alert(a)
     easy = odd is not None or d.fatigue in HIGH_LOAD or (rec is not None and rec.level == "baja")
     if who.lifter and a.gym and (muscles := _muscles(a, easy=easy)) is not None:

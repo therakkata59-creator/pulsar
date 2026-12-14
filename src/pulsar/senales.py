@@ -1,9 +1,13 @@
 # Escrito por Matías Hernán
 """«Algo raro en tu cuerpo»: cuando varias señales del reloj se salen a la vez de lo tuyo.
 
-Mira cuatro: pulso en reposo, VFC, respiración y estrés. Cada una se compara con tus 30 días anteriores (la mediana y
-cuánto sueles variar) y cuenta solo si se mueve hacia el lado malo. Una señal sola no dice nada: avisa con 3 o más a la
-vez, que en los datos reales con que se ajustó pasó 1 día de 238.
+Mira cuatro: pulso en reposo, VFC, respiración y estrés; y la temperatura de la piel, si tu reloj la mide. Cada una se
+compara con tus 30 días anteriores (la mediana y cuánto sueles variar) y cuenta solo si se mueve hacia el lado malo. Una
+señal sola no dice nada: avisa con 3 o más a la vez, que en los datos reales con que se ajustó pasó 1 día de 238 (igual con
+la temperatura que sin ella).
+
+Salirse hacia el otro lado también se muestra, porque es un valor atípico, pero no cuenta para el aviso: una VFC de anoche
+muy alta suele ser descanso.
 
 No es un diagnóstico. En un estudio con avisos parecidos, solo entre 4 y 10% terminó siendo una infección
 (https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11292157/): lo normal es que sea poco sueño, alcohol, calor, estrés o un
@@ -32,9 +36,11 @@ SIGNALS = (
     ("hrv", "VFC de anoche", "ms", 0, -1, 3.0),
     ("respiration", "Respiración", "por min", 0, 1, 0.75),  # Garmin la redondea: 1 más por minuto todavía es normal
     ("stress", "Estrés del día", "de 100", 0, 1, 3.0),
+    ("skin_temp", "Temperatura de la piel", "°C", 1, 1, 0.25),  # ya viene como diferencia con tu nivel de siempre
 )
 IN_WORDS = {"resting_hr": "tu pulso en reposo subió", "hrv": "tu VFC bajó", "respiration": "respiras más rápido",
-            "stress": "tu estrés subió"}
+            "stress": "tu estrés subió", "skin_temp": "tu piel estuvo más caliente de noche"}
+FEMININE = frozenset({"hrv", "respiration", "skin_temp"})
 
 
 @dataclass(frozen=True)
@@ -44,13 +50,41 @@ class Signal:
     unit: str
     value: float
     usual: float  # tu mediana de los 30 días anteriores
-    limit: float  # desde aquí se sale de lo tuyo
+    limit: float  # desde aquí se sale de lo tuyo, hacia el lado malo
     out: bool
     decimals: int = 0
 
     @property
     def up_is_bad(self) -> bool:
         return self.key != "hrv"
+
+    @property
+    def low(self) -> float:
+        return min(self.limit, 2 * self.usual - self.limit)
+
+    @property
+    def high(self) -> float:
+        return max(self.limit, 2 * self.usual - self.limit)
+
+    @property
+    def beyond(self) -> int:
+        """1 si está sobre lo normal en ti, −1 si está bajo, 0 si está dentro. Hacia el lado malo o hacia el otro."""
+        return 1 if self.value >= self.high else -1 if self.value <= self.low else 0
+
+    @property
+    def state(self) -> str:
+        """«Normal», «Alto» o «Alta», «Bajo» o «Baja»."""
+        if not self.beyond:
+            return "Normal"
+        return ("Alt" if self.beyond > 0 else "Baj") + ("a" if self.key in FEMININE else "o")
+
+    def text(self, value: float) -> str:
+        return fmt(value + 0.0, self.decimals, signed=self.key == "skin_temp")
+
+    @property
+    def band(self) -> str:
+        """Lo normal en ti: «24 a 48»."""
+        return f"{self.text(self.low)} a {self.text(self.high)}"
 
 
 @dataclass(frozen=True)
@@ -86,6 +120,12 @@ def check(a: Analysis, day: date) -> Check | None:
     return Check(day, tuple(signals)) if signals else None
 
 
+def night(a: Analysis, day: date) -> dict[str, Signal]:
+    """Las señales de una noche, por nombre; vacío si no hay con qué comparar."""
+    found = check(a, day)
+    return {s.key: s for s in found.signals} if found else {}
+
+
 def latest(a: Analysis) -> Check | None:
     """Las señales más recientes: las de hoy o, si el reloj todavía no manda nada, las de ayer."""
     for back in range(RECENT_DAYS):
@@ -111,5 +151,5 @@ def when(found: Check, today: date) -> str:
 
 def reasons(found: Check) -> str:
     """En palabras, con números: «tu pulso en reposo subió (62; lo tuyo es 55)»."""
-    return join_words([f"{IN_WORDS[s.key]} ({fmt(s.value, s.decimals)}; lo tuyo es {fmt(s.usual, s.decimals)})"
-                       for s in found.out])
+    return join_words([f"{IN_WORDS[s.key]} ({s.text(s.value)}{' °C' if s.key == 'skin_temp' else ''}; lo tuyo es "
+                       f"{s.text(s.usual)})" for s in found.out])

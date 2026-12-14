@@ -20,7 +20,7 @@ from datetime import date, datetime, timedelta
 from statistics import mean
 from typing import Any
 
-from . import analysis, gym, insights, load, states
+from . import analysis, gym, insights, load, senales, states
 from .analysis import Analysis
 
 FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif'
@@ -400,7 +400,8 @@ def _hrv(a: Analysis, xs: list[str]) -> Chart | None:
         "La VFC (HRV en inglés) mide cuánto varía el tiempo entre latidos mientras duermes. Más alta suele indicar que "
         "tu cuerpo está recuperado; cuando el promedio de 7 días (línea azul) cae bajo tu rango normal (la franja), "
         "tu cuerpo está bajo estrés: entrenamiento, poco sueño, alcohol, enfermedad o preocupaciones. Lo que importa "
-        "es tu propia tendencia, no compararte con otros. En corredores recreativos, entrenar fuerte solo los días "
+        "es tu propia tendencia, no compararte con otros. Los puntos son cada noche y varían más que el promedio: uno fuera "
+        "de la franja es común, y si es alto suele ser descanso. En corredores recreativos, entrenar fuerte solo los días "
         "con la VFC en su rango dio mejores resultados que seguir un plan fijo.",
         data, _layout(190, y={"rangemode": "normal"}),
         [item("7 días", "hrvw", "@ctl", d=0, u=" ms", trace=1), item("Anoche", "hrv", "@muted", d=0, u=" ms",
@@ -409,7 +410,7 @@ def _hrv(a: Analysis, xs: list[str]) -> Chart | None:
     )
 
 
-def _band(xs: Sequence[str], low: Sequence[float | None], high: Sequence[float | None]
+def _band(xs: Sequence[str], low: Sequence[float | None], high: Sequence[float | None], decimals: int | None = None,
           ) -> tuple[list[str | None], list[float | None]]:
     """Una franja entre dos series: un polígono cerrado por cada tramo de días con ambos valores."""
     out_x: list[str | None] = []
@@ -428,7 +429,7 @@ def _band(xs: Sequence[str], low: Sequence[float | None], high: Sequence[float |
         if lo is None or hi is None:
             close()
         else:
-            run.append((day, round(lo), round(hi)))
+            run.append((day, round(lo, decimals), round(hi, decimals)))
     close()
     return out_x, out_y
 
@@ -444,6 +445,46 @@ def _resting(a: Analysis, xs: list[str]) -> Chart | None:
         "ese día conviene ir suave.",
         [_line(xs, values, "Pulso en reposo", "@atl")], _layout(150),
         [item("Reposo", "rhr", "@atl", d=0, u=" lpm")],
+    )
+
+
+TEMP_DAYS = 30  # si el reloj lleva este tiempo sin medirla, la temperatura deja de mostrarse
+
+
+def records_temperature(a: Analysis) -> bool:
+    """Tu reloj mide la temperatura de la piel: hay una semana de noches con dato y alguna es reciente."""
+    nights = [day for day, w in a.wellness.items() if w.skin_temp is not None]
+    return len(nights) >= 7 and max(nights) >= (a.today.date - timedelta(days=TEMP_DAYS)).isoformat()
+
+
+def _temperatures(a: Analysis, xs: Sequence[str]) -> tuple[list[float | None], list[float | None]]:
+    """La temperatura de cada noche y su promedio de 7 días (con 3 noches o más)."""
+    nightly = [w.skin_temp if (w := a.wellness.get(x)) else None for x in xs]
+    week = []
+    for i in range(len(nightly)):
+        last = [v for v in nightly[max(0, i - 6):i + 1] if v is not None]
+        week.append(mean(last) if len(last) >= 3 else None)
+    return clean(nightly, 1), clean(week, 2)
+
+
+def _temperature(a: Analysis, xs: list[str]) -> Chart | None:
+    if not records_temperature(a):
+        return None
+    nightly, week = _temperatures(a, xs)
+    usual = [senales.night(a, date.fromisoformat(x)).get("skin_temp") for x in xs]
+    band_x, band_y = _band(xs, [s.low if s else None for s in usual], [s.high if s else None for s in usual], 2)
+    layout = _layout(170, y={"rangemode": "normal", "ticksuffix": "°", "zeroline": True, "zerolinecolor": "@axis"})
+    return Chart(
+        "c-temp", "Temperatura de la piel", "En °C, de noche. El 0 es tu nivel de siempre y la franja, lo normal en ti",
+        "Tu reloj mide la temperatura de tu piel mientras duermes y Garmin la compara con la tuya de siempre: +0,5 es medio "
+        "grado más que lo habitual. No es la temperatura de tu cuerpo ni sirve para saber si tienes fiebre. Cambia con el "
+        "calor de la pieza, la ropa de cama, un entrenamiento tarde, el alcohol o el ciclo menstrual; a veces sube cuando te "
+        "estás enfermando. Una noche suelta no dice mucho: fíjate si se mantiene o si coincide con otras señales.",
+        [{"type": "scatter", "x": band_x, "y": band_y, "name": "Lo normal en ti", "mode": "lines", "fill": "toself",
+          "fillcolor": "@atl@0.14", "line": {"width": 0, "color": "@atl@0"}, "connectgaps": False},
+         _line(xs, week, "Promedio 7 días", "@atl", width=2.25), _dots(xs, nightly, "Anoche", "@muted", size=5)], layout,
+        [item("7 días", "tempw", "@atl", d=1, s=True, u=" °C", trace=1),
+         item("Anoche", "temp", "@muted", d=1, s=True, u=" °C", mark="dot", trace=2)],
     )
 
 
@@ -612,7 +653,7 @@ def charts(a: Analysis) -> list[Chart]:
     weeks = weekly(a)
     built = [
         _fitness(a, xs), _freshness(a, days), _strips(a, xs), _daily_load(a, xs), _trend(a, days), _level(a, xs),
-        _hrv(a, xs), _resting(a, xs), _sleep(a, xs), _volume(a, weeks), _zones(a, weeks), _sets(a, weeks),
+        _hrv(a, xs), _resting(a, xs), _sleep(a, xs), _temperature(a, xs), _volume(a, weeks), _zones(a, weeks), _sets(a, weeks),
         _versus(a, xs, "c-cmp-atl", "atl", "garmin_acute", "Fatiga", "Garmin aguda", "@atl", ("ia", "iga")),
         _versus(a, xs, "c-cmp-ctl", "ctl", "garmin_chronic", "Fitness", "Garmin crónica", "@ctl", ("ic", "igc")),
         _versus(a, xs, "c-cmp-level", "level", "vo2max", "Nivel", "VO2max de Garmin", "@ctl", ("il", "igl")),
@@ -678,6 +719,11 @@ def day_payload(a: Analysis) -> dict[str, Any]:
         "sleeps": clean((v.sleep_score if v else None for v in w), 0),
         "need": clean((v.sleep_need_h if v else None for v in w), 2),
     }
+    beyond = [senales.night(a, d.date) for d in days]  # 1 o −1 si esa noche se salió de lo normal en ti
+    columns["hrvx"] = [n["hrv"].beyond if "hrv" in n else None for n in beyond]
+    if records_temperature(a):  # sin temperatura, ni la columna: la página no la nombra
+        columns["temp"], columns["tempw"] = _temperatures(a, xs)
+        columns["tempx"] = [n["skin_temp"].beyond if "skin_temp" in n else None for n in beyond]
     for keys, ours, garmin in ((("ia", "iga"), "atl", "garmin_acute"), (("ic", "igc"), "ctl", "garmin_chronic"),
                                (("il", "igl"), "level", "vo2max")):
         mine, theirs, _ = comparison(a, ours, garmin)

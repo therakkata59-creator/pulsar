@@ -521,7 +521,7 @@ HRV_STATES = {"normal": ("Normal", 1), "alta": ("Sobre tu rango", 2), "desequili
 
 def _recovery(a: Analysis, cards: dict[str, str]) -> str:
     rec = insights.recovery(a)
-    blocks = [cards.get("c-hrv", ""), cards.get("c-rhr", ""), cards.get("c-sleep", "")]
+    blocks = [cards.get(name, "") for name in ("c-hrv", "c-rhr", "c-sleep", "c-temp")]
     if rec is None and not any(blocks):
         return ""
     tiles = ""
@@ -535,16 +535,26 @@ def _recovery(a: Analysis, cards: dict[str, str]) -> str:
         if rec.rhr is not None and rec.rhr_usual:
             diff = rec.rhr - rec.rhr_usual
             rhr_sub += f" · hoy <span class='{'down-bad' if diff >= insights.RHR_HIGH else ''}'>{fmt(diff, 0, signed=True)}</span>"
-        tiles = "<div class='kpis three'>" + "".join([
-            _tile("VFC · 7 días", f"{fmt(rec.hrv_week, 0)} <small>ms</small>",
-                  f"<p class='sub'><span class='chip'>{_swatch(scale)}{_esc(state)}</span> {band}{when}</p>",
-                  spark=_spark([w.hrv_week if w else None for w in recent]), help_text="variabilidad del pulso de noche"),
+        night = senales.night(a, rec.day)
+        week = (f"<p class='sub'>promedio 7 días: {fmt(rec.hrv_week, 0)} ms <span class='chip'>{_swatch(scale)}{_esc(state)}</span> "
+                f"{band}{when}</p>")
+        last = f"<p class='sub'>{_state_chip(night['hrv'])} lo normal en ti: {night['hrv'].band}</p>" if "hrv" in night else ""
+        temp = ""
+        if charts.records_temperature(a) and (w := a.wellness[rec.day.isoformat()]).skin_temp is not None:
+            sub = f"{_state_chip(night['skin_temp'])} lo normal en ti: {night['skin_temp'].band}" if "skin_temp" in night else ""
+            temp = _tile("Temperatura de la piel", f"{fmt(w.skin_temp, 1, signed=True)} <small>°C</small>", f"<p class='sub'>{sub}</p>",
+                         spark=_spark([w.skin_temp if w else None for w in recent], zero=True),
+                         help_text="anoche, contra tu nivel de siempre")
+        tiles = f"<div class='kpis{'' if temp else ' three'}'>" + "".join([
+            _tile("VFC", f"{fmt(rec.hrv, 0)} <small>ms</small>", last + week,
+                  spark=_spark([w.hrv if w else None for w in recent]), help_text="variabilidad del pulso, anoche"),
             _tile("Pulso en reposo", f"{fmt(rec.rhr, 0)} <small>lpm</small>", f"<p class='sub'>{rhr_sub}</p>",
                   spark=_spark([w.resting_hr if w else None for w in recent]), help_text="el más bajo del día"),
             _tile("Sueño", _hours(rec.sleep_h),
                   f"<p class='sub'>promedio 7 días {_hours(rec.sleep_week_h)}"
                   + (f" · puntaje {fmt(rec.sleep_score, 0)}" if rec.sleep_score is not None else "") + "</p>",
                   spark=_spark([w.sleep_h if w else None for w in recent]), help_text="anoche"),
+            temp,
         ]) + "</div>"
     return _group("Recuperación", "Cómo amanece tu cuerpo: lo mide el reloj mientras duermes. Si tu VFC cae bajo tu "
                   "rango normal, hoy conviene ir suave aunque tu carga diga lo contrario.",
@@ -552,19 +562,24 @@ def _recovery(a: Analysis, cards: dict[str, str]) -> str:
                   group_id="recuperacion")
 
 
+def _state_chip(s: senales.Signal) -> str:
+    """Normal, o cuánto se salió: en rojo solo hacia el lado malo."""
+    return f"<span class='chip'>{_swatch(4 if s.out else 2 if s.beyond else 1)}{s.state}</span>"
+
+
 def _signals(a: Analysis) -> str:
-    """Las cuatro señales que Pulsar vigila, contra lo tuyo."""
+    """Las señales que Pulsar vigila, contra lo tuyo."""
     found = senales.alert(a) or senales.latest(a)
     if found is None:
         return ""
     rows = "".join(
-        f"<li><span class='what'>{_esc(s.label)}<small>lo tuyo: {fmt(s.usual, s.decimals)} · "
-        f"{'alto desde' if s.up_is_bad else 'bajo desde'} {fmt(s.limit, s.decimals)}</small></span><b>{fmt(s.value, s.decimals)} <small>{s.unit}</small></b>"
-        f"<span class='chip'>{_swatch(4 if s.out else 1)}"
-        f"{('Alto' if s.up_is_bad else 'Bajo') if s.out else 'Normal'}</span></li>" for s in found.signals)
+        f"<li><span class='what'>{_esc(s.label)}<small>lo normal en ti: {s.band}</small></span>"
+        f"<b>{s.text(s.value)} <small>{s.unit}</small></b>{_state_chip(s)}</li>" for s in found.signals)
     n = len(found.out)
+    other = sum(1 for s in found.signals if s.beyond and not s.out)
     said = (f"{n} señales se salieron a la vez: hoy ve suave." if found.alert else
-            "Ninguna fuera de lo tuyo." if not n else
+            "Ninguna fuera de lo tuyo." if not n and not other else
+            f"{other} fuera de lo tuyo, pero no hacia el lado que preocupa." if not n else
             f"{n} fuera de lo tuyo. Sola no dice mucho: te aviso si son {senales.ALERT} o más." if n == 1 else
             f"{n} fuera de lo tuyo. Te aviso si son {senales.ALERT} o más.")
     return (f"<section class='card list-card signals'><h3>¿Algo raro en tu cuerpo?</h3><p class='sub'>"
@@ -1348,6 +1363,13 @@ pero lo de siempre, no es un aviso: solo se guarda el «día ideal» para cuando
 de descanso aunque hayas dormido mal. Van separadas porque son dos cosas distintas, y el titular de arriba las junta. En
 promedio, una noche de poco sueño baja el rendimiento físico cerca de un 7,5%, con mucha diferencia entre estudios
 (Craven y cols., 2022).</p></section>
+<section><h3>VFC de anoche y temperatura</h3>
+<p>Hay dos rangos. El de Garmin es para tu promedio de 7 días. El de una noche lo calcula Pulsar con tus {senales.BASE_DAYS} noches
+anteriores y es más ancho, porque una noche suelta varía más. Una VFC alta suele ser descanso; pero en atletas con
+semanas de mucha carga también subió cuando ya estaban sobrecargados (Le Meur y cols., 2013), y por eso con carga alta no se
+toma como buena señal.</p>
+<p>La temperatura de la piel es la diferencia con tu nivel de siempre, según Garmin. No es la temperatura de tu cuerpo. Si
+tu reloj no la mide, no aparece en ninguna parte.</p></section>
 <section><h3>Sueño que te falta</h3>
 <p>Cada noche Garmin estima cuánto necesitabas dormir. Pulsar le resta lo que dormiste y promedia las últimas
 {insights.SLEEP_WEEK} noches (con {insights.SLEEP_MIN_NIGHTS} o más con datos). Una noche larga compensa una corta
@@ -1362,9 +1384,9 @@ iguales y 0, al azar. Las etiquetas usan los valores del estudio de Windred y co
 del medio quedó entre 73,8 y 86,3. Aquí sale de tus horas de dormirte y de despertar, sin siestas ni despertares de la
 noche, así que puede dar algo más alto que en el estudio.</p></section>
 <section><h3>¿Algo raro en tu cuerpo?</h3>
-<p>Mira tu pulso en reposo, tu VFC, tu respiración y tu estrés. Cada uno se compara con la mediana de tus
-{senales.BASE_DAYS} días anteriores; se sale de lo tuyo cuando se aleja {fmt(senales.OUT, 0)} veces lo que sueles variar,
-hacia el lado malo. Con {senales.ALERT} o más a la vez, el resumen te avisa y te sugiere ir suave. Es poco frecuente a
+<p>Mira tu pulso en reposo, tu VFC, tu respiración y tu estrés, y la temperatura de tu piel si tu reloj la mide. Cada uno se
+compara con la mediana de tus {senales.BASE_DAYS} días anteriores; se sale de lo tuyo cuando se aleja {fmt(senales.OUT, 0)} veces lo
+que sueles variar. Con {senales.ALERT} o más a la vez hacia el lado malo, el resumen te avisa y te sugiere ir suave. Es poco frecuente a
 propósito: un aviso que suena siempre se ignora.</p>
 <p>No es un diagnóstico. En un estudio con relojes y avisos parecidos, solo entre 4 y 10% terminó siendo una infección
 (Esmaeilpour y cols., 2024): casi siempre hay otra explicación.</p></section>
@@ -1472,13 +1494,16 @@ descansos de unos 3 minutos rindieron más que los de 1 (Schoenfeld y cols., 201
 
 
 def _tables(a: Analysis) -> str:
+    temp = charts.records_temperature(a)
     day_rows = "".join(
         "<tr>"
         f"<td class='text'>{d.date.isoformat()}</td><td>{fmt(d.load, 0)}</td><td>{fmt(d.ctl)}</td>"
         f"<td>{fmt(d.atl)}</td><td>{fmt(d.tsb, signed=True)}</td><td class='text'>{_esc(states.LABELS.get(d.phase or '', '—'))}</td>"
         f"<td class='text'>{_esc(states.LABELS[d.fatigue])}</td><td>{fmt(d.trend, 2, signed=True)}</td>"
         f"<td>{fmt(d.level, 3)}</td><td>{fmt(w.hrv if w else None, 0)}</td><td>{fmt(w.resting_hr if w else None, 0)}</td>"
-        f"<td>{fmt(w.sleep_h if w else None, 1)}</td><td>{fmt(d.garmin_acute, 0)}</td><td>{fmt(d.garmin_chronic, 0)}</td></tr>"
+        f"<td>{fmt(w.sleep_h if w else None, 1)}</td>"
+        + (f"<td>{fmt(w.skin_temp if w else None, 1, signed=True)}</td>" if temp else "")
+        + f"<td>{fmt(d.garmin_acute, 0)}</td><td>{fmt(d.garmin_chronic, 0)}</td></tr>"
         for d in reversed(a.days) for w in [a.wellness.get(d.date.isoformat())]
     )
     spikes = insights.spikes(a)
@@ -1496,7 +1521,7 @@ def _tables(a: Analysis) -> str:
 <h3>Por día</h3>
 <div class='table-wrap'><table><thead><tr><th class='text'>Fecha</th><th>Carga</th><th>Fitness</th><th>Fatiga</th>
 <th>Frescura</th><th class='text'>Fase</th><th class='text'>Fatiga</th><th>Tendencia</th><th>Nivel</th><th>VFC</th>
-<th>Reposo</th><th>Sueño (h)</th><th>Garmin aguda</th><th>Garmin crónica</th></tr></thead><tbody>{day_rows}</tbody></table></div>
+<th>Reposo</th><th>Sueño (h)</th>{"<th>Temperatura (°C)</th>" if temp else ""}<th>Garmin aguda</th><th>Garmin crónica</th></tr></thead><tbody>{day_rows}</tbody></table></div>
 <h3>Por actividad</h3>
 <div class='table-wrap'><table><thead><tr><th class='text'>Fecha</th><th class='text'>Actividad</th>
 <th class='text'>Tipo</th><th>Min</th><th>Km</th><th>FC media</th><th>TRIMP</th><th>Garmin</th><th>Eficiencia</th>

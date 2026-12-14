@@ -409,6 +409,20 @@ def wake_time(payload: Any) -> float | None:
     return (hour - 24 if hour >= 12 else hour) + (end - start) / 3_600_000
 
 
+SKIN_TEMP_MAX = 8.0  # °C; más lejos que esto de lo habitual es un registro roto
+
+
+def skin_temp(payload: Any) -> float | None:
+    """Temperatura de la piel esa noche: cuántos °C sobre o bajo tu nivel de siempre. None si el reloj no la mide."""
+    sleep = _first_item({"sleep": payload if isinstance(payload, list) else [payload]}, "sleep")
+    if not sleep:
+        return None
+    value = coalesce(pick(_sleep_values(sleep), "skinTempC", "avgSkinTempDeviationC"), sleep.get("avgSkinTempDeviationC"))
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not abs(value) <= SKIN_TEMP_MAX:
+        return None
+    return float(value) + 0.0  # Garmin a veces manda −0,0
+
+
 def parse_daily(day: str, items_by_kind: dict[str, list[Any]]) -> dict[str, Any]:
     """Combina todo lo que Garmin dio para un día en una fila de ``daily``."""
     row: dict[str, Any] = dict.fromkeys(DAILY_COLUMNS)
