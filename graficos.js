@@ -430,7 +430,9 @@ window.PulsarGraficos = (() => {
         const where = !band || hrvw === null ? "" : hrvw < low ? '<span class="down-bad">promedio bajo tu rango</span>'
           : hrvw > high ? "promedio sobre tu rango" : "promedio en tu rango";
         const odd = f => !D.v[f] || !v(f) ? "" : v(f) > 0 ? "más alta que lo normal en ti" : "más baja que lo normal en ti";
-        const temp = D.v.temp ? v("temp") : null;  // solo si tu reloj la mide
+        // respiración y temperatura: solo si tu reloj las mide
+        const nightly = (f, label, unit, signed) => !D.v[f] ? [] : [cell(label, v(f) !== null ? `${fmt(v(f), 1, signed)} ${unit}` : "—",
+          v(f) === null ? "" : odd(`${f}x`) || "normal en ti")];
         out += '<h4>Recuperación</h4><dl class="dc-grid">' + [
           cell("VFC anoche", hrv !== null ? `${fmt(hrv, 0)} ms` : "—",
             odd("hrvx") || (hrvw !== null ? `promedio 7 días: ${fmt(hrvw, 0)}` : "")),
@@ -438,8 +440,8 @@ window.PulsarGraficos = (() => {
           cell("Pulso en reposo", rhr !== null ? `${fmt(rhr, 0)} lpm` : "—", ""),
           cell("Sueño", hours(v("sleep")), [need !== null ? `necesitabas ${hours(need)}` : "",
             v("sleeps") !== null ? `puntaje ${fmt(v("sleeps"), 0)}` : ""].filter(Boolean).join(" · ")),
-          ...(D.v.temp ? [cell("Temperatura de la piel", temp !== null ? `${fmt(temp, 1, true)} °C` : "—",
-            temp === null ? "" : odd("tempx") || "normal en ti")] : []),
+          ...nightly("resp", "Respiración de noche", "por min", false),
+          ...nightly("temp", "Temperatura de la piel", "°C", true),
         ].join("") + "</dl>";
       }
       const acts = D.acts[iso] || [];
