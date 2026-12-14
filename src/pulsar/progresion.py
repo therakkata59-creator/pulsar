@@ -593,6 +593,8 @@ def _advise(ex: str, routine: str, ctx: _Context, *, first_of_group: bool, skipp
         below = sum(1 for r in reps if r < low) * 2 > len(reps)
         prev_below = (w0 is not None and abs(w0 - w) < 0.01 and prev_reps
                       and sum(1 for r in prev_reps if r < low) * 2 > len(prev_reps))
+        both = min(len(reps), len(prev_reps))
+        climbing = bool(prev_below) and sum(reps[:both]) > sum(prev_reps[:both])  # va bajo su rango, pero sumando
         just_changed = changed = w0 is not None and abs(w0 - w) >= 0.01
         all_top = bool(reps) and all(r >= high for r in reps)
         easy = logged and bool(reps) and median(reserves) >= 3.5 and min(reps) >= low
@@ -647,7 +649,7 @@ def _advise(ex: str, routine: str, ctx: _Context, *, first_of_group: bool, skipp
                     hint = (f" Con {gym.kg(weight)} kg deberías hacer unas {round(min(max(expected, low), high))}."
                             if expected is not None else "")
                     why = f"{reason}: toca subir.{hint}"
-        elif below and (prev_below or min(reps) <= low - 3) and not (just_changed and min(reps) > low - 3):
+        elif below and not climbing and (prev_below or min(reps) <= low - 3) and not (just_changed and min(reps) > low - 3):
             if assisted:
                 weight = w + grid
                 action = "mas_ayuda"
@@ -668,6 +670,10 @@ def _advise(ex: str, routine: str, ctx: _Context, *, first_of_group: bool, skipp
             if below and just_changed:
                 why = f"Recién {'bajaste la ayuda' if assisted else 'subiste'} a {gym.kg(w)} kg: repítelo hasta " \
                       f"llegar a {low} o más en todas las series."
+            elif below and climbing:
+                more = sum(reps[:both]) - sum(prev_reps[:both])
+                why = (f"Vas subiendo: {more} {'repetición' if more == 1 else 'repeticiones'} más que la vez anterior con "
+                       f"{gym.kg(w)} kg. Repítelo hasta llegar a {low} en todas las series.")
             elif below:
                 why = f"Quedaste bajo {low} con {gym.kg(w)} kg: repítelo una vez más antes de bajar."
             else:

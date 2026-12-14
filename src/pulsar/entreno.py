@@ -5,7 +5,8 @@ Cada revisión parte por lo que importa (un titular, una frase y hasta tres lín
 y deja el resto para quien quiera mirarlo. Si no hay nada que valga la pena decir, esa línea no aparece.
 
 * Gimnasio: cada ejercicio contra la vez anterior en la misma rutina, porque en otro gimnasio el peso no se compara. Con el
-  mismo peso mandan las repeticiones; si el peso cambió, tu 1RM estimado. También se revisa si llegaste a lo que tocaba.
+  mismo peso mandan las repeticiones; si el peso cambió, tu 1RM estimado. También se revisa si llegaste a lo que tocaba y
+  si todas las series quedaron idénticas a las de la vez anterior: Hevy las copia al empezar y es fácil olvidar cambiarlas.
 * Correr: tu eficiencia de esa salida contra tu nivel de las semanas anteriores, el tiempo en cada zona contra lo que dice
   el nombre de la sesión («Rodaje», «Umbral»…), la distancia contra tu salida más larga del mes (Frandsen y cols., 2025) y
   cuánto se despegó tu pulso en los fondos. Poder conversar es una buena señal de ir suave: en los estudios, la prueba del
@@ -33,6 +34,7 @@ NEW_WEIGHT = 0.01  # kg: diferencia con la que ya es otro peso
 E1RM_UP, E1RM_DOWN = 1.0, -2.5  # % de cambio de tu 1RM estimado que cuenta como mejor o como menos
 LONG_GAP = 21  # días sin la rutina desde los que es normal volver con menos
 FAILURE_MANY, FAILURE_SHARE = 6, 0.6
+COPIED_EXERCISES, COPIED_SETS = 3, 8  # desde aquí, que todo quede idéntico a la vez anterior no es casualidad
 RPE_FAR, RPE_LOGGED = 7.0, 0.5
 EF_GOOD, EF_BAD = 2.0, -4.0  # % de eficiencia contra tu nivel
 EF_HUGE = 8.0  # un salto así en una sola salida no es solo tu forma
@@ -235,6 +237,13 @@ def _reached(goal: progresion.Advice, now: progresion.Session) -> bool:
     return True
 
 
+def _same_sets(now: progresion.Session, before: progresion.Session) -> bool:
+    """¿Las mismas series, con el mismo peso, repeticiones y RPE (si anotaste los dos)?"""
+    return len(now.sets) == len(before.sets) and all(
+        (s.weight_kg, s.reps, s.duration_s) == (o.weight_kg, o.reps, o.duration_s) and (s.rpe is None or o.rpe is None or s.rpe == o.rpe)
+        for s, o in zip(now.sets, before.sets))
+
+
 def _muscle_names(keys: Sequence[str]) -> str:
     return musculos.names(gym.GROUP_LABELS[k] for k in keys)
 
@@ -259,6 +268,7 @@ def _gym(a: Analysis, x: ActivityMetrics, w: gym.GymWorkout, *, upcoming: dict[s
     previous = h.workouts[routine][-2] if len(h.workouts[routine]) > 1 else None
 
     rows: list[Exercise] = []
+    same: list[int] = []  # series idénticas a las de la vez anterior, por ejercicio
     for key in h.order[routine][-1]:
         sessions = h.exercises[key][routine]
         now, before = sessions[-1], sessions[-2] if len(sessions) > 1 else None
@@ -270,6 +280,7 @@ def _gym(a: Analysis, x: ActivityMetrics, w: gym.GymWorkout, *, upcoming: dict[s
         if before is None:
             rows.append(Exercise(h.names[key], "nuevo", "Primera vez en esta rutina", done, **extra))
             continue
+        same.append(len(now.sets) if _same_sets(now, before) else 0)
         tag, change, gain = compare(now, before, kind, usual)
         if tag == "menos" and goal and goal.action in ("baja", "retoma", "mas_ayuda") and extra["reached"]:
             tag, change = "igual", "Más liviano, como tocaba"
@@ -292,19 +303,27 @@ def _gym(a: Analysis, x: ActivityMetrics, w: gym.GymWorkout, *, upcoming: dict[s
         best = ". ".join(f"{r.name}: {_lower(r.change)}" for r in up[:2]) + "."
     else:
         best = ""
-    improve = _gym_improve(w, summary, rows)
+    copied = previous is not None and len(same) >= COPIED_EXERCISES and all(same) and sum(same) >= COPIED_SETS
+    improve = ("Todas tus series quedaron idénticas a las de la vez anterior. Si Hevy las copió y no hiciste eso, corrígelas ahí: "
+               "con ellas calculo tu próxima meta." if copied else _gym_improve(w, summary, rows))
 
     # la próxima vez: solo mientras esta sea tu última sesión de la rutina
     steps = []
     if plan:
-        rises = [e for e in plan.exercises if e.action in ("sube", "menos_ayuda") and e.weight and not e.skipped]
+        active = [e for e in plan.exercises if e.weight and not e.skipped]
+        rises = _moves([e for e in active if e.action == "sube"])
+        lowers = _moves([e for e in active if e.action == "baja"])
+        helps = [e for e in active if e.action in ("menos_ayuda", "mas_ayuda")]
+        repeats = any(e.action == "repite" for e in active)
         if rises:
-            shown = [f"{e.exercise} {'baja la ayuda a' if e.action == 'menos_ayuda' else 'a'} {gym.kg(e.weight or 0)} kg"
-                     for e in rises[:2]]
-            more = len(rises) - len(shown)
-            steps.append("Sube " + (", ".join(shown) + f" y {_plural(more, 'ejercicio', 'ejercicios')} más" if more
-                                    else join_words(shown)) + ".")
-        elif plan.exercises:
+            steps.append(f"Sube {rises}.")
+        if lowers:
+            steps.append(f"Baja {lowers}.")
+        if helps:
+            steps.append(f"{helps[0].exercise}: cambia la ayuda a {gym.kg(helps[0].weight or 0)} kg.")
+        if steps and repeats:
+            steps.append("En el resto, repite los pesos.")
+        elif not steps and plan.exercises:
             steps.append("Repite los pesos y busca llegar a tu meta de repeticiones.")
     sets = gym.group_sets([w], day, day)
     if newest:
@@ -332,6 +351,14 @@ def _gym(a: Analysis, x: ActivityMetrics, w: gym.GymWorkout, *, upcoming: dict[s
         next=" ".join(steps), facts=tuple(facts), exercises=tuple(rows), skipped=skipped,
         muscles=tuple(sorted(((k, v) for k, v in sets.items() if k != "otros"), key=lambda kv: -kv[1])),
         zones=None)
+
+
+def _moves(found: Sequence[progresion.Advice]) -> str:
+    """«Press de banca a 82,5 kg y Remo a 70 kg»; desde el tercero, solo cuántos más."""
+    shown, more = [f"{e.exercise} a {gym.kg(e.weight or 0)} kg" for e in found[:2]], len(found) - 2
+    if more > 0:
+        return ", ".join(shown) + f" y {_plural(more, 'ejercicio', 'ejercicios')} más"
+    return join_words(shown) if shown else ""
 
 
 def _lower(text: str) -> str:
