@@ -42,6 +42,7 @@
   let currentId = null;   // perfil en pantalla
   let charts = null;      // gráficos montados (se desmontan al cambiar de perfil)
   let task = null;        // acción en curso: solo una a la vez
+  let quiet = null;       // la actualización que Pulsar pidió sola al abrirse: no bloquea nada
   let shownVersion = {};  // perfil -> "generado" del dashboard en pantalla
   let firstRunTimer = null;
   let publicKey = null;   // la llave pública ya importada en WebCrypto
@@ -81,10 +82,11 @@
   }
 
   let toastTimer = null;
-  function toast(message, ms = 4000) {
+  function toast(message, ms = 4000, act = null) {  // act: {text, run} pone un botón al lado
     const element = $("#toast");
     if (!element) return;
     element.textContent = message;
+    if (act) element.append(" ", button(act.text, () => { element.hidden = true; act.run(); }, "toast-act"));
     element.hidden = false;
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { element.hidden = true; }, ms);
@@ -481,7 +483,7 @@
       }
     }
 
-    // 4. El servidor: el flujo de trabajo que corre cada 3 horas, la zona horaria y una nota de qué es cada cosa.
+    // 4. El servidor: el flujo de trabajo que corre varias veces al día, la zona horaria y una nota de qué es cada cosa.
     next();
     try {
       const [flow, readme] = await Promise.all(["flujo.yml", "leeme-privado.md"].map(async name => {
@@ -552,7 +554,7 @@
           <nav class="profiles" aria-label="Perfiles"></nav>
           <button type="button" class="add" data-action="add-account"><span aria-hidden="true">＋</span>
             <span class="add-text">Agregar cuenta</span></button>
-          <div class="side-foot">Tus datos viven en tu repositorio privado de GitHub y se actualizan solos cada 3 horas.<br>
+          <div class="side-foot">Tus datos viven en tu repositorio privado de GitHub y se actualizan solos varias veces al día.<br>
             Escrito por Matías Hernán</div>
         </aside>
         <main class="content">
@@ -584,17 +586,24 @@
     }).join("");
   }
 
+  const syncText = profile => `${profile.last_sync ? `Actualizado ${ago(profile.last_sync)}` : "Sin actualizar"}${
+    quiet?.perfil === profile.id ? " · buscando lo nuevo…" : " · se actualiza solo"}`;
+
+  function paintSync() {
+    const status = $("#sync-status"), profile = profileById(currentId);
+    if (status && profile) status.textContent = syncText(profile);
+  }
+
   function renderTopbar(profile) {
     const bar = $("#topbar");
     if (!bar) return;
     if (!profile) { bar.innerHTML = ""; return; }
-    const status = profile.last_sync ? `Actualizado ${ago(profile.last_sync)}` : "Sin actualizar";
     const summary = profile.summary || (profile.has_session ? "Sin datos todavía" : "Sin sesión de Garmin");
     bar.innerHTML = `
       <div class="title">
         <h1>${esc(profile.name)}</h1>
         <p class="muted">${esc(summary)}${profile.account ? ` · ${esc(profile.account)}` : ""}</p>
-        <p class="muted sync-line"><span id="sync-status">${esc(status)}</span> · se actualiza solo cada 3 horas</p>
+        <p class="muted sync-line"><span id="sync-status">${esc(syncText(profile))}</span></p>
       </div>
       <div class="actions">
         <button type="button" class="primary" data-action="sync">${REFRESH}<span>Actualizar</span></button>
@@ -682,8 +691,13 @@
     }
     if (currentId !== id || !fresh) return;
     cachePut(`vista-${id}`, fresh);
-    if (shownVersion[id] !== fresh.generado) showView(fresh);
+    if (shownVersion[id] === fresh.generado) return;
+    if (sameView(fresh)) { shownVersion[id] = fresh.generado; viewData = fresh; }  // nada cambió: no se redibuja
+    else showView(fresh);
   }
+
+  const sameView = fresh => Boolean(viewData && viewData.id === fresh.id && viewData.version === fresh.version && viewData.body &&
+    viewData.body === fresh.body && JSON.stringify(viewData.graficos) === JSON.stringify(fresh.graficos));
 
   const VIEW_VERSION = 2;  // nube.FORMAT_VERSION
 
@@ -767,6 +781,7 @@
     if (!id) return renderNoProfiles();
     await openProfile(id);
     checkNotices();
+    freshen();
   }
 
   // Recién instalado: el servidor todavía está preparando los datos por primera vez.
@@ -948,10 +963,9 @@
 
   async function runSync(profileId, {all = false} = {}) {
     const profile = profileById(profileId);
-    const result = await runTask("actualizar", {
-      perfil: all ? "" : profileId,
-      label: all ? "Actualizando todos los perfiles…" : "Actualizando con Garmin…",
-    });
+    const label = all ? "Actualizando todos los perfiles…" : "Actualizando con Garmin…";
+    const result = !all && !task && quiet?.perfil === profileId ? await adopt(label)
+      : await runTask("actualizar", {perfil: all ? "" : profileId, label});
     if (!result) return;
     if (result.estado === "listo") {
       const n = Number(result.nuevas || 0);
@@ -963,6 +977,65 @@
         label: result.estado === "login" ? "Hay que volver a iniciar sesión." : "No se pudo actualizar.",
         detail: result.mensaje || after?.message || ""});
     }
+  }
+
+  // ------------------------------------------ al abrir, Pulsar se pone al día solo
+  // GitHub corre las actualizaciones automáticas cuando puede, a veces con muchas horas de atraso. Por eso, si al abrir
+  // la app los datos tienen un rato, la página pide una sin que toques nada. No bloquea ningún botón ni te mueve lo que
+  // estás leyendo: si llega algo nuevo y ya vas más abajo, te avisa y tú decides cuándo verlo.
+  const STALE_MS = 45 * 60 * 1000, ASK_AGAIN_MS = 30 * 60 * 1000, QUIET_TIMEOUT_MS = 8 * 60 * 1000;
+  const KEY_QUIET = "pulsar-al-abrir";  // {perfil: cuándo se pidió la última vez}
+
+  async function freshen() {
+    const profile = profileById(currentId);
+    if (!profile?.has_session || profile.last_status === "sesión vencida" || !token || !home || task || quiet || local.get(KEY_TASK)) return;
+    let asked = {};
+    try { asked = JSON.parse(local.get(KEY_QUIET) || "{}") || {}; } catch (e) { /* dato dañado */ }
+    const now = Date.now();
+    if (now - (Date.parse(profile.last_sync || "") || 0) < STALE_MS || now - (asked[profile.id] || 0) < ASK_AGAIN_MS) return;
+    local.set(KEY_QUIET, JSON.stringify({...asked, [profile.id]: now}));
+    const mine = {id: requestId(), accion: "actualizar", perfil: profile.id, label: "", started: now, runId: null};
+    quiet = mine;
+    paintSync();
+    let sent = true;
+    try {
+      await gh(repo(`/actions/workflows/${WORKFLOW}/dispatches`), {method: "POST",
+        body: {ref: home.branch || "main", inputs: {accion: mine.accion, perfil: mine.perfil, solicitud: mine.id}}});
+    } catch (e) { sent = false; }  // sin conexión o sin permiso: queda el botón «Actualizar», que sí lo explica
+    while (sent && quiet === mine && Date.now() - mine.started < QUIET_TIMEOUT_MS) {
+      await sleep(POLL_MS + 1000);
+      const note = await readJson(`buzon/${mine.id}.json`, "buzon").catch(() => null);
+      if (note && FINAL.has(note.estado)) break;
+    }
+    if (quiet !== mine) return;  // la tomó «Actualizar»
+    quiet = null;
+    paintSync();
+    if (sent) await arrived(mine.perfil);
+  }
+
+  // «Actualizar» mientras ya se estaba poniendo al día: se sigue esa misma, sin pedir otra.
+  function adopt(label) {
+    task = {...quiet, label};
+    quiet = null;
+    paintSync();
+    setBusy(true);
+    banner({label, percent: null});
+    local.set(KEY_TASK, JSON.stringify(task));
+    return follow(task, null);
+  }
+
+  const reading = () => editingPlan() || document.querySelector("dialog[open]") || $("#contenido details[open]") ||
+    (document.scrollingElement || document.documentElement).scrollTop > 240;
+
+  async function arrived(id) {
+    if (task || currentId !== id) return;
+    const fresh = await readJson(`perfiles/${encodeURIComponent(id)}.json.gz`, "datos").catch(() => null);
+    if (!fresh || task || currentId !== id) return;
+    if (sameView(fresh) || !reading()) return refreshIndex();
+    toast("Llegaron datos nuevos.", 20000, {text: "Ver", run: async () => {
+      if (!task) await refreshIndex();
+      charts?.goTo?.(".training-card");
+    }});
   }
 
   // Si la app se cerró con algo en curso (por ejemplo, para ir a buscar el código al correo), se retoma.
@@ -1091,6 +1164,8 @@
           de salud a la vista.</p>
           <p class="hint" data-notices-cannot hidden></p>
           <div data-notices-can>
+            <label class="check-row"><input type="checkbox" name="entreno"><span><b>Cómo te fue al entrenar</b>
+              <small>Cuando tu sesión ya está revisada: lo mejor, qué corregir y qué sigue.</small></span></label>
             <label class="check-row"><input type="checkbox" name="semana"><span><b>Tu semana está lista</b>
               <small>El domingo en la tarde: qué mejoró, qué faltó y un consejo.</small></span></label>
             <label class="check-row"><input type="checkbox" name="cuerpo"><span><b>Algo cambió en tu cuerpo</b>
@@ -1718,7 +1793,7 @@
   }
 
   // Tocaste un aviso (sw.js lo dejó anotado): se traen los datos nuevos y se muestra justo eso.
-  const SEE = {semana: ".week-card", cuerpo: ".odd"};
+  const SEE = {entreno: ".training-card", semana: ".week-card", cuerpo: ".odd"};
   let seeing = false;
   async function seeNotice() {
     if (seeing) return;
@@ -1791,7 +1866,7 @@
 
   window.addEventListener("hashchange", () => {
     const id = pickProfile();
-    if (index && id && id !== currentId) openProfile(id);
+    if (index && id && id !== currentId) openProfile(id).then(freshen);
   });
 
   // ------------------------------------------------------- versión nueva

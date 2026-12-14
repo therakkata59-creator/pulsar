@@ -1,12 +1,13 @@
 # Escrito por Matías Hernán
-# Pulsar en la nube: actualiza tus datos de Garmin cada 3 horas y atiende lo que pides desde el iPhone
+# Pulsar en la nube: actualiza tus datos de Garmin varias veces al día y atiende lo que pides desde el iPhone
 # (Actualizar, Agregar cuenta, Carreras...). Lo instaló la página de Pulsar en tu repositorio.
 name: Pulsar
 run-name: "Pulsar · ${{ inputs.accion || 'actualización automática' }} · ${{ inputs.solicitud || github.event_name }}"
 
 on:
   schedule:
-    - cron: "17 */3 * * *"
+    # cada hora, de las 7:17 a las 23:17 en Chile (GitHub usa la hora UTC y se salta vueltas cuando está ocupado)
+    - cron: "17 0-2,10-23 * * *"
   workflow_dispatch:
     inputs:
       accion:
