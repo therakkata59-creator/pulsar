@@ -692,12 +692,17 @@
       if (!shownVersion[id]) content.innerHTML = stateCard("No se pudieron cargar tus datos", e.message);
       return;
     }
-    if (currentId !== id || !fresh) return;
+    if (currentId !== id || !fresh || await outdated(fresh)) return;
     cachePut(`vista-${id}`, fresh);
     if (shownVersion[id] === fresh.generado) return;
     if (sameView(fresh)) { shownVersion[id] = fresh.generado; viewData = fresh; }  // nada cambió: no se redibuja
     else showView(fresh);
   }
+
+  // Los datos se dibujaron con otra hoja de estilos: si hay una versión nueva de la página, primero se trae (si no, los
+  // gráficos saldrían sin color). La recarga los vuelve a pedir.
+  const STYLE = (document.querySelector('link[href*="dashboard.css?v="]')?.href.match(/v=([0-9a-f]+)/) || [])[1] || "";
+  const outdated = async fresh => Boolean(fresh.estilo && STYLE && fresh.estilo !== STYLE && await newVersion());
 
   const sameView = fresh => Boolean(viewData && viewData.id === fresh.id && viewData.version === fresh.version && viewData.body &&
     viewData.body === fresh.body && JSON.stringify(viewData.graficos) === JSON.stringify(fresh.graficos));
