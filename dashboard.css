@@ -509,6 +509,20 @@ details.group > summary p { color: var(--ink2); margin: 0 0 12px; }
 .ex-top:has(.ex-pic:not([hidden])), .tr-ex:has(.ex-pic:not([hidden])) { align-items: center; }
 .ex-top .ex-pic + b, .tr-ex .ex-pic + b { flex: 1; }
 .lifts h4 .ex-pic { width: 34px; height: 34px; vertical-align: middle; margin-right: 9px; border-radius: 8px; }
+.pr-card h3 { margin: 0 0 4px; }
+.pr-first { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.pr-first li { background: var(--surface2); border-radius: 14px; padding: 12px 14px; }
+.pr-first b { font-size: 14.5px; }
+.pr-first p, .pr-list p { margin: 3px 0 0; font-size: 13.5px; line-height: 1.45; }
+.pr-do { font-weight: 600; }
+.pr-list { list-style: none; margin: 6px 0 0; padding: 0; }
+.pr-list li { padding: 11px 0; border-top: 1px solid var(--grid); }
+.pr-list li:first-child { border-top: 0; }
+.pr-list h4 { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 0; font-size: 14.5px; font-weight: 650; }
+.pr-list h4 span { flex: none; font-size: 12.5px; color: var(--ink2); }
+.pr-ok h4 span { color: var(--good); }
+.pr-no h4 span { color: var(--accent); }
+.pr-list .fine { font-size: 12.5px; color: var(--ink2); }
 .eq-card h3 { margin: 0 0 4px; }
 .eq-card summary { cursor: pointer; color: var(--accent); font-size: 14.5px; font-weight: 600; padding: 10px 0 4px; }
 .eq-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 10px; }
@@ -557,6 +571,7 @@ details.group > summary p { color: var(--ink2); margin: 0 0 12px; }
   font-variant-numeric: tabular-nums; }
 .hx-best.hx-left { transform: translate(calc(-100% + 6px), calc(-100% - 8px)); }
 .hx-best.hx-right { transform: translate(-6px, calc(-100% - 8px)); }
+.hx-about { margin: 5px 0 0; font-size: 11.5px; line-height: 1.35; color: var(--ink2); }
 .hx-days { display: flex; justify-content: space-between; margin: 5px 0 0; font-size: 11px; color: var(--ink2); }
 .plan-muscles { color: var(--ink2); font-size: 12.5px; margin: 10px 0 0; }
 /* ------------------------------------------------------------- el día elegido */
