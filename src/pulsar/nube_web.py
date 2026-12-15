@@ -142,7 +142,7 @@ def site_files(*, owner: str, repo: str, public_key: str, site_repo: str = "puls
     """
     assets = {
         "tema.js": f"// Escrito por Matías Hernán\n{dashboard.THEME_BOOT}\n".encode("utf-8"),
-        "dashboard.css": f"/* Escrito por Matías Hernán */\n{dashboard.CSS}".encode("utf-8"),
+        "dashboard.css": dashboard.STYLESHEET.encode("utf-8"),
         "app.css": (WEB / "app.css").read_bytes(),
         "nube.css": (NUBE / "nube.css").read_bytes(),
         "graficos.js": (WEB / "graficos.js").read_bytes(),

@@ -928,7 +928,7 @@ def render_view(store: ProfileStore, profile: Profile, result: analysis.Analysis
     finally:
         conn.close()
     view: dict[str, Any] = {"version": FORMAT_VERSION, "id": profile.id, "generado": aware(), "races": races,
-                            "summary": None, "body": None, "graficos": None}
+                            "estilo": dashboard.STYLE, "summary": None, "body": None, "graficos": None}
     if result is not None:
         parts = dashboard.render_parts(result, races_hint=APP_RACES_HINT, in_app=True)
         view.update(summary=parts.summary, body=parts.body, graficos=parts.payload)

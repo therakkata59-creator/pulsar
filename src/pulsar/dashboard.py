@@ -8,6 +8,7 @@ archivo exportado y el iPhone.
 
 from __future__ import annotations
 
+import hashlib
 import html
 import json
 import re
@@ -46,6 +47,8 @@ from .formats import fmt, fmt_date, fmt_short, join_words
 
 WEB = Path(__file__).with_name("web")
 CSS = (WEB / "pulsar.css").read_text(encoding="utf-8")
+STYLESHEET = f"/* Escrito por Matías Hernán */\n{CSS}"  # la hoja de estilos que se publica con la página del iPhone
+STYLE = hashlib.sha256(STYLESHEET.encode("utf-8")).hexdigest()[:10]  # con cuál se dibujó: si no calza, la app se renueva
 # Gráficos, día elegido, vista ampliada y guía: el mismo archivo lo usan la app del PC, el HTML
 # exportado y el iPhone.
 CHARTS_JS = (WEB / "graficos.js").read_text(encoding="utf-8")
@@ -114,6 +117,12 @@ def _delta(value: float | None, *, good_when_up: bool | None, suffix: str, perio
     return f"<p class='sub'><span class='{css}'>{arrow} {fmt(abs(value), decimals)}{suffix}</span> {period}</p>"
 
 
+# Los colores van en el CSS; estos son el respaldo para un teléfono que todavía tiene los estilos de una versión anterior,
+# donde un dibujo sin estilo se pinta entero de negro.
+PLAIN = "height='66' width='100%' fill='none' stroke='#4a9af0' stroke-width='2'"
+PLAIN_AREA = "fill='#4a9af0' stroke='none' opacity='.14'"
+
+
 def _spark(values: Sequence[float | None], label: Callable[[float], str], *, zero: bool = False, smooth: bool = False) -> str:
     """El gráfico de una tarjeta: un valor por día, hasta hoy, con su máximo y su mínimo escritos.
 
@@ -143,8 +152,8 @@ def _spark(values: Sequence[float | None], label: Callable[[float], str], *, zer
     ago = f"hace {round(last / 7)} semanas" if last >= 14 else f"hace {last} días"
     if smooth:
         ago = "promedio 7 días"
-    return (f"<div class='sp' aria-hidden='true'><div class='sp-plot'><svg viewBox='0 0 100 100' preserveAspectRatio='none'>"
-            f"<polygon points='{first[0]:.1f},100 {path} {end[0]:.1f},100'/>{base}<polyline points='{path}'/></svg>"
+    return (f"<div class='sp' aria-hidden='true'><div class='sp-plot'><svg viewBox='0 0 100 100' preserveAspectRatio='none' {PLAIN}>"
+            f"<polygon {PLAIN_AREA} points='{first[0]:.1f},100 {path} {end[0]:.1f},100'/>{base}<polyline points='{path}'/></svg>"
             f"<i class='sp-now' style='left:{end[0]:.1f}%;top:{end[1]:.1f}%'></i></div>"
             f"<p class='sp-y'><span>{label(high)}</span><span>{label(low)}</span></p>"
             f"<p class='sp-x'><span>{ago}</span><span>hoy</span></p></div>")
@@ -1056,8 +1065,8 @@ def _history_chart(x: progresion.Advice, today: date) -> str:
     px, py = dots[top]
     side = " hx-left" if px > 70 else " hx-right" if px < 30 else ""
     return (f"<div class='hx {trend}'><p class='hx-head'><span>{name} <b>{fmt(values[-1], 0)}{unit}</b></span>"
-            f"<em>{word}</em></p><div class='hx-plot' aria-hidden='true'><svg viewBox='0 0 100 100' preserveAspectRatio='none'>"
-            f"<polygon points='0,100 {path} 100,100'/><polyline points='{path}'/></svg>{marks}"
+            f"<em>{word}</em></p><div class='hx-plot' aria-hidden='true'><svg viewBox='0 0 100 100' preserveAspectRatio='none' {PLAIN}>"
+            f"<polygon {PLAIN_AREA} points='0,100 {path} 100,100'/><polyline points='{path}'/></svg>{marks}"
             f"<span class='hx-best{side}' style='left:{px:.1f}%;top:{py:.1f}%'>mejor: {fmt(high, 0)}{unit}</span></div>"
             f"<p class='hx-days' aria-hidden='true'><span>{fmt_short(start, today)}</span><span>{len(dots)} sesiones</span>"
             f"<span>{fmt_short(x.spark[-1][0], today)}</span></p></div>")
