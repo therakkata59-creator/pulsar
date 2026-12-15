@@ -139,10 +139,6 @@ html, body { margin: 0; }
 .tile .sp-y, .tile .sp-x { display: flex; justify-content: space-between; color: var(--ink2); font-size: 11px; line-height: 1.1;
   font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tile .sp-y { flex-direction: column; text-align: right; }
-.spark { display: block; width: 100%; height: 26px; margin-top: auto; padding-top: 8px; overflow: visible; }
-.spark polyline { fill: none; stroke: var(--accent); stroke-width: 1.75; vector-effect: non-scaling-stroke;
-  stroke-linejoin: round; stroke-linecap: round; }
-.spark .zero { stroke: var(--grid); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .splitbar { display: flex; height: 7px; border-radius: 99px; overflow: hidden; margin: 2px 0 6px; gap: 2px; }
 .splitbar span { background: var(--c); }
 
@@ -542,9 +538,25 @@ details.group > summary p { color: var(--ink2); margin: 0 0 12px; }
 .ex-why { margin: 4px 0 0; font-size: 13px; line-height: 1.45; }
 .ex-note { margin: 5px 0 0; padding-left: 9px; border-left: 2px solid var(--accent); font-size: 12.5px; line-height: 1.4; }
 .ex-last { margin: 7px 0 0; color: var(--ink2); font-size: 12px; font-variant-numeric: tabular-nums; }
-.ex-hist { display: flex; align-items: center; gap: 8px; margin-top: 3px; color: var(--ink2); font-size: 12px;
-  line-height: 1.35; }
-.ex-hist .spark { width: 64px; height: 20px; flex: none; margin: 0; padding: 0; }
+.ex-hist { margin: 6px 0 0; color: var(--ink2); font-size: 12px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+.hx { --hx: var(--accent); margin: 12px 0 0; padding: 10px 12px 8px; background: var(--surface); border-radius: 12px; }
+.hx.up { --hx: var(--good); }
+.hx.down { --hx: var(--bad); }
+.hx-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 1px 10px; margin: 0; font-size: 12.5px; color: var(--ink2); }
+.hx-head b { color: var(--ink); font-size: 16px; font-weight: 700; margin-left: 3px; font-variant-numeric: tabular-nums; }
+.hx-head em { font-style: normal; font-weight: 650; color: var(--hx); }
+.hx-plot { position: relative; height: 92px; margin: 14px 6px 0; border-bottom: 1px solid var(--grid); }
+.hx-plot svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.hx-plot polyline { fill: none; stroke: var(--hx); stroke-width: 2.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+.hx-plot polygon { fill: var(--hx); opacity: .14; }
+.hx-dot { position: absolute; width: 7px; height: 7px; border-radius: 50%; background: var(--surface); border: 2px solid var(--hx); box-sizing: border-box;
+  transform: translate(-50%, -50%); }
+.hx-now, .hx-top { width: 11px; height: 11px; background: var(--hx); border-color: var(--surface); }
+.hx-best { position: absolute; transform: translate(-50%, calc(-100% - 8px)); font-size: 11px; font-weight: 650; line-height: 1; color: var(--ink); white-space: nowrap;
+  font-variant-numeric: tabular-nums; }
+.hx-best.hx-left { transform: translate(calc(-100% + 6px), calc(-100% - 8px)); }
+.hx-best.hx-right { transform: translate(-6px, calc(-100% - 8px)); }
+.hx-days { display: flex; justify-content: space-between; margin: 5px 0 0; font-size: 11px; color: var(--ink2); }
 .plan-muscles { color: var(--ink2); font-size: 12.5px; margin: 10px 0 0; }
 /* ------------------------------------------------------------- el día elegido */
 .daybar { display: flex; align-items: center; gap: 6px; padding: 6px; background: var(--surface);

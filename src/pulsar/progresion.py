@@ -496,7 +496,7 @@ class Advice:
     status: str | None  # estancado | bajando
     best: str  # tu mejor serie en esta rutina: «85 kg × 8»
     best_now: bool  # la última sesión fue tu mejor marca
-    spark: tuple[float, ...]  # tu 1RM estimado (o tus repeticiones, o tu tiempo) sesión a sesión
+    spark: tuple[tuple[date, float], ...]  # tu 1RM estimado (o tus repeticiones, o tu tiempo) en cada sesión
     skipped: bool = False  # la última vez no lo hiciste
     last_at: str = ""  # dónde fue la última vez, si fue en otro gimnasio donde es igual
     shared: str = ""  # los gimnasios que comparten historial: «Centro y Norte»
@@ -638,6 +638,8 @@ def _advise(ex: str, routine: str, ctx: _Context, *, first_of_group: bool, skipp
     all_points = [(x.day, b) for x in hist if (b := session_best(x.sets, usual))]
     low, high, learned = rep_range(hist, kind)
     status = stall(points) if kind == "peso" else None
+    if status and status[0] == "estancado" and (trend(points) or 0.0) >= STRENGTH_STEP:
+        status = None  # sin marca nueva en las últimas sesiones, pero en 4 semanas vas subiendo: eso no es estancarse
     weight: float | None = None
     extras: list[tuple[float, int]] = []
     climbing = False  # va bajo su rango, pero con más repeticiones que la vez anterior
@@ -903,7 +905,7 @@ def _advise(ex: str, routine: str, ctx: _Context, *, first_of_group: bool, skipp
         e1rm=all_points[-1][1] if kind == "peso" and all_points and all_points[-1][0] == last.day else None,
         change=trend(points) if kind == "peso" else None,
         status=status[0] if status and not (changed and status[0] == "estancado") else None,
-        best=best_text, best_now=best_now, spark=tuple(v for _, v in spark_points[-12:]), skipped=skipped,
+        best=best_text, best_now=best_now, spark=tuple(spark_points[-12:]), skipped=skipped,
         series=tuple(series), last_at=ctx.history.gyms.get(last.routine, "") if last.routine != routine else "",
         shared=ctx.history.place(ex, routine) if len(shared) > 1 else "",
     )

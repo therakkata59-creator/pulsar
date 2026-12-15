@@ -114,16 +114,6 @@ def _delta(value: float | None, *, good_when_up: bool | None, suffix: str, perio
     return f"<p class='sub'><span class='{css}'>{arrow} {fmt(abs(value), decimals)}{suffix}</span> {period}</p>"
 
 
-def _mini(values: Sequence[float | None]) -> str:
-    """Una línea diminuta, para ir junto a un texto."""
-    points = [(i, v) for i, v in enumerate(values) if v is not None]
-    if len(points) < 2:
-        return ""
-    low, high = min(v for _, v in points), max(v for _, v in points)
-    line = " ".join(f"{i / (len(values) - 1) * 100:.1f},{25 - (v - low) / ((high - low) or 1.0) * 22:.1f}" for i, v in points)
-    return (f"<svg class='spark' viewBox='0 0 100 28' preserveAspectRatio='none' aria-hidden='true'><polyline points='{line}'/></svg>")
-
-
 def _spark(values: Sequence[float | None], label: Callable[[float], str], *, zero: bool = False, smooth: bool = False) -> str:
     """El gráfico de una tarjeta: un valor por día, hasta hoy, con su máximo y su mínimo escritos.
 
@@ -1044,14 +1034,39 @@ def _same_card(a: Analysis) -> tuple[str, bool]:
             "</details></section>"), bool(waiting)
 
 
+def _history_chart(x: progresion.Advice, today: date) -> str:
+    """Cómo has ido en este ejercicio: cada punto es una sesión, en su fecha, con tu mejor marca destacada."""
+    if len(x.spark) < 3 or x.spark[0][0] == x.spark[-1][0]:
+        return ""
+    name, unit = {"peso": ("Tu fuerza estimada", " kg"), "tiempo": ("Tu mejor serie", " s")}.get(x.kind, ("Tu mejor serie", " rep."))
+    values = [v for _, v in x.spark]
+    low, high = min(values), max(values)
+    middle, span = (low + high) / 2, max(high - low, high * 0.03, 1.0)  # un cambio ínfimo no se agranda
+    start, days = x.spark[0][0], (x.spark[-1][0] - x.spark[0][0]).days
+    dots = [((d - start).days / days * 100, 50 - (v - middle) / span * 74) for d, v in x.spark]
+    path = " ".join(f"{px:.1f},{py:.1f}" for px, py in dots)
+    top = max(i for i, v in enumerate(values) if v == high)
+    trend, word = "", ""
+    if x.change is not None:
+        trend = "up" if x.change >= progresion.STRENGTH_STEP else "down" if x.change <= -progresion.STRENGTH_STEP else "flat"
+        word = {"up": f"▲ Subes {fmt(x.change, 0)}% en 4 semanas", "down": f"▼ Bajas {fmt(-x.change, 0)}% en 4 semanas",
+                "flat": "= Estable en 4 semanas"}[trend]
+    marks = "".join(f"<i class='hx-dot{' hx-top' if i == top else ''}{' hx-now' if i == len(dots) - 1 else ''}' "
+                    f"style='left:{px:.1f}%;top:{py:.1f}%'></i>" for i, (px, py) in enumerate(dots))
+    px, py = dots[top]
+    side = " hx-left" if px > 70 else " hx-right" if px < 30 else ""
+    return (f"<div class='hx {trend}'><p class='hx-head'><span>{name} <b>{fmt(values[-1], 0)}{unit}</b></span>"
+            f"<em>{word}</em></p><div class='hx-plot' aria-hidden='true'><svg viewBox='0 0 100 100' preserveAspectRatio='none'>"
+            f"<polygon points='0,100 {path} 100,100'/><polyline points='{path}'/></svg>{marks}"
+            f"<span class='hx-best{side}' style='left:{px:.1f}%;top:{py:.1f}%'>mejor: {fmt(high, 0)}{unit}</span></div>"
+            f"<p class='hx-days' aria-hidden='true'><span>{fmt_short(start, today)}</span><span>{len(dots)} sesiones</span>"
+            f"<span>{fmt_short(x.spark[-1][0], today)}</span></p></div>")
+
+
 def _exercise_row(x: progresion.Advice, today: date, pictures: dict[str, str]) -> str:
-    facts = []
-    if x.e1rm is not None:
+    facts, chart = [], _history_chart(x, today)
+    if x.e1rm is not None and not chart:
         facts.append(f"1RM est. {fmt(x.e1rm, 0)} kg")
-    if x.change is not None and abs(x.change) >= 0.5:
-        facts.append(f"{'▲' if x.change > 0 else '▼'} {fmt(abs(x.change), 0)}% en 4 semanas")
-    elif x.change is not None and not x.status:
-        facts.append("sin cambios en 4 semanas")
     if x.status:
         facts.append("estancado" if x.status == "estancado" else "bajando")
     if x.best:
@@ -1060,13 +1075,12 @@ def _exercise_row(x: progresion.Advice, today: date, pictures: dict[str, str]) -
         facts.append(f"tu rango {x.reps[0]}–{x.reps[1]}" + (", sacado de tus subidas de peso" if x.learned else ""))
     facts.append(f"{x.sessions} {'sesión' if x.sessions == 1 else 'sesiones'} en {x.shared or 'esta rutina'}")
     notes = "".join(f"<p class='ex-note'>{_esc(n)}</p>" for n in x.notes)
-    spark = _mini(list(x.spark)) if len(x.spark) >= 3 else ""
     return (f"<li class='ex'><div class='ex-top'>{_picture(pictures, x.exercise)}<b>{_esc(x.exercise)}</b>"
             f"<span class='ex-tag {x.direction}'>{_esc(x.tag)}</span></div>"
             f"<p class='ex-plan'><strong>{_esc(x.plan)}</strong><span>{_esc(x.effort)}</span></p>"
             f"<p class='ex-why'>{_esc(x.why)}</p>{notes}"
             f"<p class='ex-last'>Última vez, {_ago(x.last_day, today)}{f' en {_esc(x.last_at)}' if x.last_at else ''}: {_esc(x.last)}</p>"
-            f"<div class='ex-hist'>{spark}<span>{_esc(' · '.join(facts))}</span></div></li>")
+            f"{chart}<p class='ex-hist'>{_esc(' · '.join(facts))}</p></li>")
 
 
 def _routine_panel(p: progresion.RoutinePlan, today: date, *, hidden: bool, found: musculos.Advice | None = None,
