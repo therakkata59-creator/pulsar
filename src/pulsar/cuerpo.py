@@ -2,7 +2,7 @@
 """El mapa del cuerpo: cada músculo pintado según sus series duras de la semana.
 
 Dos figuras, de frente y de espalda. Se dibuja solo la mitad (x = 0 es el centro del cuerpo) y la otra es su espejo.
-El color va del gris (nada) al azul más intenso (más de 20 series); los cortes son los de la evidencia que usa el
+El color va del gris (nada) al amarillo, el naranja, el rojo y el granate (15 series o más); los cortes son los de la evidencia que usa el
 resto de Pulsar: desde unas 10 series semanales por músculo se gana más, y sobre 20 cada vez menos.
 """
 
@@ -14,7 +14,7 @@ from html import escape
 from . import gym
 from .formats import fmt
 
-LEVELS = ((0.0, "0"), (0.01, "1–4"), (5.0, "5–9"), (10.0, "10–20"), (20.01, "+20"))  # (desde, etiqueta)
+LEVELS = ((0.0, "0"), (0.01, "1–4"), (5.0, "5–9"), (10.0, "10–14"), (15.0, "15 o más"))  # (desde, etiqueta)
 
 BODY = ("M0 38 L9.5 38 C9 52 10 59 16 63 C24 67 36 66 44 69 C54 73 58 83 58 95 C61 106 65 121 66 140 C71 156 79 177 80 "
         "199 C83 208 84 221 79 230 C75 233 70 226 69 214 C65 199 56 176 50 155 C46 143 42 130 40 117 C37 132 32 146 32 "
@@ -60,7 +60,7 @@ FRONT_LINES = "M2 130 H21 M2 147 H21 M2 164 H20"
 
 
 def level(sets: float) -> int:
-    """0 (nada) a 4 (más de 20 series por semana)."""
+    """0 (nada) a 4 (15 series por semana o más)."""
     return max(i for i, (since, _) in enumerate(LEVELS) if sets >= since)
 
 

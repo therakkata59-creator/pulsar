@@ -128,6 +128,17 @@ html, body { margin: 0; }
 .tile .value.small { font-size: 17px; margin-top: 8px; }
 .tile .sub { color: var(--ink2); font-size: 12.5px; line-height: 1.4; }
 .tile .sub .chip { font-weight: 600; }
+.sp { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 7px; margin-top: auto; padding-top: 12px; }
+.sp-plot { position: relative; height: 66px; border-bottom: 1px solid var(--grid); }
+.sp-plot svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.sp-plot polyline { fill: none; stroke: var(--accent); stroke-width: 2.25; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+.sp-plot polygon { fill: var(--accent); opacity: .13; }
+.sp-plot .zero { stroke: var(--ink3); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.sp-now { position: absolute; border-radius: 50%; transform: translate(-50%, -50%); }
+.sp-now { width: 9px; height: 9px; background: var(--accent); border: 2px solid var(--surface); box-sizing: content-box; }
+.tile .sp-y, .tile .sp-x { display: flex; justify-content: space-between; color: var(--ink2); font-size: 11px; line-height: 1.1;
+  font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tile .sp-y { flex-direction: column; text-align: right; }
 .spark { display: block; width: 100%; height: 26px; margin-top: auto; padding-top: 8px; overflow: visible; }
 .spark polyline { fill: none; stroke: var(--accent); stroke-width: 1.75; vector-effect: non-scaling-stroke;
   stroke-linejoin: round; stroke-linecap: round; }
@@ -330,13 +341,12 @@ details.group > summary p { color: var(--ink2); margin: 0 0 12px; }
 .nights.has-sel .n-bar:not(.on) .n-fill { opacity: .35; }
 .reg-detail { padding: 9px 12px; border-radius: 12px; background: var(--surface2); font-size: 13px; }
 
-/* el mapa del cuerpo: cada músculo pintado según sus series duras (un solo azul, de claro a oscuro; en el tema
-   oscuro, al revés) y la misma información en números al lado */
-.map-card { --m0: #dfe3e8; --m1: #84b9f3; --m2: #519ced; --m3: #2370cd; --m4: #0f3f80; --bm: #eef0f3; }
-:root[data-theme="dark"] .map-card { --m0: #3a3c40; --m1: #2a5584; --m2: #3579c2; --m3: #62a9f3; --m4: #bddbfc; --bm: #27282b; }
+/* el mapa del cuerpo: cada músculo pintado según sus series duras (de amarillo a granate: más series, más
+   intenso) y la misma información en números al lado */
+.map-card { --m0: #d5d9df; --m1: #ffe04a; --m2: #ff8f14; --m3: #e2341d; --m4: #7d0b2b; --bm: #eef0f3; }
+:root[data-theme="dark"] .map-card { --m0: #46484d; --m1: #ffe566; --m2: #ff931f; --m3: #ee3f22; --m4: #a8123a; --bm: #27282b; }
 @media (prefers-color-scheme: dark) {
-  :root:where(:not([data-theme="light"])) .map-card { --m0: #3a3c40; --m1: #2a5584; --m2: #3579c2; --m3: #62a9f3;
-    --m4: #bddbfc; --bm: #27282b; }
+  :root:where(:not([data-theme="light"])) .map-card { --m0: #46484d; --m1: #ffe566; --m2: #ff931f; --m3: #ee3f22; --m4: #a8123a; --bm: #27282b; }
 }
 .map-card[data-map="7"] [data-l7="0"], .map-card[data-map="28"] [data-l28="0"], .bm-legend [data-l="0"] { --f: var(--m0); }
 .map-card[data-map="7"] [data-l7="1"], .map-card[data-map="28"] [data-l28="1"], .bm-legend [data-l="1"] { --f: var(--m1); }
@@ -734,6 +744,7 @@ footer { color: var(--ink2); font-size: 12.5px; margin-top: 24px; text-align: ce
   .kpis > .tile:last-child:nth-child(odd) { grid-column: 1 / -1; }  /* el mosaico que sobra ocupa la fila entera */
   .tile { padding: 12px 12px 8px; border-radius: 14px; }
   .tile .value { font-size: 24px; }
+  .tile .value.small { font-size: 15px; }
   .section-title { font-size: 19px; margin-top: 24px; }
   .explore-hint { font-size: 12.5px; }
   .chart { padding: 12px 10px 6px; }

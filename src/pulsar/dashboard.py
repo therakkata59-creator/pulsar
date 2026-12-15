@@ -11,11 +11,11 @@ from __future__ import annotations
 import html
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from statistics import mean
+from statistics import mean, pstdev
 from typing import Any
 
 from plotly.offline import get_plotlyjs
@@ -114,24 +114,54 @@ def _delta(value: float | None, *, good_when_up: bool | None, suffix: str, perio
     return f"<p class='sub'><span class='{css}'>{arrow} {fmt(abs(value), decimals)}{suffix}</span> {period}</p>"
 
 
-def _spark(values: Sequence[float | None], *, zero: bool = False) -> str:
-    """Mini gráfico de las últimas semanas, para las tarjetas de números."""
+def _mini(values: Sequence[float | None]) -> str:
+    """Una línea diminuta, para ir junto a un texto."""
     points = [(i, v) for i, v in enumerate(values) if v is not None]
     if len(points) < 2:
         return ""
     low, high = min(v for _, v in points), max(v for _, v in points)
-    if zero:
-        low, high = min(low, 0.0), max(high, 0.0)
-    span = (high - low) or 1.0
-    last = max(len(values) - 1, 1)
+    line = " ".join(f"{i / (len(values) - 1) * 100:.1f},{25 - (v - low) / ((high - low) or 1.0) * 22:.1f}" for i, v in points)
+    return (f"<svg class='spark' viewBox='0 0 100 28' preserveAspectRatio='none' aria-hidden='true'><polyline points='{line}'/></svg>")
 
-    def y(v: float) -> float:
-        return 25.0 - (v - low) / span * 22.0
 
-    line = " ".join(f"{i / last * 100:.1f},{y(v):.1f}" for i, v in points)
-    base = f"<line class='zero' x1='0' x2='100' y1='{y(0):.1f}' y2='{y(0):.1f}'/>" if zero else ""
-    return (f"<svg class='spark' viewBox='0 0 100 28' preserveAspectRatio='none' aria-hidden='true'>{base}"
-            f"<polyline points='{line}'/></svg>")
+def _spark(values: Sequence[float | None], label: Callable[[float], str], *, zero: bool = False, smooth: bool = False) -> str:
+    """El gráfico de una tarjeta: un valor por día, hasta hoy, con su máximo y su mínimo escritos.
+
+    La escala va del mínimo al máximo, no desde cero: lo que importa es ver si sube o baja. ``zero``: dibuja la línea del 0 si
+    cae dentro. ``smooth``: para lo que salta de una noche a otra se dibuja el promedio de 7 días, y la escala es la suya: una
+    sola noche rara no aplasta la línea."""
+    points = [(i, v) for i, v in enumerate(values) if v is not None]
+    if len(points) < 2:
+        return ""
+    line, least = points, 0.0
+    if smooth:
+        line = [(i, mean(near)) for i, _ in points if len(near := [v for k, v in points if i - 7 < k <= i]) >= 3]
+        if len(line) < 2:
+            line, smooth = points, False
+        else:
+            least = pstdev(v for _, v in points)  # si el promedio casi no se mueve, que se vea casi quieto
+    low, high = min(v for _, v in line), max(v for _, v in line)
+    middle, span = (low + high) / 2, max(high - low, least, abs(low + high) / 2 * 0.01, 1e-6)
+    last = len(values) - 1
+
+    def xy(i: int, v: float) -> tuple[float, float]:
+        return i / last * 100, 50 - (v - middle) / span * 88
+
+    path = " ".join(f"{x:.1f},{y:.1f}" for x, y in (xy(i, v) for i, v in line))
+    first, end = xy(*line[0]), xy(*line[-1])
+    base = (f"<line class='zero' x1='0' x2='100' y1='{xy(0, 0)[1]:.1f}' y2='{xy(0, 0)[1]:.1f}'/>" if zero and low < 0 < high else "")
+    ago = f"hace {round(last / 7)} semanas" if last >= 14 else f"hace {last} días"
+    if smooth:
+        ago = "promedio 7 días"
+    return (f"<div class='sp' aria-hidden='true'><div class='sp-plot'><svg viewBox='0 0 100 100' preserveAspectRatio='none'>"
+            f"<polygon points='{first[0]:.1f},100 {path} {end[0]:.1f},100'/>{base}<polyline points='{path}'/></svg>"
+            f"<i class='sp-now' style='left:{end[0]:.1f}%;top:{end[1]:.1f}%'></i></div>"
+            f"<p class='sp-y'><span>{label(high)}</span><span>{label(low)}</span></p>"
+            f"<p class='sp-x'><span>{ago}</span><span>hoy</span></p></div>")
+
+
+def _axis(digits: int, signed: bool = False) -> Callable[[float], str]:
+    return lambda v: fmt(v, digits, signed=signed)
 
 
 def _tile(label: str, value: str, extra: str = "", *, spark: str = "", help_text: str = "") -> str:
@@ -375,7 +405,9 @@ def _night_tile(a: Analysis) -> str:
     if rec is None or rec.sleep_h is None:
         return ""
     sub = f"puntaje {fmt(rec.sleep_score, 0)} · noche {insights.night_label(rec.sleep_score)}" if rec.sleep_score is not None else ""
+    nights = [a.wellness.get((a.today.date - timedelta(days=k)).isoformat()) for k in range(41, -1, -1)]
     return _tile("Sueño", _hours(rec.sleep_h), f"<p class='sub'>{sub}</p>" if sub else "",
+                 spark=_spark([w.sleep_h if w else None for w in nights], lambda v: fmt(v, 1) + " h", smooth=True),
                  help_text="anoche" if rec.day == a.today.date else f"noche del {fmt_short(rec.day, a.today.date)}")
 
 
@@ -423,26 +455,26 @@ def _tiles(a: Analysis) -> str:
         trend_sub = "<p class='sub'>faltan carreras al aire libre</p>"
     running = [
         _tile("Tendencia al correr", "—" if stale else fmt(today.trend, 2, signed=True), trend_sub,
-              spark=_spark(_recent(a, "trend"), zero=True), help_text="eficiencia: 2 semanas vs 6"),
+              spark=_spark(_recent(a, "trend"), _axis(2, True), zero=True), help_text="eficiencia: 2 semanas vs 6"),
         _tile("Nivel de corredor", f"{fmt(today.level, 3)} <small>m/latido</small>",
               _delta(_level_change(a), good_when_up=True, suffix="%", period="en 6 semanas"),
-              spark=_spark(_recent(a, "level")), help_text="metros por latido sobre tu reposo"),
+              spark=_spark(_recent(a, "level"), _axis(3)), help_text="metros por latido sobre tu reposo"),
     ]
     other = ([_strength_tile(a)] if who.lifter else []) + [_night_tile(a)]
     return "".join([
         _tile("Fitness", fmt(today.ctl),
               _delta(today.ctl - week.ctl if week else None, good_when_up=True, suffix="", period="en 7 días"),
-              spark=_spark(_recent(a, "ctl")), help_text="tu base: carga de 6 semanas"),
+              spark=_spark(_recent(a, "ctl"), _axis(0)), help_text="tu base: carga de 6 semanas"),
         _tile("Fatiga", fmt(today.atl),
               _delta(today.atl - week.atl if week else None, good_when_up=None, suffix="", period="en 7 días"),
-              spark=_spark(_recent(a, "atl")), help_text="tu carga de la última semana"),
+              spark=_spark(_recent(a, "atl"), _axis(0)), help_text="tu carga de la última semana"),
         _tile("Frescura", fmt(today.tsb, signed=True),
               f"<p class='sub'>{_chip(today.fatigue, states.FATIGUE_STATES)} {fmt(today.form, 0, signed=True)}% de tu "
-              "Fitness</p>", spark=_spark(_recent(a, "tsb"), zero=True), help_text="solo tu entrenamiento, no tu sueño"),
+              "Fitness</p>", spark=_spark(_recent(a, "tsb"), _axis(0, True), zero=True), help_text="solo tu entrenamiento, no tu sueño"),
         *(running if who.runner else other),
         _tile("Fase", "", f"<p class='value small'>{_chip(today.phase, states.PHASES)}</p>"
               f"<p class='sub'>Fitness {fmt(today.ramp, 1, signed=True)}% en 7 días</p>",
-              spark=_spark(_recent(a, "ramp"), zero=True), help_text="hacia dónde va tu Fitness"),
+              spark=_spark(_recent(a, "ramp"), lambda v: fmt(v, 0, signed=True) + "%", zero=True), help_text="hacia dónde va tu Fitness"),
     ])
 
 
@@ -547,16 +579,17 @@ def _recovery(a: Analysis, cards: dict[str, str]) -> str:
                 continue
             sub = f"<p class='sub'>{_state_chip(night[key])} lo normal en ti: {night[key].band}</p>" if key in night else ""
             some.append(_tile(label, f"{fmt(value, 1, signed=signed)} <small>{unit}</small>", sub, help_text=about,
-                              spark=_spark([getattr(w, key) if w else None for w in recent], zero=signed)))
+                              spark=_spark([getattr(w, key) if w else None for w in recent], _axis(1, signed), zero=signed,
+                                           smooth=True)))
         tiles = f"<div class='kpis{'' if len(some) == 1 else ' three'}'>" + "".join([
             _tile("VFC", f"{fmt(rec.hrv, 0)} <small>ms</small>", last + week,
-                  spark=_spark([w.hrv if w else None for w in recent]), help_text="variabilidad del pulso, anoche"),
+                  spark=_spark([w.hrv if w else None for w in recent], _axis(0), smooth=True), help_text="variabilidad del pulso, anoche"),
             _tile("Pulso en reposo", f"{fmt(rec.rhr, 0)} <small>lpm</small>", f"<p class='sub'>{rhr_sub}</p>",
-                  spark=_spark([w.resting_hr if w else None for w in recent]), help_text="el más bajo del día"),
+                  spark=_spark([w.resting_hr if w else None for w in recent], _axis(0), smooth=True), help_text="el más bajo del día"),
             _tile("Sueño", _hours(rec.sleep_h),
                   f"<p class='sub'>promedio 7 días {_hours(rec.sleep_week_h)}"
                   + (f" · puntaje {fmt(rec.sleep_score, 0)}" if rec.sleep_score is not None else "") + "</p>",
-                  spark=_spark([w.sleep_h if w else None for w in recent]), help_text="anoche"),
+                  spark=_spark([w.sleep_h if w else None for w in recent], lambda v: fmt(v, 1) + " h", smooth=True), help_text="anoche"),
             *some,
         ]) + "</div>"
     return _group("Recuperación", "Cómo amanece tu cuerpo: lo mide el reloj mientras duermes. Si tu VFC cae bajo tu "
@@ -1027,7 +1060,7 @@ def _exercise_row(x: progresion.Advice, today: date, pictures: dict[str, str]) -
         facts.append(f"tu rango {x.reps[0]}–{x.reps[1]}" + (", sacado de tus subidas de peso" if x.learned else ""))
     facts.append(f"{x.sessions} {'sesión' if x.sessions == 1 else 'sesiones'} en {x.shared or 'esta rutina'}")
     notes = "".join(f"<p class='ex-note'>{_esc(n)}</p>" for n in x.notes)
-    spark = _spark(list(x.spark)) if len(x.spark) >= 3 else ""
+    spark = _mini(list(x.spark)) if len(x.spark) >= 3 else ""
     return (f"<li class='ex'><div class='ex-top'>{_picture(pictures, x.exercise)}<b>{_esc(x.exercise)}</b>"
             f"<span class='ex-tag {x.direction}'>{_esc(x.tag)}</span></div>"
             f"<p class='ex-plan'><strong>{_esc(x.plan)}</strong><span>{_esc(x.effort)}</span></p>"
