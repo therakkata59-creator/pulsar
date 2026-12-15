@@ -35,6 +35,7 @@ from . import (
     load,
     musculos,
     plan_semanal,
+    principios,
     progresion,
     rutinas,
     semana,
@@ -730,8 +731,9 @@ def _gym(a: Analysis, cards: dict[str, str], plan: str = "") -> str:
         sub = (f"Lo que anotas en Hevy, serie por serie: importado del archivo, hasta el {fmt_short(last, today)}. "
                "Vuelve a importarlo para sumar lo nuevo.")
     chart = cards.get("c-sets", "")
-    inner = (f"{plan}<div class='kpis three'>{''.join(tiles)}</div>{_periods(a) if chart else ''}{chart}"
-             f"{_muscles(a)}{_lifts(a)}")
+    checked = _principles(a)
+    inner = (f"{plan}{checked}<div class='kpis three'>{''.join(tiles)}</div>{_periods(a) if chart else ''}{chart}"
+             f"{_muscles(a, tips=not checked)}{_lifts(a)}")
     return _group("Gimnasio", _esc(sub), inner, group_id="gimnasio")
 
 
@@ -822,14 +824,33 @@ def _muscle_card(a: Analysis) -> str:
         "tríceps). Con más series se crece más, pero cada vez menos: así salió al juntar 67 estudios (Pelland y cols., 2026). "
         "Van primero los que más lejos están de la meta, esta semana y en tu promedio de 4.</li>"
         "<li><b>El descanso, 2 días.</b> Un día después de series cerca del fallo todavía se levanta algo más lento y a los "
-        "dos días ya no se nota (Refalo y cols., 2023). Si terminaste casi todo al fallo, cuento 3, porque demora más (Morán-Navarro y cols., "
+        "dos días ya no se nota (Refalo y cols., 2023). El músculo sigue construyéndose hasta unas 48 horas (Davies y cols., 2024). Si terminaste casi todo al fallo, cuento 3, porque demora más (Morán-Navarro y cols., "
         "2017). Son estudios con pocas personas: entrenar antes no es peligroso, solo suele rendir menos.</li>"
         f"<li><b>No todo en un día.</b> Pasadas unas {fmt(musculos.SESSION_MAX, 0)} series de un músculo en una sesión, las "
-        "siguientes suman muy poco (Remmert y cols., 2026), aunque hay pocos estudios con tantas. En cuántos días las repartes importa poco (Schoenfeld y cols., "
-        "2019).</li></ul><p class='fine'>Mira solo lo que anotas en Hevy: si corriste o pedaleaste fuerte, tus piernas "
+        "siguientes suman muy poco (Remmert y cols., 2026), aunque hay pocos estudios con tantas. Con las mismas series, para crecer importa poco en cuántos días "
+        "las repartes (Schoenfeld y cols., 2019); para ganar fuerza, 2 días rindieron más que 1 (Pelland y cols., 2026).</li></ul><p class='fine'>Mira solo lo que anotas en Hevy: si corriste o pedaleaste fuerte, tus piernas "
         "también vienen cansadas. Antebrazos y aductores no salen aquí porque casi siempre trabajan de paso con otros.</p>"
         "</details>")
     return f"{head}{''.join(parts)}{why}</section>"
+
+
+def _principles(a: Analysis) -> str:
+    """Los ocho puntos con que se arma un buen entrenamiento, según los estudios: a la vista, solo lo que conviene cambiar."""
+    found = principios.review(a)
+    if not found:
+        return ""
+    change = [p for p in found if p.good is False]
+    good = sum(1 for p in found if p.good)
+    first = "".join(f"<li><b>{_esc(p.title)}</b><p>{_esc(p.said)}</p><p class='pr-do'>{_esc(p.do)}</p></li>" for p in change[:3])
+    marks = {True: ("ok", "✓ Bien"), False: ("no", "Se puede mejorar"), None: ("na", "Faltan datos")}
+    rows = "".join(f"<li class='pr-{marks[p.good][0]}'><h4>{_esc(p.title)}<span>{marks[p.good][1]}</span></h4><p>{_esc(p.said)}</p>"
+                   + (f"<p class='pr-do'>{_esc(p.do)}</p>" if p.do else "") + f"<p class='fine'>{_esc(p.why)}</p></li>" for p in found)
+    head = (f"Cumples {good} de {len(found)} puntos. " + ("Esto es lo que más te ayudaría:" if change else "No hay nada urgente que cambiar."))
+    return (f"<section class='card pr-card' id='plan-estudios'><h3>Tu plan frente a los estudios</h3><p class='sub muted'>{head}</p>"
+            + (f"<ol class='pr-first'>{first}</ol>" if first else "")
+            + f"<details class='need-why'><summary>Ver los {len(found)} puntos y en qué se basan</summary><ul class='pr-list'>{rows}</ul>"
+            "<p class='fine'>Mira tus últimas 4 semanas en Hevy. Son guías que salen de promedios, no reglas: si algo distinto te funciona, "
+            "sigue con eso. La rutina la eliges tú.</p></details></section>")
 
 
 def _dose_table(a: Analysis) -> str:
@@ -881,6 +902,10 @@ def _fit_line(p: progresion.RoutinePlan, found: musculos.Advice | None, session:
         lines.append(f"<b>Les faltan series y ya descansaron:</b> {said(fit.good)}.")
     if fit.waiting:
         lines.append(f"<b>Todavía se recuperan:</b> {said(fit.waiting)}.")
+    if hint := principios.order_hint([x.group for x in p.exercises if not x.skipped], {g: v for g, _, v in p.muscles}):
+        late, first = (gym.GROUP_LABELS[k].lower() for k in hint)
+        lines.append(f"<b>El orden:</b> si quieres darle prioridad a {_esc(late)}, parte por ahí antes que {_esc(first)}, que ya llega a "
+                     "su meta. Lo que va primero rinde más.")
     for key, value in fit.heavy:
         lines.append(f"<b>Muchas para un solo día:</b> {_number(value)} series de {gym.muscle_label(key)}. Pasadas unas "
                      f"{fmt(musculos.SESSION_MAX, 0)}, las siguientes suman muy poco: puedes dejar algunas para otro día.")
@@ -1044,15 +1069,17 @@ def _same_card(a: Analysis) -> tuple[str, bool]:
 
 
 def _history_chart(x: progresion.Advice, today: date) -> str:
-    """Cómo has ido en este ejercicio: cada punto es una sesión, en su fecha, con tu mejor marca destacada."""
+    """Cómo has ido en este ejercicio: cada punto es tu mejor serie de una sesión, en su fecha.
+
+    La altura junta el peso y las repeticiones (es el 1RM estimado), pero nunca se escribe ese número: son kilos que no
+    levantaste. Lo que se lee es siempre una serie que hiciste de verdad."""
     if len(x.spark) < 3 or x.spark[0][0] == x.spark[-1][0]:
         return ""
-    name, unit = {"peso": ("Tu fuerza estimada", " kg"), "tiempo": ("Tu mejor serie", " s")}.get(x.kind, ("Tu mejor serie", " rep."))
-    values = [v for _, v in x.spark]
+    values = [v for _, v, _ in x.spark]
     low, high = min(values), max(values)
     middle, span = (low + high) / 2, max(high - low, high * 0.03, 1.0)  # un cambio ínfimo no se agranda
     start, days = x.spark[0][0], (x.spark[-1][0] - x.spark[0][0]).days
-    dots = [((d - start).days / days * 100, 50 - (v - middle) / span * 74) for d, v in x.spark]
+    dots = [((d - start).days / days * 100, 50 - (v - middle) / span * 74) for d, v, _ in x.spark]
     path = " ".join(f"{px:.1f},{py:.1f}" for px, py in dots)
     top = max(i for i, v in enumerate(values) if v == high)
     trend, word = "", ""
@@ -1064,21 +1091,22 @@ def _history_chart(x: progresion.Advice, today: date) -> str:
                     f"style='left:{px:.1f}%;top:{py:.1f}%'></i>" for i, (px, py) in enumerate(dots))
     px, py = dots[top]
     side = " hx-left" if px > 70 else " hx-right" if px < 30 else ""
-    return (f"<div class='hx {trend}'><p class='hx-head'><span>{name} <b>{fmt(values[-1], 0)}{unit}</b></span>"
+    about = "Cada punto es tu mejor serie de ese día" + (". Sube si haces más peso o más repeticiones." if x.kind == "peso" else ".")
+    return (f"<div class='hx {trend}'><p class='hx-head'><span>Última vez <b>{_esc(x.spark[-1][2])}</b></span>"
             f"<em>{word}</em></p><div class='hx-plot' aria-hidden='true'><svg viewBox='0 0 100 100' preserveAspectRatio='none' {PLAIN}>"
             f"<polygon {PLAIN_AREA} points='0,100 {path} 100,100'/><polyline points='{path}'/></svg>{marks}"
-            f"<span class='hx-best{side}' style='left:{px:.1f}%;top:{py:.1f}%'>mejor: {fmt(high, 0)}{unit}</span></div>"
+            f"<span class='hx-best{side}' style='left:{px:.1f}%;top:{py:.1f}%'>tu mejor: {_esc(x.spark[top][2])}</span></div>"
             f"<p class='hx-days' aria-hidden='true'><span>{fmt_short(start, today)}</span><span>{len(dots)} sesiones</span>"
-            f"<span>{fmt_short(x.spark[-1][0], today)}</span></p></div>")
+            f"<span>{fmt_short(x.spark[-1][0], today)}</span></p><p class='hx-about'>{about}</p></div>")
 
 
 def _exercise_row(x: progresion.Advice, today: date, pictures: dict[str, str]) -> str:
     facts, chart = [], _history_chart(x, today)
     if x.e1rm is not None and not chart:
-        facts.append(f"1RM est. {fmt(x.e1rm, 0)} kg")
+        facts.append(f"tu máximo a 1 repetición sería de unos {fmt(x.e1rm, 0)} kg")
     if x.status:
         facts.append("estancado" if x.status == "estancado" else "bajando")
-    if x.best:
+    if x.best and not chart:
         facts.append(f"récord {x.best}" + (", la última vez" if x.best_now else ""))
     if x.reps:
         facts.append(f"tu rango {x.reps[0]}–{x.reps[1]}" + (", sacado de tus subidas de peso" if x.learned else ""))
@@ -1086,7 +1114,8 @@ def _exercise_row(x: progresion.Advice, today: date, pictures: dict[str, str]) -
     notes = "".join(f"<p class='ex-note'>{_esc(n)}</p>" for n in x.notes)
     return (f"<li class='ex'><div class='ex-top'>{_picture(pictures, x.exercise)}<b>{_esc(x.exercise)}</b>"
             f"<span class='ex-tag {x.direction}'>{_esc(x.tag)}</span></div>"
-            f"<p class='ex-plan'><strong>{_esc(x.plan)}</strong><span>{_esc(x.effort)}</span></p>"
+            f"<p class='ex-plan'><strong>{_esc(x.plan)}</strong><span>{_esc(x.effort)}"
+            f"{f' · descansa {x.rest // 60} min' if x.rest else ''}</span></p>"
             f"<p class='ex-why'>{_esc(x.why)}</p>{notes}"
             f"<p class='ex-last'>Última vez, {_ago(x.last_day, today)}{f' en {_esc(x.last_at)}' if x.last_at else ''}: {_esc(x.last)}</p>"
             f"{chart}<p class='ex-hist'>{_esc(' · '.join(facts))}</p></li>")
@@ -1146,7 +1175,7 @@ def _plan_card(a: Analysis, *, in_app: bool = False) -> str:
             "<p class='fine'>Con todo tu historial en cada rutina: tu rango de repeticiones, tus saltos de peso, tu 1RM "
             "estimado y su tendencia, tus semanas sin hacerlo y lo que hiciste del mismo ejercicio en otros gimnasios. "
             "Sube cuando llegas al tope de tu rango en todas las series (la doble progresión de Hevy). Termina cada "
-            "serie a 1 o 2 repeticiones del fallo y descansa 2 a 3 minutos en los ejercicios grandes. El detalle, en "
+            "serie a 1 o 2 repeticiones del fallo y descansa lo que dice cada ejercicio. El detalle, en "
             "«Cómo se calcula».</p></section>")
 
 
@@ -1182,7 +1211,7 @@ def _muscle_tips(weekly: Sequence[tuple[str, float]], sessions: dict[str, float]
 MAP_HINT = "Toca un músculo para ver cuántas series lleva y de qué ejercicios vienen."
 
 
-def _muscles(a: Analysis) -> str:
+def _muscles(a: Analysis, *, tips: bool = True) -> str:
     today = a.today.date
     freq = gym.group_frequency(a.gym, today)
     weekly = sorted(((key, value) for key, value in gym.weekly_group_sets(a.gym, today).items() if value > 0),
@@ -1227,7 +1256,7 @@ def _muscles(a: Analysis) -> str:
             f"<div class='map-body'><div class='map-figure'>{cuerpo.svg(week, month)}{cuerpo.legend()}"
             f"<p class='bm-detail' data-map-detail data-idle='{MAP_HINT}' aria-live='polite' hidden></p></div>"
             f"<div class='map-side'><ul class='bm-list'>{''.join(items)}</ul></div></div>"
-            f"{_muscle_tips(weekly, gym.usual_session_sets(a.gym, today - timedelta(days=27), today))}"
+            f"{_muscle_tips(weekly, gym.usual_session_sets(a.gym, today - timedelta(days=27), today)) if tips else ''}"
             "<p class='fine'>Los consejos miran el promedio de 4 semanas. Cada serie suma 1 al músculo principal del ejercicio y ½ a sus músculos secundarios. "
             f"Desde unas {gym.TARGET_SETS} series semanales por músculo se gana más que con menos (Schoenfeld y cols., "
             "2017); con más series se sigue ganando, pero cada vez menos (Pelland y cols., 2026). Un músculo muy "
@@ -1380,6 +1409,48 @@ GYM_REFS = [
      "https://pubmed.ncbi.nlm.nih.gov/36752989/"),
     ("Schoenfeld y cols. (2016). Descansos más largos entre series: más fuerza e hipertrofia. J Strength Cond Res "
      "30:1805–1812.", "https://pubmed.ncbi.nlm.nih.gov/26605807/"),
+    ("Schoenfeld, Ogborn y Krieger (2016). Frecuencia de entrenamiento y crecimiento muscular: un metaanálisis. Sports Med "
+     "46:1689–1697.", "https://pubmed.ncbi.nlm.nih.gov/27102172/"),
+    ("Bernárdez-Vázquez y cols. (2022). Qué variables optimizan la hipertrofia: revisión de metaanálisis. Front Sports Act "
+     "Living 4:949021.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC9302196/"),
+    ("Baz-Valle y cols. (2021). Contar series como medida del volumen. J Strength Cond Res 35:870–878.",
+     "https://pubmed.ncbi.nlm.nih.gov/30063555/"),
+    ("Krieger. Cuántas series para ganar músculo: guía con los estudios al día. Weightology.",
+     "https://weightology.net/the-members-area/evidence-based-guides/set-volume-for-muscle-size-the-ultimate-evidence-based-bible/"),
+    ("Lopez y cols. (2021). Carga, hipertrofia y fuerza: metaanálisis en red. Med Sci Sports Exerc 53:1206–1216.",
+     "https://pmc.ncbi.nlm.nih.gov/articles/PMC8126497/"),
+    ("Swinton y cols. (2024). Dosis y respuesta del entrenamiento de fuerza: un metaanálisis. Sports Med 54:1579–1594.",
+     "https://pmc.ncbi.nlm.nih.gov/articles/PMC11239729/"),
+    ("Helms y cols. (2015). Recomendaciones de entrenamiento para culturismo natural. J Sports Med Phys Fitness 55:164–178.",
+     "https://pubmed.ncbi.nlm.nih.gov/24998610/"),
+    ("Davies y cols. (2024). Cuánto dura la síntesis de proteína muscular tras entrenar. Transl Sports Med 2024:3184356.",
+     "https://pmc.ncbi.nlm.nih.gov/articles/PMC11074832/"),
+    ("Krzysztofik y cols. (2019). Técnicas avanzadas para la hipertrofia: revisión. Int J Environ Res Public Health 16:4897.",
+     "https://pmc.ncbi.nlm.nih.gov/articles/PMC6950543/"),
+    ("de Salles y cols. (2009). El descanso entre series en el entrenamiento de fuerza. Sports Med 39:765–777.",
+     "https://pubmed.ncbi.nlm.nih.gov/19691365/"),
+    ("Rahimi (2005). Descansos y repeticiones logradas en sentadilla. J Sports Sci Med 4:361–366.",
+     "https://pmc.ncbi.nlm.nih.gov/articles/PMC3899651/"),
+    ("Simão y cols. (2012). El orden de los ejercicios en el entrenamiento de fuerza. Sports Med 42:251–265.",
+     "https://pubmed.ncbi.nlm.nih.gov/22292516/"),
+    ("Simão y cols. (2010). Orden de los ejercicios, fuerza y grosor muscular. J Sports Sci Med 9:1–7.",
+     "https://pmc.ncbi.nlm.nih.gov/articles/PMC3737971/"),
+    ("Costa y cols. (2022). ¿Variar los ejercicios da más fuerza? J Strength Cond Res 36:3032–3039.",
+     "https://pubmed.ncbi.nlm.nih.gov/35481889/"),
+    ("Fonseca y cols. (2014). Cambiar de ejercicio o de carga: fuerza y cuádriceps. J Strength Cond Res 28:3085–3092.",
+     "https://pubmed.ncbi.nlm.nih.gov/24832974/"),
+    ("Zabaleta-Korta y cols. (2020). Hipertrofia regional: el músculo no crece parejo. Strength Cond J 42:94–101.",
+     "https://doi.org/10.1519/SSC.0000000000000574"),
+    ("Brigatto y cols. (2020). Ejercicios de una o varias articulaciones y fuerza. Int J Exerc Sci 13:1677–1690.",
+     "https://pmc.ncbi.nlm.nih.gov/articles/PMC7745915/"),
+    ("Chaves y cols. (2020). Press plano, inclinado o ambos. Int J Exerc Sci 13:859–872.",
+     "https://pmc.ncbi.nlm.nih.gov/articles/PMC7449336/"),
+    ("Rodríguez-Ridao y cols. (2020). Cinco inclinaciones del press de banca y qué músculos trabajan. Int J Environ Res Public "
+     "Health 17:7339.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC7579505/"),
+    ("Lehman y cols. (2004). Jalones y remos: cuánto trabajan los dorsales. Dyn Med 3:4.",
+     "https://pmc.ncbi.nlm.nih.gov/articles/PMC449729/"),
+    ("Schoenfeld y cols. (2015). Curl de piernas o peso muerto: qué parte de los isquiotibiales trabaja. J Strength Cond Res "
+     "29:159–164.", "https://pubmed.ncbi.nlm.nih.gov/24978835/"),
     ("Schoenfeld y cols. (2019). ¿Cuántas veces por semana entrenar un músculo? Un metaanálisis. J Sports Sci "
      "37:1286–1295.", "https://pubmed.ncbi.nlm.nih.gov/30558493/"),
     ("Schoenfeld y cols. (2021). Cargas para fuerza, hipertrofia y resistencia: el continuo de repeticiones "
@@ -1611,7 +1682,15 @@ baja, pulso en reposo alto, poco sueño o mucha carga acumulada), hoy no se sube
 <p>Las series terminan a 1–2 repeticiones del fallo (RPE 8–9): acercarse al fallo hace crecer más (Robinson y cols.,
 2024), pero llegar a él rinde lo mismo que quedarse a 1–2 (Refalo y cols., 2024); con barra, en los ejercicios
 grandes, mejor no llegar. Para crecer sirve cualquier rango de 6 a 30 repeticiones (Schoenfeld y cols., 2021), y los
-descansos de unos 3 minutos rindieron más que los de 1 (Schoenfeld y cols., 2016).</p></section>"""
+descansos de unos 3 minutos rindieron más que los de 1 (Schoenfeld y cols., 2016). Por eso se sugieren 3 minutos en los ejercicios de
+varias articulaciones, 4 si van con 6 repeticiones o menos (de Salles y cols., 2009; Rahimi, 2005) y 2 en los demás. En Hevy se pone ese
+descanso solo si tú no habías puesto otro.</p>
+<h3>Tu plan frente a los estudios</h3>
+<p>Son los temas en que se apoya Hevy Trainer, revisados uno por uno con tus últimas {principios.DAYS} días. <b>Veces por semana</b>: cuenta un día
+si ese músculo hizo 2 series directas o 3 sumando las ½. <b>Elección</b>: en pecho, espalda, cuádriceps, isquiotibiales y tríceps se busca por
+el nombre si falta alguno de los tipos de ejercicio que los estudios muestran distintos. <b>Orden</b>: se nombra un músculo que hace menos del
+{principios.ORDER_GAP:.0%} de su meta y va después de otro que ya la cumple. <b>Descanso</b>: es una estimación, los minutos de la sesión
+repartidos entre tus series.</p></section>"""
 
 
 def _tables(a: Analysis) -> str:

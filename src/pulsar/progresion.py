@@ -496,10 +496,12 @@ class Advice:
     status: str | None  # estancado | bajando
     best: str  # tu mejor serie en esta rutina: «85 kg × 8»
     best_now: bool  # la última sesión fue tu mejor marca
-    spark: tuple[tuple[date, float], ...]  # tu 1RM estimado (o tus repeticiones, o tu tiempo) en cada sesión
+    # cada sesión: el día, cómo te fue (1RM estimado, repeticiones o segundos: solo para dibujar) y tu mejor serie, tal como la hiciste
+    spark: tuple[tuple[date, float, str], ...]
     skipped: bool = False  # la última vez no lo hiciste
     last_at: str = ""  # dónde fue la última vez, si fue en otro gimnasio donde es igual
     shared: str = ""  # los gimnasios que comparten historial: «Centro y Norte»
+    rest: int = 0  # segundos de descanso entre series (0: no aplica)
     series: tuple[SetPlan, ...] = ()  # lo mismo que ``plan``, serie por serie
 
     @property
@@ -602,6 +604,17 @@ def _weeks(days: int) -> str:
 
 def _pct(value: float) -> str:
     return fmt(abs(value), 0) + "%"
+
+
+def rest(name: str, muscle: str, reps: Sequence[tuple[int, int]]) -> int:
+    """Cuántos segundos descansar entre series de un ejercicio.
+
+    3 minutos dieron más músculo y fuerza que 1 (Schoenfeld y cols., 2016) y con pesos altos de 3 a 5 permiten más
+    repeticiones por serie (de Salles y cols., 2009; Rahimi, 2005). En los de una articulación alcanza con algo menos
+    (Helms y cols., 2015: de 1 a 3)."""
+    if not gym.guess_secondary(name, muscle):
+        return 120
+    return 240 if reps and max(high for _, high in reps) <= 6 else 180
 
 
 def _effort(action: str, equip: str, group_muscle: str) -> str:
@@ -886,9 +899,17 @@ def _advise(ex: str, routine: str, ctx: _Context, *, first_of_group: bool, skipp
     if skipped:
         notes.insert(0, "La última vez no lo hiciste.")
 
-    spark_points = all_points if kind == "peso" else [
-        (x.day, float(max((s.reps or 0) for s in x.sets) if kind != "tiempo"
-                      else max((s.duration_s or 0) for s in x.sets))) for x in hist]
+    spark_points = []
+    for x in hist:
+        if kind == "peso":
+            tops = [(e, s) for s in straight(x.sets) if (e := estimate(s.weight_kg or 0.0, s.reps or 0.0, rir(s, usual)))]
+        else:
+            tops = [(float((s.duration_s if kind == "tiempo" else s.reps) or 0), s) for s in x.sets]
+        if tops:
+            value, top = max(tops, key=lambda p: p[0])
+            said = (f"{gym.kg(top.weight_kg or 0.0)} kg × {fmt(top.reps, 0)}" if kind == "peso" else
+                    gym.clock(value) if kind == "tiempo" else f"{fmt(value, 0)} repeticiones")
+            spark_points.append((x.day, value, said))
     best_value, best_text, best_now = None, "", False
     if kind == "peso":
         ranked = [(e, s, i) for i, x in enumerate(hist) for s in straight(x.sets)
@@ -906,6 +927,7 @@ def _advise(ex: str, routine: str, ctx: _Context, *, first_of_group: bool, skipp
         change=trend(points) if kind == "peso" else None,
         status=status[0] if status and not (changed and status[0] == "estancado") else None,
         best=best_text, best_now=best_now, spark=tuple(spark_points[-12:]), skipped=skipped,
+        rest=rest(name, muscle, targets) if kind != "tiempo" and len(targets) > 1 else 0,
         series=tuple(series), last_at=ctx.history.gyms.get(last.routine, "") if last.routine != routine else "",
         shared=ctx.history.place(ex, routine) if len(shared) > 1 else "",
     )

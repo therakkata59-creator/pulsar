@@ -69,6 +69,9 @@ Otras cosas que conviene conocer:
   les faltan para su meta semanal (10; 12 en pantorrillas y tríceps) y si ya descansaron (2 días, o 3 si terminaste casi todo al fallo). Si hoy ya entrenaste,
   mira el día siguiente. Nunca te dice qué rutina hacer: cuando tú eliges una, muestra cómo calza con eso. «En qué se
   basa» tiene los estudios.
+- **Tu plan frente a los estudios** (en Gimnasio, con Hevy). Revisa tus últimas 4 semanas en ocho puntos: series por músculo, veces
+  por semana, progresión, constancia, elección de ejercicios, orden, repeticiones y descanso. A la vista quedan como máximo los tres
+  cambios que más ayudarían; el detalle trae cada estudio. No propone rutinas.
 - **¿Es el mismo en tus gimnasios?** (en Gimnasio, con Hevy). El gimnasio sale del final del nombre de tus rutinas. Para cada
   ejercicio que haces en dos o más, también los de pesas libres, tú dices en cuáles es igual: ahí comparten historial, metas y
   récords. Si aparece un gimnasio nuevo, se vuelve a preguntar.
@@ -310,6 +313,7 @@ Código en `src/pulsar/`:
 | `coach.py`, `semana.py` | El resumen de hoy y el de cada semana: qué significan tus números y qué hacer con ellos. |
 | `insights.py`, `horarios.py`, `senales.py` | Recuperación, sueño que falta, regularidad de tus horarios y el aviso de «algo cambió en tu cuerpo». |
 | `gym.py`, `progresion.py`, `cuerpo.py` | El gimnasio: series, próxima sesión y mapa de los músculos. |
+| `principios.py` | Tu plan frente a los estudios: los ocho puntos. |
 | `iguales.py` | Qué ejercicios son iguales en tus gimnasios. |
 | `hevy.py`, `rutinas.py` | Conexión con Hevy: leer tus entrenamientos y mandar tu próxima sesión. |
 | `musculos.py` | Qué grupos musculares conviene entrenar hoy, según tus series y tu descanso. |

@@ -4,7 +4,7 @@
 Solo corre cuando lo pides. La rutina va en una carpeta aparte, «Pulsar», con el mismo nombre que la tuya: así
 los entrenamientos que hagas con ella quedan en la misma historia y Pulsar sigue tu progreso sin cortes. La
 próxima vez se reemplaza esa misma rutina, en vez de juntar copias. Las rutinas que hiciste tú nunca se tocan;
-si está la original, se copian de ella los descansos, las superseries y tus notas. Las notas que escribas en la de
+si está la original, se copian de ella los descansos (si no tiene, va el que conviene), las superseries y tus notas. Las notas que escribas en la de
 la carpeta «Pulsar» también se conservan.
 
 Cada ejercicio lleva el peso y las repeticiones que recomienda progresion.py, y una nota con lo que conviene tener a
@@ -80,7 +80,8 @@ def _notes(exercise: Mapping[str, Any]) -> list[str]:
 
 def note(x: progresion.Advice, today: date) -> str:
     """Lo que conviene tener a la vista en Hevy al hacer el ejercicio, de lo más a lo menos importante."""
-    lines = [f"{SIGN} · {x.plan}", x.why, *x.notes, f"Esfuerzo: {x.effort.replace(' · ', ', ')}.",
+    rest = f" Descansa {x.rest // 60} minutos entre series." if x.rest else ""
+    lines = [f"{SIGN} · {x.plan}", x.why, *x.notes, f"Esfuerzo: {x.effort.replace(' · ', ', ')}.{rest}",
              f"Última vez ({fmt_short(x.last_day, today)}): {x.last}"]
     return "\n".join(line for line in lines if line)
 
@@ -122,7 +123,8 @@ def build(plan: progresion.RoutinePlan, workouts: Sequence[gym.GymWorkout], toda
         notes = [*([note(x, today)] if x else []), *dict.fromkeys(mine_notes)]
         exercises.append({
             "exercise_template_id": template, "superset_id": own.get("superset_id"),
-            "rest_seconds": own.get("rest_seconds"), "pinned_notes": [{"content": n} for n in notes], "sets": series,
+            # el descanso que pusiste tú manda; si no pusiste ninguno, el que conviene en ese ejercicio
+            "rest_seconds": own.get("rest_seconds") or (x.rest if x and x.rest else None), "pinned_notes": [{"content": n} for n in notes], "sets": series,
         })
     shared = Counter(e["superset_id"] for e in exercises)
     for e in exercises:  # una superserie de un solo ejercicio no es una superserie
