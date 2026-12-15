@@ -233,7 +233,8 @@ class GymWorkout:
         return max(self.working_sets * MINUTES_PER_SET, 10.0)
 
 
-IMAGE_HOSTS = ("cloudfront.net", "amazonaws.com", "hevy.com", "hevyapp.com")  # de dónde puede cargar imágenes la página
+# De dónde puede cargar imágenes la página: solo los servidores de Hevy.
+IMAGE_HOSTS = ("pump-app.s3.eu-west-2.amazonaws.com", "d2l9nsnmtah87f.cloudfront.net", "hevy.com", "hevyapp.com")
 IMAGE_CSP = " ".join(f"https://{host} https://*.{host}" for host in IMAGE_HOSTS)
 
 
