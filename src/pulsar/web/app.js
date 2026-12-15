@@ -370,6 +370,18 @@
     showError($(".wp-error", form), result.message || "No se pudo guardar.");
   });
 
+  // «¿Es el mismo en tus gimnasios?»: guarda tus respuestas
+  $("[data-eq-form]")?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget, submit = $("button[type=submit]", form);
+    showError($(".wp-error", form), "");
+    busy(submit, true, "Guardando…");
+    const result = await api(`${base}/iguales`, {respuestas: JSON.parse(form.dataset.eqAnswers || "{}")});
+    if (result.ok) { location.reload(); return; }
+    busy(submit, false);
+    showError($(".wp-error", form), result.message || "No se pudo guardar.");
+  });
+
   // «Mandar a Hevy»: la próxima sesión de la rutina elegida, como rutina en tu app de Hevy
   const send = $("[data-hevy-send]");
   if (send && profile?.hevy_key) {

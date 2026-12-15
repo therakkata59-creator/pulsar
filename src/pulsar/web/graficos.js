@@ -988,6 +988,39 @@ window.PulsarGraficos = (() => {
       }));
     }
 
+    // Una imagen de Hevy que no carga (sin internet, o ya no existe) no deja un hueco roto.
+    $$("img.ex-pic").forEach(img => {
+      const gone = () => { img.hidden = true; };
+      if (img.complete && img.currentSrc && !img.naturalWidth) gone();
+      on(img, "error", gone);
+    });
+
+    // «¿Es el mismo en tus gimnasios?»: las respuestas se juntan en data-eq-answers y guardar es de cada app.
+    const sameForm = $("[data-eq-form]");
+    if (sameForm) {
+      const answers = {}, bar = sameForm.querySelector(".eq-save"), count = sameForm.querySelector("[data-eq-count]");
+      sameForm.querySelectorAll("[data-eq]").forEach(row => {
+        const gyms = JSON.parse(row.dataset.eqGyms), some = row.querySelector("[data-eq-some]");
+        const buttons = Array.from(row.querySelectorAll("[data-eq-to]"));
+        const set = same => {
+          if (same && same.length !== 1) answers[row.dataset.eq] = {gyms, same};
+          else delete answers[row.dataset.eq];  // marcó uno solo: falta decir con cuál es igual
+          const n = Object.keys(answers).length;
+          sameForm.dataset.eqAnswers = JSON.stringify(answers);
+          count.textContent = `${n} respuesta${n === 1 ? "" : "s"} sin guardar`;
+          bar.hidden = !n;
+        };
+        const picked = () => Array.from(some.querySelectorAll("input:checked"), x => x.value);
+        buttons.forEach(b => on(b, "click", () => {
+          const to = b.dataset.eqTo;
+          buttons.forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+          if (some) some.hidden = to !== "algunos";
+          set(to === "todos" ? gyms : to === "ninguno" ? [] : picked().length ? picked() : null);
+        }));
+        if (some) some.querySelectorAll("input").forEach(x => on(x, "change", () => set(picked().length ? picked() : null)));
+      });
+    }
+
     // «Tu próxima sesión»: eliges la rutina que harás hoy; la elección se recuerda durante el día.
     const plan = $("[data-plan]");
     if (plan) {

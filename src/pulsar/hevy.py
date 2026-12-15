@@ -24,7 +24,7 @@ import time
 import unicodedata
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
@@ -38,6 +38,8 @@ KEY_FILE = "hevy.json"
 USER_AGENT = "Pulsar"
 PAGE_SIZE = 10  # el máximo que acepta la API para entrenamientos y cambios
 TEMPLATE_PAGE_SIZE = 100
+TEMPLATE_DAYS = 30
+META_TEMPLATES = "hevy_ejercicios"  # cuándo se pidió la lista de ejercicios
 TIMEOUT_S = 30
 RETRIES = 3
 EVENTS_MARGIN = timedelta(days=1)  # se repiten los cambios del último día: guardar dos veces no daña
@@ -435,8 +437,19 @@ def store_templates(conn: Any, templates: Iterable[Mapping[str, Any]]) -> int:
             "muscle": str(t.get("primary_muscle_group") or "") or None, "secondary": json.dumps(secondary),
             "equipment": str(t.get("equipment") or "") or None, "is_custom": 1 if t.get("is_custom") else 0,
         }, "template_id")
+        url = str(t.get("thumbnail_url") or "")
+        if url.startswith("https://"):
+            db.upsert(conn, "hevy_images", {"template_id": template_id, "url": url}, "template_id")
+        else:
+            conn.execute("DELETE FROM hevy_images WHERE template_id = ?", (template_id,))
         count += 1
+    db.set_meta(conn, META_TEMPLATES, date.today().isoformat())
     return count
+
+
+def old_templates(conn: Any) -> bool:
+    """Los ejercicios (y sus imágenes) se vuelven a pedir una vez al mes."""
+    return (db.get_meta(conn, META_TEMPLATES) or "") < (date.today() - timedelta(days=TEMPLATE_DAYS)).isoformat()
 
 
 def missing_templates(conn: Any) -> bool:
@@ -500,7 +513,7 @@ def sync(conn: Any, api: HevyApi, *, progress: Callable[[int, int], None] = _no_
         for (workout_id,) in conn.execute("SELECT workout_id FROM hevy_workouts WHERE source = 'api'").fetchall():
             if workout_id not in seen:
                 result.deleted += delete_workout(conn, workout_id)
-    if missing_templates(conn):
+    if missing_templates(conn) or old_templates(conn):
         store_templates(conn, api.templates())
     db.set_meta(conn, META_SINCE, _utc_text(started))
     db.set_meta(conn, META_SYNCED, db.now_iso())

@@ -29,6 +29,7 @@ from . import (
     entreno,
     gym,
     horarios,
+    iguales,
     insights,
     load,
     musculos,
@@ -248,16 +249,16 @@ def _tight(text: str) -> str:
     return UNITS.sub("\\1\u00a0\\2", text)
 
 
-def _ex_result(e: entreno.Exercise, today: date) -> str:
+def _ex_result(e: entreno.Exercise, today: date, pictures: dict[str, str]) -> str:
     """Un ejercicio de la sesión: qué cambió, lo que hiciste, lo de antes y lo que viene."""
     lines = [f"<p>Esta vez: {_esc(e.done)}</p>"]
     if e.before and e.before_day:
-        lines.append(f"<p>Antes ({fmt_short(e.before_day, today)}): {_esc(e.before)}</p>")
+        lines.append(f"<p>Antes ({fmt_short(e.before_day, today)}{f' en {_esc(e.before_at)}' if e.before_at else ''}): {_esc(e.before)}</p>")
     if e.goal:
         lines.append(f"<p>Tocaba {_esc(e.goal)}{' <b class=tr-ok>✓ Lo lograste</b>' if e.reached else ''}</p>")
     if e.next:
         lines.append(f"<p>La próxima vez: <b>{_esc(e.next)}</b></p>")
-    return (f"<li><div class='tr-ex'><b>{_esc(e.name)}</b><span class='tr-tag tr-{e.tag}'>{entreno.TAGS[e.tag]}</span></div>"
+    return (f"<li><div class='tr-ex'>{_picture(pictures, e.name)}<b>{_esc(e.name)}</b><span class='tr-tag tr-{e.tag}'>{entreno.TAGS[e.tag]}</span></div>"
             f"<p class='tr-change'>{_esc(e.change)}</p>{''.join(lines)}</li>")
 
 
@@ -284,7 +285,8 @@ def _split_table(splits: Sequence[Split]) -> str:
             "</table></div>")
 
 
-def _training_panel(r: entreno.Review, index: int, siblings: Sequence[tuple[int, entreno.Review]], today: date) -> str:
+def _training_panel(r: entreno.Review, index: int, siblings: Sequence[tuple[int, entreno.Review]], today: date,
+                    pictures: dict[str, str]) -> str:
     """Una sesión: lo importante a la vista y todo lo demás al abrir el detalle."""
     lines = "".join(
         f"<li class='tr-{css}'><b>{title}</b><span>{_esc(_tight(text))}</span></li>"
@@ -293,7 +295,7 @@ def _training_panel(r: entreno.Review, index: int, siblings: Sequence[tuple[int,
     facts = "".join(f"<div><dt>{_esc(f.label)}</dt><dd>{_esc(f.value)}<small>{_esc(f.note)}</small></dd></div>" for f in r.facts)
     inside = []
     if r.exercises:
-        inside.append(f"<h4>Ejercicio por ejercicio</h4><ul class='tr-list'>{''.join(_ex_result(e, today) for e in r.exercises)}</ul>")
+        inside.append(f"<h4>Ejercicio por ejercicio</h4><ul class='tr-list'>{''.join(_ex_result(e, today, pictures) for e in r.exercises)}</ul>")
     if r.skipped:
         inside.append(f"<p class='fine'>Esta vez no hiciste: {_esc(join_words(r.skipped))}.</p>")
     if r.muscles:
@@ -316,11 +318,11 @@ def _training_panel(r: entreno.Review, index: int, siblings: Sequence[tuple[int,
             + (f"<p class='tr-same' data-training-same hidden>Ese día también: {other}</p>" if other else "") + "</div>")
 
 
-def _training_card(found: Sequence[entreno.Review], today: date) -> str:
+def _training_card(found: Sequence[entreno.Review], today: date, pictures: dict[str, str]) -> str:
     """Cómo te fue en tu último entrenamiento. Con las flechas se ven los anteriores."""
     if not found:
         return ""
-    panels = "".join(_training_panel(r, i, [(j, s) for j, s in enumerate(found) if s.day == r.day and j != i], today)
+    panels = "".join(_training_panel(r, i, [(j, s) for j, s in enumerate(found) if s.day == r.day and j != i], today, pictures)
                      for i, r in enumerate(found))
     nav = (f"<div class='wk-nav' data-training-nav hidden><button type='button' class='db-btn' data-training-step='1' "
            f"aria-label='Entrenamiento anterior'>{ICONS['prev']}</button><button type='button' class='db-btn' "
@@ -392,7 +394,7 @@ def _sleep_card(a: Analysis) -> str:
 
 def _strength_tile(a: Analysis) -> str:
     """Cómo va tu fuerza (con Hevy) o cuántas sesiones hiciste esta semana (solo con el reloj)."""
-    trend = progresion.strength(a.gym, a.today.date) if a.gym else None
+    trend = progresion.strength(a.gym, a.today.date, a.same_gear) if a.gym else None
     if trend is not None:
         return _tile("Fuerza", f"{fmt(trend.change, 1, signed=True)}%",
                      f"<p class='sub'>{trend.up} de {len(trend.lifts)} ejercicios suben</p>",
@@ -955,7 +957,61 @@ READY_TEXT = {
 READY_SCALE = {"bien": 1, "atencion": 3, "baja": 4}
 
 
-def _exercise_row(x: progresion.Advice, today: date) -> str:
+def _picture(pictures: dict[str, str], exercise: str) -> str:
+    """La miniatura de Hevy. Sin imagen (un ejercicio tuyo, o sin llave), nada."""
+    url = pictures.get(gym.plain(exercise) or exercise)
+    return (f"<img class='ex-pic' src='{_esc(url)}' alt='' width='44' height='44' loading='lazy' decoding='async' "
+            "referrerpolicy='no-referrer'>") if url else ""
+
+
+def _same_row(q: iguales.Question, pictures: dict[str, str], today: date) -> str:
+    """Un ejercicio y en cuáles de tus gimnasios es el mismo."""
+    several = len(q.gyms) > 2
+    keys = {g.key for g in q.gyms}
+    same = (q.same or frozenset()) & keys
+    now = "" if q.pending else "todos" if same == keys else "algunos" if len(same) > 1 else "ninguno"
+    options = [("todos", "Todos iguales" if several else "Iguales"), ("ninguno", "Todos distintos" if several else "Distintos")]
+    if several:
+        options.insert(1, ("algunos", "Algunos"))
+    buttons = "".join(f"<button type='button' data-eq-to='{k}' aria-pressed='{'true' if k == now else 'false'}'>{t}</button>"
+                      for k, t in options)
+    where = "".join(f"<li><span>{_esc(g.label)}</span> <b>{_esc(g.sets)}</b> <small>{_ago(g.last, today)}</small></li>" for g in q.gyms)
+    chips = ("<div class='eq-some' data-eq-some" + ("" if now == "algunos" else " hidden") + "><p>Marca los que son iguales entre sí:</p>"
+             + "".join(f"<label><input type='checkbox' value='{_esc(g.key)}'{' checked' if g.key in same else ''}> {_esc(g.label)}</label>"
+                       for g in q.gyms) + "</div>") if several else ""
+    before = ("<p class='eq-new'>Apareció un gimnasio nuevo. "
+              + (f"Antes dijiste que es igual en {_esc(join_words([g.label for g in q.gyms if g.key in same]))}." if len(same) > 1
+                 else "Antes dijiste que son distintos.") + "</p>") if q.pending and q.same is not None else ""
+    return (f"<li class='eq-row' data-eq='{_esc(q.key)}' data-eq-gyms='{_esc(_json([g.key for g in q.gyms]))}'>"
+            f"<div class='eq-top'>{_picture(pictures, q.exercise)}<div><h4>{_esc(q.exercise)}</h4><ul>{where}</ul></div></div>{before}"
+            f"<div class='seg' role='group' aria-label='{_esc(q.exercise)}'>{buttons}</div>{chips}</li>")
+
+
+def _same_card(a: Analysis) -> tuple[str, bool]:
+    """«¿Es el mismo en tus gimnasios?»: (la tarjeta, si falta responder algo)."""
+    found = iguales.questions(a)
+    if not found:
+        return "", False
+    pictures, today = gym.pictures(a.gym), a.today.date
+    waiting, done = [q for q in found if q.pending], [q for q in found if not q.pending]
+    count = f"{len(waiting)} ejercicio{'s' if len(waiting) != 1 else ''}"
+
+    def rows(items: Sequence[iguales.Question]) -> str:
+        return f"<ul class='eq-list'>{''.join(_same_row(q, pictures, today) for q in items)}</ul>"
+
+    inside = rows(waiting) if waiting else ""
+    if done:
+        inside += (f"<h4 class='eq-done'>Ya respondidos ({len(done)})</h4>" if waiting else "") + rows(done)
+    return (f"<section class='card eq-card' id='ejercicios-iguales'><h3>¿Es el mismo en tus gimnasios?</h3>"
+            "<p class='sub muted'>Si un ejercicio pesa igual en dos gimnasios, dilo aquí y compartirán historial, metas y récords. "
+            "Mientras no respondas, cada gimnasio va por separado.</p>"
+            f"<details><summary>{f'Responder: falta{"n" if len(waiting) != 1 else ""} {count}' if waiting else 'Ver o cambiar mis respuestas'}</summary>"
+            f"<form data-eq-form novalidate>{inside}<p class='wp-error' role='alert' hidden></p><div class='eq-save' hidden>"
+            "<span data-eq-count></span><button type='submit' class='pill'><span class='label'>Guardar</span></button></div></form>"
+            "</details></section>"), bool(waiting)
+
+
+def _exercise_row(x: progresion.Advice, today: date, pictures: dict[str, str]) -> str:
     facts = []
     if x.e1rm is not None:
         facts.append(f"1RM est. {fmt(x.e1rm, 0)} kg")
@@ -969,26 +1025,26 @@ def _exercise_row(x: progresion.Advice, today: date) -> str:
         facts.append(f"récord {x.best}" + (", la última vez" if x.best_now else ""))
     if x.reps:
         facts.append(f"tu rango {x.reps[0]}–{x.reps[1]}" + (", sacado de tus subidas de peso" if x.learned else ""))
-    facts.append(f"{x.sessions} {'sesión' if x.sessions == 1 else 'sesiones'} en esta rutina")
+    facts.append(f"{x.sessions} {'sesión' if x.sessions == 1 else 'sesiones'} en {x.shared or 'esta rutina'}")
     notes = "".join(f"<p class='ex-note'>{_esc(n)}</p>" for n in x.notes)
     spark = _spark(list(x.spark)) if len(x.spark) >= 3 else ""
-    return (f"<li class='ex'><div class='ex-top'><b>{_esc(x.exercise)}</b>"
+    return (f"<li class='ex'><div class='ex-top'>{_picture(pictures, x.exercise)}<b>{_esc(x.exercise)}</b>"
             f"<span class='ex-tag {x.direction}'>{_esc(x.tag)}</span></div>"
             f"<p class='ex-plan'><strong>{_esc(x.plan)}</strong><span>{_esc(x.effort)}</span></p>"
             f"<p class='ex-why'>{_esc(x.why)}</p>{notes}"
-            f"<p class='ex-last'>Última vez, {_ago(x.last_day, today)}: {_esc(x.last)}</p>"
+            f"<p class='ex-last'>Última vez, {_ago(x.last_day, today)}{f' en {_esc(x.last_at)}' if x.last_at else ''}: {_esc(x.last)}</p>"
             f"<div class='ex-hist'>{spark}<span>{_esc(' · '.join(facts))}</span></div></li>")
 
 
 def _routine_panel(p: progresion.RoutinePlan, today: date, *, hidden: bool, found: musculos.Advice | None = None,
-                   session: dict[str, float] | None = None) -> str:
+                   session: dict[str, float] | None = None, pictures: dict[str, str] | None = None) -> str:
     meta = [f"{p.sessions} {'vez' if p.sessions == 1 else 'veces'}", f"la última, {_ago(p.last, today)}"]
     if p.every:
         meta.append(f"sueles hacerla cada {fmt(p.every, 0)} días")
     if p.minutes:
         meta.append(f"dura unos {fmt(max(round(p.minutes / 5) * 5, 5), 0)} min")
     muscles = " · ".join(f"{gym.GROUP_LABELS[g]} {fmt(n, 0 if n == int(n) else 1)}" for g, n, _ in p.muscles[:6])
-    rows = "".join(_exercise_row(x, today) for x in p.exercises)
+    rows = "".join(_exercise_row(x, today, pictures or {}) for x in p.exercises)
     return (f"<div class='plan' data-plan-id='{_esc(p.key)}'{' hidden' if hidden else ''}>"
             f"<p class='plan-meta'>{_esc(' · '.join(meta))}</p>{_fit_line(p, found, session or {})}<ol class='plan-list'>{rows}</ol>"
             + (f"<p class='plan-muscles'>Series duras de la última vez: {_esc(muscles)}</p>" if muscles else "")
@@ -1008,7 +1064,7 @@ def _plan_card(a: Analysis, *, in_app: bool = False) -> str:
     """Tu próxima sesión: eliges la rutina y ves el peso, las repeticiones y las series de cada ejercicio."""
     today = a.today.date
     ready = rutinas.readiness(a)
-    routines = progresion.plans(a.gym, today, ready)
+    routines = progresion.plans(a.gym, today, ready, same=a.same_gear)
     if not routines:
         return ""
     # La rutina la eliges tú: solo viene puesta la que planificaste para hoy. Sin plan, la lista parte vacía.
@@ -1018,14 +1074,15 @@ def _plan_card(a: Analysis, *, in_app: bool = False) -> str:
         f"<option value='{_esc(p.key)}'{' selected' if p.key == chosen else ''}>{_esc(p.title)}"
         f" · {'tu plan de hoy' if p.key == chosen else _ago(p.last, today)}</option>" for p in routines)
     found = musculos.advice(a)
+    pictures = gym.pictures(a.gym)
     last = {progresion.routine_key(w.title): gym.session_sets(w) for w in sorted(a.gym, key=lambda w: w.start)}
-    panels = "".join(_routine_panel(p, today, hidden=p.key != chosen, found=found, session=last.get(p.key))
+    panels = "".join(_routine_panel(p, today, hidden=p.key != chosen, found=found, session=last.get(p.key), pictures=pictures)
                      for p in routines)
     ready_html = (f"<p class='plan-ready'>{_swatch(READY_SCALE[ready.level])}"
                   f"{_esc(READY_TEXT[ready.level].format(reason=ready.reason))}</p>") if ready else ""
     return (f"<section class='card plan-card' id='proxima-sesion' data-plan{'' if chosen else ' data-plan-none'}>"
             "<div class='plan-head'><div><h3>Tu próxima sesión</h3><p class='sub muted'>Elige la rutina que harás hoy. "
-            "Cada rutina lleva sus propios pesos: el mismo ejercicio en otro gimnasio no se confunde.</p></div>"
+            "Cada rutina lleva sus propios pesos: solo se comparten los ejercicios que marcaste iguales.</p></div>"
             f"<label class='plan-pick'><span>Rutina</span><select data-plan-pick>{options}</select></label></div>"
             f"{ready_html}{SEND_TO_HEVY if in_app and rutinas.can_send(a.gym) else ''}"
             "<p class='plan-none'>Elige la rutina que vas a hacer y aquí verás el peso, las repeticiones y las series de "
@@ -1124,10 +1181,10 @@ def _muscles(a: Analysis) -> str:
 def _lifts(a: Analysis) -> str:
     """Tus ejercicios con peso más frecuentes, en cada gimnasio por separado: la misma máquina pesa distinto en otro."""
     today = a.today.date
-    main = sorted((x for x in progresion.lifts(a.gym, today) if x.sessions >= 2), key=lambda x: (-x.sessions, x.exercise))[:5]
+    main = sorted((x for x in progresion.lifts(a.gym, today, a.same_gear) if x.sessions >= 2), key=lambda x: (-x.sessions, x.exercise))[:5]
     if not main:
         return ""
-    rows = []
+    rows, pictures = [], gym.pictures(a.gym)
     for x in main:
         lines = []
         for at in x.places:
@@ -1139,12 +1196,12 @@ def _lifts(a: Analysis) -> str:
                 tag = f"<small>{f'hace {away // 7} sem.' if away > progresion.STRENGTH_RECENT else 'faltan sesiones'}</small>"
             lines.append(f"<li><span class='lift-at'>{_esc(at.place)}</span><span>{gym.kg(at.best.weight_kg or 0)} kg × "
                          f"{fmt(at.best.reps, 0)}</span>{tag}</li>")
-        rows.append(f"<li><h4>{_esc(x.exercise)}</h4><ul>{''.join(lines)}</ul></li>")
+        rows.append(f"<li><h4>{_picture(pictures, x.exercise)}{_esc(x.exercise)}</h4><ul>{''.join(lines)}</ul></li>")
     return ("<section class='card list-card'><h3>Tus levantamientos principales</h3>"
             "<p class='sub muted'>Tu mejor serie reciente y cuánto cambió tu fuerza en 4 semanas, en cada gimnasio por separado</p>"
             f"<ul class='lifts'>{''.join(rows)}</ul>"
-            "<p class='fine'>La misma máquina puede pesar distinto en otro gimnasio: los kilos de uno nunca se comparan con los de "
-            "otro. Pulsar reconoce el gimnasio por el final del nombre de tus rutinas, como «Tirón (Centro)». El cambio es el de "
+            "<p class='fine'>La misma máquina puede pesar distinto en otro gimnasio: los kilos de uno no se comparan con los de "
+            "otro, salvo en los ejercicios que marcaste como iguales. Pulsar reconoce el gimnasio por el final del nombre de tus rutinas, como «Tirón (Centro)». El cambio es el de "
             "tu 1RM estimado, en %.</p></section>")
 
 
@@ -1473,7 +1530,8 @@ cualquier día de la semana (lunes a domingo). Las series por músculo suman las
 queda de hoy en adelante, las series duras de la última vez que la hiciste.</p>
 <h3>Tu próxima sesión</h3>
 <p>Cada rutina (el nombre del entrenamiento en Hevy) se sigue por separado, porque en otro gimnasio las máquinas pesan
-distinto. De cada ejercicio se usa todo lo que has hecho en esa rutina: tu <b>rango de repeticiones</b> (las que
+distinto. La excepción la pones tú: si en «¿Es el mismo en tus gimnasios?» dices que un ejercicio es igual, sus sesiones en esos
+gimnasios (que salen del final del nombre de la rutina) cuentan como un solo historial, en cualquier rutina. De cada ejercicio se usa todo lo que has hecho en esa rutina: tu <b>rango de repeticiones</b> (las que
 hacías justo antes de cada subida de peso marcan el tope y las de justo después, la base; si todavía no subes, las que
 sueles hacer ± 2), tus <b>saltos de peso</b> en esa máquina o barra y tu <b>1RM estimado</b> de cada sesión con el RPE
 que anotas: <code>peso × (1 + (repeticiones + en reserva) / 30)</code>, con <code>en reserva = 10 − RPE</code>
@@ -1579,6 +1637,9 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
                   _periods(a) + built["c-ctl"] + built["c-tsb"] + built["c-states"] + built["c-load"], group_id="forma")
     garmin = "".join(built.get(k, "") for k in ("c-cmp-ctl", "c-cmp-atl", "c-cmp-level", "c-scatter"))
     plan = _plan_card(a, in_app=in_app) if a.gym else ""
+    if plan and in_app:  # lo que falta responder va antes de la sesión; ya respondido, al final
+        card, waiting = _same_card(a)
+        plan = card + plan if waiting else plan + card
     who = insights.focus(a)
     inside = {
         "hoy": form,
@@ -1604,7 +1665,7 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
     chosen = plan_semanal.week(a).today if plan else None
     session = f"Hoy planificaste: {chosen.title}" if chosen else "Tu próxima sesión de gimnasio" if plan else ""
     done = entreno.reviews(a)
-    training = _training_card(done, a.today.date)
+    training = _training_card(done, a.today.date, gym.pictures(a.gym))
     fresh = bool(done) and done[0].day == a.today.date  # hoy ya entrenaste: lo primero es saber cómo te fue
     head = f"""{training if fresh else ''}
 {_today_panel(reading, tabs, gym_plan=session, training='' if fresh or not done else 'Cómo te fue la última vez')}

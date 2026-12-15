@@ -213,6 +213,12 @@ CREATE TABLE IF NOT EXISTS hevy_templates (
     equipment   TEXT,
     is_custom   INTEGER NOT NULL DEFAULT 0
 );
+
+-- La miniatura de cada ejercicio: la dirección que entrega la API de Hevy (la imagen no se copia).
+CREATE TABLE IF NOT EXISTS hevy_images (
+    template_id TEXT PRIMARY KEY,
+    url         TEXT NOT NULL
+);
 """
 
 

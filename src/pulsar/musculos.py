@@ -176,7 +176,7 @@ def doses(a: Analysis) -> list[Dose]:
     """Cada músculo con sus series y tu fuerza, del que más series hace al que menos. Vacío sin gimnasio anotado."""
     usual = gym.weekly_group_sets(a.gym, a.today.date)
     trends: dict[str, list[float]] = {}
-    for lift in progresion.lift_trends(a.gym, a.today.date):
+    for lift in progresion.lift_trends(a.gym, a.today.date, a.same_gear):
         trends.setdefault(lift.group, []).append(lift.change)
     found = [Dose(key, usual.get(key, 0.0), median(trends[key]) if key in trends else None) for key in MAIN
              if usual.get(key) or key in trends]

@@ -34,6 +34,7 @@ from datetime import date, datetime, timedelta
 from functools import lru_cache
 from statistics import median
 from typing import Any
+from urllib.parse import urlsplit
 
 from . import load
 from .formats import fmt
@@ -188,6 +189,7 @@ class GymSet:
     equipment: str | None = None  # lo da la API de Hevy: barbell, dumbbell, machine...
     kind: str | None = None  # tipo de ejercicio en Hevy: weight_reps, bodyweight_reps, duration...
     template_id: str | None = None  # el ejercicio en Hevy (solo con la llave): para mandarle una rutina
+    image: str | None = None  # la dirección de su miniatura en Hevy (solo con la llave)
 
     @property
     def working(self) -> bool:
@@ -231,6 +233,21 @@ class GymWorkout:
         return max(self.working_sets * MINUTES_PER_SET, 10.0)
 
 
+IMAGE_HOSTS = ("cloudfront.net", "amazonaws.com", "hevy.com", "hevyapp.com")  # de dónde puede cargar imágenes la página
+IMAGE_CSP = " ".join(f"https://{host} https://*.{host}" for host in IMAGE_HOSTS)
+
+
+def pictures(workouts: Iterable[GymWorkout]) -> dict[str, str]:
+    """La miniatura de cada ejercicio, si Hevy la tiene y viene de un sitio conocido."""
+    found = {}
+    for w in workouts:
+        for s in w.sets:
+            host = (urlsplit(s.image).hostname or "") if s.image else ""
+            if any(host == known or host.endswith("." + known) for known in IMAGE_HOSTS):
+                found[plain(s.exercise) or s.exercise] = s.image
+    return found
+
+
 def load_workouts(conn: Any) -> list[GymWorkout]:
     """Los entrenamientos de Hevy del perfil, en orden. Lista vacía si no usa Hevy."""
     templates: dict[str, tuple[str | None, tuple[str, ...], str | None, str | None]] = {}
@@ -240,6 +257,7 @@ def load_workouts(conn: Any) -> list[GymWorkout]:
         except ValueError:
             secondary = ()
         templates[r["template_id"]] = (r["muscle"], secondary, r["equipment"], r["kind"])
+    images = {r["template_id"]: r["url"] for r in conn.execute("SELECT template_id, url FROM hevy_images")}
     sets: dict[str, list[GymSet]] = defaultdict(list)
     for r in conn.execute(
         """SELECT workout_id, exercise, template_id, set_type, weight_kg, reps, distance_m, duration_s, rpe
@@ -251,7 +269,7 @@ def load_workouts(conn: Any) -> list[GymWorkout]:
             secondary = guess_secondary(r["exercise"], muscle)
         sets[r["workout_id"]].append(GymSet(r["exercise"], muscle, secondary, r["set_type"] or "normal",
                                             r["weight_kg"], r["reps"], r["duration_s"], r["distance_m"], r["rpe"],
-                                            equipment, kind, r["template_id"] or None))
+                                            equipment, kind, r["template_id"] or None, images.get(r["template_id"] or "")))
     out = []
     for r in conn.execute("SELECT workout_id, title, date, start_local, end_local, source FROM hevy_workouts "
                           "ORDER BY start_local"):

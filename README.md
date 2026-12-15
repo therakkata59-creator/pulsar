@@ -69,6 +69,11 @@ Otras cosas que conviene conocer:
   les faltan para su meta semanal (10; 12 en pantorrillas y tríceps) y si ya descansaron (2 días, o 3 si terminaste casi todo al fallo). Si hoy ya entrenaste,
   mira el día siguiente. Nunca te dice qué rutina hacer: cuando tú eliges una, muestra cómo calza con eso. «En qué se
   basa» tiene los estudios.
+- **¿Es el mismo en tus gimnasios?** (en Gimnasio, con Hevy). El gimnasio sale del final del nombre de tus rutinas. Para cada
+  ejercicio que haces en dos o más, también los de pesas libres, tú dices en cuáles es igual: ahí comparten historial, metas y
+  récords. Si aparece un gimnasio nuevo, se vuelve a preguntar.
+- **Imágenes de los ejercicios** (con la llave de Hevy). Son las miniaturas que entrega la API de Hevy: se cargan desde sus
+  servidores y no se copian.
 - **Tu semana de gimnasio** (en Gimnasio, con Hevy). Tú eliges qué rutina va cada día; Pulsar no propone ninguna. El plan
   se repite cada semana, marca lo que ya hiciste (aunque lo hayas cambiado de día) y cuenta cuántas series suma cada
   músculo. «Poner lo que hice la semana pasada» lo llena de una vez. El día que toca, «Tu próxima sesión» abre en esa
@@ -305,6 +310,7 @@ Código en `src/pulsar/`:
 | `coach.py`, `semana.py` | El resumen de hoy y el de cada semana: qué significan tus números y qué hacer con ellos. |
 | `insights.py`, `horarios.py`, `senales.py` | Recuperación, sueño que falta, regularidad de tus horarios y el aviso de «algo cambió en tu cuerpo». |
 | `gym.py`, `progresion.py`, `cuerpo.py` | El gimnasio: series, próxima sesión y mapa de los músculos. |
+| `iguales.py` | Qué ejercicios son iguales en tus gimnasios. |
 | `hevy.py`, `rutinas.py` | Conexión con Hevy: leer tus entrenamientos y mandar tu próxima sesión. |
 | `musculos.py` | Qué grupos musculares conviene entrenar hoy, según tus series y tu descanso. |
 | `entreno.py` | Cómo te fue en cada entrenamiento: gimnasio, correr y otro cardio. |

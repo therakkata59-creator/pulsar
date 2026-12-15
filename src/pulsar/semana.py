@@ -204,7 +204,7 @@ def _review(a: Analysis, h: progresion.History, start: date) -> Week:
         groups = gym.group_sets(a.gym, start, end)
         before = ({k: v / len(weeks) for k, v in gym.group_sets(a.gym, prior_start, prior_end).items()}
                   if prior_start and prior_end else {})
-        trend = progresion.strength(a.gym, end)
+        trend = progresion.strength(a.gym, end, a.same_gear)
         if trend is not None and trend.change >= 1:
             better.insert(0, f"Estás más fuerte: {fmt(trend.change, 1, signed=True)}% en 4 semanas.")
         elif trend is not None and trend.change <= -1:
@@ -329,7 +329,7 @@ def starts(a: Analysis) -> list[date]:
 
 def weeks(a: Analysis) -> list[Week]:
     """El resumen de tus últimas semanas, de la más nueva a la más antigua."""
-    h = progresion.history(a.gym)
+    h = progresion.history(a.gym, a.same_gear)
     found = [_review(a, h, s) for s in starts(a)]
     return [replace(w, repeated=w.advice_key not in ("seguir", "cuerpo") and i + 1 < len(found)
                     and found[i + 1].end == w.start - timedelta(days=1) and found[i + 1].advice_key == w.advice_key)

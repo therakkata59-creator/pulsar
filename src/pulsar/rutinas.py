@@ -150,7 +150,7 @@ class Sent:
 
 def send(api: hevy.HevyApi, a: Analysis, key: str) -> Sent:
     """Deja en Hevy la próxima sesión de una rutina. HevyError (con un mensaje para mostrar) si no se puede."""
-    plan = next((p for p in progresion.plans(a.gym, a.today.date, readiness(a)) if p.key == key), None)
+    plan = next((p for p in progresion.plans(a.gym, a.today.date, readiness(a), same=a.same_gear) if p.key == key), None)
     if plan is None:
         raise hevy.HevyError(GONE)
     folder = next((f.get("id") for f in api.folders()

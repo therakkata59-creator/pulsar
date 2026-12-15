@@ -15,7 +15,7 @@ from pathlib import Path
 
 from plotly.offline import get_plotlyjs
 
-from . import __version__, dashboard
+from . import __version__, dashboard, gym
 
 WEB = Path(__file__).with_name("web")
 NUBE = WEB / "nube"
@@ -126,7 +126,8 @@ def site_url(owner: str, repo: str) -> str:
 
 def csp(api: str) -> str:
     return (
-        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: "
+        f"{gym.IMAGE_CSP}; "
         f"connect-src 'self' {api}; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
     )
 

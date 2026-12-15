@@ -70,6 +70,7 @@ class Exercise:
     done: str
     before: str = ""
     before_day: date | None = None
+    before_at: str = ""  # el gimnasio de esa vez, si fue en otro donde es igual
     goal: str = ""  # lo que tocaba, según tu historial de antes
     reached: bool = False
     next: str = ""  # solo si es tu última vez en esa rutina
@@ -256,20 +257,20 @@ def _gym(a: Analysis, x: ActivityMetrics, w: gym.GymWorkout, *, upcoming: dict[s
     day, today = date.fromisoformat(w.date), a.today.date
     routine = progresion.routine_key(w.title)
     past = [y for y in a.gym if y.start <= w.start]
-    h = progresion.history(past)
+    h = progresion.history(past, a.same_gear)
     usual = gym.typical_rpe(past)
     plan = upcoming.get(routine)
     plan = plan if plan is not None and plan.last == day and h.workouts[routine][-1] is w else None
     coming = {gym.plain(e.exercise) or e.exercise: e for e in plan.exercises} if plan else {}
     earlier = [y for y in past if y is not w]
-    asked = next(iter(progresion.plans(earlier, day, _readiness(a, day), only=routine)), None)
+    asked = next(iter(progresion.plans(earlier, day, _readiness(a, day), only=routine, same=a.same_gear)), None)
     goals = {gym.plain(e.exercise) or e.exercise: e for e in asked.exercises} if asked else {}
     previous = h.workouts[routine][-2] if len(h.workouts[routine]) > 1 else None
 
     rows: list[Exercise] = []
     same: list[int] = []  # series idénticas a las de la vez anterior, por ejercicio
     for key in h.order[routine][-1]:
-        sessions = h.exercises[key][routine]
+        sessions = h.sessions(key, routine)  # con los gimnasios donde dijiste que es igual
         now, before = sessions[-1], sessions[-2] if len(sessions) > 1 else None
         kind = progresion._kind([s for y in sessions[-3:] for s in y.sets], h.names[key]) or "peso"
         done = gym.sets_text(now.sets)
@@ -283,7 +284,8 @@ def _gym(a: Analysis, x: ActivityMetrics, w: gym.GymWorkout, *, upcoming: dict[s
         tag, change, gain = compare(now, before, kind, usual)
         if tag == "menos" and goal and goal.action in ("baja", "retoma", "mas_ayuda") and extra["reached"]:
             tag, change = "igual", "Más liviano, como tocaba"
-        rows.append(Exercise(h.names[key], tag, change, done, gym.sets_text(before.sets), before.day, gain=gain, **extra))
+        rows.append(Exercise(h.names[key], tag, change, done, gym.sets_text(before.sets), before.day, gain=gain,
+                             before_at=h.gyms.get(before.routine, "") if before.routine != routine else "", **extra))
 
     count = {tag: sum(1 for r in rows if r.tag == tag) for tag in TAGS}
     compared = len(rows) - count["nuevo"]
@@ -702,7 +704,7 @@ def reviews(a: Analysis, count: int = SHOWN) -> list[Review]:
     if not shown:
         return []
     by_id = {w.workout_id: w for w in a.gym}
-    upcoming = {p.key: p for p in progresion.plans(a.gym, a.today.date, None)} if any(x.gym for x in shown) else {}
+    upcoming = {p.key: p for p in progresion.plans(a.gym, a.today.date, None, same=a.same_gear)} if any(x.gym for x in shown) else {}
     spikes = insights.spikes(a)
     last_gym = max((w.start for w in a.gym if w.working_sets), default=None)
     last_run = next((x.activity_id for x in real if insights.is_run(x)), None)

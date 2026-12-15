@@ -299,7 +299,7 @@ def _strength(a: Analysis, d: Day, who: insights.Focus) -> Answer:
     """Con Hevy, si tus ejercicios van subiendo; solo con el reloj, cada cuánto entrenas fuerza."""
     if not a.gym:
         return _strength_by_watch(a, d)
-    trend = progresion.strength(a.gym, d.date)
+    trend = progresion.strength(a.gym, d.date, a.same_gear)
     last = date.fromisoformat(a.gym[-1].date)
     if trend is None:
         if (d.date - last).days > progresion.STRENGTH_RECENT:

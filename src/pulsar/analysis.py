@@ -16,6 +16,7 @@ from . import db, efficiency, gym, load, parsers, states
 DEFAULT_HR_REST = 60.0
 HEVY_ONLY = "hevy"  # método de la carga: esfuerzo anotado en Hevy
 TYPICAL = "esfuerzo_tipico"  # sesión de fuerza del reloj sin Hevy: tu esfuerzo típico en Hevy
+SAME_KEY = "ejercicios_iguales"  # qué ejercicios son iguales en tus gimnasios, en la tabla meta (iguales.py)
 PLAN_KEY = "plan_semana"  # tu semana de gimnasio, en la tabla meta (plan_semanal.py)
 
 
@@ -123,6 +124,7 @@ class Analysis:
     warmup_until: date
     wellness: dict[str, Wellness] = field(default_factory=dict)  # fecha ISO -> registro
     gym: tuple[gym.GymWorkout, ...] = ()  # lo registrado en Hevy (vacío si no usa Hevy)
+    same_gear: dict[str, dict[str, list[str]]] = field(default_factory=dict)  # ejercicio -> tu respuesta (iguales.py)
     week_plan: dict[int, str] = field(default_factory=dict)  # día (0 = lunes) -> la rutina que planificaste
 
     @property
@@ -409,7 +411,17 @@ def analyze(conn: sqlite3.Connection, today: date | None = None) -> Analysis | N
         wellness=_wellness(conn),
         gym=tuple(workouts),
         week_plan=_week_plan(conn),
+        same_gear=same_answers(conn),
     )
+
+
+def same_answers(conn: sqlite3.Connection) -> dict[str, dict[str, list[str]]]:
+    """Lo que respondiste: {ejercicio: {"gyms": por cuáles se preguntó, "same": en cuáles es igual}}."""
+    try:
+        saved = json.loads(db.get_meta(conn, SAME_KEY) or "{}")
+        return {str(k): {"gyms": [str(g) for g in v["gyms"]], "same": [str(g) for g in v["same"]]} for k, v in saved.items()}
+    except (ValueError, AttributeError, KeyError, TypeError):
+        return {}
 
 
 def _week_plan(conn: sqlite3.Connection) -> dict[int, str]:

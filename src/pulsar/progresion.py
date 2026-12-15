@@ -27,7 +27,7 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from statistics import median
@@ -84,6 +84,8 @@ TAGS = {  # acción -> (etiqueta, sentido)
 
 
 # ------------------------------------------------------------------ cuentas
+
+Same = Mapping[str, Mapping[str, Sequence[str]]]  # ejercicio -> {"gyms", "same"} (iguales.py)
 
 
 def routine_key(title: str) -> str:
@@ -167,6 +169,7 @@ class Session:
     day: date
     routine: str
     sets: tuple[gym.GymSet, ...]
+    order: int = 0  # su lugar entre todos tus entrenamientos
 
 
 @dataclass
@@ -178,19 +181,37 @@ class History:
         default_factory=lambda: defaultdict(lambda: defaultdict(list)))  # ejercicio -> rutina -> sesiones
     order: dict[str, list[list[str]]] = field(default_factory=lambda: defaultdict(list))  # rutina -> ejercicios
     gyms: dict[str, str] = field(default_factory=dict)  # rutina -> su gimnasio, si el nombre lo dice
+    same: Same = field(default_factory=dict)  # lo que respondiste en «¿Es el mismo en tus gimnasios?»
+
+    def shared(self, exercise: str, routine: str) -> list[str]:
+        """Las rutinas que comparten historial en este ejercicio: las de los gimnasios donde dijiste que es igual. Si no
+        has dicho nada, solo esa."""
+        group = set((self.same.get(exercise) or {}).get("same", ()))
+        if gym.plain(self.gyms.get(routine, "")) not in group:
+            return [routine]
+        return [r for r in self.exercises[exercise] if gym.plain(self.gyms.get(r, "")) in group]
+
+    def sessions(self, exercise: str, routine: str) -> list[Session]:
+        """Las sesiones comparables con las de esa rutina, en orden."""
+        return sorted((x for r in self.shared(exercise, routine) for x in self.exercises[exercise][r]), key=lambda x: x.order)
+
+    def place(self, exercise: str, routine: str) -> str:
+        """Dónde se hace: el gimnasio, los gimnasios donde es igual o, si el nombre no dice ninguno, la rutina."""
+        labels = sorted({self.gyms[r] for r in self.shared(exercise, routine) if r in self.gyms})
+        return join_words(labels) if labels else self.titles.get(routine, routine)
 
     def by_gym(self, exercise: str) -> dict[str, list[Session]]:
-        """Las sesiones de un ejercicio en cada gimnasio, en orden. Una rutina que no dice su gimnasio va por su lado: no se
+        """Las sesiones de un ejercicio en cada gimnasio, en orden (juntos, los que marcaste iguales). Una rutina que no dice su gimnasio va por su lado: no se
         sabe si esa máquina es la misma."""
         found: dict[str, list[Session]] = defaultdict(list)
         for routine, sessions in self.exercises[exercise].items():
-            found[self.gyms.get(routine, routine)] += sessions
-        return {key: sorted(sessions, key=lambda x: x.day) for key, sessions in found.items()}
+            found[self.place(exercise, routine) if routine in self.gyms else routine] += sessions
+        return {key: sorted(sessions, key=lambda x: x.order) for key, sessions in found.items()}
 
 
-def history(workouts: Iterable[gym.GymWorkout]) -> History:
-    h = History()
-    for w in sorted(workouts, key=lambda w: w.start):
+def history(workouts: Iterable[gym.GymWorkout], same: Same | None = None) -> History:
+    h = History(same=same or {})
+    for order, w in enumerate(sorted(workouts, key=lambda w: w.start)):
         routine = routine_key(w.title)
         h.titles[routine] = " ".join(w.title.split()) or "Sin nombre"
         h.workouts[routine].append(w)
@@ -202,7 +223,7 @@ def history(workouts: Iterable[gym.GymWorkout]) -> History:
                 grouped.setdefault(key, []).append(s)
         day = date.fromisoformat(w.date)
         for key, sets in grouped.items():
-            h.exercises[key][routine].append(Session(day, routine, tuple(sets)))
+            h.exercises[key][routine].append(Session(day, routine, tuple(sets), order))
         h.order[routine].append(list(grouped))
     known = gym.places(h.titles.values())
     h.gyms = {routine: known[title] for routine, title in h.titles.items() if title in known}
@@ -361,19 +382,24 @@ class LiftTrend:
     places: tuple[LiftAt, ...] = ()  # primero donde lo hiciste hace menos
 
 
-def lifts(workouts: Sequence[gym.GymWorkout], today: date) -> list[LiftTrend]:
+def lifts(workouts: Sequence[gym.GymWorkout], today: date, same: Same | None = None) -> list[LiftTrend]:
     """Cada ejercicio con peso de las últimas 12 semanas: cómo va en cada gimnasio y en total."""
-    h = history(w for w in workouts if w.date <= today.isoformat())
+    h = history((w for w in workouts if w.date <= today.isoformat()), same)
     usual = gym.typical_rpe(workouts)
     found = []
     for ex, routines in h.exercises.items():
         series: dict[str, list[list[tuple[date, float]]]] = defaultdict(list)  # gimnasio -> rutinas -> (día, 1RM)
         done: dict[str, list[Session]] = defaultdict(list)
-        for routine, sessions in routines.items():
+        joined: set[str] = set()
+        for routine in list(routines):
+            if routine in joined:
+                continue
+            joined.update(h.shared(ex, routine))
+            sessions = h.sessions(ex, routine)
             recent = [x for x in sessions if x.day >= today - WINDOW]
             if not recent or _kind([s for x in recent for s in x.sets], h.names[ex]) != "peso":
                 continue
-            place = h.gyms.get(routine) or h.titles[routine]
+            place = h.place(ex, routine)
             done[place] += recent
             if (today - recent[-1].day).days <= STRENGTH_RECENT:
                 series[place].append([(x.day, b) for x in recent if (b := session_best(x.sets, usual))])
@@ -391,14 +417,14 @@ def lifts(workouts: Sequence[gym.GymWorkout], today: date) -> list[LiftTrend]:
     return found
 
 
-def lift_trends(workouts: Sequence[gym.GymWorkout], today: date) -> list[LiftTrend]:
+def lift_trends(workouts: Sequence[gym.GymWorkout], today: date, same: Same | None = None) -> list[LiftTrend]:
     """Los ejercicios con sesiones suficientes para saber si suben o bajan."""
-    return [x for x in lifts(workouts, today) if x.change is not None]
+    return [x for x in lifts(workouts, today, same) if x.change is not None]
 
 
-def strength(workouts: Sequence[gym.GymWorkout], today: date) -> Strength | None:
+def strength(workouts: Sequence[gym.GymWorkout], today: date, same: Same | None = None) -> Strength | None:
     """Cómo va tu fuerza en general, con todos tus ejercicios con peso."""
-    found = [(x.exercise, x.change or 0.0, x.sessions) for x in lift_trends(workouts, today)]
+    found = [(x.exercise, x.change or 0.0, x.sessions) for x in lift_trends(workouts, today, same)]
     if len(found) < STRENGTH_MIN:
         return None
     found.sort(key=lambda f: -f[1])
@@ -472,6 +498,8 @@ class Advice:
     best_now: bool  # la última sesión fue tu mejor marca
     spark: tuple[float, ...]  # tu 1RM estimado (o tus repeticiones, o tu tiempo) sesión a sesión
     skipped: bool = False  # la última vez no lo hiciste
+    last_at: str = ""  # dónde fue la última vez, si fue en otro gimnasio donde es igual
+    shared: str = ""  # los gimnasios que comparten historial: «Centro y Norte»
     series: tuple[SetPlan, ...] = ()  # lo mismo que ``plan``, serie por serie
 
     @property
@@ -587,7 +615,8 @@ def _effort(action: str, equip: str, group_muscle: str) -> str:
 
 
 def _advise(ex: str, routine: str, ctx: _Context, *, first_of_group: bool, skipped: bool) -> Advice | None:
-    hist = ctx.history.exercises[ex][routine]
+    hist = ctx.history.sessions(ex, routine)
+    shared = ctx.history.shared(ex, routine)
     name = ctx.history.names[ex]
     recent = [s for x in hist[-3:] for s in x.sets]
     kind = _kind(recent, name)
@@ -724,7 +753,8 @@ def _advise(ex: str, routine: str, ctx: _Context, *, first_of_group: bool, skipp
 
         # lo que hiciste del mismo ejercicio en otros gimnasios desde la última vez aquí
         if not assisted and action in ("sube", "repite") and (ctx.today - last.day).days >= ELSEWHERE_DAYS:
-            found = elsewhere(ctx.history.exercises[ex], routine, last.day, usual, ctx.history.titles)
+            others_ = {r: x for r, x in ctx.history.exercises[ex].items() if r == routine or r not in shared}
+            found = elsewhere(others_, routine, last.day, usual, ctx.history.titles)
             if found and found[0] >= ELSEWHERE_UP:
                 ratio, other = found
                 candidate = min(snap(w * min(ratio, 1 + MAX_RISE), w, grid, "down"),
@@ -874,7 +904,8 @@ def _advise(ex: str, routine: str, ctx: _Context, *, first_of_group: bool, skipp
         change=trend(points) if kind == "peso" else None,
         status=status[0] if status and not (changed and status[0] == "estancado") else None,
         best=best_text, best_now=best_now, spark=tuple(v for _, v in spark_points[-12:]), skipped=skipped,
-        series=tuple(series),
+        series=tuple(series), last_at=ctx.history.gyms.get(last.routine, "") if last.routine != routine else "",
+        shared=ctx.history.place(ex, routine) if len(shared) > 1 else "",
     )
 
 
@@ -888,11 +919,11 @@ def _exercises_of(order: Sequence[Sequence[str]]) -> list[tuple[str, bool]]:
 
 
 def plans(workouts: Sequence[gym.GymWorkout], today: date, ready: Readiness | None = None, *,
-          only: str | None = None) -> list[RoutinePlan]:
+          only: str | None = None, same: Same | None = None) -> list[RoutinePlan]:
     """Tu próxima sesión de cada rutina que hiciste en los últimos 6 meses, de la más reciente a la más antigua.
 
     ``only``: solo esa rutina."""
-    h = history(workouts)
+    h = history(workouts, same)
     ctx = _Context(today, h, gym.typical_rpe(workouts), gym.weekly_group_sets(workouts, today), ready)
     out = []
     for routine, done in h.workouts.items():

@@ -29,11 +29,13 @@ import re
 import shutil
 import tarfile
 import time
+from collections import Counter
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from garminconnect import (
     Garmin,
@@ -43,7 +45,7 @@ from garminconnect import (
 )
 from plotly.utils import PlotlyJSONEncoder
 
-from . import analysis, avisos, cifrado, dashboard, db, garmin, hevy, plan_semanal, rutinas
+from . import analysis, avisos, cifrado, dashboard, db, garmin, hevy, iguales, plan_semanal, rutinas
 from .app import APP_RACES_HINT, PHASES, import_message
 from .github import GitHub, GitHubError
 from .profiles import PLACEHOLDER_NAME, Profile, ProfileStore, masked_email, now_iso
@@ -60,9 +62,9 @@ STORE_ASSET = "pulsar.bin"
 STORE_ASSET_NEW = "pulsar-nuevo.bin"
 IMPORT_PREFIX = "importar-"
 ACTIONS = ("actualizar", "agregar", "carrera", "quitar-carrera", "renombrar", "quitar", "importar", "hevy",
-           "hevy-archivo", "hevy-rutina", "plan-semana", "avisos")
+           "hevy-archivo", "hevy-rutina", "plan-semana", "iguales", "avisos")
 PROFILE_ACTIONS = ("carrera", "quitar-carrera", "renombrar", "quitar", "hevy", "hevy-archivo", "hevy-rutina",
-                   "plan-semana", "avisos")
+                   "plan-semana", "iguales", "avisos")
 AUTHOR_NAME = "Matías Hernán"
 CODE_WAIT_S = 10 * 60
 CODE_TRIES = 3
@@ -422,7 +424,18 @@ def sync_profile(cloud: Cloud, mailbox: Mailbox, profile_id: str, *, prefix: str
         changed, outcome.hevy_problem = sync_hevy(cloud, mailbox, profile_id, prefix=prefix)
         if changed:
             cloud.say(f"  Hevy: {changed} entrenamientos nuevos o cambiados")
+            cloud.say(f"  Imágenes de ejercicios: {image_hosts(cloud, profile_id)}")
     return outcome
+
+
+def image_hosts(cloud: Cloud, profile_id: str) -> str:
+    """Cuántas miniaturas dio Hevy y de qué sitio vienen (si cambia de sitio, la página no las muestra: gym.IMAGE_HOSTS)."""
+    conn = db.connect(cloud.store.db_path(profile_id))
+    try:
+        hosts = Counter(urlsplit(r[0]).hostname or "?" for r in conn.execute("SELECT url FROM hevy_images"))
+    finally:
+        conn.close()
+    return ", ".join(f"{n} de {host}" for host, n in hosts.most_common()) or "ninguna"
 
 
 def sync_hevy(cloud: Cloud, mailbox: Mailbox, profile_id: str, *, prefix: str = "") -> tuple[int, str]:
@@ -769,6 +782,26 @@ def week_plan_action(cloud: Cloud, request: Request) -> Outcome:
     return Outcome("listo", plan_semanal.message(days), profile.id)
 
 
+def same_action(cloud: Cloud, request: Request) -> Outcome:
+    """Guarda qué ejercicios son iguales en tus gimnasios."""
+    store = cloud.store
+    profile = store.get(request.profile)
+    if profile is None or not store.db_path(request.profile).exists():
+        return Outcome("error", "Ese perfil ya no existe.")
+    try:
+        data = _payload(cloud, request)
+    except cifrado.DecryptError:
+        return Outcome("error", "No se pudieron leer los datos. Cierra y vuelve a abrir Pulsar.", profile.id)
+    conn = db.connect(store.db_path(profile.id))
+    try:
+        count = iguales.save(conn, data.get("respuestas"))
+    except ValueError as exc:
+        return Outcome("error", str(exc), profile.id)
+    finally:
+        conn.close()
+    return Outcome("listo", iguales.message(count), profile.id)
+
+
 # ------------------------------------------------------- avisos en el teléfono
 
 
@@ -991,6 +1024,8 @@ def run(cloud: Cloud, request: Request) -> int:
             outcome = hevy_file_action(cloud, mailbox, request)
         elif request.action == "hevy-rutina":
             outcome = hevy_routine_action(cloud, mailbox, request)
+        elif request.action == "iguales":
+            outcome = same_action(cloud, request)
         elif request.action == "plan-semana":
             outcome = week_plan_action(cloud, request)
         elif request.action == "avisos":
