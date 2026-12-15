@@ -1244,9 +1244,11 @@
     });
     document.addEventListener("keydown", event => { if (event.key === "Escape") closeMenu(); });
     document.addEventListener("submit", event => {
-      if (!event.target.matches("[data-wp-form]")) return;
+      const same = event.target.matches("[data-eq-form]");
+      if (!same && !event.target.matches("[data-wp-form]")) return;
       event.preventDefault();
-      saveWeekPlan(event.target);
+      if (same) saveSame(event.target);
+      else saveWeekPlan(event.target);
     });
   }
 
@@ -1644,7 +1646,20 @@
   }
 
   // ------------------------------------------------- tu semana de gimnasio
-  const editingPlan = () => Boolean($("[data-wp-form]:not([hidden])"));
+  const editingPlan = () => Boolean($("[data-wp-form]:not([hidden]), .eq-save:not([hidden])"));  // hay algo sin guardar
+
+  // «¿Es el mismo en tus gimnasios?»: guarda tus respuestas
+  async function saveSame(form) {
+    const error = $(".wp-error", form), submit = $("button[type=submit]", form);
+    showError(error, "");
+    busy(submit, true, "Guardando, tarda un minuto…");
+    const result = await runTask("iguales", {perfil: currentId, datos: {respuestas: JSON.parse(form.dataset.eqAnswers || "{}")},
+      label: "Guardando tus respuestas…"});
+    busy(submit, false);
+    if (!result) return;
+    if (result.estado === "listo") toast(result.mensaje || "Guardado", 5000);
+    else showError(error, result.mensaje || "No se pudo guardar.");
+  }
 
   async function saveWeekPlan(form) {
     const error = $(".wp-error", form), submit = $("button[type=submit]", form);
