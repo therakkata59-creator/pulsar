@@ -452,6 +452,9 @@ def sync_hevy(cloud: Cloud, mailbox: Mailbox, profile_id: str, *, prefix: str = 
             progress=lambda done, total: mailbox.post(
                 "trabajando", etapa=f"{prefix}Trayendo tus entrenamientos de Hevy", detalle=f"({done} de {total})",
                 perfil=profile_id))
+        if result is not None:
+            day, extra = hevy.new_fields(hevy.HevyApi(hevy.read_key(token_dir), transport=cloud.hevy_transport, sleep=cloud.sleep))
+            cloud.say(f"  Campos de Hevy que Pulsar no usa ({day}): {', '.join(extra)[:1500] or 'ninguno'}")
     except Exception as exc:
         log.exception("Error al traer Hevy del perfil %s", profile_id)
         result, problem = None, f"Algo falló al traer tus entrenamientos de Hevy ({type(exc).__name__})."
@@ -478,6 +481,15 @@ def _sync_garmin(cloud: Cloud, mailbox: Mailbox, profile_id: str, *, prefix: str
         try:
             api = garmin.GarminApi(session, delay=cloud.delay, sleep=cloud.sleep, log=lambda text: None)
             report = run_sync(conn, api, log=lambda text: None, progress=Progress(mailbox, profile, prefix=prefix))
+            try:  # TEMPORAL: cuántas series detecta el reloj, contra las anotadas
+                for r in conn.execute("SELECT activity_id, date FROM activities WHERE type_key = 'strength_training' ORDER BY date DESC LIMIT 6").fetchall():
+                    got = (api.call("get_activity_exercise_sets", r[0]) or {}).get("exerciseSets") or []
+                    kinds = Counter(str(x.get("setType")) for x in got)
+                    timed = sum(1 for x in got if x.get("startTime") and x.get("duration"))
+                    noted = conn.execute("SELECT COUNT(*) FROM hevy_sets s JOIN hevy_workouts w USING(workout_id) WHERE w.date = ?", (r[1],)).fetchone()[0]
+                    cloud.say(f"  Series {r[1]}: reloj {dict(kinds)}, con hora {timed}, Hevy {noted}")
+            except Exception as exc:
+                cloud.say(f"  Series: {type(exc).__name__}")
         finally:
             conn.close()
     except (garmin.NotLoggedIn, GarminConnectAuthenticationError):

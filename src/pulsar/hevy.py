@@ -254,6 +254,36 @@ class HevyApi:
         return self._write("PUT", f"/v1/routines/{quote(routine_id, safe='')}", {"routine": routine}) is not None
 
 
+# Lo que Hevy entregaba de un entrenamiento al escribir esto. Si aparece algo más (por ejemplo, tu pulso), conviene saberlo.
+KNOWN_FIELDS = frozenset({
+    "id", "title", "routine_id", "description", "start_time", "end_time", "updated_at", "created_at", "exercises",
+    "exercises.index", "exercises.title", "exercises.notes", "exercises.exercise_template_id", "exercises.superset_id",
+    "exercises.sets", "exercises.sets.index", "exercises.sets.type", "exercises.sets.weight_kg", "exercises.sets.reps",
+    "exercises.sets.distance_meters", "exercises.sets.duration_seconds", "exercises.sets.rpe", "exercises.sets.custom_metric"})
+
+
+def fields(value: Any, prefix: str = "") -> set[str]:
+    """Los nombres de los campos de una respuesta, nunca sus valores."""
+    if isinstance(value, Mapping):
+        found = set()
+        for key, inner in value.items():
+            name = f"{prefix}{str(key)[:40]}"
+            found |= {name} | fields(inner, name + ".")
+        return found
+    return set().union(*(fields(x, prefix) for x in value)) if isinstance(value, list) else set()
+
+
+def new_fields(api: HevyApi) -> tuple[str, list[str]]:
+    """(día, campos que Pulsar no conoce) de tu último entrenamiento, en la lista y en su detalle."""
+    last = next(iter(api.workouts()), None)
+    if last is None:
+        return "", []
+    detail = api.get(f"/v1/workouts/{quote(str(last.get('id') or ''), safe='')}")
+    if isinstance(detail, Mapping) and isinstance(detail.get("workout"), Mapping):
+        detail = detail["workout"]
+    return str(last.get("start_time") or "")[:10], sorted((fields(last) | fields(detail)) - KNOWN_FIELDS)
+
+
 # ------------------------------------------------------------------ la llave
 
 
