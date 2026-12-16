@@ -1336,6 +1336,9 @@ window.PulsarCarrera = (() => {
     return target >= o.best * 0.995 ? "ambiciosa" : "irreal";
   }
 
+  // Sin elegir, el iPhone muestra la fecha de hoy en gris y parece que ya hay una puesta: mejor «Elige el día» (app.css).
+  const emptyDate = input => input.closest(".date-pick")?.classList.toggle("is-empty", !input.value);
+
   function mount(root) {
     const host = root === document ? (document.querySelector(".viz-root") || document.body) : (root.closest?.(".viz-root") || document.body);
     const $ = (s, r = root) => r.querySelector(s), $$ = (s, r = root) => Array.from(r.querySelectorAll(s));
@@ -1411,6 +1414,18 @@ window.PulsarCarrera = (() => {
     const press = (buttons, test) => buttons.forEach(b => b.setAttribute("aria-pressed", String(test(b))));
     const typed = value => Number(String(value).trim().replace(",", "."));
 
+    const past = () => f.fecha.value && weeks() <= 0;
+    function paintDate() {  // lo que elegiste, en palabras: así no hay duda de qué fecha es
+      const box = $("[data-race-when]"), day = f.fecha.value;
+      emptyDate(f.fecha);
+      $$("[data-known]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.known === day)));
+      box.classList.toggle("bad", Boolean(past()));
+      if (!day) { box.textContent = "Toca el recuadro y elige el día en que vas a correr."; return; }
+      const left = Math.round(weeks() * 7);
+      const text = new Date(`${day}T12:00:00`).toLocaleDateString("es", {weekday: "long", day: "numeric", month: "long", year: "numeric"});
+      box.textContent = past() ? "Esa fecha ya pasó. Para anotar una carrera que ya corriste, usa «Carreras»."
+        : `${text[0].toUpperCase()}${text.slice(1)}: ${left === 1 ? "falta 1 día" : `faltan ${left} días`}. Tu plan parte ${data?.parte || "hoy"}.`;
+    }
     function paintKm() {
       press($$("[data-km]"), b => b.dataset.km ? !state.other && Number(b.dataset.km) === state.km : state.other);
       $("[data-race-other]").hidden = !state.other;
@@ -1490,8 +1505,8 @@ window.PulsarCarrera = (() => {
     function check() {
       if (state.step === 1) {
         if (state.other) state.km = typed(f.km.value);
-        if (!f.fecha.value) return "Elige la fecha de la carrera.";
-        if (weeks() <= 0) return "Para armar un plan, la carrera tiene que ser desde mañana en adelante.";
+        if (!f.fecha.value) return "Falta elegir qué día es la carrera.";
+        if (weeks() <= 0) return "Esa fecha ya pasó: elige el día en que vas a correr.";
         if (weeks() > 52) return "Esa carrera está a más de un año: arma el plan cuando falte menos.";
         if (!(state.km >= 3 && state.km <= 50)) return state.other ? "Escribe una distancia entre 3 y 50 km." : "Elige la distancia.";
       }
@@ -1510,6 +1525,14 @@ window.PulsarCarrera = (() => {
       if (step === 3) opinion();
       dialog.scrollTop = 0;
     }
+    f.fecha.addEventListener("input", () => { error(""); paintDate(); });
+    f.fecha.addEventListener("change", paintDate);
+    $$("[data-known]").forEach(b => b.addEventListener("click", () => {
+      f.fecha.value = b.dataset.known;
+      f.nombre.value = b.dataset.knownName;
+      error("");
+      paintDate();
+    }));
     $$("[data-km]").forEach(b => b.addEventListener("click", () => {
       state.other = !b.dataset.km;
       state.km = state.other ? typed(f.km.value) || null : Number(b.dataset.km);
@@ -1541,9 +1564,12 @@ window.PulsarCarrera = (() => {
         if (state.other) f.km.value = number(meta.km);
         if (meta.tiempo) fill(meta.tiempo);
       } else {
+        const only = $$("[data-known]");
+        if (!day && only.length === 1) [day, name] = [only[0].dataset.known, only[0].dataset.knownName];
         if (day) f.fecha.value = day;
         if (name) f.nombre.value = name;
       }
+      paintDate();
       paintKm();
       show(1);
       if (!data) {
@@ -1554,6 +1580,9 @@ window.PulsarCarrera = (() => {
       dialog.showModal();
     };
   }
+
+  for (const type of ["input", "change"]) document.addEventListener(type, event => { if (event.target.matches?.(".date-pick input")) emptyDate(event.target); });
+  document.addEventListener("reset", event => setTimeout(() => event.target.querySelectorAll?.(".date-pick input").forEach(emptyDate)));
 
   // Se puede abrir desde la tarjeta del plan, desde Hoy o desde «Carreras».
   document.addEventListener("click", event => {

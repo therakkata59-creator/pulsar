@@ -1121,17 +1121,20 @@
         </form>
       </dialog>
       <dialog id="dlg-races" class="dlg wide" aria-labelledby="dlg-races-title">
-        <h2 id="dlg-races-title">Carreras</h2>
-        <p class="muted">Las pasadas se ven como líneas verticales en los gráficos. Marca también tu próxima carrera:
-        el resumen te dirá cuántos días faltan y cómo llegar.</p>
+        <h2 id="dlg-races-title" tabindex="-1" autofocus>Carreras</h2>
+        <div class="race-plan"><div><b>Prepararme para una carrera</b><p class="muted">Dices qué día es y Pulsar te arma el plan hasta ese día.</p></div>
+    <button type="button" class="primary" data-race-open>Armar mi plan</button></div>
+        <h3 class="race-sub">Tus carreras</h3>
         <ul class="race-list"></ul>
+        <details class="race-past"><summary>Anotar una carrera que ya corriste</summary>
+        <p class="muted small">Solo la marca con una línea en tus gráficos.</p>
         <form data-race-add class="race-add" novalidate>
-          <label>Fecha <input type="date" name="date"></label>
+          <label>¿Qué día la corriste? <span class="date-pick is-empty"><input type="date" name="date"></span></label>
           <label class="grow">Nombre <input name="name" maxlength="80" placeholder="Si lo dejas vacío, se usa el de la actividad"></label>
-          <button type="submit" class="primary"><span class="label">Agregar</span></button>
-        </form>
+          <button type="submit"><span class="label">Anotar</span></button>
+        </form></details>
         <p class="form-error" role="alert" hidden></p>
-        <div class="form-actions"><button type="button" class="left" data-race-open>Armar un plan de entrenamiento</button><button type="button" data-close>Listo</button></div>
+        <div class="form-actions"><button type="button" data-close>Listo</button></div>
       </dialog>
       <dialog id="dlg-hevy" class="dlg wide" aria-labelledby="dlg-hevy-title">
         <h2 id="dlg-hevy-title">Hevy: tu gimnasio en Pulsar</h2>
@@ -1462,9 +1465,13 @@
   async function openRaces() {
     const dialog = $("#dlg-races");
     showError($(".form-error", dialog), "");
+    $("form[data-race-add]", dialog).date.max = localDay();
+    $(".race-past", dialog).open = false;
     await paintRaces();
     dialog.showModal();
   }
+
+  const localDay = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
   async function paintRaces() {
     const list = $("#dlg-races .race-list");
@@ -1492,7 +1499,8 @@
     event.preventDefault();
     const form = event.currentTarget;
     const dialog = $("#dlg-races");
-    if (!form.date.value) return showError($(".form-error", dialog), "Elige la fecha de la carrera.");
+    if (!form.date.value) return showError($(".form-error", dialog), "Elige qué día la corriste.");
+    if (form.date.value > localDay()) return showError($(".form-error", dialog), "Esa fecha todavía no llega. Para una carrera que viene, toca «Armar mi plan».");
     showError($(".form-error", dialog), "");
     const result = await simpleTask(form, "carrera", {fecha: form.date.value, nombre: form.name.value},
       "Guardando la carrera…");

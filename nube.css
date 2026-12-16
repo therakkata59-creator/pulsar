@@ -99,6 +99,7 @@ body { background: var(--page, #f9f9f9); }
   .toast { left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); text-align: center; }
   dialog.dlg, dialog.dlg.wide { width: 100%; max-width: 100%; margin: auto 0 0; border-radius: 20px 20px 0 0;
     max-height: 92vh; overflow-y: auto; padding: 22px max(18px, env(safe-area-inset-right)) calc(22px + env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); }
+  .race-plan { flex-direction: column; align-items: stretch; }
   .race-add { flex-direction: column; align-items: stretch; }
   .race-add .grow { min-width: 0; }
   .welcome { justify-content: flex-start; padding: calc(env(safe-area-inset-top) + 18px) 14px calc(env(safe-area-inset-bottom) + 18px); }
