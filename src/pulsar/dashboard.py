@@ -13,7 +13,7 @@ import html
 import json
 import re
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from statistics import mean
@@ -43,6 +43,7 @@ from . import (
     senales,
     states,
     sugerencias,
+    vistazo,
 )
 from .analysis import Analysis, Day, Split
 from .charts import comparison, pearson, split_by_sign  # noqa: F401  (se usan desde fuera)
@@ -217,8 +218,8 @@ def _more(tab: str, tabs: dict[str, str], question: str) -> str:
             f"{_esc(tabs[tab])}'>Ver en {_esc(tabs[tab])}</button>")
 
 
-NOW = ("recuperacion", "hoy", "musculos", "distancia")  # cómo amaneciste y qué te conviene hoy
-GOING = ("fuerza", "correr", "entrenamiento", "carrera")  # cómo vas en las últimas semanas
+SEEN = ("recuperacion", "hoy", "entrenamiento", "fuerza", "correr")  # las que tienen su curva, en tarjetas
+LISTED = ("distancia", "carrera")  # las que se dicen con un dato, en renglones
 
 
 def _row(label: str, value: str, *, scale: int | None = None, note: str = "", inside: str = "") -> str:
@@ -233,8 +234,34 @@ def _answer_row(x: coach.Answer, tabs: dict[str, str]) -> str:
         f"<p class='figures'>{_esc(x.figures)}</p>" if x.figures else "") + _more(x.tab, tabs, x.question))
 
 
-def _today_panel(r: coach.Reading, tabs: dict[str, str], *, gym_plan: str = "", done: entreno.Review | None = None) -> str:
-    """Lo primero que se ve: qué hacer hoy, en una frase, y el resto en renglones que se abren.
+def _glance(x: coach.Answer, g: vistazo.Glance, tabs: dict[str, str]) -> str:
+    """Una tarjeta: una palabra y su curva. Al tocarla se abre a todo el ancho con la explicación. Si algo anda mal, va ancha desde
+    el principio, con la posible causa a la vista."""
+    change = f" <em>{_esc(g.change)}</em>" if g.change else ""
+    note = f"<span class='gl-note'>{_esc(x.note)}</span>" if x.note else ""
+    warn = _swatch(x.scale) if (x.scale or 0) >= 3 else ""
+    return (f"<details class='glance{' gl-wide' if x.note else ''}' style='{_colors(g.token)}'><summary><small>{_esc(x.label)}{warn}</small>"
+            f"<b>{_esc(x.short)}</b>{note}<span class='gl-num'>{_esc(g.number)}{change}</span>"
+            f"<span class='gl-plot'>{g.drawing}</span></summary><div class='row-in'><p>{_esc(x.text)}</p>"
+            + (f"<p class='figures'>{_esc(x.figures)}</p>" if x.figures else "") + _more(x.tab, tabs, x.question) + "</div></details>")
+
+
+def _muscle_bars(x: coach.Answer, a: Analysis | None, tabs: dict[str, str], label: str) -> str:
+    """Los músculos que te conviene entrenar, con lo que llevan de su meta de la semana."""
+    found = musculos.advice(a) if a is not None else None
+    top = found.now[:musculos.TOP] if found else ()
+    if not top:
+        return _answer_row(replace(x, scale=None), tabs)
+    items = "".join(
+        f"<span class='mb'><b>{_esc(m.label.replace('Isquiotibiales', 'Isquios'))}</b><i aria-hidden='true'><u style='width:{min(m.week / m.target, 1) * 100:.0f}%'></u></i>"
+        f"<small>{_number(round(m.week, 1))} de {m.target} series</small></span>" for m in top)
+    return (f"<details class='row mb-row'><summary><span class='row-said'><small>{_esc(label)}</small><span class='mbs'>{items}</span></span></summary>"
+            f"<div class='row-in'><p>{_esc(x.text)}</p>{_more(x.tab, tabs, x.question)}</div></details>")
+
+
+def _today_panel(r: coach.Reading, tabs: dict[str, str], *, a: Analysis | None = None, gym_plan: str = "",
+                 done: entreno.Review | None = None) -> str:
+    """Lo primero que se ve: qué hacer hoy, en una frase, y cómo estás en tarjetas con su curva.
 
     ``done``: hoy ya entrenaste. Entonces arriba va cómo te fue (la tarjeta de la sesión) y aquí, qué viene mañana."""
     hero = "" if done else f"""
@@ -245,20 +272,26 @@ def _today_panel(r: coach.Reading, tabs: dict[str, str], *, gym_plan: str = "", 
 {f"<button type='button' class='cta{' calm' if r.scale >= 3 else ''}' data-goto='proxima-sesion'>{_esc(gym_plan)}</button>" if gym_plan else ''}
 </section>"""
     found = {x.key: x for x in r.answers if x.key != "carrera" or x.figures}  # sin carrera marcada no hay nada que decir
-    muscles = found.get("musculos")
-    next_day = ""
-    if done and (done.rest or (muscles and "mañana" in muscles.question)):
-        ahead = found.pop("musculos") if muscles and "mañana" in muscles.question else None
+    muscles = found.pop("musculos", None)
+    tomorrow = muscles is not None and "mañana" in muscles.question
+    coming = []
+    if muscles:
+        coming.append(_muscle_bars(muscles, a, tabs, "Te conviene entrenar" if tomorrow and done else muscles.label
+                                   + (" mañana" if tomorrow else " hoy")))
+    if done and done.rest:
         rest = done.rest.removeprefix("Deja descansar ").rstrip(".").replace("; ", ", ")
-        next_day = _rows("Para mañana", [*([_answer_row(ahead, tabs)] if ahead else []),
-                                         *([_row("Deja descansar", rest[:1].upper() + rest[1:])] if rest else [])])
-    groups = "".join(_rows(title, [_answer_row(found[k], tabs) for k in keys if k in found])
-                     for title, keys in (("Cómo estás", NOW), ("Cómo vas", GOING)))
-    return f"{hero}{_odd_box(r)}<div class='states'>{next_day}{groups}</div>"
+        coming.append(_row("Deja descansar", rest[:1].upper() + rest[1:]))
+    drawn = vistazo.glances(a) if a is not None else {}
+    cards = "".join(_glance(found[k], drawn[k], tabs) for k in SEEN if k in found and k in drawn)
+    listed = [_answer_row(found[k], tabs) for k in (*(k for k in SEEN if k not in drawn), *LISTED) if k in found]
+    title = "Para mañana" if tomorrow and done else ""
+    return (f"{hero}{_odd_box(r)}" + (_rows(title, coming) if coming else "")
+            + (f"<div class='glances'><h3>Cómo estás <small>últimas 6 semanas</small></h3>{cards}</div>" if cards else "")
+            + (_rows("", listed) if listed else ""))
 
 
 def _rows(title: str, rows: Sequence[str]) -> str:
-    return f"<section class='card state'><h3>{title}</h3>{''.join(rows)}</section>" if rows else ""
+    return f"<section class='card state'>{f'<h3>{title}</h3>' if title else ''}{''.join(rows)}</section>" if rows else ""
 
 
 def _why(found: causas.Why | None) -> str:
@@ -1931,7 +1964,7 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
         "gimnasio": _gym(a, built, _muscle_card(a) + (_week_plan_card(a, in_app=in_app) if plan else "") + plan) or _gym_by_watch(a),
         "recuperacion": _recovery(a, built),
         "correr": _training(a, built) + _performance(a, built),
-        "mas": f"""{_group("Tus números", "Lo que hay detrás de «Cansancio de entrenar» y «Forma física».",
+        "mas": f"""{_group("Tus números", "Lo que hay detrás de «Cansancio» y «Forma física».",
                          f'<section class="kpis three">{_tiles(a)}</section>', group_id="numeros")}
 <details class="group garmin" data-lazy-group><summary><h2>¿Cuadra con Garmin?</h2>
 <p>Garmin calcula su carga con otro método, así que importa que se muevan juntas, no que valgan lo mismo.</p></summary>
@@ -1955,7 +1988,7 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
     training = _training_card(done, a.today.date, gym.pictures(a.gym))
     fresh = done[0] if done and done[0].day == a.today.date else None  # hoy ya entrenaste: lo primero es saber cómo te fue
     head = f"""{training if fresh else ''}
-{_today_panel(reading, tabs, gym_plan=session, done=fresh)}
+{_today_panel(reading, tabs, a=a, gym_plan=session, done=fresh)}
 {'' if fresh else training}
 {_week_card(a)}
 {_howto(in_app, who, bool(a.gym))}

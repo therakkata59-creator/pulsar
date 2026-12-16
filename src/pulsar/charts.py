@@ -31,7 +31,7 @@ THEMES: dict[str, dict[str, str]] = {
     "light": {
         "surface": "#ffffff", "ink": "#191919", "ink2": "#666666", "grid": "#ececec", "axis": "#c2c2c2",
         "tint": "#f3f3f3", "muted": "#b3b3b3",
-        "ctl": "#257de0", "atl": "#f47230", "aerobic": "#00b894", "strength": "#f2a600",
+        "ctl": "#257de0", "atl": "#f47230", "aerobic": "#00b894", "strength": "#f2a600", "body": "#8b5cf6",
         "pos": "#2370cd", "neg": "#d63c3d",
         "div0": "#1b64be", "div1": "#84b9f3", "div2": "#efefef", "div3": "#f19a9a", "div4": "#c93637",
         "z0": "#84b9f3", "z1": "#519ced", "z2": "#257de0", "z3": "#1b64be", "z4": "#0e3d7e",
@@ -39,7 +39,7 @@ THEMES: dict[str, dict[str, str]] = {
     "dark": {
         "surface": "#191919", "ink": "#efefef", "ink2": "#9c9c9c", "grid": "#2a2a2a", "axis": "#474747",
         "tint": "#212121", "muted": "#5e5e5e",
-        "ctl": "#338ced", "atl": "#e76624", "aerobic": "#00a888", "strength": "#d28e05",
+        "ctl": "#338ced", "atl": "#e76624", "aerobic": "#00a888", "strength": "#d28e05", "body": "#9b7bf7",
         "pos": "#519ced", "neg": "#eb6263",
         "div0": "#6aabf1", "div1": "#1b64be", "div2": "#383838", "div3": "#a83a3a", "div4": "#f17d7d",
         "z0": "#1757ac", "z1": "#2370cd", "z2": "#338ced", "z3": "#6aabf1", "z4": "#b6d5f8",

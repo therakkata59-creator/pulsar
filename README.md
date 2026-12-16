@@ -41,12 +41,12 @@ La app está ordenada en pestañas (abajo en el teléfono, arriba en el PC). Cad
 | **Más** | Tus números (Fitness, Fatiga, Frescura), la comparación con Garmin, cómo se calcula todo, los datos en tablas y el tema claro u oscuro. |
 
 En **Hoy** hay una sola respuesta arriba: qué te conviene hacer hoy. Si ya entrenaste, arriba va cómo te fue y después, qué viene mañana.
-Debajo, cada renglón dice cómo está una cosa y se abre al tocarlo. Cuáles ves depende de lo que entrenaste las últimas 12 semanas (6 sesiones
+Debajo, cada tarjeta dice cómo está una cosa con una palabra y su curva de las últimas 6 semanas; al tocarla se abre la explicación. Cuáles ves depende de lo que entrenaste las últimas 12 semanas (6 sesiones
 de fuerza o más; 4 salidas a correr o más):
 
 - **Cuerpo.** Tu sueño de anoche, tu VFC y tu pulso en reposo. Una noche solo cuenta como mala si fue peor que las tuyas de siempre; el
   sueño que te falta en la semana está en Recuperación y no cambia el consejo de hoy.
-- **Cansancio de entrenar.** Cuánto te pesa lo que entrenaste estos días. Mira solo tu entrenamiento.
+- **Cansancio.** Cuánto te pesa lo que entrenaste estos días. Mira solo tu entrenamiento.
 - **Te conviene entrenar.** Los grupos musculares que más lo necesitan. La rutina la eliges tú.
 - **Fuerza.** Cómo cambia tu 1RM estimado en 4 semanas, con Hevy. Si entrenas en varios gimnasios, los kilos de uno nunca se comparan con los
   de otro: termina el nombre de cada rutina con el gimnasio, como «Tirón (Centro)», y Pulsar lo reconoce. Sin Hevy, tus sesiones por semana
@@ -318,6 +318,7 @@ Código en `src/pulsar/`:
 | `parsers.py`, `db.py`, `lock.py` | Interpretación de las respuestas, base de datos y candado. |
 | `load.py`, `efficiency.py`, `states.py`, `analysis.py` | El modelo: TRIMP, Fitness/Fatiga/Frescura, fI y estados. |
 | `coach.py`, `semana.py` | El resumen de hoy y el de cada semana: qué significan tus números y qué hacer con ellos. |
+| `vistazo.py` | Las curvas de las tarjetas de Hoy. |
 | `causas.py` | A qué se puede deber que algo se salga de lo normal. |
 | `insights.py`, `horarios.py`, `senales.py` | Recuperación, sueño que falta, regularidad de tus horarios y el aviso de «algo cambió en tu cuerpo». |
 | `gym.py`, `progresion.py`, `cuerpo.py` | El gimnasio: series, próxima sesión y mapa de los músculos. |

@@ -82,11 +82,11 @@ TODAY_LIFTER = {
 }
 
 
-LABELS = {"recuperacion": "Cuerpo", "hoy": "Cansancio de entrenar", "musculos": "Te conviene entrenar", "distancia": "Puedes correr",
+LABELS = {"recuperacion": "Cuerpo", "hoy": "Cansancio", "musculos": "Te conviene entrenar", "distancia": "Puedes correr",
           "fuerza": "Fuerza", "correr": "Al correr", "entrenamiento": "Forma física", "carrera": "Tu carrera"}
-SHORT = {"Sí, lo normal en ti": "Normal", "Sí, bien recuperado": "Bien recuperado", "No del todo": "No del todo recuperado",
-         "Sí, más fuerte": "Más fuerte", "Sí, un poco más": "Un poco más fuerte", "Un poco menos": "Un poco menos que antes",
-         "Sí, mejorando": "Mejorando"}
+SHORT = {"Sí, lo normal en ti": "Normal", "Sí, bien recuperado": "Bien recuperado", "Sí, más fuerte": "Más fuerte",  # caben en un renglón
+         "Sí, un poco más": "Algo más fuerte", "Un poco menos": "Algo menos", "Sí, mejorando": "Mejorando", "Mejorando un poco": "Algo mejor",
+         "Un poco por debajo": "Un poco peor", "Por debajo de lo normal": "Peor que antes"}
 
 
 @dataclass(frozen=True)
@@ -110,7 +110,7 @@ class Answer:
     @property
     def short(self) -> str:
         """El veredicto sin el tono de respuesta: «Sí, lo normal en ti» es «Normal» al lado de «Cuerpo»."""
-        return SHORT.get(self.verdict, self.verdict)
+        return SHORT.get(self.verdict, self.verdict).replace("sesiones por semana", "por semana").replace("sesión por semana", "por semana")
 
 
 @dataclass(frozen=True)
