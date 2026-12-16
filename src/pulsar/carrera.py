@@ -78,7 +78,7 @@ WHY = {
 # ------------------------------------------------------------------ tiempos y distancias
 
 
-def _between(x: float, points: Sequence[tuple[float, float]]) -> float:
+def between(x: float, points: Sequence[tuple[float, float]]) -> float:
     """Interpola en línea recta entre puntos ordenados; fuera de ellos se queda en el borde."""
     if x <= points[0][0]:
         return points[0][1]
@@ -97,7 +97,7 @@ def penalty(km: float, weekly: float) -> float:
     de 10 minutos de Vickers y Vertosick) y hasta 12% con muy pocos."""
     half = _clip(0.06 - 0.002 * (weekly - 10), 0.0, 0.06)
     marathon = _clip(0.10 - 0.0015 * (weekly - 25), 0.01, 0.12)
-    return _between(math.log(km), ((math.log(10), 0.0), (math.log(HALF), half), (math.log(MARATHON), max(marathon, half))))
+    return between(math.log(km), ((math.log(10), 0.0), (math.log(HALF), half), (math.log(MARATHON), max(marathon, half))))
 
 
 def time_for(ten_s: float, km: float, weekly: float) -> float:
@@ -283,8 +283,8 @@ def fitness(a: Analysis) -> Fitness | None:
 
 def peak_km(km: float, days: int) -> float:
     """A cuántos kilómetros semanales conviene llegar para esa distancia, con esos días."""
-    goal = _between(km, ((5, 32), (10, 42), (HALF, 52), (MARATHON, 68)))
-    return min(goal, days * _between(km, ((5, 9), (10, 11), (HALF, 13.5), (MARATHON, 17))))
+    goal = between(km, ((5, 32), (10, 42), (HALF, 52), (MARATHON, 68)))
+    return min(goal, days * between(km, ((5, 9), (10, 11), (HALF, 13.5), (MARATHON, 17))))
 
 
 def taper_weeks(km: float, weeks: int) -> int:
@@ -328,7 +328,7 @@ LONG_SHARE = {2: 0.62, 3: 0.52, 4: 0.44, 5: 0.38, 6: 0.34}
 
 def long_cap(km: float, easy: float) -> float:
     """La salida larga más larga que vale la pena para esa distancia. Con un tope de tiempo: 2 h 30, y 3 h 15 en maratón."""
-    best = _between(km, ((5, 10), (10, 14), (HALF, 19), (30, 26), (MARATHON, 32)))
+    best = between(km, ((5, 10), (10, 14), (HALF, 19), (30, 26), (MARATHON, 32)))
     return min(best, easy * 3.6 * (3.25 if km > 30 else 2.5))
 
 
@@ -404,7 +404,7 @@ def _outlook_at(fit: Fitness, km: float, weeks: int, days: int) -> Outlook:
         return min(time_for(fit.ten_s * (1 - gain * factor * share), km, grown), now)
 
     building = longs(plan[: whole - taper_weeks(km, whole)] or plan[:1], days, km, fit.longest_km, fit.easy_speed)
-    return Outlook(now, reach(GAIN), reach(BEST_GAIN), max([*building, fit.longest_km]), _between(km, NEED), weeks)
+    return Outlook(now, reach(GAIN), reach(BEST_GAIN), max([*building, fit.longest_km]), between(km, NEED), weeks)
 
 
 def nice(seconds: float, km: float) -> int:
@@ -490,17 +490,22 @@ class Plan:
     paced: date  # cuándo se calcularon
     answers: dict[str, str] = field(default_factory=dict)  # lo que respondiste a cada propuesta
     drop: tuple[int, ...] = ()  # entrenamientos que hay que borrar de tu cuenta de Garmin
+    origin: str = "pulsar"  # pulsar | garmin (los trajiste de tu calendario: traer.py)
+    lift: tuple[int, ...] = ()  # originales que hay que sacar del calendario, sin borrarlos
+    parked: tuple[tuple[int, str], ...] = ()  # originales fuera del calendario: (número, su día), para devolverlos
 
     def to_dict(self) -> dict[str, Any]:
         return {"version": 1, "meta": self.goal.to_dict(), "creado": self.created.isoformat(), "inicio": self.start.isoformat(),
                 "fases": list(self.phases), "sesiones": [s.to_dict() for s in self.sessions], "diez": [self.ten_start, self.ten_goal],
-                "ritmos": self.paced.isoformat(), "respuestas": self.answers, "sobran": list(self.drop)}
+                "ritmos": self.paced.isoformat(), "respuestas": self.answers, "sobran": list(self.drop), "origen": self.origin, "sacar": list(self.lift),
+                "guardados": [list(x) for x in self.parked]}
 
     @classmethod
     def from_dict(cls, d: Mapping[str, Any]) -> Plan:
         return cls(Goal.from_dict(d["meta"]), date.fromisoformat(d["creado"]), date.fromisoformat(d["inicio"]), tuple(d["fases"]),
                    tuple(Session.from_dict(s) for s in d["sesiones"]), float(d["diez"][0]), float(d["diez"][1]),
-                   date.fromisoformat(d["ritmos"]), dict(d.get("respuestas") or {}), tuple(d.get("sobran") or ()))
+                   date.fromisoformat(d["ritmos"]), dict(d.get("respuestas") or {}), tuple(d.get("sobran") or ()),
+                   d.get("origen") or "pulsar", tuple(d.get("sacar") or ()), tuple((int(n), str(x)) for n, x in d.get("guardados") or ()))
 
     @property
     def weeks(self) -> int:
@@ -591,7 +596,7 @@ class _Coach:
         """Los pasos y el nombre de una sesión con ritmo, en proporción a los kilómetros de la semana."""
         km, cut = self.goal.km, 0.7 if week.phase in ("suave", "puesta") else 1.0
         if kind == "cambios":
-            n = round(_between(progress, ((0, 6), (1, 10))) * cut)
+            n = round(between(progress, ((0, 6), (1, 10))) * cut)
             return [repeat(n, fast_step(speed(ten, 7), s=60, spread=0.03), rest_step(90))], f"{n} × 1 min"
         if kind == "umbral":
             v = threshold_speed(ten)
@@ -718,7 +723,7 @@ def _long_block(goal: Goal, week: Week, i: int, count: int, long_km: float) -> f
     """Los kilómetros finales de la larga a ritmo de carrera: en media y maratón, una semana sí y otra no, en la segunda mitad."""
     if goal.km < 15 or week.phase != "especifica" or (count - i) % 2:
         return 0.0
-    share = _between(i / count, ((0.45, 0.2), (0.85, 0.4)))
+    share = between(i / count, ((0.45, 0.2), (0.85, 0.4)))
     return float(math.floor(_clip(long_km * share, 2, 14)))
 
 
@@ -872,5 +877,5 @@ def form_data(a: Analysis) -> dict[str, Any] | None:
         rows = [[_outlook_at(fit, km, w, n) for km in GRID] for w in GRID_WEEKS]
         table[n] = [[[round(o.likely) for o in row], [round(o.best) for o in row], [round(o.longest, 1) for o in row]] for row in rows]
     return {"hoy": a.today.date.isoformat(), "parte": "mañana" if ran_today(a) else "hoy", "km": list(GRID), "ahora": [round(time_for(fit.ten_s, km, fit.weekly_km)) for km in GRID],
-            "semanas": list(GRID_WEEKS), "tabla": table, "falta": [round(_between(km, NEED), 1) for km in GRID],
+            "semanas": list(GRID_WEEKS), "tabla": table, "falta": [round(between(km, NEED), 1) for km in GRID],
             "dias": days, "largo": long_day, "seguro": fit.solid, "nuevo": fit.new, "semanal": round(fit.weekly_km, 1)}

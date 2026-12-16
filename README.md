@@ -60,7 +60,11 @@ Otras cosas que conviene conocer:
 - **Tu plan de carrera** (en Correr o Cardio, y la sesión del día en Hoy). Dices la fecha, la distancia, los días que puedes correr y, si quieres, el
   tiempo. Pulsar compara esa meta con tu historial: te dice si es razonable y propone otra si no lo es, pero puedes seguir con la tuya. El plan sube de a
   poco desde lo que corres hoy y termina con la puesta a punto. Cada sesión se puede mandar a tu Garmin, de a una o todas: quedan en su día del
-  calendario y el reloj las recibe al sincronizar. Pulsar solo toca los entrenamientos que él creó.
+  calendario y el reloj las recibe al sincronizar.
+- **Usar un plan que ya tienes en Garmin.** Si en tu calendario hay entrenamientos de correr hechos por otra persona, Pulsar los muestra por semana para que
+  marques los de tu carrera: semanas completas o uno por uno. Señala los que no son del mismo plan, reconoce lo que ya corriste y sigue desde ahí, con su
+  opinión del plan y los mismos cambios de abajo. Los originales no se modifican ni se borran: si aceptas un cambio, ese día entra una copia ajustada, y si
+  quitas el plan vuelven a su lugar.
 - **En qué se basa tu plan.** En tu historia: tus mejores tramos, cuánto vienes mejorando, tu mejor forma del año, los kilómetros que ya aguantaste, tu ritmo
   real cuando corres suave y los días en que haces pierna en el gimnasio. El plan lo muestra con números y con un gráfico de tu camino a la meta.
 - **Cómo te salió cada sesión.** Después de correr, compara cada tramo rápido con lo que pedía el plan y cada salida suave con tu pulso.
@@ -348,6 +352,7 @@ Código en `src/pulsar/`:
 | `nube_instalar.py`, `nube_web.py`, `web/nube/` | El instalador `pulsar nube` y la página del iPhone (que también instala Pulsar en el GitHub de otras personas; `sello.js` cifra la llave para los secretos de GitHub). |
 | `carrera.py`, `ajustes.py` | Tu plan de carrera: tu forma, la meta razonable, las sesiones y cuándo conviene cambiarlas. |
 | `ejecucion.py` | Cómo te salió cada sesión del plan, tramo por tramo. |
+| `traer.py` | Usar como plan los entrenamientos que ya están en tu calendario de Garmin. |
 | `reloj.py`, `entrenador.py` | Mandar las sesiones a Garmin y atender lo que pide la página sobre el plan. |
 | `carrera_vista.py`, `web/carrera.js` | Cómo se ve el plan y el formulario que opina de tu meta. |
 | `avisos.py`, `web/nube/sw.js` | Los avisos en el teléfono: qué avisar, a qué hora, cifrarlos y mostrarlos. |

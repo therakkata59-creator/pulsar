@@ -19,6 +19,7 @@ HEVY_ONLY = "hevy"  # método de la carga: esfuerzo anotado en Hevy
 TYPICAL = "esfuerzo_tipico"  # sesión de fuerza del reloj sin Hevy: tu esfuerzo típico en Hevy
 SAME_KEY = "ejercicios_iguales"  # qué ejercicios son iguales en tus gimnasios, en la tabla meta (iguales.py)
 PLAN_KEY = "plan_semana"  # tu semana de gimnasio, en la tabla meta (plan_semanal.py)
+OFFERS_KEY = "garmin_entrenos"  # los entrenamientos de tu calendario de Garmin, en la tabla meta (traer.py)
 RACE_PLAN_KEY = "plan_carrera"  # tu plan para una carrera, en la tabla meta (carrera.py)
 
 
@@ -67,6 +68,7 @@ class ActivityMetrics:
     gap_speed: float | None = None  # m/s ajustada por pendiente
     cadence: float | None = None
     splits: tuple[Split, ...] = ()  # kilómetro a kilómetro, solo en tus últimas salidas
+    workout_id: int | None = None  # el entrenamiento de Garmin que seguiste
 
 
 @dataclass(frozen=True)
@@ -131,6 +133,7 @@ class Analysis:
     race_plan: dict[str, Any] | None = None  # tu plan para una carrera, tal como se guardó (carrera.py lo lee)
     race_guess: dict[float, float] = field(default_factory=dict)  # km -> segundos que te predice Garmin
     elapsed: float | None = None  # qué parte de hoy ya pasó (None: no se sabe la hora)
+    offers: list[dict[str, Any]] = field(default_factory=list)  # los entrenamientos que ya tienes en tu calendario de Garmin
     tracks: dict[int, list[efficiency.Sample]] = field(default_factory=dict)  # tus salidas desde que empezó el plan, segundo a segundo
 
     @property
@@ -272,7 +275,7 @@ def analyze(conn: sqlite3.Connection, today: date | None = None, now: datetime |
     """Calcula carga, Fitness/Fatiga/Frescura, fI y estados. None si no hay actividades."""
     rows = conn.execute(
         f"""SELECT activity_id, date, name, type_key, start_local, duration_s, distance_m, avg_hr, garmin_load,
-                  max_hr, elev_gain, avg_gap_speed, avg_cadence,
+                  max_hr, elev_gain, avg_gap_speed, avg_cadence, json_extract(raw_json, '$.workoutId') AS workout_id,
                   hr_z1_s, hr_z2_s, hr_z3_s, hr_z4_s, hr_z5_s, {", ".join(f for f, _ in BEST_EFFORTS)}
            FROM activities WHERE date IS NOT NULL ORDER BY start_gmt"""
     ).fetchall()
@@ -353,6 +356,7 @@ def analyze(conn: sqlite3.Connection, today: date | None = None, now: datetime |
             gap_speed=r["avg_gap_speed"],
             cadence=r["avg_cadence"],
             splits=by_km.get(r["activity_id"], ()),
+            workout_id=r["workout_id"],
         )
         for r, trimp, method, domain, summary, run, drift in partial
     ]
@@ -427,6 +431,7 @@ def analyze(conn: sqlite3.Connection, today: date | None = None, now: datetime |
         same_gear=same_answers(conn),
         race_plan=race_plan,
         race_guess=_race_guess(conn),
+        offers=_offers(conn),
         tracks={r["activity_id"]: samples[r["activity_id"]] for r in rows
                 if r["date"] >= since and "running" in (r["type_key"] or "") and r["activity_id"] in samples},
     )
@@ -438,6 +443,14 @@ def _race_plan(conn: sqlite3.Connection) -> dict[str, Any] | None:
         return saved if isinstance(saved, dict) and saved.get("sesiones") else None
     except ValueError:
         return None
+
+
+def _offers(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    try:
+        saved = json.loads(db.get_meta(conn, OFFERS_KEY) or "{}")
+        return [x for x in saved.get("lista") or [] if isinstance(x, dict)]
+    except (ValueError, AttributeError):
+        return []
 
 
 GUESS_KM = {"time5K": 5.0, "time10K": 10.0, "timeHalfMarathon": 21.0975, "timeMarathon": 42.195}

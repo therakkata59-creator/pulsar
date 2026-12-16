@@ -13,7 +13,7 @@ from datetime import date, timedelta
 from html import escape
 from typing import Any
 
-from . import ajustes, carrera, charts, insights, reloj
+from . import ajustes, carrera, charts, insights, reloj, traer
 from .ajustes import Followed, Proposal
 from .analysis import Analysis
 from .carrera import Plan, Session
@@ -323,7 +323,7 @@ def _basis(v: View, a: Analysis) -> str:
     fit, today = carrera.fitness(a), v.today
     if fit is None:
         return ""
-    runs, lines = insights.runs(a), []
+    runs, lines, brought = insights.runs(a), [], v.plan.origin == "garmin"
     hard = next(iter(carrera.efforts(runs, today, fit.weekly_km)), None)
     if hard:
         _, run, metres, seconds = hard
@@ -341,14 +341,14 @@ def _basis(v: View, a: Analysis) -> str:
         lines.append(("Tu ritmo suave de verdad", f"{insights.pace(fit.easy)}, con el pulso tranquilo"))
     legs = carrera.leg_days(a)
     if legs:
-        lines.append(("Tus días de pierna en el gimnasio", f"{join_words([WEEKDAYS[d] for d in legs])}: al día siguiente no van sesiones rápidas"))
+        lines.append(("Tus días de pierna en el gimnasio", join_words([WEEKDAYS[d] for d in legs]) + ("" if brought else ": al día siguiente no van sesiones rápidas")))
     checks = [f.check for f in v.seen if f.check]
     if checks:
         better, hard_ones = (sum(1 for c in checks if c.level in x) for x in (("mejor",), ("costo", "corta")))
         said = [f"{len(checks)} hechas"] + ([f"{better} mejor que lo pedido"] if better else []) + ([f"{hard_ones} que costaron"] if hard_ones else [])
         lines.append(("Tus sesiones del plan", ", ".join(said)))
     items = "".join(f"<div><dt>{_esc(k)}</dt><dd>{_esc(t)}</dd></div>" for k, t in lines)
-    return (f"<details class='rc-basis'><summary>En qué se basa tu plan</summary><dl>{items}</dl><p class='fine'>Se vuelve a mirar cada vez que llegan datos nuevos. Si corres una carrera o un "
+    return (f"<details class='rc-basis'><summary>{'Con qué datos lo sigo' if brought else 'En qué se basa tu plan'}</summary><dl>{items}</dl><p class='fine'>Se vuelve a mirar cada vez que llegan datos nuevos. Si corres una carrera o un "
             "tramo mejor que lo previsto, o dos sesiones rápidas te quedan cortas, Pulsar te propone subir los ritmos; si te cuestan, bajarlos.</p></details>")
 
 
@@ -398,16 +398,28 @@ def card(a: Analysis, v: View | None, *, in_app: bool) -> str:
     sent = sum(1 for f in v.seen if not f.done and f.session.date >= v.today and reloj.state(plan, f.session) == "listo")
     send = (f"<button type='button' class='cta' data-race-send='todas'><span class='label'>{'Mandar las ' + str(len(waiting)) + ' que faltan' if sent else 'Mandar todas al reloj'}"
             "</span></button>" if waiting else "<p class='rc-sent'>Todas tus sesiones están en tu Garmin</p>")
-    foot = (f"<div class='rc-foot'>{send}<p class='fine'>Quedan en tu calendario de Garmin, cada una en su día, y llegan al reloj cuando lo sincronizas. Si una cambia, "
-            "Pulsar actualiza la misma.</p><div class='rc-links'><button type='button' class='link' data-race-open>Cambiar mi plan</button>"
+    brought = plan.origin == "garmin"
+    kept = ("Siguen en tu calendario de Garmin, cada una en su día. Si aceptas un cambio, ese día queda la versión nueva y la original no se borra: vuelve si quitas el plan."
+            if brought else "Quedan en tu calendario de Garmin, cada una en su día, y llegan al reloj cuando lo sincronizas. Si una cambia, Pulsar actualiza la misma.")
+    foot = (f"<div class='rc-foot'>{send}<p class='fine'>{kept}</p><div class='rc-links'>"
+            f"<button type='button' class='link' {'data-bring-open' if brought else 'data-race-open'}>Cambiar mi plan</button>"
             "<button type='button' class='link' data-race-remove><span class='label'>Quitar plan</span></button></div></div>" if in_app else "")
     nav = ("<span class='wk-nav rc-nav' data-rc-nav hidden><button type='button' class='pill' data-rc-step='-1' aria-label='Semana anterior'>‹</button>"
            "<button type='button' class='pill' data-rc-step='1' aria-label='Semana siguiente'>›</button></span>")
     weeks = "".join(_week(v, n, here, in_app) for n in range(1, plan.weeks + 1))
     change = change_box(v, in_app) if v.change is not None else ""
     return (f"<section class='card race-card' id='plan-carrera' data-race data-rc-here='{here}'><div class='rc-head'><div><h3>{_esc(goal.name)}</h3>"
-            f"<p class='sub muted'>{fmt_long(goal.date)} · {km} km</p></div><p class='rc-left'><b>{left}</b> {'día' if left == 1 else 'días'}</p></div>"
-            f"{facts}{said}{change}{_tip(v)}{_road(v, a)}{_basis(v, a)}<div class='rc-top'><h4>Kilómetros por semana</h4>{nav}</div>{_columns(v)}{weeks}{foot}</section>")
+            f"<p class='sub muted'>{fmt_long(goal.date)} · {km} km{' · traído de tu Garmin' if brought else ''}</p></div><p class='rc-left'><b>{left}</b> {'día' if left == 1 else 'días'}</p></div>"
+            f"{facts}{said}{change}{_opinions(v, a)}{_tip(v)}{_road(v, a)}{_basis(v, a)}<div class='rc-top'><h4>Kilómetros por semana</h4>{nav}</div>{_columns(v)}{weeks}{foot}</section>")
+
+
+def _opinions(v: View, a: Analysis) -> str:
+    """Un plan que hizo otra persona, mirado como uno propio: lo que está bien y lo que conviene cuidar."""
+    found = traer.review(v.plan, a) if v.plan.origin == "garmin" else []
+    if not found:
+        return ""
+    items = "".join(f"<li class='{'ok' if x.good else 'ojo'}'>{_esc(x.text)}</li>" for x in found)
+    return f"<div class='rc-opinions'><h4>Cómo veo este plan</h4><ul>{items}</ul></div>"
 
 
 def _after(a: Analysis, v: View, km: str, in_app: bool) -> str:
@@ -435,13 +447,48 @@ def _invite(a: Analysis, in_app: bool) -> str:
         start = f" data-race-date='{_esc(day)}' data-race-name='{_esc(name)}'"
     else:
         title, text, start = "¿Tienes una carrera?", "Te armo un plan hasta ese día, a tu medida: según lo que corres hoy, los días que puedes y el tiempo que buscas.", ""
-    return (f"<section class='card race-card rc-invite' id='plan-carrera'><div><h3>{_esc(title)}</h3><p class='sub muted'>{text} Cada sesión la puedes mandar a tu "
+    found = _bring_card(a)
+    ready = found.startswith("<section")  # ya hay un plan empezado: eso va primero
+    anchor = "" if ready else " id='plan-carrera'"
+    own = (f"<section class='card race-card rc-invite'{anchor}><div><h3>{_esc(title)}</h3><p class='sub muted'>{text} Cada sesión la puedes mandar a tu "
             f"reloj.</p></div><button type='button' class='cta' data-race-open{start}>Armar mi plan</button></section>")
+    return found + own if ready else own + found
+
+
+def _bring_card(a: Analysis) -> str:
+    """Lo que ya tienes en tu calendario de Garmin: si hay un plan empezado, se ofrece; si no, se puede buscar."""
+    ahead = traer.waiting(a)
+    if not ahead:
+        return ("<p class='rc-search'>¿Ya tienes un plan en tu Garmin? <button type='button' class='link' data-bring-search><span class='label'>Buscarlo</span>"
+                "</button></p>")
+    last = date.fromisoformat(ahead[-1]["fecha"])
+    return (f"<section class='card race-card rc-invite' id='plan-carrera'><div><h3>Ya tienes un plan en tu Garmin</h3><p class='sub muted'>Hay {len(ahead)} entrenamientos en tu calendario, "
+            f"hasta el {fmt_short(last, a.today.date)}. Elige cuáles son de tu carrera y sigo desde donde vas: miro cómo te salen y te propongo cambios cuando haga falta.</p></div>"
+            "<button type='button' class='cta' data-bring-open>Usar esos entrenamientos</button></section>")
 
 
 # ------------------------------------------------------------------ el formulario
 
 DISTANCES = ((5.0, "5 km"), (10.0, "10 km"), (carrera.HALF, "Media"), (carrera.MARATHON, "Maratón"))
+
+
+def bring_dialog(a: Analysis, v: View | None) -> str:
+    """La lista de entrenamientos de tu Garmin, por semana, para elegir los de tu carrera (carrera.js la dibuja)."""
+    rows = traer.offers(a)
+    if not rows:
+        return ""
+    keys = ("clave", "fecha", "nombre", "km", "s", "grupo", "hecho", "carrera")
+    chosen = [f"{s.garmin['id']}@{s.garmin['fecha']}" for s in v.plan.sessions if s.garmin and s.garmin.get("ajeno")] if v and v.plan.origin == "garmin" else []
+    chosen += [f"{n}@{d}" for n, d in v.plan.parked] if v and v.plan.origin == "garmin" else []
+    said = json.dumps({"lista": [{k: r[k] for k in keys} for r in rows], "hoy": a.today.date.isoformat(), "elegidos": chosen}, ensure_ascii=False, separators=(",", ":"))
+    return f"""<dialog class="dlg wide race-dialog bring-dialog" data-bring-dialog data-bring='{_esc(said)}' aria-labelledby="bring-title">
+<p class="rc-step-n">Paso 1 de 3</p><h2 id="bring-title" tabindex="-1" autofocus>¿Cuáles son de tu carrera?</h2>
+<p class="muted">Marca semanas completas o ábrelas para elegir uno por uno.</p>
+<div class="rc-chips br-groups" data-bring-groups></div><div class="br-list" data-bring-list></div>
+<p class="form-error" role="alert" data-bring-error hidden></p>
+<div class="form-actions br-actions"><span data-bring-count aria-live="polite"></span><button type="button" data-bring-close>Cerrar</button>
+<button type="button" class="primary" data-bring-next>Siguiente</button></div>
+<p class="fine">No se borra ni se cambia nada en tu Garmin. <button type="button" class="link" data-bring-search><span class="label">Buscar de nuevo</span></button></p></dialog>"""
 
 
 def dialog(a: Analysis, v: View | None) -> str:

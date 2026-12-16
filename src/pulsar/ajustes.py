@@ -72,7 +72,14 @@ def follow(plan: Plan, a: Analysis) -> list[Followed]:
     for r in _runs(plan, a):
         free.setdefault(plan.week_of(date.fromisoformat(r.date)), []).append(r)
     found: dict[str, ActivityMetrics] = {}
+    for s in plan.sessions:  # Garmin anota qué entrenamiento seguiste: eso manda, aunque lo hicieras otro día
+        exact = [r for r in free.get(s.week, []) if s.garmin and r.workout_id and r.workout_id == s.garmin.get("id")]
+        if exact:
+            found[s.id] = exact[0]
+            free[s.week].remove(exact[0])
     for s in plan.sessions:
+        if s.id in found:
+            continue
         same = [r for r in free.get(s.week, []) if r.date == s.date.isoformat()]
         if same:
             found[s.id] = best = max(same, key=km_of)
@@ -142,8 +149,10 @@ def carry(old: Plan, sessions: Sequence[Session], today: date, **changes: Any) -
     for s in sessions:
         linked = sent.pop(s.date, None) if s.kind != "descanso" else None
         fresh.append(replace(s, garmin=linked))
-    drop = (*old.drop, *(int(g["id"]) for g in sent.values()))
-    return replace(old, sessions=tuple(sorted([*keep, *fresh], key=lambda s: s.date)), drop=drop, **changes)
+    mine, theirs = ([g for g in sent.values() if bool(g.get("ajeno")) is x] for x in (False, True))
+    return replace(old, sessions=tuple(sorted([*keep, *fresh], key=lambda s: s.date)), drop=(*old.drop, *(int(g["id"]) for g in mine)),
+                   lift=(*old.lift, *(int(g["agenda"]) for g in theirs if g.get("agenda"))),
+                   parked=(*old.parked, *((int(g["id"]), str(g["fecha"])) for g in theirs)), **changes)
 
 
 def _size(km: float) -> tuple[float, str]:
@@ -267,6 +276,8 @@ def _pause(plan: Plan, a: Analysis, seen: Sequence[Followed]) -> Proposal | None
         return None
     start = _start(a)
     number = plan.week_of(start)
+    if plan.origin == "garmin":
+        return _ease_back(plan, a, fit, start, title, reason)
     monday = insights.monday(start).isoformat()
     sessions, phases, ten_goal = carrera.build(plan.goal, fit, carrera.easy_hr(a), start, legs=carrera.leg_days(a), first_week=number,
                                                done_km=sum(km_of(r) for r in runs if r.date >= monday))
@@ -277,6 +288,28 @@ def _pause(plan: Plan, a: Analysis, seen: Sequence[Followed]) -> Proposal | None
         reason += f" Te propongo {fmt(week, 0)} km la próxima semana en vez de {fmt(before, 0)}, y volver a subir desde ahí."
     new = carry(plan, [*kept, *sessions], today, phases=(*plan.phases[:number - 1], *phases), ten_start=fit.ten_s, ten_goal=ten_goal, paced=today)
     return Proposal(f"pausa-{_fortnight(today)}", "pausa", title, reason + _goal_note(plan, a, fit), _changed(old, sessions), new)
+
+
+BACK = ((7, 0.6), (14, 0.8))  # al retomar un plan que trajiste: la primera semana al 60%, la segunda al 80%
+
+
+def _ease_back(plan: Plan, a: Analysis, fit: carrera.Fitness, start: date, title: str, reason: str) -> Proposal | None:
+    """Un plan que hizo otra persona no se rehace: se vuelve a él en dos semanas, primero suave y más corto."""
+    coming = [s for s in plan.sessions if s.date >= a.today.date]
+
+    def lighter(s: Session) -> Session:
+        share = next((x for days, x in BACK if 0 <= (s.date - start).days < days), None)
+        if share is None or s.kind in ("carrera", "activacion", "descanso", "caminata"):
+            return s
+        return _easy(s, a, s.km * share, "Vuelves de unos días con menos kilómetros.", "largo" if s.kind == "largo" else "suave")
+
+    fresh = [lighter(s) for s in coming]
+    changes = _changed(coming, fresh)
+    if not changes:
+        return None
+    reason += " Te propongo dos semanas para volver: la primera con un 60% de los kilómetros y la segunda con un 80%, todo suave. Después sigue el plan que trajiste, tal cual."
+    return Proposal(f"pausa-{_fortnight(a.today.date)}", "pausa", title, reason + _goal_note(plan, a, fit), changes,
+                    carry(plan, fresh, a.today.date, paced=a.today.date, ten_start=fit.ten_s))
 
 
 def _heavy(plan: Plan, a: Analysis) -> Proposal | None:
@@ -414,7 +447,7 @@ def _more(plan: Plan, a: Analysis, seen: Sequence[Followed]) -> Proposal | None:
     fresh = []
     for s in coming:
         phase = plan.phases[min(s.week, plan.weeks) - 1]
-        if phase in ("puesta", "carrera") or s.kind not in ("suave", "rectas", "largo") or s.date == today:
+        if phase in ("puesta", "carrera") or s.kind not in ("suave", "rectas", "largo") or s.date == today or not s.steps or "m" not in s.steps[0]:
             fresh.append(s)
             continue
         km = s.km * MORE

@@ -344,6 +344,21 @@ def default_daily_start(conn: sqlite3.Connection, today: date) -> date:
 # ---------------------------------------------------------------- principal
 
 
+def _sync_offers(conn: sqlite3.Connection, api: GarminApi, today: date, log: Log) -> None:
+    """Los entrenamientos de tu calendario de Garmin, una vez al día. Es un extra: si falla, lo demás sigue."""
+    from . import traer  # usa el análisis, que se arma con lo que guarda este módulo
+
+    try:
+        found = traer.refresh(conn, api, today)
+    except STOP_ERRORS:
+        raise
+    except Exception as exc:
+        log(f"  No se pudo leer tu calendario de entrenamientos: {_short(exc)}")
+        return
+    if found is not None:
+        log(f"  Entrenamientos en tu calendario: {found}")
+
+
 def run_sync(
     conn: sqlite3.Connection,
     api: GarminApi,
@@ -371,6 +386,7 @@ def run_sync(
         if daily:
             start = since or default_daily_start(conn, today)
             _sync_daily(conn, api, report, log, start=start, today=today, full=full, progress=progress)
+            _sync_offers(conn, api, today, log)
         progress("ordenando", 0, 1)
         rebuild(conn)
         progress("listo", 1, 1)

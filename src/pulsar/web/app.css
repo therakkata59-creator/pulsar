@@ -144,6 +144,8 @@ dialog h2[tabindex]:focus { outline: none; }
 .race-plan { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; margin: 10px 0 18px; border-radius: 14px; background: var(--surface2); }
 .race-plan p { margin: 2px 0 0; font-size: 13.5px; }
 .race-plan button { flex: none; }
+.race-bring { width: 100%; margin: -8px 0 18px; justify-content: center; }
+.race-bring[hidden] { display: none; }
 .race-sub { margin: 0 0 4px; font-size: 14px; }
 .race-past > summary { cursor: pointer; padding: 10px 0; color: var(--accent); font-size: 14.5px; }
 .race-add { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }

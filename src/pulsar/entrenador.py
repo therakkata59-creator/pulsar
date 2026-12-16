@@ -17,7 +17,7 @@ from typing import Any
 
 from garminconnect import GarminConnectAuthenticationError, GarminConnectConnectionError, GarminConnectTooManyRequestsError
 
-from . import ajustes, analysis, carrera, db, garmin, reloj
+from . import ajustes, analysis, carrera, db, garmin, reloj, traer
 from .carrera import BadGoal, Plan
 
 log = logging.getLogger("pulsar.entrenador")
@@ -94,6 +94,55 @@ class Coach:
                 text += f" Pero las del plan anterior siguen en tu Garmin. {exc}"
         return text
 
+    def search(self) -> str:
+        """Busca en tu calendario de Garmin entrenamientos ya hechos."""
+        found = self.watch(lambda api: traer.refresh(self.conn, api, self.a.today.date, force=True))
+        self.a = replace(self.a, offers=analysis._offers(self.conn))
+        ahead = traer.waiting(self.a)
+        if not ahead:
+            return "No encontré un plan en tu calendario de Garmin: hacen falta al menos 3 entrenamientos de carrera por delante."
+        return f"Encontré {_many(len(ahead), 'entrenamiento', 'entrenamientos')} por delante en tu calendario de Garmin ({found} con los que ya pasaron)."
+
+    def bring(self, data: Mapping[str, Any]) -> str:
+        """Arma tu plan con los entrenamientos de Garmin que elegiste."""
+        today, before = self.a.today.date, self.plan
+        wanted = {str(x) for x in data.get("entrenos") or []} if isinstance(data.get("entrenos"), list) else set()
+        items = [x for x in self.a.offers if traer.key_of(x) in wanted]
+        if not items:
+            raise BadGoal("Elige al menos un entrenamiento.")
+        goal = carrera.read_goal({**data, "dias": traer.goal_days(items), "largo": None}, today)
+
+        def work(api: garmin.GarminApi) -> tuple[list[dict[str, Any]], dict[int, Any]]:
+            rows = items
+            if before is not None:
+                moved = bool(before.parked)
+                reloj.remove(api, before, today, self.save)
+                if moved:  # los originales volvieron al calendario con otro número
+                    traer.refresh(self.conn, api, today, force=True)
+                    rows = [x for x in analysis._offers(self.conn) if traer.key_of(x) in wanted]
+            numbers, full = list(dict.fromkeys(int(x["id"]) for x in rows)), {}
+            for n, number in enumerate(numbers):
+                if self.progress:
+                    self.progress(n, len(numbers))
+                found = api.call("get_workout_by_id", number)
+                if isinstance(found, dict):
+                    full[number] = found
+            return rows, full
+
+        rows, full = self.watch(work)
+        plan = traer.adopt(self.a, goal, rows, full)
+        long = [s.date.weekday() for s in plan.sessions if s.kind == "largo"]
+        plan = replace(plan, goal=replace(goal, long_day=max(set(long), key=long.count) if long else goal.days[-1]))
+        if before is not None and before.goal.date != goal.date:
+            db.remove_race(self.conn, before.goal.date.isoformat())
+        self.save(plan)
+        db.add_race(self.conn, goal.date.isoformat(), goal.name)
+        self.a = replace(self.a, race_plan=plan.to_dict())
+        done = sum(1 for f in ajustes.follow(plan, self.a) if f.done)
+        count = sum(1 for s in plan.sessions if s.garmin)
+        text = f"Listo: {_many(count, 'entrenamiento', 'entrenamientos')} de tu Garmin {'es' if count == 1 else 'son'} ahora tu plan"
+        return text + (f", y ya llevas {_many(done, 'hecho', 'hechos')}." if done else ".")
+
     def send(self, wanted: Any) -> str:
         plan = self._need()
         done = [f.session.id for f in ajustes.follow(plan, self.a) if f.done]
@@ -116,7 +165,7 @@ class Coach:
         if not accept:
             return "Tu plan sigue como estaba."
         old = [s for s in plan.sessions if s.date >= self.a.today.date and reloj.state(plan, s) == "viejo"]
-        if not old and not plan.drop:
+        if not old and not plan.drop and not plan.lift:
             return "Plan ajustado."
         try:
             self.watch(lambda api: reloj.send(api, plan, old, self.save, progress=self.progress))
@@ -127,9 +176,11 @@ class Coach:
     def remove(self) -> str:
         plan = self._need()
         ahead = reloj.forget(plan, self.a.today.date)
-        if ahead.drop:
+        if ahead.drop or ahead.parked or ahead.lift:
             self.watch(lambda api: reloj.remove(api, plan, self.a.today.date, self.save))  # si falla, el plan queda para reintentar
         self.save(None)
+        if plan.origin == "garmin":
+            return "Plan quitado. Los entrenamientos que trajiste siguen en tu calendario de Garmin."
         return "Plan quitado" + (", también de tu Garmin." if ahead.drop else ".") + " La carrera sigue marcada en tus gráficos."
 
     def _need(self) -> Plan:
@@ -146,6 +197,10 @@ def act(conn: sqlite3.Connection, token_dir: Path, data: Any, **options: Any) ->
     what = data.get("hacer")
     if what == "crear":
         return coach.create(data)
+    if what == "buscar":
+        return coach.search()
+    if what == "traer":
+        return coach.bring(data)
     if what == "enviar":
         return coach.send(data.get("sesiones"))
     if what == "responder":
@@ -155,7 +210,7 @@ def act(conn: sqlite3.Connection, token_dir: Path, data: Any, **options: Any) ->
     raise BadGoal("No se entendió el pedido. Vuelve a intentar.")
 
 
-STAGES = {"crear": "Armando tu plan", "enviar": "Mandando a tu Garmin", "responder": "Ajustando tu plan", "quitar": "Quitando el plan"}
+STAGES = {"buscar": "Buscando en tu Garmin", "traer": "Trayendo tus entrenamientos", "crear": "Armando tu plan", "enviar": "Mandando a tu Garmin", "responder": "Ajustando tu plan", "quitar": "Quitando el plan"}
 
 
 def stage(data: Any) -> str:

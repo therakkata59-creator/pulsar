@@ -2,7 +2,9 @@
 """Tus sesiones en el reloj: cada una queda como entrenamiento en tu cuenta de Garmin, puesta en su día del calendario.
 
 El reloj las recibe la próxima vez que se sincroniza con Garmin Connect y te guía paso a paso. Cada sesión recuerda el número que le
-dio Garmin: si cambia, se actualiza la misma, sin duplicarla. Pulsar solo toca los entrenamientos que él creó; los tuyos, nunca.
+dio Garmin: si cambia, se actualiza la misma, sin duplicarla. Pulsar solo escribe o borra los entrenamientos que él creó. Los que trajiste
+de tu calendario (traer.py) son tuyos: si una de esas sesiones cambia, el original sale del calendario, sin borrarse, y en su lugar va uno de
+Pulsar. Al quitar el plan, los originales vuelven a su día.
 
 El formato es el que usa la propia página de Garmin: lo suave va por pulso (de tanto a tanto) y lo rápido, por ritmo.
 """
@@ -132,8 +134,12 @@ def _swap(plan: Plan, s: Session) -> Plan:
 
 
 def clean(api: GarminApi, plan: Plan, save: Saver) -> tuple[Plan, int]:
-    """Borra de tu cuenta los entrenamientos de Pulsar que ya no están en el plan."""
+    """Borra de tu cuenta los entrenamientos de Pulsar que ya no están en el plan y saca del calendario los originales que sobran."""
     count = 0
+    for number in plan.lift:
+        api.call("unschedule_workout", number)
+        plan = replace(plan, lift=tuple(x for x in plan.lift if x != number))
+        save(plan)
     for number in plan.drop:
         api.call("delete_workout", number)  # borrarlo también lo saca del calendario; si ya no estaba, da lo mismo
         plan = replace(plan, drop=tuple(x for x in plan.drop if x != number))
@@ -152,6 +158,13 @@ def send(api: GarminApi, plan: Plan, sessions: Iterable[Session], save: Saver, *
         if progress:
             progress(n, len(waiting))
         body, link = payload(plan, s), dict(s.garmin or {})
+        if link.get("ajeno"):  # es un original tuyo: no se reescribe, se reemplaza en el calendario
+            if link.get("agenda"):
+                api.call("unschedule_workout", link["agenda"])
+            s = replace(s, garmin=None)
+            plan = replace(_swap(plan, s), parked=(*plan.parked, (int(link["id"]), str(link["fecha"]))))
+            save(plan)
+            link = {}
         if link.get("id") and api.call("update_workout", link["id"], body, missing=MISSING) is MISSING:
             link = {}  # lo borraste en Garmin: se crea de nuevo
         fresh = not link.get("id")
@@ -176,14 +189,20 @@ def send(api: GarminApi, plan: Plan, sessions: Iterable[Session], save: Saver, *
 
 
 def remove(api: GarminApi, plan: Plan, today: date, save: Saver) -> tuple[Plan, int]:
-    """Saca de tu cuenta lo que queda del plan, de hoy en adelante. Lo que ya pasó no se toca."""
+    """Saca de tu cuenta lo que queda del plan, de hoy en adelante, y devuelve tus originales a su día. Lo que ya pasó no se toca."""
     plan = forget(plan, today)
     save(plan)
-    return clean(api, plan, save)
+    plan, count = clean(api, plan, save)
+    for number, day in plan.parked:
+        if day >= today.isoformat():
+            api.call("schedule_workout", number, day)
+        plan = replace(plan, parked=tuple(x for x in plan.parked if x != (number, day)))
+        save(plan)
+    return plan, count
 
 
 def forget(plan: Plan, today: date) -> Plan:
-    """Anota para borrar lo que quedaba por hacer."""
+    """Anota para borrar lo que quedaba por hacer. Tus originales se quedan donde están."""
     ahead = [s.id for s in plan.sessions if s.date >= today and s.garmin]
-    numbers = [int(s.garmin["id"]) for s in plan.sessions if s.id in ahead and s.garmin]
+    numbers = [int(s.garmin["id"]) for s in plan.sessions if s.id in ahead and s.garmin and not s.garmin.get("ajeno")]
     return replace(plan, drop=(*plan.drop, *numbers), sessions=tuple(replace(s, garmin=None) if s.id in ahead else s for s in plan.sessions))

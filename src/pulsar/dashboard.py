@@ -1828,7 +1828,11 @@ al día siguiente de hacer pierna.</p>
 {ajustes.PAUSE_DAYS} días sin correr, o hiciste menos del {fmt(ajustes.FEW * 100, 0)}% de los kilómetros de dos semanas: se rehace desde lo que corres hoy; una pausa de 7 días o más costó entre 5 y 8% en maratón (Feely y cols., 2023). Llevas
 {ajustes.HEAVY_DAYS} días con sobrecarga: la semana baja un 25%. Los ritmos suben apenas corres una carrera o un tramo un {fmt(ajustes.RECORD * 100, 0)}% mejor que lo previsto, o si dos sesiones rápidas seguidas te quedan cortas; bajan si en dos de
 tres no llegas, y también se corrigen si en dos semanas tu forma se aleja de lo previsto. Si en dos semanas hiciste todo, corriste un {fmt((ajustes.PLENTY - 1) * 100, 0)}% más que lo pedido y tu cuerpo está bien, los kilómetros suaves suben un {fmt((ajustes.MORE - 1) * 100, 0)}%. En el estudio de Nuuttila,
-solo 1 de cada 10 decisiones fue bajar la carga: por eso Pulsar propone poco y tú decides.</p></section>
+solo 1 de cada 10 decisiones fue bajar la carga: por eso Pulsar propone poco y tú decides.</p>
+<p><b>Un plan que ya tenías en Garmin.</b> Pulsar lee los entrenamientos de correr de tu calendario, una vez al día, y tú eliges cuáles son de tu carrera. Se usan tal como están: sus pasos, ritmos y zonas.
+Lo ya corrido se reconoce porque Garmin guarda qué entrenamiento seguiste; si no, por el día y los kilómetros. Se siguen con las mismas reglas de arriba, salvo después de una pausa: se vuelve con el
+{fmt(ajustes.BACK[0][1] * 100, 0)}% y el {fmt(ajustes.BACK[1][1] * 100, 0)}% de los kilómetros en las dos primeras semanas y luego sigue el plan original. Los entrenamientos originales nunca se cambian ni se borran: si aceptas un cambio, se sacan de ese
+día y entra una copia ajustada.</p></section>
 """
 
 
@@ -2066,7 +2070,7 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
 </div>
 </div>
 </section>
-{carrera_vista.dialog(a, race) if in_app else ''}
+{carrera_vista.dialog(a, race) + carrera_vista.bring_dialog(a, race) if in_app else ''}
 </div>"""
     return Parts(summary=summary, body=body, script=chart_script(payload), payload=payload)
 
