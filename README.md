@@ -66,6 +66,7 @@ Otras cosas que conviene conocer:
   pulso en reposo, VFC, respiración, estrés y, si tu reloj la mide, la temperatura de tu piel. No es un diagnóstico; el detalle de cada día está en Recuperación.
 - **Dónde cayó anoche** (en Recuperación). VFC, pulso en reposo, sueño, respiración y temperatura van en una barra: la parte azul es lo normal en
   ti y el punto, tu última noche. En el sueño, una raya marca lo que necesitabas según Garmin. La historia de cada uno está en los gráficos de abajo.
+  Arriba, una frase dice si todo está dentro de lo normal en ti o qué se salió, y qué hacer.
 - **Regularidad de tu sueño** (en Recuperación). Qué tan parecidas son tus horas de dormirte y de despertar, de 0 a 100.
 - **Qué músculos te conviene entrenar** (en Gimnasio y en Hoy, con Hevy). Ordena tus grupos musculares según las series que
   les faltan para su meta semanal (10; 12 en pantorrillas y tríceps) y si ya descansaron (2 días, o 3 si terminaste casi todo al fallo). Si hoy ya entrenaste,

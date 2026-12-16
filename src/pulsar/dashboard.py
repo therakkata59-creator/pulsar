@@ -423,8 +423,7 @@ def _sleep_tile(a: Analysis) -> str:
         return ""
     night = a.wellness[rec.day.isoformat()]
     usual, need = insights.usual_sleep(a, rec.day), night.sleep_need_h
-    short = bool(rec.bad_night) or (usual is not None and rec.sleep_h < usual[0])
-    gauge = (_range("Sueño", rec.sleep_h, usual[0], usual[1], _hours, bad=-1, out=short, goal=need) if usual else "")
+    gauge = (_range("Sueño", rec.sleep_h, usual[0], usual[1], _hours, bad=-1, out=_short_night(a, rec), goal=need) if usual else "")
     said = [f"<span class='chip'>{_swatch(SLEEP_SCALE[insights.night_label(rec.sleep_score)])}"
             f"{insights.night_label(rec.sleep_score).capitalize()}</span> puntaje {fmt(rec.sleep_score, 0)}"] if rec.sleep_score is not None else []
     if need:
@@ -591,15 +590,19 @@ def _recovery(a: Analysis, cards: dict[str, str]) -> str:
             return (_range(s.label, s.value, s.low, s.high, s.text, bad=1 if s.up_is_bad else -1, out=s.out)
                     + f"<p class='sub'>{_state_chip(s)}</p>") if s else ""
 
-        some = []  # lo que solo miden algunos relojes: si anoche no lo midió, no aparece
+        wellness, some = a.wellness[rec.day.isoformat()], []  # lo que tu reloj no midió no aparece
         for key, label, unit, about, signed in (
                 ("breath", "Respiración de noche", "por min", "veces que respiras, dormido", False),
                 ("skin_temp", "Temperatura de la piel", "°C", "anoche, contra tu nivel", True)):
-            value = getattr(a.wellness[rec.day.isoformat()], key)
+            value = getattr(wellness, key)
             if value is not None and charts.records(a, key):
                 some.append(_tile(label, f"{fmt(value, 1, signed=signed)} <small>{unit}</small>", gauge(key), help_text=about))
+        if "respiration" in night:  # la del día, solo si el reloj no mide la de noche
+            some.append(_tile("Respiración", f"{fmt(wellness.respiration, 0)} <small>por min</small>", gauge("respiration"), help_text="promedio del día"))
+        if "stress" in night:
+            some.append(_tile("Estrés", f"{fmt(wellness.stress, 0)} <small>de 100</small>", gauge("stress"), help_text="promedio del día"))
         when = "" if rec.day == a.today.date else f" Son datos del {fmt_short(rec.day, a.today.date)}."
-        tiles = f"<div class='kpis{'' if len(some) == 1 else ' three'}'>" + "".join([
+        tiles = _night_verdict(a, rec, night) + f"<div class='kpis{'' if len(some) == 1 else ' three'}'>" + "".join([
             _tile("VFC", f"{fmt(rec.hrv, 0)} <small>ms</small>",
                   f"{gauge('hrv')}<p class='sub'>promedio 7 días: {fmt(rec.hrv_week, 0)} ms"
                   + (f" <span class='chip'>{_swatch(scale)}{_esc(state)}</span>" if rec.hrv_state not in ("normal", None) else "") + "</p>",
@@ -608,10 +611,10 @@ def _recovery(a: Analysis, cards: dict[str, str]) -> str:
                   help_text="el más bajo del día"),
             _sleep_tile(a), *some,
         ]) + "</div>" + (f"<p class='fine rg-key'>El punto es tu última noche y la parte azul, lo normal en ti según tus {senales.BASE_DAYS} noches "
-                         f"anteriores. Cómo ha ido en el tiempo, en los gráficos de más abajo.{when}</p>" if night else "")
+                         f"anteriores. Cómo ha ido en el tiempo, en los gráficos de más abajo. No es un diagnóstico.{when}</p>" if night else "")
     return _group("Recuperación", "Cómo amanece tu cuerpo: lo mide el reloj mientras duermes. Si tu VFC cae bajo tu "
                   "rango normal, hoy conviene ir suave aunque tu carga diga lo contrario.",
-                  tiles + _sleep_card(a) + _signals(a) + _regularity(a) + (_periods(a) if any(blocks) else "") + "".join(blocks),
+                  tiles + _sleep_card(a) + _regularity(a) + (_periods(a) if any(blocks) else "") + "".join(blocks),
                   group_id="recuperacion")
 
 
@@ -620,24 +623,45 @@ def _state_chip(s: senales.Signal) -> str:
     return f"<span class='chip'>{_swatch(4 if s.out else 2 if s.beyond else 1)}{s.state}</span>"
 
 
-def _signals(a: Analysis) -> str:
-    """Las señales que Pulsar vigila, contra lo tuyo."""
-    found = senales.alert(a) or senales.latest(a)
-    if found is None:
+NIGHT_WORDS = {"resting_hr": "pulso en reposo", "hrv": "VFC", "breath": "respiración de noche", "respiration": "respiración", "stress": "estrés",
+               "skin_temp": "temperatura de la piel"}
+
+
+def _short_night(a: Analysis, rec: insights.Recovery) -> bool:
+    """¿Anoche dormiste menos o peor que de costumbre?"""
+    usual = insights.usual_sleep(a, rec.day)
+    return bool(rec.bad_night) or (rec.sleep_h is not None and usual is not None and rec.sleep_h < usual[0])
+
+
+def _night_verdict(a: Analysis, rec: insights.Recovery, night: dict[str, senales.Signal]) -> str:
+    """Lo primero de Recuperación: si hay algo fuera de lo normal en ti, qué es y qué hacer. El detalle está en cada barra."""
+    if not night:
         return ""
-    rows = "".join(
-        f"<li><span class='what'>{_esc(s.label)}<small>lo normal en ti: {s.band}</small></span>"
-        f"<b>{s.text(s.value)} <small>{s.unit}</small></b>{_state_chip(s)}</li>" for s in found.signals)
-    n = len(found.out)
-    other = sum(1 for s in found.signals if s.beyond and not s.out)
-    said = (f"{n} señales se salieron a la vez: hoy ve suave." if found.alert else
-            "Ninguna fuera de lo tuyo." if not n and not other else
-            f"{other} fuera de lo tuyo, pero no hacia el lado que preocupa." if not n else
-            f"{n} fuera de lo tuyo. Sola no dice mucho: te aviso si son {senales.ALERT} o más." if n == 1 else
-            f"{n} fuera de lo tuyo. Te aviso si son {senales.ALERT} o más.")
-    return (f"<section class='card list-card signals'><h3>¿Algo raro en tu cuerpo?</h3><p class='sub'>"
-            f"{senales.when(found, a.today.date).capitalize()} · {said}</p><ul class='rows'>{rows}</ul>"
-            f"<p class='fine'>Cada señal se compara con tus {senales.BASE_DAYS} días anteriores. No es un diagnóstico.</p></section>")
+    out = [f"{NIGHT_WORDS[s.key]} ({s.state.lower()})" for s in night.values() if s.out]
+    week = rec.hrv_state if rec.hrv_state in ("baja", "muy baja", "desequilibrada") else ""
+    if week and not ("hrv" in night and night["hrv"].out):  # la de anoche no, pero el promedio de 7 días sí
+        out.insert(0, f"VFC de 7 días ({week})")
+    if _short_night(a, rec):
+        out.append("sueño (malo)" if rec.bad_night == "mal" else "sueño (poco)")
+    other = [f"{NIGHT_WORDS[s.key]} ({s.state.lower()})" for s in night.values() if s.beyond and not s.out]
+    alert = senales.alert(a)
+    if out:
+        scale, head = 4 if rec.level == "baja" or alert else 3, f"Fuera de lo normal en ti: {join_words(out)}"
+        more = ("Hoy conviene ir suave." if scale == 4 else "Una mala noche suelta no cambia mucho: guíate por cómo te sientes."
+                if len(out) == 1 and out[0].startswith("sueño") else "Una sola señal no dice mucho: guíate también por cómo te sientes."
+                if len(out) == 1 else "Ve cómo te sientes antes de exigirte.")
+    elif alert:
+        scale, head = 3, "Todo volvió a lo normal en ti"
+        more = f"{senales.when(alert, a.today.date).capitalize()} se salieron {len(alert.out)} señales a la vez: ve suave un día más."
+    elif rec.flags:
+        scale, head = 3, "Dentro de tu rango, con un aviso"
+        more = f"{join_words(rec.flags)[:1].upper()}{join_words(rec.flags)[1:]}."
+    elif other:
+        scale, head = 2, f"Fuera de lo normal en ti: {join_words(other)}"
+        more = "No es hacia el lado que preocupa."
+    else:
+        scale, head, more = 1, "Todo dentro de lo normal en ti", ""
+    return f"<div class='rg-said'><p>{_swatch(scale)}<b>{_esc(head)}</b></p>{f'<p>{_esc(more)}</p>' if more else ''}</div>"
 
 
 def _regularity(a: Analysis) -> str:
@@ -1537,7 +1561,7 @@ iguales y 0, al azar. Las etiquetas usan los valores del estudio de Windred y co
 del medio quedó entre 73,8 y 86,3. En ese estudio, con 60.977 personas, las de horarios más parejos tuvieron entre 20 y 48% menos riesgo
 de morir en los años siguientes, y eso lo predijo mejor que las horas dormidas. Es una asociación: no prueba que sea la causa. Aquí sale de tus horas de dormirte y de despertar, sin siestas ni despertares de la
 noche, así que puede dar algo más alto que en el estudio.</p></section>
-<section><h3>¿Algo raro en tu cuerpo?</h3>
+<section><h3>Cuándo te aviso que algo cambió en tu cuerpo</h3>
 <p>Mira tu pulso en reposo, tu VFC, tu respiración y tu estrés, y la temperatura de tu piel si tu reloj la mide. Cada uno se
 compara con la mediana de tus {senales.BASE_DAYS} días anteriores; se sale de lo tuyo cuando se aleja {fmt(senales.OUT, 0)} veces lo
 que sueles variar. Con {senales.ALERT} o más a la vez hacia el lado malo, el resumen te avisa y te sugiere ir suave. Es poco frecuente a
