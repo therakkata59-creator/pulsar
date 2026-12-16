@@ -715,8 +715,15 @@
 
   const VIEW_VERSION = 2;  // nube.FORMAT_VERSION
 
+  // Lo que ya viste de cada perfil (entrenamientos y noches): se recuerda en este teléfono para no avisarte dos veces de lo mismo.
+  const KEY_SEEN = "pulsar-visto";
+  const seenNews = () => { try { return JSON.parse(local.get(KEY_SEEN) || "{}") || {}; } catch (e) { return {}; } };
+  const unseen = view => { const seen = seenNews()[view.id]; return seen ? (view.novedades || []).filter(x => !seen.includes(x)) : []; };
+  const markSeen = view => { if (view.novedades) local.set(KEY_SEEN, JSON.stringify({...seenNews(), [view.id]: view.novedades})); };
+
   function showView(view) {
     const content = $("#contenido");
+    markSeen(view);
     if (charts) { charts.dispose(); charts = null; }
     shownVersion[view.id] = view.generado;
     viewData = view;
@@ -1046,9 +1053,17 @@
     const fresh = await readJson(`perfiles/${encodeURIComponent(id)}.json.gz`, "datos").catch(() => null);
     if (!fresh || task || currentId !== id) return;
     if (sameView(fresh) || !reading()) return refreshIndex();
-    toast("Llegaron datos nuevos.", 20000, {text: "Ver", run: async () => {
+    const news = unseen(fresh);
+    if (!news.length) {  // solo avanzaron los números: no se interrumpe ni se mueve lo que estás leyendo
+      const latest = await readJson("perfiles.json", "datos").catch(() => null);
+      if (latest && !task) { index = latest; paintSync(); }
+      return;
+    }
+    markSeen(fresh);
+    const trained = news.some(x => !x.startsWith("sueno:"));
+    toast(trained ? "Llegó tu entrenamiento." : "Llegó tu sueño de anoche.", 20000, {text: "Ver", run: async () => {
       if (!task) await refreshIndex();
-      charts?.goTo?.(".training-card");
+      charts?.goTo?.(trained ? ".training-card" : ".glances");
     }});
   }
 
@@ -1271,7 +1286,7 @@
   async function disconnect(event) {
     event.preventDefault();
     pushSubscription().then(s => s?.unsubscribe()).catch(() => {});  // el servidor lo nota y lo olvida
-    for (const key of [KEY_TOKEN, KEY_TASK, KEY_ACTIVE, KEY_HOME, KEY_PUBLIC, KEY_NOTICES]) local.del(key);
+    for (const key of [KEY_TOKEN, KEY_TASK, KEY_ACTIVE, KEY_HOME, KEY_PUBLIC, KEY_NOTICES, KEY_SEEN]) local.del(key);
     home = null;
     homeChecked = false;
     publicKey = null;

@@ -32,7 +32,7 @@ import time
 from collections import Counter
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -943,6 +943,18 @@ def analyze(store: ProfileStore, profile: Profile) -> analysis.Analysis | None:
         conn.close()
 
 
+NEWS_DAYS = 14
+
+
+def news(a: analysis.Analysis) -> list[str]:
+    """Lo que merece un «llegó algo nuevo»: tus entrenamientos y el sueño de cada noche. Los números que avanzan solos, como la Frescura, no."""
+    since = (a.today.date - timedelta(days=NEWS_DAYS)).isoformat()
+    trained = [f"entreno:{x.activity_id}" for x in a.activities if x.date >= since and x.activity_id > 0]
+    lifted = [f"gimnasio:{w.workout_id}" for w in a.gym if w.date >= since]
+    slept = [f"sueno:{day}" for day, w in a.wellness.items() if day >= since and w.sleep_h]
+    return sorted([*trained, *lifted, *slept])
+
+
 def render_view(store: ProfileStore, profile: Profile, result: analysis.Analysis | None) -> dict[str, Any] | None:
     path = store.db_path(profile.id)
     if not path.exists():
@@ -953,10 +965,10 @@ def render_view(store: ProfileStore, profile: Profile, result: analysis.Analysis
     finally:
         conn.close()
     view: dict[str, Any] = {"version": FORMAT_VERSION, "id": profile.id, "generado": aware(), "races": races,
-                            "estilo": dashboard.STYLE, "summary": None, "body": None, "graficos": None}
+                            "estilo": dashboard.STYLE, "summary": None, "body": None, "graficos": None, "novedades": []}
     if result is not None:
         parts = dashboard.render_parts(result, races_hint=APP_RACES_HINT, in_app=True)
-        view.update(summary=parts.summary, body=parts.body, graficos=parts.payload)
+        view.update(summary=parts.summary, body=parts.body, graficos=parts.payload, novedades=news(result))
     return view
 
 
