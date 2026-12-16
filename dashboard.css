@@ -161,10 +161,13 @@ html, body { margin: 0; }
 .tile .rg-ends { position: relative; height: 14px; margin: 6px 0 0; color: var(--ink2); font-size: 11.5px; line-height: 14px;
   font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rg-ends span { position: absolute; transform: translateX(-50%); }
-.tile:has(.rg-out) { border-color: var(--bad); }  /* lo que se salió hacia el lado que preocupa se ve sin leer */
+.tile:has(.rg-out, .rg-flag) { border-color: var(--bad); }  /* lo que se salió hacia el lado que preocupa se ve sin leer */
 .rg-said { margin: 0 2px 12px; }
 .rg-said p { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--ink2); }
 .rg-said p:first-child { display: flex; align-items: baseline; gap: 8px; font-size: 17px; line-height: 1.35; color: var(--ink); }
+.rg-said p + p { margin-left: 21px; }
+.rg-said p + p b { font-weight: 600; color: var(--ink); }
+.rg-said .rg-do { color: var(--ink); margin-top: 3px; }
 .rg-said .swatch { width: 13px; height: 13px; position: relative; top: 1px; }
 .rg-week { margin: 10px 0 2px; padding: 10px 0 0; border-top: 1px solid var(--grid); }
 .tile .rg-week > p:first-child { font-size: 13px; font-weight: 600; }
