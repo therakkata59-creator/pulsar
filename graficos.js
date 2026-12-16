@@ -1203,6 +1203,8 @@ window.PulsarGraficos = (() => {
       const holder = target.closest("[data-in]");
       const same = !holder || holder.dataset.in === html.dataset.tab;
       if (!same) showTab(holder.dataset.in, {move: false});
+      const fold = target.closest("details");
+      if (fold) fold.open = true;  // una tarjeta cerrada se abre al llegar a ella
       target.scrollIntoView({behavior: same ? "smooth" : "auto", block: "start"});
       return true;
     };
