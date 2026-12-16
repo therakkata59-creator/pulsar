@@ -1564,7 +1564,7 @@
     sent = null;
     paintSend();
     busy(button, true, "Mandando a Hevy…");
-    const result = await runTask("hevy-rutina", {perfil: id, datos: {rutina: key}, label: "Mandando tu rutina a Hevy…"});
+    const result = await runTask("hevy-rutina", {perfil: id, datos: {rutina: key, sumar: window.PulsarPlan?.added() || []}, label: "Mandando tu rutina a Hevy…"});
     busy(button, false);
     if (result) sent = {id, ok: result.estado === "listo", text: result.mensaje || "No se pudo mandar."};
     paintSend();

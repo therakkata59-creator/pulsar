@@ -1028,9 +1028,19 @@ window.PulsarGraficos = (() => {
       const panels = Array.from(plan.querySelectorAll("[data-plan-id]"));
       const now = new Date();
       const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      // los ejercicios sugeridos que marcaste en la rutina a la vista: van con ella al mandarla a Hevy
+      const added = () => Array.from(plan.querySelectorAll("[data-plan-id]:not([hidden]) [data-plan-add]:checked"), x => x.dataset.planAdd);
+      window.PulsarPlan = {added};
+      const label = plan.querySelector("[data-action=hevy-send] .label");
+      const name = () => {
+        const n = added().length;
+        if (label && !label.closest("button").disabled) label.textContent = n ? `Mandar a Hevy con ${n} más` : "Mandar a Hevy";
+      };
+      plan.querySelectorAll("[data-plan-add]").forEach(x => on(x, "change", name));
       const show = key => {
         panels.forEach(p => { p.hidden = p.dataset.planId !== key; });
         plan.toggleAttribute("data-plan-none", !panels.some(p => p.dataset.planId === key));
+        name();
       };
       let remembered = null;
       try { remembered = JSON.parse(saved(KEYS.routine, "null")); } catch (e) { remembered = null; }
