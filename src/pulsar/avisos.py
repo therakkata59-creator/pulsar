@@ -38,15 +38,15 @@ from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF, HKDFExpand
 
-from . import entreno, semana, senales
+from . import ajustes, carrera, entreno, semana, senales
 from .analysis import Analysis
 
 log = logging.getLogger("pulsar.avisos")
 
 FILE = "avisos.json"
-KINDS = ("entreno", "semana", "cuerpo", "sesion")
-FIRST_KINDS = frozenset({"semana", "cuerpo", "sesion"})  # los que había antes de «entreno»
-PREFS = 2  # versión de lo que eligió cada teléfono
+KINDS = ("entreno", "semana", "plan", "cuerpo", "sesion")
+OLD_KINDS = {1: frozenset({"semana", "cuerpo", "sesion"}), 2: frozenset({"entreno", "semana", "cuerpo", "sesion"})}  # los que había en cada versión
+PREFS = 3  # versión de lo que eligió cada teléfono
 TRAINING_HOURS = 36  # después de esto, contar cómo te fue ya no es novedad
 DAY_FROM, DAY_TO = 8, 22  # los avisos llegan entre las 8:00 y las 22:00; lo de la noche espera a la mañana
 SUNDAY_HOUR = 18  # el domingo, el resumen espera a que el día esté casi completo
@@ -196,10 +196,10 @@ class Book:
                 self.devices = list(json.loads(self.path.read_text(encoding="utf-8"))["equipos"])
             except (ValueError, KeyError, TypeError):
                 log.warning("avisos.json no se pudo leer: se parte de cero")
-        for d in self.devices:  # quien tenía todos los avisos recibe también el de los entrenamientos, una vez que existe
+        for d in self.devices:  # quien tenía todos los avisos recibe también los que se agregaron después
             for prefs in d.get("perfiles", {}).values():
-                if prefs.get("v", 1) < PREFS:
-                    if FIRST_KINDS <= set(prefs["tipos"]):
+                if (version := prefs.get("v", 1)) < PREFS:
+                    if OLD_KINDS[version] <= set(prefs["tipos"]):
                         prefs["tipos"] = list(KINDS)
                     prefs["v"] = PREFS
 
@@ -312,6 +312,17 @@ def training_notice(a: Analysis) -> Notice | None:
                   found.end + timedelta(hours=TRAINING_HOURS))
 
 
+def plan_notice(a: Analysis) -> Notice | None:
+    """Conviene cambiar algo de tu plan de carrera. Lo de hoy sirve solo hoy."""
+    found = ajustes.proposal(carrera.load(a), a)
+    if found is None:
+        return None
+    today = found.kind == "cuerpo"
+    end = datetime.combine(a.today.date, datetime.min.time()) + timedelta(days=1)
+    return Notice("plan", found.id, "Tu sesión de hoy conviene cambiarla" if today else "Tu plan de carrera necesita un ajuste",
+                  "Toca para ver por qué y decidir si la cambias." if today else "Toca para ver qué te propongo y decidir.", "plan", end if today else None)
+
+
 def login_notice(last_sync: str | None) -> Notice:
     return Notice("sesion", last_sync or "nunca", "Garmin te pide iniciar sesión",
                   "Mientras tanto, Pulsar no puede traer tus datos. Toca para entrar de nuevo.", "sesion")
@@ -319,7 +330,7 @@ def login_notice(last_sync: str | None) -> Notice:
 
 def notices(a: Analysis | None, *, expired: bool, last_sync: str | None) -> list[Notice]:
     """Todo lo que hoy sería un aviso, sin mirar la hora ni si ya se mandó."""
-    found = [training_notice(a), week_notice(a), body_notice(a)] if a is not None else []
+    found = [training_notice(a), week_notice(a), plan_notice(a), body_notice(a)] if a is not None else []
     return [n for n in (*found, login_notice(last_sync) if expired else None) if n is not None]
 
 

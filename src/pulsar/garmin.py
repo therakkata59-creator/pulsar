@@ -118,8 +118,8 @@ class GarminApi:
         self._log = log
         self.calls = 0
 
-    def call(self, method: str, *args: Any, **kwargs: Any) -> Any:
-        """Llama ``garmin.<method>``. Devuelve None si Garmin responde 404 (sin datos)."""
+    def call(self, method: str, *args: Any, missing: Any = None, **kwargs: Any) -> Any:
+        """Llama ``garmin.<method>``. Devuelve ``missing`` si Garmin responde 404 (sin datos)."""
         fn = getattr(self._garmin, method)
         attempt = 0
         while True:
@@ -127,7 +127,7 @@ class GarminApi:
                 self.calls += 1
                 result = fn(*args, **kwargs)
             except GarminConnectNotFoundError:
-                result = None
+                result = missing
             except GarminConnectTooManyRequestsError:
                 if attempt >= len(self._waits):
                     raise

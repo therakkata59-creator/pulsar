@@ -314,6 +314,14 @@
     else showError($(".form-error", racesDialog), result.message);
   }));
 
+  // El plan de una carrera (carrera.js): crearlo, cambiarlo, mandarlo al reloj o quitarlo
+  if (base) window.PulsarPlanCarrera = async (datos, label, quiet) => {
+    const result = await api(`${base}/plan-carrera`, datos);
+    if (result.ok || !quiet) toast(result.message || (result.ok ? "Listo" : "No se pudo."), 7000);
+    if (result.ok) setTimeout(() => location.reload(), 1600);
+    return result;
+  };
+
   // -------------------------------------------------------------------- Hevy
   const hevyDialog = $("#dlg-hevy");
   const hevyError = hevyDialog ? $(".form-error", hevyDialog) : null;

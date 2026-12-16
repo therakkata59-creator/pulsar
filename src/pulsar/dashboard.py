@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import html
 import json
+import math
 import re
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
@@ -23,6 +24,9 @@ from plotly.offline import get_plotlyjs
 from plotly.utils import PlotlyJSONEncoder
 
 from . import (
+    ajustes,
+    carrera,
+    carrera_vista,
     causas,
     charts,
     coach,
@@ -53,9 +57,9 @@ WEB = Path(__file__).with_name("web")
 CSS = (WEB / "pulsar.css").read_text(encoding="utf-8")
 STYLESHEET = f"/* Escrito por Matías Hernán */\n{CSS}"  # la hoja de estilos que se publica con la página del iPhone
 STYLE = hashlib.sha256(STYLESHEET.encode("utf-8")).hexdigest()[:10]  # con cuál se dibujó: si no calza, la app se renueva
-# Gráficos, día elegido, vista ampliada y guía: el mismo archivo lo usan la app del PC, el HTML
+# Gráficos, día elegido, vista ampliada, guía y tu plan de carrera: el mismo archivo lo usan la app del PC, el HTML
 # exportado y el iPhone.
-CHARTS_JS = (WEB / "graficos.js").read_text(encoding="utf-8")
+CHARTS_JS = "\n".join((WEB / name).read_text(encoding="utf-8") for name in ("graficos.js", "carrera.js"))
 
 THEME_BOOT = """try { const t = localStorage.getItem("pulsar-theme");
   if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
@@ -284,17 +288,22 @@ def _muscle_bars(x: coach.Answer, a: Analysis | None, tabs: dict[str, str], labe
 
 
 def _today_panel(r: coach.Reading, tabs: dict[str, str], *, a: Analysis | None = None, gym_plan: str = "",
-                 done: entreno.Review | None = None) -> str:
+                 done: entreno.Review | None = None, race: carrera_vista.View | None = None, in_app: bool = False) -> str:
     """Lo primero que se ve: qué hacer hoy, en una frase, y cómo estás en tarjetas con su curva.
 
     ``done``: hoy ya entrenaste. Entonces arriba va cómo te fue (la tarjeta de la sesión) y aquí, qué viene mañana."""
-    hero = "" if done else f"""
+    gym_button = f"<button type='button' class='pill rc-gym' data-goto='proxima-sesion'>{_esc(gym_plan)}</button>" if gym_plan and not done else ""
+    hero = carrera_vista.hero(race, in_app, gym_button) if race else ""  # hoy toca correr: eso es lo primero
+    hero += carrera_vista.notice(race, in_app) if race else ""
+    planned = bool(race and race.now and not race.over)
+    if not done and not planned:
+        hero = f"""
 <section class="card today" aria-labelledby="hoy-titulo">
 <p class="eyebrow">{fmt_long(r.day)}</p>
 <h2 id="hoy-titulo">{_swatch(r.scale)}{_esc(r.headline)}</h2>
 <p class="lead">{_esc(r.summary)}</p>
 {f"<button type='button' class='cta{' calm' if r.scale >= 3 else ''}' data-goto='proxima-sesion'>{_esc(gym_plan)}</button>" if gym_plan else ''}
-</section>"""
+</section>{hero}"""
     found = {x.key: x for x in r.answers if x.key != "carrera" or x.figures}  # sin carrera marcada no hay nada que decir
     muscles = found.pop("musculos", None)
     tomorrow = muscles is not None and "mañana" in muscles.question
@@ -308,6 +317,10 @@ def _today_panel(r: coach.Reading, tabs: dict[str, str], *, a: Analysis | None =
     drawn = _number_cards(a, found, tabs) if a is not None else {}
     cards = "".join(drawn[k] for k in SEEN if k in drawn)
     listed = [_answer_row(found[k], tabs) for k in (*(k for k in SEEN if k not in drawn), *LISTED) if k in found]
+    if race and not race.over and not planned and race.coming and "correr" in tabs:
+        ahead = race.coming.session
+        listed.insert(0, _row("Tu próxima salida", f"{fmt_long(ahead.date).rsplit(' de ', 1)[0]}: {ahead.name}",
+                              inside=f"<p>{_esc(carrera.WHY.get(ahead.kind, ''))}</p>{_more('correr', tabs, 'Tu plan de carrera')}"))
     title = "Para mañana" if tomorrow and done else ""
     return (f"{hero}{_odd_box(r)}" + (_rows(title, coming) if coming else "")
             + (f"<div class='glances' data-glances><h3>Cómo estás <small>últimas 6 semanas</small></h3>{cards}</div>" if cards else "")
@@ -1564,6 +1577,21 @@ def _studies(with_gym: bool = False) -> str:
          "Med Sci Sports Exerc 39:1358–1365.", "https://pubmed.ncbi.nlm.nih.gov/17762369/"),
         ("Vesterinen y cols. (2016). Entrenamiento guiado por VFC en corredores recreativos. "
          "Med Sci Sports Exerc 48:1347–1354.", "https://pubmed.ncbi.nlm.nih.gov/26909534/"),
+        ("Nuuttila y cols. (2022). Entrenamiento individualizado según la recuperación en corredores recreativos. "
+         "Med Sci Sports Exerc 54:1690–1701.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC9473708/"),
+        ("Muñoz y cols. (2014). ¿Mejora el entrenamiento polarizado a los corredores recreativos? "
+         "Int J Sports Physiol Perform 9:265–272.", "https://pubmed.ncbi.nlm.nih.gov/23752040/"),
+        ("Rosenblat y cols. (2025). Qué distribución de la intensidad mejora más: metaanálisis con datos individuales. "
+         "Sports Med 55:655–673.", "https://doi.org/10.1007/s40279-024-02149-3"),
+        ("Vickers y Vertosick (2016). Tiempos de carrera en 2.303 corredores recreativos. "
+         "BMC Sports Sci Med Rehabil 8:26.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC5000509/"),
+        ("Fokkema y cols. (2020). Volumen, salida más larga, rendimiento y lesiones en media y maratón. "
+         "Scand J Med Sci Sports 30:1692–1704.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC7496388/"),
+        ("Smyth y Lawlor (2021). Puestas a punto más largas y maratones más rápidos, en 158.000 corredores. "
+         "Front Sports Act Living 3:735220.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC8506252/"),
+        ("Feely y cols. (2023). Lo que cuesta una pausa antes del maratón. Front Sports Act Living 4:1096124.",
+         "https://pmc.ncbi.nlm.nih.gov/articles/PMC9871827/"),
+        ("Riegel (1981). Récords y resistencia humana. American Scientist 69:285–290.", ""),
         ("Craven y cols. (2022). Efectos de una noche de poco sueño en el rendimiento físico: un metaanálisis. "
          "Sports Med 52:2669–2690.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC9584849/"),
         ("Watson y cols. (2015). Cantidad de sueño recomendada para un adulto sano: consenso. J Clin Sleep Med 11:591–592.",
@@ -1731,6 +1759,7 @@ desviación estándar; <b>tensión</b> = carga de la semana × monotonía.</p></
 <p>Desde 5 semanas antes de tu próxima carrera, Pulsar proyecta tu Frescura del día de la carrera si sigues igual y
 si haces {insights.TAPER_DAYS} días de puesta a punto: la penúltima semana a ~65% y la última a ~35% de tu carga
 habitual (en promedio, bajar el volumen 41–60% sin tocar la intensidad).</p></section>
+{_explain_race(a)}
 <section><h3>Velocidad crítica y durabilidad</h3>
 <p>Con tus mejores tiempos de 2 a 40 minutos de las últimas 16 semanas (1 km, milla, 5 km...) se ajusta la recta
 <code>distancia = VC × tiempo + D′</code>. En maratón, los corredores sostienen en promedio ~85% de su VC (los más
@@ -1740,6 +1769,37 @@ de cada fondo de 1 hora o más, sin los primeros 10 minutos: los corredores que 
 <p>Las líneas punteadas marcan carreras: las que marcaste como «Carrera» en Garmin y {races_hint}.</p></section>
 {_studies(bool(a.gym))}
 </div>"""
+
+
+def _explain_race(a: Analysis) -> str:
+    """De dónde salen la meta razonable, las sesiones y los cambios del plan de carrera."""
+    fit = carrera.fitness(a)
+    if fit is None:
+        return ""
+    names = {"tramos": "tus mejores tramos de las últimas 16 semanas", "pulso": "el ritmo que llevarías a tu pulso de umbral, según tu eficiencia",
+             "garmin": "la predicción de Garmin"}
+    low, high = carrera.easy_hr(a)
+    weeks = 12
+    gains = [(1 - math.exp(-weeks / carrera.GAIN_WEEKS)) * g * 100 for g in (carrera.GAIN, carrera.BEST_GAIN)]
+    return f"""<section><h3>Tu plan de carrera</h3>
+<p><b>Tu forma de hoy.</b> Se resume en cuánto tardarías en 10 km: {insights.clock(fit.ten_s)}. Sale de {join_words([names[s] for s in fit.sources])}; se usa el valor del
+medio y nunca uno más lento que lo que ya corriste. Para otras distancias se usa la fórmula de Riegel, <code>tiempo × (distancia ÷ 10)^{fmt(carrera.RIEGEL, 2)}</code>.
+Calza bien hasta la media, pero en maratón le da al menos 10 minutos de menos a la mitad de los corredores (Vickers y Vertosick, 2016): por eso se suma un recargo, mayor mientras
+menos kilómetros corres por semana. Ese recargo es un ajuste propio de Pulsar.</p>
+<p><b>Lo razonable y lo ambicioso.</b> En 10 semanas, corredores aficionados mejoraron entre 3,6 y 5% en 10 km (Muñoz y cols., 2014). En 12 semanas mejoraron un 2,9% con un plan fijo y
+un 6,2% con uno que se ajustaba a su recuperación (Nuuttila y cols., 2022). De ahí salen los dos límites: {fmt(gains[0])}% y {fmt(gains[1])}% en {weeks} semanas, con 4 días por semana.
+Cambian con los días que corres, con las semanas que quedan y si vienes de correr poco. Más allá de lo ambicioso, la app te lo dice, pero la decisión es tuya.</p>
+<p><b>Los kilómetros.</b> Parten de los que corres hoy y suben hasta un 10% por semana (15% si corres menos de 25 km), con una semana más suave cada cuatro. Ninguna salida larga
+pasa en más de un 10% a la más larga del mes, que es el salto que se asoció a más lesiones (Frandsen y cols., 2025). Al final, dos semanas de puesta a punto, o tres en maratón: baja el volumen y
+se mantiene el ritmo (Bosquet y cols., 2007; Smyth y Lawlor, 2021). La salida larga que conviene haber hecho sale de 997 corredores de media y maratón (Fokkema y cols., 2020).</p>
+<p><b>Las sesiones.</b> La mayoría son suaves, con tu pulso entre {low} y {high} (de 72 a 89% de tu pulso de umbral), y una o dos por semana llevan ritmo. Entre repartir la intensidad en «pirámide» o en
+«polos» no hubo diferencias en promedio, pero a los aficionados les fue algo mejor con la pirámide (Rosenblat y cols., 2025). Las rápidas quedan lejos de la larga y, si planificas tu semana de gimnasio, no
+al día siguiente de hacer pierna.</p>
+<p><b>Cuándo propone un cambio.</b> Hoy toca algo exigente y tu VFC de 7 días está bajo tu rango, o varias señales cambiaron a la vez: se corre suave y lo exigente pasa a otro día, si cabe. Llevas
+{ajustes.PAUSE_DAYS} días sin correr, o hiciste menos del {fmt(ajustes.FEW * 100, 0)}% de los kilómetros de dos semanas: se rehace desde lo que corres hoy; una pausa de 7 días o más costó entre 5 y 8% en maratón (Feely y cols., 2023). Llevas
+{ajustes.HEAVY_DAYS} días con sobrecarga: la semana baja un 25%. Corres un {fmt(ajustes.FASTER * 100)}% mejor o un {fmt(ajustes.SLOWER * 100, 0)}% peor que lo previsto: cambian los ritmos. En el estudio de Nuuttila,
+solo 1 de cada 10 decisiones fue bajar la carga: por eso Pulsar propone poco y tú decides.</p></section>
+"""
 
 
 def _explain_gym(a: Analysis) -> str:
@@ -1931,11 +1991,13 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
         card, waiting = _same_card(a)
         plan = card + plan if waiting else plan + card
     who = insights.focus(a)
+    race = carrera_vista.view(a)
+    race_card = carrera_vista.card(a, race, in_app=in_app)
     inside = {
         "hoy": form,
         "gimnasio": _gym(a, built, _muscle_card(a) + (_week_plan_card(a, in_app=in_app) if plan else "") + plan) or _gym_by_watch(a),
         "recuperacion": _recovery(a, built),
-        "correr": _training(a, built) + _performance(a, built),
+        "correr": (race_card if race or who.runner else "") + _training(a, built) + _performance(a, built) + ("" if race or who.runner else race_card),
         "mas": f"""<details class="group garmin" data-lazy-group><summary><h2>¿Cuadra con Garmin?</h2>
 <p>Garmin calcula su carga con otro método, así que importa que se muevan juntas, no que valgan lo mismo.</p></summary>
 {_periods(a)}{garmin}</details>
@@ -1958,7 +2020,7 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
     training = _training_card(done, a.today.date, gym.pictures(a.gym))
     fresh = done[0] if done and done[0].day == a.today.date else None  # hoy ya entrenaste: lo primero es saber cómo te fue
     head = f"""{training if fresh else ''}
-{_today_panel(reading, tabs, a=a, gym_plan=session, done=fresh)}
+{_today_panel(reading, tabs, a=a, gym_plan=session, done=fresh, race=race, in_app=in_app)}
 {'' if fresh else training}
 {_week_card(a)}
 {_howto(in_app, who, bool(a.gym))}
@@ -1974,6 +2036,7 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
 </div>
 </div>
 </section>
+{carrera_vista.dialog(a, race) if in_app else ''}
 </div>"""
     return Parts(summary=summary, body=body, script=chart_script(payload), payload=payload)
 

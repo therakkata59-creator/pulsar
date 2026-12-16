@@ -1131,7 +1131,7 @@
           <button type="submit" class="primary"><span class="label">Agregar</span></button>
         </form>
         <p class="form-error" role="alert" hidden></p>
-        <div class="form-actions"><button type="button" data-close>Listo</button></div>
+        <div class="form-actions"><button type="button" class="left" data-race-open>Armar un plan de entrenamiento</button><button type="button" data-close>Listo</button></div>
       </dialog>
       <dialog id="dlg-hevy" class="dlg wide" aria-labelledby="dlg-hevy-title">
         <h2 id="dlg-hevy-title">Hevy: tu gimnasio en Pulsar</h2>
@@ -1181,6 +1181,8 @@
               <small>Cuando tu sesión ya está revisada: lo mejor, qué corregir y qué sigue.</small></span></label>
             <label class="check-row"><input type="checkbox" name="semana"><span><b>Tu semana está lista</b>
               <small>El domingo en la tarde: qué mejoró, qué faltó y un consejo.</small></span></label>
+            <label class="check-row"><input type="checkbox" name="plan"><span><b>Tu plan de carrera</b>
+              <small>Solo cuando conviene cambiar una sesión.</small></span></label>
             <label class="check-row"><input type="checkbox" name="cuerpo"><span><b>Algo cambió en tu cuerpo</b>
               <small>Solo si varias señales del reloj se salen de lo tuyo a la vez.</small></span></label>
             <label class="check-row"><input type="checkbox" name="sesion"><span><b>Garmin te pide iniciar sesión</b>
@@ -1500,6 +1502,15 @@
       await paintRaces();
     }
   }
+
+  // El plan de una carrera (carrera.js): crearlo, cambiarlo, mandarlo al reloj o quitarlo
+  window.PulsarPlanCarrera = async (datos, label, quiet) => {
+    const result = await runTask("plan-carrera", {perfil: currentId, datos, label});
+    if (!result) return null;
+    const ok = result.estado === "listo";
+    if (ok || !quiet) toast(result.mensaje || (ok ? "Listo" : "No se pudo."), 8000);
+    return {ok, message: result.mensaje};
+  };
 
   // -------------------------------------------------------------------- Hevy
   const shortDate = iso => new Date(`${iso}T12:00:00`).toLocaleDateString("es", {day: "numeric", month: "short",
@@ -1821,7 +1832,7 @@
   }
 
   // Tocaste un aviso (sw.js lo dejó anotado): se traen los datos nuevos y se muestra justo eso.
-  const SEE = {entreno: ".training-card", semana: ".week-card", cuerpo: ".odd"};
+  const SEE = {entreno: ".training-card", semana: ".week-card", cuerpo: ".odd", plan: ".rc-change"};
   let seeing = false;
   async function seeNotice() {
     if (seeing) return;

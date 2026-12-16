@@ -1,0 +1,162 @@
+# Escrito por Matías Hernán
+"""Lo que pide la página sobre tu plan de carrera: crearlo, responder a un cambio, mandarlo al reloj o quitarlo.
+
+Sirve igual para la app del PC y para el servidor del iPhone: las dos llaman a ``act`` con lo mismo. Nada llega a tu cuenta de Garmin
+sin que lo pidas: solo se manda al tocar «Mandar al reloj» o «Mandar todas», y se corrige lo que ya habías mandado cuando aceptas un cambio.
+"""
+
+from __future__ import annotations
+
+import logging
+import sqlite3
+import time
+from collections.abc import Callable, Mapping
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+from garminconnect import GarminConnectAuthenticationError, GarminConnectConnectionError, GarminConnectTooManyRequestsError
+
+from . import ajustes, analysis, carrera, db, garmin, reloj
+from .carrera import BadGoal, Plan
+
+log = logging.getLogger("pulsar.entrenador")
+
+NO_PLAN = "Todavía no tienes un plan de carrera."
+NO_DATA = "Todavía no hay datos de este perfil. Actualiza Pulsar y vuelve a intentar."
+EXPIRED = "La sesión de Garmin venció. Vuelve a iniciar sesión en Pulsar y manda tus sesiones de nuevo."
+LIMITED = "Garmin pidió una pausa. Lo que alcanzó a llegar quedó guardado: vuelve a intentar en unos minutos."
+OFFLINE = "No se pudo hablar con Garmin. Lo que alcanzó a llegar quedó guardado: vuelve a intentar en un rato."
+SYNC = "Sincroniza tu reloj con Garmin Connect para verlas."
+
+Progress = Callable[[int, int], None]
+
+
+class WatchError(RuntimeError):
+    """No se pudo hablar con Garmin; el mensaje es para mostrar."""
+
+
+def _many(n: int, one: str, many: str) -> str:
+    return f"{n} {one if n == 1 else many}"
+
+
+class Coach:
+    """El plan de un perfil, con su base abierta."""
+
+    def __init__(self, conn: sqlite3.Connection, token_dir: Path, *, opener: Callable[[Path], Any] = garmin.open_session,
+                 sleep: Callable[[float], None] = time.sleep, progress: Progress | None = None) -> None:
+        self.conn, self.token_dir, self.opener, self.sleep, self.progress = conn, token_dir, opener, sleep, progress
+        found = analysis.analyze(conn)
+        if found is None:
+            raise BadGoal(NO_DATA)
+        self.a = found
+        self.plan = carrera.load(found)
+
+    def save(self, plan: Plan | None) -> None:
+        carrera.save(self.conn, plan)
+        self.plan = plan
+
+    def api(self) -> garmin.GarminApi:
+        return garmin.GarminApi(self.opener(self.token_dir), sleep=self.sleep, rate_limit_waits=(20, 60), log=lambda _text: None)
+
+    def watch(self, work: Callable[[garmin.GarminApi], Any]) -> Any:
+        """Hace ``work`` con Garmin. WatchError si no se puede."""
+        try:
+            return work(self.api())
+        except (garmin.NotLoggedIn, GarminConnectAuthenticationError):
+            raise WatchError(EXPIRED) from None
+        except GarminConnectTooManyRequestsError:
+            raise WatchError(LIMITED) from None
+        except (GarminConnectConnectionError, OSError, RuntimeError) as exc:
+            log.warning("No se pudo mandar el plan a Garmin: %s", type(exc).__name__)  # sin detalles: son tuyos
+            raise WatchError(OFFLINE) from None
+
+    # ---- lo que se puede pedir
+
+    def create(self, data: Mapping[str, Any]) -> str:
+        today = self.a.today.date
+        goal = carrera.read_goal(data, today)
+        plan = carrera.create(self.a, goal)
+        before = self.plan
+        if before is not None:
+            plan = replace(plan, drop=reloj.forget(before, today).drop)
+            if before.goal.date != goal.date:
+                db.remove_race(self.conn, before.goal.date.isoformat())
+        self.save(plan)
+        db.add_race(self.conn, goal.date.isoformat(), goal.name)
+        runs = sum(1 for s in plan.sessions if s.kind != "carrera")
+        text = f"Tu plan está listo: {_many(plan.weeks, 'semana', 'semanas')} y {_many(runs, 'sesión', 'sesiones')} hasta la carrera."
+        if plan.drop:
+            try:
+                self.watch(lambda api: reloj.clean(api, plan, self.save))
+                text += " Las del plan anterior ya no están en tu Garmin: manda las nuevas cuando quieras."
+            except WatchError as exc:
+                text += f" Pero las del plan anterior siguen en tu Garmin. {exc}"
+        return text
+
+    def send(self, wanted: Any) -> str:
+        plan = self._need()
+        done = [f.session.id for f in ajustes.follow(plan, self.a) if f.done]
+        ready = reloj.sendable(plan, self.a.today.date, done)
+        if wanted is not None:
+            wanted = {str(x) for x in wanted} if isinstance(wanted, list) else set()
+            ready = [s for s in ready if s.id in wanted]
+        if not ready:
+            raise BadGoal("No queda nada por mandar." if wanted is None else "Esa sesión ya cambió o ya pasó. Vuelve a mirar tu plan.")
+        sent = self.watch(lambda api: reloj.send(api, plan, ready, self.save, progress=self.progress))
+        if not sent.total:
+            return "Ya estaban todas en tu Garmin." if len(ready) > 1 else "Esa sesión ya estaba en tu Garmin."
+        one = sent.total == 1
+        where = f"{_many(sent.total, 'sesión quedó', 'sesiones quedaron')} en tu calendario de Garmin"
+        return f"Listo: {where}. {SYNC.replace('verlas', 'verla') if one else SYNC}"
+
+    def answer(self, proposal_id: str, accept: bool) -> str:
+        plan = ajustes.answer(self._need(), self.a, proposal_id, accept)
+        self.save(plan)
+        if not accept:
+            return "Tu plan sigue como estaba."
+        old = [s for s in plan.sessions if s.date >= self.a.today.date and reloj.state(plan, s) == "viejo"]
+        if not old and not plan.drop:
+            return "Plan ajustado."
+        try:
+            self.watch(lambda api: reloj.send(api, plan, old, self.save, progress=self.progress))
+        except WatchError as exc:
+            return f"Plan ajustado, pero tu reloj todavía tiene lo anterior. {exc}"
+        return "Plan ajustado, también en tu Garmin. Sincroniza tu reloj para que le llegue."
+
+    def remove(self) -> str:
+        plan = self._need()
+        ahead = reloj.forget(plan, self.a.today.date)
+        if ahead.drop:
+            self.watch(lambda api: reloj.remove(api, plan, self.a.today.date, self.save))  # si falla, el plan queda para reintentar
+        self.save(None)
+        return "Plan quitado" + (", también de tu Garmin." if ahead.drop else ".") + " La carrera sigue marcada en tus gráficos."
+
+    def _need(self) -> Plan:
+        if self.plan is None:
+            raise BadGoal(NO_PLAN)
+        return self.plan
+
+
+def act(conn: sqlite3.Connection, token_dir: Path, data: Any, **options: Any) -> str:
+    """Hace lo que pide la página y devuelve qué decirle. BadGoal o WatchError (con su mensaje) si no se puede."""
+    if not isinstance(data, Mapping):
+        raise BadGoal("No se entendió el pedido. Vuelve a intentar.")
+    coach = Coach(conn, token_dir, **options)
+    what = data.get("hacer")
+    if what == "crear":
+        return coach.create(data)
+    if what == "enviar":
+        return coach.send(data.get("sesiones"))
+    if what == "responder":
+        return coach.answer(str(data.get("cambio") or ""), bool(data.get("acepta")))
+    if what == "quitar":
+        return coach.remove()
+    raise BadGoal("No se entendió el pedido. Vuelve a intentar.")
+
+
+STAGES = {"crear": "Armando tu plan", "enviar": "Mandando a tu Garmin", "responder": "Ajustando tu plan", "quitar": "Quitando el plan"}
+
+
+def stage(data: Any) -> str:
+    return STAGES.get(data.get("hacer") if isinstance(data, Mapping) else "", "Trabajando en tu plan")

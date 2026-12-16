@@ -1,0 +1,363 @@
+# Escrito por Matías Hernán
+"""Cómo se ve tu plan de carrera: la sesión de hoy (en Hoy), el plan semana a semana (en Correr o Cardio) y el formulario.
+
+Cada sesión se muestra con su dibujo: el ancho es el tiempo y el alto, cuánto cuesta. Los textos largos quedan dentro de cada tarjeta.
+Las acciones son de carrera.js, que se las pide a la app del PC o al servidor del iPhone."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date, timedelta
+from html import escape
+from typing import Any
+
+from . import ajustes, carrera, charts, insights, reloj
+from .ajustes import Followed, Proposal
+from .analysis import Analysis
+from .carrera import Plan, Session
+from .formats import WEEKDAYS, fmt, fmt_long, fmt_short
+
+PHASES = {"base": "Base", "especifica": "Ritmo de carrera", "suave": "Semana suave", "puesta": "Puesta a punto", "carrera": "La carrera"}
+PHASE_TEXT = {
+    "base": "Kilómetros suaves y los primeros cambios de ritmo: el cimiento de todo lo que viene.",
+    "especifica": "Las sesiones se parecen cada vez más a tu carrera.",
+    "suave": "Menos kilómetros a propósito: en las semanas suaves tu cuerpo asimila lo entrenado.",
+    "puesta": "Bajan los kilómetros y se mantiene el ritmo, para que llegues descansado sin perder forma.",
+    "carrera": "Poco y suave. El trabajo ya está hecho: ahora toca llegar con ganas.",
+}
+STATES = {"hecha": "Hecha", "otro-dia": "Hecha otro día", "hoy": "Hoy", "pendiente": "", "sin-hacer": "Sin hacer"}
+DAYS = ("L", "M", "X", "J", "V", "S", "D")
+
+
+def _esc(value: object) -> str:
+    return escape(str(value), quote=True)
+
+
+@dataclass(frozen=True)
+class View:
+    """Todo lo que se muestra del plan, calculado una sola vez."""
+
+    plan: Plan
+    seen: tuple[Followed, ...]
+    change: Proposal | None
+    today: date
+
+    @property
+    def now(self) -> Followed | None:
+        """La sesión de hoy, si todavía no la haces."""
+        return next((f for f in self.seen if f.state == "hoy" and f.session.kind != "descanso"), None)
+
+    @property
+    def coming(self) -> Followed | None:
+        return next((f for f in self.seen if f.state == "pendiente" and f.session.kind != "descanso"), None)
+
+    @property
+    def over(self) -> bool:
+        return self.today > self.plan.goal.date
+
+
+def view(a: Analysis) -> View | None:
+    plan = carrera.load(a)
+    return View(plan, tuple(ajustes.follow(plan, a)), ajustes.proposal(plan, a), a.today.date) if plan else None
+
+
+# ------------------------------------------------------------------ una sesión
+
+
+def _minutes(s: float) -> str:
+    if s < 60:
+        return f"{s:.0f} s"
+    if s % 60:
+        return f"{s / 60:.1f} min".replace(".", ",") if s % 30 == 0 else f"{s:.0f} s"
+    hours, rest = divmod(round(s / 60), 60)
+    return f"{hours} h {rest:02d}" if hours else f"{rest} min"
+
+
+def _length(p: Mapping[str, Any]) -> str:
+    if "s" in p:
+        return _minutes(p["s"])
+    return f"{fmt(p['m'], 0)} m" if p["m"] < 1000 else f"{fmt(p['m'] / 1000, 0 if p['m'] % 1000 == 0 else 1)} km"
+
+
+def _pace(v: float) -> str:
+    return insights.pace(v).removesuffix(" min/km")
+
+
+def step_text(p: Mapping[str, Any]) -> str:
+    """Un paso en palabras: «6 min a ritmo de 6:12 a 6:23 por km»."""
+    size = _length(p)
+    if "v" in p:
+        return f"<b>{size}</b> entre {_pace(p['v'][1])} y {_pace(p['v'][0])} por km"
+    beat = f", pulso entre {p['fc'][0]} y {p['fc'][1]}" if "fc" in p else ""
+    words = {"calentamiento": "suaves, para entrar en calor", "vuelta": "suaves, para terminar", "rodaje": "suaves", "suave": "de trote muy suave",
+             "caminar": "caminando", "recta": "rápido y suelto"}
+    return f"<b>{size}</b> {words[p['k']]}{beat if p['k'] in ('rodaje', 'calentamiento') else ''}"
+
+
+def steps_html(steps: Iterable[Mapping[str, Any]]) -> str:
+    items = []
+    for p in steps:
+        if "x" in p:
+            items.append(f"<li class='rc-rep'><span>{p['x']} veces</span><ul>{''.join(f'<li>{step_text(q)}</li>' for q in p['pasos'])}</ul></li>")
+        else:
+            items.append(f"<li>{step_text(p)}</li>")
+    return f"<ol class='rc-steps'>{''.join(items)}</ol>"
+
+
+LEVEL = {"calentamiento": 40, "vuelta": 34, "rodaje": 46, "suave": 22, "caminar": 14, "recta": 88, "rapido": 92}
+
+
+def shape(steps: Sequence[Mapping[str, Any]]) -> str:
+    """El dibujo de la sesión: cada paso, tan ancho como dura y tan alto como cuesta."""
+    flat = [q for p in steps for q in (p["pasos"] * p["x"] if "x" in p else [p])]
+    if len(flat) < 2:  # de un solo tirón: no hay nada que dibujar
+        return ""
+    blue, orange = (charts.resolve(t, "dark") for t in ("@ctl", "@atl"))  # con su color propio, por si la hoja de estilos es de antes
+    bars = []
+    for p in flat:
+        seconds = p.get("s") or p["m"] / (sum(p["v"]) / 2 if "v" in p else 2.2)
+        hard = p["k"] in ("rapido", "recta")
+        bars.append(f"<i class='{'rc-hard' if hard else 'rc-easy'}' style='flex-grow:{max(seconds, 25):.0f};height:{LEVEL[p['k']]}%;background:{orange if hard else blue}'></i>")
+    return f"<div class='rc-shape' aria-hidden='true'>{''.join(bars)}</div>"
+
+
+def _size(s: Session) -> str:
+    """«5,5 km · unos 41 min». Si el nombre ya dice los kilómetros, solo el tiempo."""
+    km, time = f"{fmt(s.km, 0 if s.km % 1 == 0 else 1)} km", f"{'unos ' if s.kind != 'carrera' else ''}{_minutes(round(s.seconds / 60) * 60)}"
+    return time[:1].upper() + time[1:] if km in s.name else f"{km} · {time}"
+
+
+def _watch(plan: Plan, f: Followed, today: date, in_app: bool) -> str:
+    """El botón para mandar una sesión, o que ya está en el reloj."""
+    s = f.session
+    if not in_app or f.done or s.date < today or not s.steps:
+        return ""
+    state = reloj.state(plan, s)
+    if state == "listo":
+        return "<p class='rc-sent'>En tu Garmin</p>"
+    text = "Actualizar en el reloj" if state == "viejo" else "Mandar al reloj"
+    return f"<button type='button' class='pill rc-send' data-race-send='{_esc(s.id)}'><span class='label'>{text}</span></button>"
+
+
+def _inside(plan: Plan, f: Followed, today: date, in_app: bool) -> str:
+    s = f.session
+    done = ""
+    if f.run is not None:
+        km = ajustes.km_of(f.run)
+        pace = f" a {insights.pace(f.run.distance_m / f.run.duration_s)}" if f.run.distance_m and f.run.duration_s else ""
+        done = f"<p class='rc-done'>Corriste {fmt(km)} km{pace}, el {fmt_short(date.fromisoformat(f.run.date), today)}.</p>"
+    note = f"<p class='rc-note'>{_esc(s.note)}</p>" if s.note else ""
+    why = f"<p class='rc-why'>{_esc(carrera.WHY[s.kind])}</p>" if s.kind in carrera.WHY else ""
+    return f"{done}{note}{shape(s.steps)}{steps_html(s.steps) if s.steps else ''}{why}{_watch(plan, f, today, in_app)}"
+
+
+# ------------------------------------------------------------------ los cambios
+
+
+def change_box(v: View, in_app: bool, *, title: bool = True) -> str:
+    """«Hoy conviene ir suave»: por qué, qué cambia y los dos botones."""
+    p = v.change
+    if p is None:
+        return ""
+    rows = "".join(f"<li><span>{_day(c.date, v.today)}</span><s>{_esc(c.before)}</s><b>{_esc(c.after)}</b></li>" for c in p.changes)
+    dates = {c.date for c in p.changes}
+    on_watch = any(s.garmin and (s.date in dates or p.kind == "ritmos") for s in v.plan.sessions if s.date >= v.today)
+    yes = "Cambiar y actualizar el reloj" if on_watch else "Cambiar"
+    buttons = (f"<div class='rc-choose'><button type='button' class='cta' data-race-answer='{_esc(p.id)}' data-race-accept='1'><span class='label'>{yes}"
+               f"</span></button><button type='button' class='pill' data-race-answer='{_esc(p.id)}'><span class='label'>Dejarlo como está</span></button></div>"
+               if in_app else "")
+    head = f"<h3>{_esc(p.title)}</h3>" if title else ""
+    return f"<div class='rc-change'>{head}<p>{_esc(p.reason)}</p>{f'<ul class=rc-diff>{rows}</ul>' if rows else ''}{buttons}</div>"
+
+
+def _day(day: date, today: date) -> str:
+    back = (day - today).days
+    return "Hoy" if back == 0 else "Mañana" if back == 1 else f"{WEEKDAYS[day.weekday()][:3].capitalize()} {day.day}"
+
+
+# ------------------------------------------------------------------ en Hoy
+
+
+def hero(v: View, in_app: bool, extra: str = "") -> str:
+    """Lo primero de Hoy cuando el plan tiene algo para hoy. ``extra``: el botón de tu rutina de gimnasio, si también toca."""
+    f = v.now
+    if f is None or v.over:
+        return ""
+    s = f.session
+    eyebrow = f"<p class='eyebrow'>{fmt_long(v.today)} · plan, semana {s.week} de {v.plan.weeks}</p>"
+    if v.change is not None and v.change.kind == "cuerpo":
+        return (f"<section class='card today rc-today' aria-labelledby='hoy-titulo'>{eyebrow}<h2 id='hoy-titulo'>{_esc(v.change.title)}</h2>"
+                f"{change_box(v, in_app, title=False)}{extra}</section>")
+    title = f"Hoy es tu carrera: {s.name}" if s.kind == "carrera" else s.name
+    return (f"<section class='card today rc-today' aria-labelledby='hoy-titulo'>{eyebrow}<h2 id='hoy-titulo'>{_esc(title)}</h2>"
+            f"<p class='lead'>{_esc(_size(s))}</p>{f'<p class=rc-note>{_esc(s.note)}</p>' if s.note else ''}{shape(s.steps)}{steps_html(s.steps)}{_watch(v.plan, f, v.today, in_app)}{extra}</section>")
+
+
+def notice(v: View, in_app: bool) -> str:
+    """Un cambio que no es de hoy: en su propia tarjeta, debajo."""
+    if v.change is None or v.change.kind == "cuerpo":
+        return ""
+    return f"<section class='card rc-card-change'><p class='eyebrow'>Tu plan de carrera</p>{change_box(v, in_app)}</section>"
+
+
+# ------------------------------------------------------------------ la tarjeta del plan
+
+
+def _columns(v: View) -> str:
+    """Los kilómetros de cada semana: lo planeado y, encima, lo hecho."""
+    plan = v.plan
+    asked = [0.0] * plan.weeks
+    made = [0.0] * plan.weeks
+    for f in v.seen:
+        if f.session.kind != "carrera" and f.session.week <= plan.weeks:
+            asked[f.session.week - 1] += f.session.km
+            made[f.session.week - 1] += ajustes.km_of(f.run) if f.run else 0.0
+    top = max([*asked, *made, 1.0])
+    here = min(max(plan.week_of(v.today), 1), plan.weeks)
+    blue = charts.resolve("@ctl", "dark")
+    items = []
+    for i, (want, did) in enumerate(zip(asked, made), 1):
+        label = f"Semana {i}: {fmt(want, 0)} km" + (f", hiciste {fmt(did, 0)}" if i <= here and did else "")
+        race = "<em>🏁</em>" if i == plan.weeks else ""
+        items.append(f"<button type='button' data-rc-to='{i}' aria-label='{label}' class='rc-col rc-{plan.phases[i - 1]}{' is-now' if i == here else ''}'>{race}"
+                     f"<span style='height:{max(want / top * 100, 3):.0f}%;border-color:{blue}'></span>"
+                     + (f"<i style='height:{min(did / top * 100, 100):.0f}%;background:{blue}'></i>" if did else "") + "</button>")
+    return (f"<div class='rc-chart'><div class='rc-cols'>{''.join(items)}</div><u style='top:0'>{fmt(top, 0)} km</u><u style='bottom:0'>0</u></div>"
+            f"<p class='rc-ends'><span>{fmt_short(plan.start, v.today)}</span><span>{fmt_short(plan.goal.date, v.today)}</span></p>"
+            "<p class='rc-key'><span><i></i>Planeado</span><span><i class='on'></i>Hecho</span></p>")
+
+
+def _week(v: View, number: int, here: int, in_app: bool) -> str:
+    plan, start = v.plan, v.plan.start + timedelta(weeks=number - 1)
+    rows = [f for f in v.seen if f.session.week == number]
+    km = sum(f.session.km for f in rows if f.session.kind != "carrera")
+    phase = plan.phases[number - 1]
+    items = []
+    for f in rows:
+        s = f.session
+        sent = reloj.state(plan, s) if f.state in ("hoy", "pendiente") else ""
+        mark = STATES[f.state] or {"listo": "En tu Garmin", "viejo": "Cambió"}.get(sent, "")
+        size = "Tu cuerpo lo necesitaba" if s.kind == "descanso" else _size(s)
+        items.append(f"<details class='rc-s is-{f.state} rc-k-{s.kind}'><summary><span class='rc-day'>{WEEKDAYS[s.date.weekday()][:3].capitalize()}<b>{s.date.day}</b></span>"
+                     f"<span class='rc-what'><b>{_esc(s.name)}</b><small>{_esc(size)}</small></span>{f'<em>{mark}</em>' if mark else ''}</summary>"
+                     f"<div class='rc-in'>{_inside(plan, f, v.today, in_app)}</div></details>")
+    end = start + timedelta(days=6)
+    days = f"{start.day} al {fmt_short(end, v.today)}" if start.month == end.month else f"{fmt_short(start, v.today)} al {fmt_short(end, v.today)}"
+    empty = "<p class='sub muted'>Sin sesiones esta semana.</p>"
+    return (f"<div class='rc-week' data-rc-week='{number}'{'' if number == here else ' hidden'}><div class='rc-week-head'><h4>Semana {number}"
+            f" <small>{days}</small></h4><span>{PHASES[phase]} · {fmt(km, 0)} km</span></div><p class='sub muted'>{PHASE_TEXT[phase]}</p>"
+            f"{''.join(items) or empty}</div>")
+
+
+def _verdict(v: View, a: Analysis) -> tuple[str, str]:
+    """(los tres números de arriba, la frase sobre tu meta)."""
+    plan, goal = v.plan, v.plan.goal
+    fit = carrera.fitness(a)
+    if fit is None:
+        return "", ""
+    o = carrera.outlook(fit, goal.km, max(carrera.weeks_to(goal.date, v.today), 0.2), len(goal.days))
+    likely = carrera.nice(o.likely, goal.km)
+    word = carrera.verdict(goal.target, o)
+    target = insights.clock(goal.target) if goal.target else "Llegar bien"
+    pace = f"<small>{insights.pace(goal.km * 1000 / goal.target)}</small>" if goal.target else "<small>sin tiempo</small>"
+    facts = (f"<dl class='wk-facts rc-facts'><div><dt>Tu meta</dt><dd>{target}{pace}</dd></div>"
+             f"<div><dt>Hoy harías</dt><dd>{insights.clock(round(o.now / 30) * 30)}<small>estimado</small></dd></div>"
+             f"<div><dt>Lo razonable</dt><dd>{insights.clock(likely)}<small>si sigues el plan</small></dd></div></dl>")
+    said = {
+        "irreal": "Elegiste una meta muy exigente para el tiempo que queda. El plan usa sus ritmos, pero los kilómetros suben de a poco, para cuidarte.",
+        "ambiciosa": "Tu meta es ambiciosa, pero posible: necesita constancia y buen sueño.",
+    }.get(word, "")
+    if o.short:
+        said += f" Tu salida más larga llegaría a {fmt(o.longest, 0)} km, y conviene haber pasado de los {fmt(o.need, 0)}: cuenta con caminar algunos tramos."
+    return facts, f"<p class='rc-said'>{said.strip()}</p>" if said else ""
+
+
+def card(a: Analysis, v: View | None, *, in_app: bool) -> str:
+    """Tu plan, en la pestaña Correr (o Cardio). Sin plan, la invitación a armarlo."""
+    if v is None:
+        return _invite(a, in_app)
+    plan, goal = v.plan, v.plan.goal
+    km = fmt(goal.km, 0 if goal.km % 1 == 0 else 1)
+    if v.over:
+        return _after(a, v, km, in_app)
+    left = (goal.date - v.today).days
+    here = min(max(plan.week_of(v.today), 1), plan.weeks)
+    facts, said = _verdict(v, a)
+    waiting = [f for f in v.seen if not f.done and f.session.date >= v.today and f.session.steps and reloj.state(plan, f.session) != "listo"]
+    sent = sum(1 for f in v.seen if not f.done and f.session.date >= v.today and reloj.state(plan, f.session) == "listo")
+    send = (f"<button type='button' class='cta' data-race-send='todas'><span class='label'>{'Mandar las ' + str(len(waiting)) + ' que faltan' if sent else 'Mandar todas al reloj'}"
+            "</span></button>" if waiting else "<p class='rc-sent'>Todas tus sesiones están en tu Garmin</p>")
+    foot = (f"<div class='rc-foot'>{send}<p class='fine'>Quedan en tu calendario de Garmin, cada una en su día, y llegan al reloj cuando lo sincronizas. Si una cambia, "
+            "Pulsar actualiza la misma.</p><div class='rc-links'><button type='button' class='link' data-race-open>Cambiar mi plan</button>"
+            "<button type='button' class='link' data-race-remove><span class='label'>Quitar plan</span></button></div></div>" if in_app else "")
+    nav = ("<span class='wk-nav rc-nav' data-rc-nav hidden><button type='button' class='pill' data-rc-step='-1' aria-label='Semana anterior'>‹</button>"
+           "<button type='button' class='pill' data-rc-step='1' aria-label='Semana siguiente'>›</button></span>")
+    weeks = "".join(_week(v, n, here, in_app) for n in range(1, plan.weeks + 1))
+    change = change_box(v, in_app) if v.change is not None else ""
+    return (f"<section class='card race-card' id='plan-carrera' data-race data-rc-here='{here}'><div class='rc-head'><div><h3>{_esc(goal.name)}</h3>"
+            f"<p class='sub muted'>{fmt_long(goal.date)} · {km} km</p></div><p class='rc-left'><b>{left}</b> {'día' if left == 1 else 'días'}</p></div>"
+            f"{facts}{said}{change}<div class='rc-top'><h4>Kilómetros por semana</h4>{nav}</div>{_columns(v)}{weeks}{foot}</section>")
+
+
+def _after(a: Analysis, v: View, km: str, in_app: bool) -> str:
+    goal, found = v.plan.goal, ajustes.result(v.plan, a)
+    if found is None:
+        text = "<p>Tu plan terminó. Si corriste con el reloj, actualiza Pulsar para ver tu tiempo.</p>"
+    else:
+        gap = f" Tu meta era {insights.clock(goal.target)}." if goal.target else ""
+        good = "¡Lo lograste! " if goal.target and found.seconds <= goal.target else ""
+        text = f"<p class='rc-result'><b>{insights.clock(found.seconds)}</b></p><p>{good}Corriste {fmt(found.km)} km.{gap}</p>"
+    done = sum(1 for f in v.seen if f.done)
+    again = ("<div class='rc-foot'><button type='button' class='cta' data-race-open>Armar otro plan</button></div>" if in_app else "")
+    return (f"<section class='card race-card' id='plan-carrera' data-race><div class='rc-head'><div><h3>{_esc(goal.name)}</h3><p class='sub muted'>"
+            f"{fmt_long(goal.date)} · {km} km</p></div></div>{text}<p class='sub muted'>Hiciste {done} de las {len(v.seen)} sesiones del plan.</p>{again}</section>")
+
+
+def _invite(a: Analysis, in_app: bool) -> str:
+    if not in_app:
+        return ""
+    coming = sorted((day, name) for day, name, _ in a.races if day > a.today.date.isoformat())
+    if coming:
+        day, name = coming[0]
+        left = (date.fromisoformat(day) - a.today.date).days
+        title, text = f"{name}: faltan {left} días", "Dime la distancia y qué días puedes correr, y te armo el plan hasta ese día."
+        start = f" data-race-date='{_esc(day)}' data-race-name='{_esc(name)}'"
+    else:
+        title, text, start = "¿Tienes una carrera?", "Te armo un plan hasta ese día, a tu medida: según lo que corres hoy, los días que puedes y el tiempo que buscas.", ""
+    return (f"<section class='card race-card rc-invite' id='plan-carrera'><div><h3>{_esc(title)}</h3><p class='sub muted'>{text} Cada sesión la puedes mandar a tu "
+            f"reloj.</p></div><button type='button' class='cta' data-race-open{start}>Armar mi plan</button></section>")
+
+
+# ------------------------------------------------------------------ el formulario
+
+DISTANCES = ((5.0, "5 km"), (10.0, "10 km"), (carrera.HALF, "Media"), (carrera.MARATHON, "Maratón"))
+
+
+def dialog(a: Analysis, v: View | None) -> str:
+    """Pide la carrera en tres pasos. Los números para opinar de tu meta van en ``data-race-form`` (carrera.js)."""
+    data = carrera.form_data(a)
+    goal = v.plan.goal.to_dict() if v and not v.over else None
+    said = json.dumps({"datos": data, "meta": goal}, ensure_ascii=False, separators=(",", ":"))
+    chips = "".join(f"<button type='button' data-km='{km}' aria-pressed='false'>{label}</button>" for km, label in DISTANCES)
+    days = "".join(f"<button type='button' data-day='{i}' aria-pressed='false' aria-label='{WEEKDAYS[i]}'>{d}</button>" for i, d in enumerate(DAYS))
+    tomorrow = (a.today.date + timedelta(days=1)).isoformat()
+    return f"""<dialog class="dlg wide race-dialog" data-race-dialog aria-labelledby="race-title"><form data-race-form='{_esc(said)}' novalidate>
+<p class="rc-step-n" data-race-n>Paso 1 de 3</p>
+<div data-race-step="1"><h2 id="race-title">Tu carrera</h2>
+<label>Fecha<input type="date" name="fecha" min="{tomorrow}" required></label>
+<fieldset><legend>Distancia</legend><div class="rc-chips" data-race-km>{chips}<button type="button" data-km="" aria-pressed="false">Otra</button></div>
+<label class="rc-other" data-race-other hidden>Kilómetros<input name="km" inputmode="decimal" placeholder="Por ejemplo, 15" autocomplete="off"></label></fieldset>
+<label>Nombre <span class="muted">(opcional)</span><input name="nombre" maxlength="80" autocomplete="off" placeholder="Por ejemplo, Media de otoño"></label></div>
+<div data-race-step="2" hidden><h2>Tus días</h2><p class="muted">Marca los días en que puedes correr. Con 3 o 4 alcanza para la mayoría: los demás son de descanso o de gimnasio.</p>
+<div class="rc-chips rc-days" data-race-days>{days}</div>
+<fieldset><legend>¿En cuál prefieres la salida larga?</legend><div class="rc-chips" data-race-long></div></fieldset></div>
+<div data-race-step="3" hidden><h2>Tu meta</h2><p class="rc-now" data-race-now></p>
+<fieldset><legend>¿En cuánto tiempo la quieres correr?</legend><div class="rc-time"><label><input name="h" inputmode="numeric" maxlength="2" placeholder="0" autocomplete="off"><span>h</span></label>
+<label><input name="m" inputmode="numeric" maxlength="2" placeholder="00" autocomplete="off"><span>min</span></label><label><input name="s" inputmode="numeric" maxlength="2" placeholder="00" autocomplete="off"><span>s</span></label></div></fieldset>
+<div class="rc-verdict" data-race-verdict aria-live="polite"></div></div>
+<p class="form-error" role="alert" data-race-error hidden></p>
+<div class="rc-go" data-race-go></div>
+<div class="form-actions"><button type="button" data-race-back hidden>Atrás</button><button type="button" data-race-close>Cerrar</button><button type="button" class="primary" data-race-next>Siguiente</button></div>
+</form></dialog>"""

@@ -490,6 +490,9 @@ def _race(a: Analysis, d: Day, races_hint: str) -> Answer:
     left = (when - d.date).days
     verdict = "¡Es hoy!" if left == 0 else (f"Falta {left} día" if left == 1 else f"Faltan {left} días")
     plan = insights.taper(a)
+    if a.race_plan and left > 0:
+        text = "Tu plan te lleva hasta ese día, semana a semana."
+        return Answer("carrera", Q_RACE, verdict, text, f"{name} · {fmt_short(when, d.date)}", None, tab="correr")
     if left == 0:
         text = "Hoy es tu carrera: calienta bien, parte a un ritmo que puedas sostener y disfrútala."
     elif plan is not None:
@@ -511,7 +514,7 @@ def _race(a: Analysis, d: Day, races_hint: str) -> Answer:
                 "para llegar con la Frescura en positivo.")
     else:
         text = "Todavía es tiempo de construir. Deja la bajada de carga para las últimas 1 o 2 semanas."
-    return Answer("carrera", Q_RACE, verdict, text, f"{name} · {fmt_short(when, d.date)}", None)
+    return Answer("carrera", Q_RACE, verdict, text, f"{name} · {fmt_short(when, d.date)}", None, tab="correr")
 
 
 def _summary(d: Day, trend: float | None, warming_up: bool, rec: insights.Recovery | None = None) -> str:

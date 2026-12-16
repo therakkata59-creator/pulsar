@@ -298,7 +298,7 @@ def dialogs(profile: Profile | None, races: Sequence[tuple[str, str, str]],
     <button type="submit" class="primary">Agregar</button>
   </form>
   <p class="form-error" role="alert" hidden></p>
-  <div class="form-actions"><button type="button" data-close>Listo</button></div>
+  <div class="form-actions"><button type="button" class="left" data-race-open>Armar un plan de entrenamiento</button><button type="button" data-close>Listo</button></div>
 </dialog>""" + hevy_dialog(hevy_status)
 
 

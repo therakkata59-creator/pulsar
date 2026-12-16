@@ -37,7 +37,7 @@ La app está ordenada en pestañas (abajo en el teléfono, arriba en el PC). Cad
 | **Hoy** | Qué te conviene hoy, tus números con su gráfico (Fitness, Fatiga, Frescura, Fuerza, Fase), cómo te fue, tu semana y los gráficos de tu forma física. |
 | **Gimnasio** | Tu próxima sesión, el mapa de tus músculos y tus series, con Hevy. Sin Hevy, tus sesiones de fuerza según el reloj. |
 | **Recuperación** | VFC, pulso en reposo, sueño, respiración y temperatura de la piel (si tu reloj las mide), el sueño que te falta, qué tan regulares son tus horarios y si algo cambió en tu cuerpo. |
-| **Correr** (o **Cardio**, si casi no corres) | Tu semana, la intensidad y cómo vas al correr. |
+| **Correr** (o **Cardio**, si casi no corres) | Tu plan para una carrera, tu semana, la intensidad y cómo vas al correr. |
 | **Más** | La comparación con Garmin, cómo se calcula todo, los datos en tablas y el tema claro u oscuro. |
 
 En **Hoy** hay una sola respuesta arriba: qué te conviene hacer hoy. Si ya entrenaste, arriba va cómo te fue y después, qué viene mañana.
@@ -55,6 +55,13 @@ de fuerza o más; 4 salidas a correr o más):
 - **Al correr**, **Puedes correr** y **Tu carrera.** Si corres mejor que hace unas semanas, hasta cuánto alargar una salida y cuánto falta.
 
 Otras cosas que conviene conocer:
+
+- **Tu plan de carrera** (en Correr o Cardio, y la sesión del día en Hoy). Dices la fecha, la distancia, los días que puedes correr y, si quieres, el
+  tiempo. Pulsar compara esa meta con tu historial: te dice si es razonable y propone otra si no lo es, pero puedes seguir con la tuya. El plan sube de a
+  poco desde lo que corres hoy y termina con la puesta a punto. Cada sesión se puede mandar a tu Garmin, de a una o todas: quedan en su día del
+  calendario y el reloj las recibe al sincronizar. Pulsar solo toca los entrenamientos que él creó.
+- **Cambios en tu plan.** Solo cuando hace falta: amaneciste sin recuperarte y hoy toca algo exigente, llevas días sin correr, acumulas mucha
+  carga o corres mejor o peor que lo previsto. Te explica por qué y tú decides; si la sesión ya estaba en el reloj, se actualiza la misma.
 
 - **Cómo te fue** (en Hoy). Tus últimos 12 entrenamientos: en qué mejoraste, qué corregir y la próxima vez. En el gimnasio,
   cada ejercicio contra la vez anterior en la misma rutina; corriendo, tu eficiencia, tus zonas y la distancia. El detalle
@@ -333,6 +340,9 @@ Código en `src/pulsar/`:
 | `cli.py`, `config.py`, `formats.py` | Comandos, rutas y formato de números y fechas. |
 | `nube.py` | Lo que corre en GitHub Actions: actualizar, agregar cuentas, carreras y el almacén cifrado. |
 | `nube_instalar.py`, `nube_web.py`, `web/nube/` | El instalador `pulsar nube` y la página del iPhone (que también instala Pulsar en el GitHub de otras personas; `sello.js` cifra la llave para los secretos de GitHub). |
+| `carrera.py`, `ajustes.py` | Tu plan de carrera: tu forma, la meta razonable, las sesiones y cuándo conviene cambiarlas. |
+| `reloj.py`, `entrenador.py` | Mandar las sesiones a Garmin y atender lo que pide la página sobre el plan. |
+| `carrera_vista.py`, `web/carrera.js` | Cómo se ve el plan y el formulario que opina de tu meta. |
 | `avisos.py`, `web/nube/sw.js` | Los avisos en el teléfono: qué avisar, a qué hora, cifrarlos y mostrarlos. |
 | `github.py`, `cifrado.py` | Conexión con GitHub y cifrado. |
 

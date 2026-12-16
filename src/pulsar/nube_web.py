@@ -145,7 +145,7 @@ def site_files(*, owner: str, repo: str, public_key: str, site_repo: str = "puls
         "dashboard.css": dashboard.STYLESHEET.encode("utf-8"),
         "app.css": (WEB / "app.css").read_bytes(),
         "nube.css": (NUBE / "nube.css").read_bytes(),
-        "graficos.js": (WEB / "graficos.js").read_bytes(),
+        "graficos.js": dashboard.CHARTS_JS.encode("utf-8"),
         "sello.js": (NUBE / "sello.js").read_bytes(),
         "nube.js": (NUBE / "nube.js").read_bytes(),
         "plotly.min.js": get_plotlyjs().encode("utf-8"),

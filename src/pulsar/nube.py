@@ -45,7 +45,7 @@ from garminconnect import (
 )
 from plotly.utils import PlotlyJSONEncoder
 
-from . import analysis, avisos, cifrado, dashboard, db, garmin, hevy, iguales, plan_semanal, rutinas, sugerencias
+from . import analysis, avisos, carrera, cifrado, dashboard, db, entrenador, garmin, hevy, iguales, plan_semanal, rutinas, sugerencias
 from .app import APP_RACES_HINT, PHASES, import_message
 from .github import GitHub, GitHubError
 from .profiles import PLACEHOLDER_NAME, Profile, ProfileStore, masked_email, now_iso
@@ -62,9 +62,9 @@ STORE_ASSET = "pulsar.bin"
 STORE_ASSET_NEW = "pulsar-nuevo.bin"
 IMPORT_PREFIX = "importar-"
 ACTIONS = ("actualizar", "agregar", "carrera", "quitar-carrera", "renombrar", "quitar", "importar", "hevy",
-           "hevy-archivo", "hevy-rutina", "plan-semana", "iguales", "avisos")
+           "hevy-archivo", "hevy-rutina", "plan-semana", "iguales", "avisos", "plan-carrera")
 PROFILE_ACTIONS = ("carrera", "quitar-carrera", "renombrar", "quitar", "hevy", "hevy-archivo", "hevy-rutina",
-                   "plan-semana", "iguales", "avisos")
+                   "plan-semana", "iguales", "avisos", "plan-carrera")
 AUTHOR_NAME = "Matías Hernán"
 CODE_WAIT_S = 10 * 60
 CODE_TRIES = 3
@@ -785,6 +785,31 @@ def week_plan_action(cloud: Cloud, request: Request) -> Outcome:
     return Outcome("listo", plan_semanal.message(days), profile.id)
 
 
+def race_plan_action(cloud: Cloud, mailbox: Mailbox, request: Request) -> Outcome:
+    """Tu plan de carrera: crearlo, responder a un cambio, mandarlo al reloj o quitarlo."""
+    store = cloud.store
+    profile = store.get(request.profile)
+    if profile is None or not store.db_path(request.profile).exists():
+        return Outcome("error", "Ese perfil ya no existe.")
+    try:
+        data = _payload(cloud, request)
+    except cifrado.DecryptError:
+        return Outcome("error", "No se pudieron leer los datos. Cierra y vuelve a abrir Pulsar.", profile.id)
+    stage = entrenador.stage(data)
+    mailbox.post("trabajando", force=True, etapa=stage, perfil=profile.id)
+    conn = db.connect(store.db_path(profile.id))
+    try:
+        message = entrenador.act(conn, store.token_dir(profile.id), data, opener=cloud.session_opener, sleep=cloud.sleep,
+                                 progress=lambda done, total: mailbox.post("trabajando", etapa=stage, detalle=f"({done + 1} de {total})",
+                                                                           porcentaje=round(done / total * 100), perfil=profile.id))
+    except (carrera.BadGoal, entrenador.WatchError) as exc:
+        return Outcome("error", str(exc), profile.id)
+    finally:
+        conn.close()
+    cloud.say("Plan de carrera: listo")  # sin la carrera ni la meta: son tuyas
+    return Outcome("listo", message, profile.id)
+
+
 def same_action(cloud: Cloud, request: Request) -> Outcome:
     """Guarda qué ejercicios son iguales en tus gimnasios."""
     store = cloud.store
@@ -1029,6 +1054,8 @@ def run(cloud: Cloud, request: Request) -> int:
             outcome = hevy_routine_action(cloud, mailbox, request)
         elif request.action == "iguales":
             outcome = same_action(cloud, request)
+        elif request.action == "plan-carrera":
+            outcome = race_plan_action(cloud, mailbox, request)
         elif request.action == "plan-semana":
             outcome = week_plan_action(cloud, request)
         elif request.action == "avisos":

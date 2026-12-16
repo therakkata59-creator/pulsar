@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from statistics import median
+from typing import Any
 
 from . import db, efficiency, gym, load, parsers, states
 
@@ -18,6 +19,7 @@ HEVY_ONLY = "hevy"  # método de la carga: esfuerzo anotado en Hevy
 TYPICAL = "esfuerzo_tipico"  # sesión de fuerza del reloj sin Hevy: tu esfuerzo típico en Hevy
 SAME_KEY = "ejercicios_iguales"  # qué ejercicios son iguales en tus gimnasios, en la tabla meta (iguales.py)
 PLAN_KEY = "plan_semana"  # tu semana de gimnasio, en la tabla meta (plan_semanal.py)
+RACE_PLAN_KEY = "plan_carrera"  # tu plan para una carrera, en la tabla meta (carrera.py)
 
 
 @dataclass(frozen=True)
@@ -126,6 +128,8 @@ class Analysis:
     gym: tuple[gym.GymWorkout, ...] = ()  # lo registrado en Hevy (vacío si no usa Hevy)
     same_gear: dict[str, dict[str, list[str]]] = field(default_factory=dict)  # ejercicio -> tu respuesta (iguales.py)
     week_plan: dict[int, str] = field(default_factory=dict)  # día (0 = lunes) -> la rutina que planificaste
+    race_plan: dict[str, Any] | None = None  # tu plan para una carrera, tal como se guardó (carrera.py lo lee)
+    race_guess: dict[float, float] = field(default_factory=dict)  # km -> segundos que te predice Garmin
 
     @property
     def today(self) -> Day:
@@ -412,7 +416,32 @@ def analyze(conn: sqlite3.Connection, today: date | None = None) -> Analysis | N
         gym=tuple(workouts),
         week_plan=_week_plan(conn),
         same_gear=same_answers(conn),
+        race_plan=_race_plan(conn),
+        race_guess=_race_guess(conn),
     )
+
+
+def _race_plan(conn: sqlite3.Connection) -> dict[str, Any] | None:
+    try:
+        saved = json.loads(db.get_meta(conn, RACE_PLAN_KEY) or "null")
+        return saved if isinstance(saved, dict) and saved.get("sesiones") else None
+    except ValueError:
+        return None
+
+
+GUESS_KM = {"time5K": 5.0, "time10K": 10.0, "timeHalfMarathon": 21.0975, "timeMarathon": 42.195}
+
+
+def _race_guess(conn: sqlite3.Connection) -> dict[float, float]:
+    """Los tiempos que te predice Garmin para cada distancia, si los calcula."""
+    row = conn.execute("SELECT payload FROM raw_profile WHERE kind = 'race_predictions'").fetchone()
+    try:
+        saved = json.loads(row["payload"]) if row else {}
+    except ValueError:
+        return {}
+    saved = saved[0] if isinstance(saved, list) and saved else saved
+    return {km: float(saved[k]) for k, km in GUESS_KM.items()
+            if isinstance(saved, dict) and isinstance(saved.get(k), (int, float)) and saved[k] > 0}
 
 
 def same_answers(conn: sqlite3.Connection) -> dict[str, dict[str, list[str]]]:

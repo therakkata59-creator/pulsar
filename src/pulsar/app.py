@@ -37,7 +37,7 @@ from garminconnect import (
     GarminConnectTooManyRequestsError,
 )
 
-from . import __version__, analysis, dashboard, db, garmin, gym, hevy, iguales, lock, plan_semanal, rutinas, sugerencias, ui
+from . import __version__, analysis, carrera, dashboard, db, entrenador, garmin, gym, hevy, iguales, lock, plan_semanal, rutinas, sugerencias, ui
 from .formats import fmt_short
 from .profiles import PLACEHOLDER_NAME, Profile, ProfileStore, masked_email, now_iso
 from .sync import run_sync
@@ -55,7 +55,7 @@ APP_RACES_HINT = "las que agregues con el botón <b>Carreras</b>"
 PROFILE_PAGE = re.compile(r"^/p/([a-z0-9-]{1,40})$")
 PROFILE_API = re.compile(
     r"^/api/perfiles/([a-z0-9-]{1,40})/(sync|nombre|eliminar|carreras|carreras/borrar|hevy/llave|hevy/archivo|"
-    r"hevy/desconectar|hevy/rutina|plan-semana|iguales)$")
+    r"hevy/desconectar|hevy/rutina|plan-semana|iguales|plan-carrera)$")
 CSP = (
     "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
     f"img-src 'self' data: {gym.IMAGE_CSP}; connect-src 'self'; object-src 'none'; base-uri 'none'; "
@@ -526,6 +526,18 @@ class App:
 
         return self._with_db(profile_id, work)
 
+    def race_plan(self, profile_id: str, data: Any) -> dict[str, Any]:
+        """Tu plan de carrera: crearlo, responder a un cambio, mandarlo al reloj o quitarlo."""
+        token_dir = self.store.token_dir(profile_id)
+
+        def work(conn: Any) -> dict[str, Any]:
+            try:
+                return {"status": "ok", "message": entrenador.act(conn, token_dir, data, opener=self.session_opener, sleep=self.hevy_sleep)}
+            except (carrera.BadGoal, entrenador.WatchError) as exc:
+                return {"status": "error", "message": str(exc)}
+
+        return self._with_db(profile_id, work)
+
     def save_same(self, profile_id: str, answers: Any) -> dict[str, Any]:
         """«¿Es el mismo en tus gimnasios?»: lo que respondiste de cada ejercicio."""
         def work(conn: Any) -> dict[str, Any]:
@@ -742,6 +754,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(app.hevy_send(profile_id, str(body.get("key") or ""), body.get("sumar")))
         if action == "iguales":
             return self._json(app.save_same(profile_id, body.get("respuestas")))
+        if action == "plan-carrera":
+            return self._json(app.race_plan(profile_id, body))
         if action == "plan-semana":
             return self._json(app.save_week_plan(profile_id, body.get("dias")))
         return self._json(app.remove_race(profile_id, str(body.get("date") or "")))
