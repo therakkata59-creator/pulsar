@@ -241,6 +241,14 @@ def _strength_card(a: Analysis, x: coach.Answer, tabs: dict[str, str]) -> str:
                  sub=f"{weeks[-1]} en los últimos 7 días") if drawing else ""
 
 
+def _sync_note(a: Analysis) -> str:
+    """Pulsar solo ve lo que el reloj ya mandó a Garmin Connect: si falta la noche, se dice cómo traerla."""
+    if not insights.sleep_pending(a):
+        return ""
+    return ("<aside class='sync-note' data-sync-note><b>Falta tu sueño de anoche</b><p>Abre Garmin Connect, espera a que tu reloj se sincronice y después toca "
+            "actualizar aquí. Si dormiste sin el reloj, no tienes que hacer nada.</p></aside>")
+
+
 def _freshness_story(a: Analysis) -> str:
     """Qué movió tu Frescura desde anoche, paso a paso, hasta el número de hoy."""
     parts = descanso.story(a)
@@ -2041,7 +2049,7 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
     done = entreno.reviews(a)
     training = _training_card(done, a.today.date, gym.pictures(a.gym))
     fresh = done[0] if done and done[0].day == a.today.date else None  # hoy ya entrenaste: lo primero es saber cómo te fue
-    head = f"""{training if fresh else ''}
+    head = f"""{_sync_note(a) if in_app else ''}{training if fresh else ''}
 {_today_panel(reading, tabs, a=a, gym_plan=session, done=fresh, race=race, in_app=in_app)}
 {'' if fresh else training}
 {_week_card(a)}

@@ -227,6 +227,21 @@ def recovery(a: Analysis) -> Recovery | None:
     )
 
 
+SYNC_NIGHTS, SYNC_AFTER_H, SYNC_UNTIL_H = 3, 1.0, 15.0
+
+
+def sleep_pending(a: Analysis) -> bool:
+    """Ya deberías haber despertado y el sueño de anoche no llega: casi siempre, el reloj aún no se sincroniza con Garmin Connect. No cuenta
+    si no sueles dormir con el reloj (menos de 3 de las últimas 7 noches), ni desde las 15 h: ahí lo más probable es que no lo usaste."""
+    if a.elapsed is None:
+        return False
+    nights = [a.wellness.get((a.today.date - timedelta(days=k)).isoformat()) for k in range(15)]
+    if (nights[0] and nights[0].sleep_h) or sum(1 for w in nights[1:8] if w and w.sleep_h) < SYNC_NIGHTS:
+        return False
+    wakes = [w.wake_h for w in nights[1:] if w and w.wake_h is not None]
+    return (median(wakes) if wakes else 8.0) + SYNC_AFTER_H <= a.elapsed * 24 < SYNC_UNTIL_H
+
+
 # ------------------------------------------------------------ sueño que te falta
 SLEEP_WEEK, SLEEP_MONTH = 7, 28
 SLEEP_MIN_NIGHTS = 4  # noches con datos, de las últimas 7, para poder hablar de tu semana
