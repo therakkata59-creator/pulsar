@@ -491,8 +491,8 @@ def _night_chart(a: Analysis, xs: list[str], key: str, *, title: str, sub: str, 
 def _respiration(a: Analysis, xs: list[str]) -> Chart | None:
     return _night_chart(
         a, xs, "breath", title="Respiración de noche", sub="Veces por minuto, dormido. La franja es lo normal en ti",
-        info="Cuántas veces respiras por minuto mientras duermes. En adultos sanos suele ir de 12 a 19 (Natarajan y cols., "
-             "2021). Casi no cambia de una noche a otra, así que un aumento se nota: suele subir cuando te estás enfermando, "
+        info="Cuántas veces respiras por minuto mientras duermes. En adultos sanos suele ir de 12 a 19. "
+             "Casi no cambia de una noche a otra, así que un aumento se nota: suele subir cuando te estás enfermando, "
              "con fiebre o en altura. Más baja no es mejor ni peor: lo que importa es si se aleja de lo tuyo.",
         color="@ctl", unit=" por min")
 
@@ -558,9 +558,7 @@ def _volume(a: Analysis, weeks: dict[str, list[Any]]) -> Chart | None:
     return Chart(
         "c-volume", "Kilómetros por semana", "Corriendo, de lunes a domingo; el punto es tu salida más larga",
         "Cada barra suma los kilómetros que corriste esa semana y el punto naranjo marca tu salida más larga. "
-        "Para progresar sin lesionarte importa sobre todo esa salida: en un estudio con más de 5.000 corredores, "
-        "correr de una vez más de un 10% por sobre tu salida más larga del último mes se asoció a más lesiones, "
-        "mientras que el cambio del total de la semana no mostró esa relación.",
+        "Para progresar sin lesionarte importa sobre todo esa salida: conviene no pasar en más de un 10% la más larga del último mes.",
         data, layout, [item("Semana", "w.km", "@ctl", u=" km", mark="bar", trace=0),
                        item("Más larga", "w.long", "@atl", u=" km", mark="dot", trace=1)],
     )

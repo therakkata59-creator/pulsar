@@ -12,14 +12,20 @@ que has hecho en esa rutina, no solo la última vez:
   (Epley, con las repeticiones en reserva de la escala RPE de Helms y cols., 2016), su tendencia, tus
   estancamientos y tu mejor serie;
 * las semanas sin hacerlo y lo que hiciste del mismo ejercicio en tus otras rutinas (otros gimnasios);
-* las series duras por semana de cada músculo y cómo amaneciste hoy según tu reloj.
+* las series duras por semana de cada músculo (cuántas lleva hoy cada ejercicio lo decide dosis.py) y cómo amaneciste hoy
+  según tu reloj.
 
 La regla de base es la doble progresión, la misma de Hevy: con el mismo peso sumas repeticiones hasta llegar al
 tope de tu rango en todas las series; entonces subes el peso (de 2 a 10%, ACSM 2009) y vuelves a la parte baja. La meta
 es una sola y va igual en la página y en Hevy: ese tope en todas las series. Si en alguna quedaste lejos la última vez,
 esa serie muestra un rango («9–12»): al menos una más que esa vez, con la meta a la vista.
 Las series terminan a 1–2 repeticiones del fallo (RPE 8–9): acercarse al fallo hace crecer más (Robinson y
-cols., 2024), pero llegar a él no suma más que quedarse a 1–2 (Refalo y cols., 2024).
+cols., 2024), pero llegar a él no suma más que quedarse a 1–2 (Refalo y cols., 2024). Por eso la última serie puede llegar al
+fallo solo en los ejercicios de una articulación (Helms y cols., 2015), y si en uno grande la última vez llegaste, hoy basta
+con repetir esas repeticiones sin llegar.
+
+Nada de esto se explica en la tarjeta: ahí van el peso, las series, las repeticiones, el esfuerzo y el descanso. El porqué
+está en «Cómo se calcula».
 """
 
 from __future__ import annotations
@@ -28,11 +34,11 @@ import math
 import re
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from statistics import median
 
-from . import gym
+from . import dosis, gym
 from .formats import fmt, join_words
 
 TARGET_RIR = 2.0  # repeticiones en reserva con las que se calculan los pesos: RPE 8
@@ -51,6 +57,7 @@ ROUTINE_DAYS = 180  # rutinas hechas en los últimos 6 meses
 MAX_ROUTINES = 16
 MAX_SETS = 5
 VOLUME_HIGH = 20.0  # series duras por semana y músculo (Hevy; Pelland y cols., 2026); la meta, en gym.target
+GROWTH_REPS = 6  # en los de una articulación, con menos repeticiones cada serie hace crecer menos (Baz-Valle y cols., 2021)
 REPS_CAP = 30  # con más repeticiones ya no se estima bien el 1RM (y para crecer no hace falta)
 STEP = {"barbell": 2.5, "smith": 2.5, "dumbbell": 2.0, "kettlebell": 4.0, "machine": 5.0, "cable": 5.0,
         "plate": 5.0, "assisted": 5.0}
@@ -73,8 +80,6 @@ _EQUIPMENT_RULES = tuple((kind, re.compile(r"\b(?:" + "|".join(re.escape(w) for 
 HEVY_EQUIPMENT = {"barbell": "barbell", "dumbbell": "dumbbell", "kettlebell": "kettlebell", "machine": "machine",
                   "plate": "plate", "resistance_band": "band", "none": "none", "suspension": "none"}
 ASSISTED = re.compile(r"\b(?:assist|asistid)")
-HEAVY_MUSCLES = frozenset({"quadriceps", "hamstrings", "glutes", "lower_back", "chest", "upper_back", "lats",
-                           "shoulders", "full_body"})
 
 TAGS = {  # acción -> (etiqueta, sentido)
     "sube": ("▲ Sube", "up"), "repite": ("= Mismo peso", "same"), "aguanta": ("= Hoy no subas", "same"),
@@ -503,6 +508,10 @@ class Advice:
     shared: str = ""  # los gimnasios que comparten historial: «Centro y Norte»
     rest: int = 0  # segundos de descanso entre series (0: no aplica)
     series: tuple[SetPlan, ...] = ()  # lo mismo que ``plan``, serie por serie
+    muscle: str = ""  # su músculo principal en Hevy
+    also: tuple[str, ...] = ()  # los secundarios
+    free: bool = False  # se le pueden sumar series (dosis.py)
+    stuck: bool = False  # estancado y sin otra cosa que ajustar
 
     @property
     def tag(self) -> str:
@@ -522,16 +531,23 @@ class RoutinePlan:
     every: float | None  # cada cuántos días la sueles hacer
     minutes: float | None  # cuánto suele durar
     exercises: tuple[Advice, ...]
-    muscles: tuple[tuple[str, float, float], ...]  # (grupo, series duras en la rutina, series por semana)
+    muscles: tuple[tuple[str, float, float], ...]  # (grupo, series que lleva esta sesión, series por semana)
+    load: tuple[tuple[str, float], ...] = ()  # lo mismo por músculo de Hevy: (dorsales, 8)
 
 
 @dataclass
-class _Context:
+class Context:
     today: date
     history: History
     usual_rpe: float
     weekly: dict[str, float]
+    often: dict[str, float]  # grupo -> días por semana
     ready: Readiness | None
+
+
+def context(workouts: Sequence[gym.GymWorkout], today: date, ready: Readiness | None = None, same: Same | None = None) -> Context:
+    return Context(today, history(workouts, same), gym.typical_rpe(workouts), gym.weekly_group_sets(workouts, today),
+                    gym.often(workouts, today), ready)
 
 
 def _kind(sets: Sequence[gym.GymSet], name: str) -> str | None:
@@ -558,14 +574,17 @@ def _reps_text(targets: Sequence[tuple[int, int]]) -> str:
     return ", ".join(str(low) if low == high else f"{low}–{high}" for low, high in targets)
 
 
-def _goals(reps: Sequence[int], reserves: Sequence[float], top: int, *, keep: bool = False) -> list[tuple[int, int]]:
+def _goals(reps: Sequence[int], reserves: Sequence[float], top: int, *, keep: bool = False,
+           spare: bool = False) -> list[tuple[int, int]]:
     """La meta de cada serie: ``top`` en todas. Si a una todavía no le alcanza (ni con una más que la última vez ni con las
-    que te quedaban en reserva), va como rango: desde una más que esa vez hasta la meta. ``keep``: no bajar de lo que hiciste."""
+    que te quedaban en reserva), va como rango: desde una más que esa vez hasta la meta. ``keep``: no bajar de lo que hiciste.
+    ``spare``: en las series que llegaron al fallo basta con repetir lo de esa vez, para no tener que volver a él."""
     out = []
     for r, left in zip(reps, reserves):
         goal = max(top, r) if keep else top
-        reach = r + max(left + 0.5, 1.0)  # una más que la última vez, o las que ya te quedaban en reserva
-        out.append((goal, goal) if reach >= goal else (r + 1, goal))
+        step = 0 if spare and left < 1 else 1
+        reach = r + max(left + 0.5, 1.0) * step  # una más que la última vez, o las que ya te quedaban en reserva
+        out.append((goal, goal) if reach >= goal else (r + step, goal))
     return out
 
 
@@ -589,13 +608,11 @@ def _plan_text(kind: str, weight: float | None, targets: Sequence[tuple[int, int
     return text + (" + drop set" if dropset else "")
 
 
-def _volume(group: str, weekly: float) -> str:
-    """«tu pecho lleva 7 series duras por semana», «tus isquiotibiales llevan 1 serie dura por semana»."""
+def week_text(group: str, weekly: float) -> str:
+    """«tu pecho va en 7 de 10 por semana»."""
     label = gym.GROUP_LABELS.get(group, "ese músculo").lower()
     many = group in gym.PLURAL
-    sets = round(weekly)
-    return (f"{'tus' if many else 'tu'} {label} {'llevan' if many else 'lleva'} {sets} "
-            f"{'serie dura' if sets == 1 else 'series duras'} por semana")
+    return f"{'tus' if many else 'tu'} {label} {'van' if many else 'va'} en {round(weekly)} de {gym.target(group)} por semana"
 
 
 def _weeks(days: int) -> str:
@@ -606,28 +623,35 @@ def _pct(value: float) -> str:
     return fmt(abs(value), 0) + "%"
 
 
+def compound(name: str, muscle: str) -> bool:
+    """¿Mueve varias articulaciones? (una sentadilla sí; una extensión de pierna no)."""
+    return bool(gym.guess_secondary(name, muscle))
+
+
 def rest(name: str, muscle: str, reps: Sequence[tuple[int, int]]) -> int:
     """Cuántos segundos descansar entre series de un ejercicio.
 
     3 minutos dieron más músculo y fuerza que 1 (Schoenfeld y cols., 2016) y con pesos altos de 3 a 5 permiten más
-    repeticiones por serie (de Salles y cols., 2009; Rahimi, 2005). En los de una articulación alcanza con algo menos
-    (Helms y cols., 2015: de 1 a 3)."""
-    if not gym.guess_secondary(name, muscle):
+    repeticiones por serie (de Salles y cols., 2009; Rahimi, 2005). En los de una articulación alcanza con 1 a 2 (ACSM)."""
+    if not compound(name, muscle):
         return 120
     return 240 if reps and max(high for _, high in reps) <= 6 else 180
 
 
-def _effort(action: str, equip: str, group_muscle: str) -> str:
+def _effort(action: str, multi: bool) -> str:
     if action == "retoma":
         return "RPE 7–8 · sin apurarte"
     if action == "aguanta":
         return "RPE 8 · sin forzar"
-    if equip in ("barbell", "smith") and group_muscle in HEAVY_MUSCLES:
+    if multi:
         return "RPE 8–9 · sin llegar al fallo"
     return "RPE 8–9 · la última puede ir al fallo"
 
 
-def _advise(ex: str, routine: str, ctx: _Context, *, first_of_group: bool, skipped: bool) -> Advice | None:
+def _advise(ex: str, routine: str, ctx: Context, *, skipped: bool = False, change: int = 0, told: bool = False,
+            sets: int | None = None) -> Advice | None:
+    """``change``: las series que se le suman o se le quitan (dosis.py); ``told``: otro ejercicio ya dijo cómo va ese músculo.
+    ``sets``: cuántas exactamente, si el ejercicio no es de esa rutina."""
     hist = ctx.history.sessions(ex, routine)
     shared = ctx.history.shared(ex, routine)
     name = ctx.history.names[ex]
@@ -639,8 +663,9 @@ def _advise(ex: str, routine: str, ctx: _Context, *, first_of_group: bool, skipp
     muscle = Counter(s.muscle for s in recent).most_common(1)[0][0]
     group = gym.group_of(muscle)
     equip = equipment(name, next((s.equipment for s in recent if s.equipment), None))
+    multi = compound(name, muscle)
     away = (ctx.today - max(x.day for per in ctx.history.exercises[ex].values() for x in per)).days
-    weekly, goal = ctx.weekly.get(group, 0.0), gym.target(group)
+    weekly = ctx.weekly.get(group, 0.0)
     ready = ctx.ready.level if ctx.ready else "bien"
     notes: list[str] = []
     counts = [len(_main_reps(x, kind)) for x in hist[-4:]] if kind != "tiempo" else []
@@ -650,12 +675,15 @@ def _advise(ex: str, routine: str, ctx: _Context, *, first_of_group: bool, skipp
     points = [(x.day, b) for x in hist if x.day >= ctx.today - WINDOW and (b := session_best(x.sets, usual))]
     all_points = [(x.day, b) for x in hist if (b := session_best(x.sets, usual))]
     low, high, learned = rep_range(hist, kind)
+    if not multi and low < GROWTH_REPS and kind in ("peso", "asistido"):
+        low, high = GROWTH_REPS, max(high, GROWTH_REPS + 4)
     status = stall(points) if kind == "peso" else None
     if status and status[0] == "estancado" and (trend(points) or 0.0) >= STRENGTH_STEP:
         status = None  # sin marca nueva en las últimas sesiones, pero en 4 semanas vas subiendo: eso no es estancarse
     weight: float | None = None
     extras: list[tuple[float, int]] = []
     climbing = False  # va bajo su rango, pero con más repeticiones que la vez anterior
+    stuck = False  # estancado y sin otra cosa que ajustar: conviene una serie más, si cabe
     changed = False  # la última vez cambiaste el peso: tu 1RM estimado todavía no dice si te estancaste
 
     if kind in ("peso", "asistido"):
@@ -681,7 +709,7 @@ def _advise(ex: str, routine: str, ctx: _Context, *, first_of_group: bool, skipp
         just_changed = changed = w0 is not None and abs(w0 - w) >= 0.01
         all_top = bool(reps) and all(r >= high for r in reps)
         easy = logged and bool(reps) and median(reserves) >= 3.5 and min(reps) >= low
-        targets = _goals(reps, reserves, high)
+        targets = _goals(reps, reserves, high, spare=multi)
         n = len(reps)
         series = "la serie" if n == 1 else f"las {n} series"
 
@@ -719,10 +747,9 @@ def _advise(ex: str, routine: str, ctx: _Context, *, first_of_group: bool, skipp
                 if big and expected is not None and expected < low - 1 and min(reps) < high + EXTRA_REPS:
                     weight = w
                     action = "repite"
-                    targets = _goals(reps, reserves, high + EXTRA_REPS)
+                    targets = _goals(reps, reserves, high + EXTRA_REPS, spare=multi)
                     why = (f"El salto a {gym.kg(w + grid)} kg es grande (+{_pct(grid / w * 100)}): sigue con "
-                           f"{gym.kg(w)} kg y suma repeticiones hasta {high + EXTRA_REPS} antes de subir. Sumar "
-                           "repeticiones hace crecer igual que sumar peso.")
+                           f"{gym.kg(w)} kg y suma repeticiones hasta {high + EXTRA_REPS} antes de subir.")
                 else:
                     action = "sube"
                     targets = [(low, high)] * n
@@ -749,7 +776,7 @@ def _advise(ex: str, routine: str, ctx: _Context, *, first_of_group: bool, skipp
             weight = w
             action = "repite"
             if below:  # todavía bajo tu rango: primero se trata de llegar a la parte baja
-                targets = _goals(reps, reserves, low, keep=True)
+                targets = _goals(reps, reserves, low, keep=True, spare=multi)
             if below and just_changed:
                 why = f"Recién {'bajaste la ayuda' if assisted else 'subiste'} a {gym.kg(w)} kg: repítelo hasta " \
                       f"llegar a {low} o más en todas las series."
@@ -763,7 +790,7 @@ def _advise(ex: str, routine: str, ctx: _Context, *, first_of_group: bool, skipp
                 done = join_words([str(r) for r in reps])
                 far = any(a != b for a, b in targets)
                 why = (f"Meta: {high} en {'todas las series' if n > 1 else 'la serie'}. La última vez hiciste {done}. "
-                       + (f"Si en alguna no llegas, haz al menos 1 más que esa vez. " if far else "")
+                       + ("Si en alguna no llegas, haz al menos el número menor. " if far else "")
                        + f"Cuando lo logres, {'baja la ayuda' if assisted else f'sube a {gym.kg(harder(jump))} kg'}.")
 
         # lo que hiciste del mismo ejercicio en otros gimnasios desde la última vez aquí
@@ -850,29 +877,36 @@ def _advise(ex: str, routine: str, ctx: _Context, *, first_of_group: bool, skipp
     if len(targets) < usual_sets:  # la última vez hiciste menos series de las que sueles
         targets = [*targets, *[targets[-1]] * (usual_sets - len(targets))]
 
-    # el volumen semanal de ese músculo
+    # cuántas series: las de la última vez, más o menos lo que pide la semana de ese músculo (dosis.py)
+    free = kind != "tiempo" and not skipped and action not in ("retoma", "baja", "mas_ayuda", "aguanta") and len(targets) <= usual_sets
+    if sets is not None and targets:
+        targets = [*targets[:sets], *[targets[-1]] * (sets - len(targets))]
+        extras, dropset = [], False
+    if change < 0:
+        targets = targets[:change]
+        notes.append(f"Una serie menos: en esta sesión ya hay de sobra para {gym.muscle_label(muscle)}.")
+    elif change > 0:
+        targets = [*targets, *[targets[-1]] * change]
     if kind != "tiempo" and action not in ("retoma", "baja", "mas_ayuda", "aguanta"):
+        more = "Dos series más" if change > 1 else "Una serie más"
         if status and status[0] == "estancado" and kind == "peso" and action == "repite" and not (changed or climbing):
             recent_rpe = [s.rpe for x in hist[-STALL:] for s in x.sets if s.rpe is not None]
-            if weekly < goal - 0.5 and len(targets) < MAX_SETS and len(targets) <= usual_sets:
-                targets = [*targets, targets[-1]]
-                notes.append(f"Llevas {STALL} sesiones sin mejorar: suma 1 serie, porque {_volume(group, weekly)} y "
-                             f"desde {goal} se gana más.")
+            if change > 0:
+                notes.append(f"{more}: llevas {STALL} sesiones sin mejorar.")
             elif len(recent_rpe) >= 3 and median(recent_rpe) < 7.5:
                 notes.append(f"Llevas {STALL} sesiones sin mejorar: termina las series más cerca del fallo "
                              f"(RPE 8–9); vienes en RPE {fmt(median(recent_rpe), 1)}.")
-            elif (ready != "bien" or weekly > VOLUME_HIGH) and len(targets) > 2:
+            elif (ready != "bien" or weekly > VOLUME_HIGH) and len(targets) > 2 and not change:
                 targets = targets[:-1]
                 notes.append(f"Llevas {STALL} sesiones sin mejorar y vienes con mucha carga: quita 1 serie por 1 o "
                              "2 semanas.")
             else:
+                stuck = True
                 alt = "10–15" if high <= 10 else "6–10"
                 notes.append(f"Llevas {STALL} sesiones sin mejorar: prueba unas semanas con otro rango ({alt}) o "
                              "con una variante del ejercicio.")
-        elif first_of_group and weekly < goal - 0.5 and ready != "baja" and len(targets) < MAX_SETS \
-                and len(targets) <= usual_sets and group != "otros":
-            targets = [*targets, targets[-1]]
-            notes.append(f"Una serie más: {_volume(group, weekly)} y desde {goal} se gana más.")
+        elif change > 0:
+            notes.append(f"{more}." if told else f"{more}: {week_text(group, weekly)}.")
 
     if kind == "tiempo":
         plan = _clock_targets(clocks[:len(targets)])
@@ -893,9 +927,6 @@ def _advise(ex: str, routine: str, ctx: _Context, *, first_of_group: bool, skipp
                     w = s.weight_kg or None
                     series.append(SetPlan("dropset", snap(w * ratio, w, grid, "nearest") if w and load_kg else w,
                                           (int(s.reps), int(s.reps))))
-    if not learned and kind in ("peso", "asistido") and high <= 5:
-        notes.append("Para ganar músculo, las series de 6 a 30 repeticiones rinden igual que las de 3 a 5 y desgastan "
-                     "menos tus articulaciones.")
     if skipped:
         notes.insert(0, "La última vez no lo hiciste.")
 
@@ -920,7 +951,7 @@ def _advise(ex: str, routine: str, ctx: _Context, *, first_of_group: bool, skipp
             earlier = [e for e, _, i in ranked if i < len(hist) - 1]
             best_now = where == len(hist) - 1 and bool(earlier) and best_value > max(earlier) * 1.005
     return Advice(
-        exercise=name, group=group, kind=kind, action=action, plan=plan, effort=_effort(action, equip, muscle),
+        exercise=name, group=group, kind=kind, action=action, plan=plan, effort=_effort(action, multi),
         why=why, notes=tuple(notes), last=gym.sets_text(last.sets), last_day=last.day, sessions=len(hist),
         weight=weight, sets=len(targets), reps=(low, high) if low else None, learned=learned,
         e1rm=all_points[-1][1] if kind == "peso" and all_points and all_points[-1][0] == last.day else None,
@@ -930,6 +961,7 @@ def _advise(ex: str, routine: str, ctx: _Context, *, first_of_group: bool, skipp
         rest=rest(name, muscle, targets) if kind != "tiempo" and len(targets) > 1 else 0,
         series=tuple(series), last_at=ctx.history.gyms.get(last.routine, "") if last.routine != routine else "",
         shared=ctx.history.place(ex, routine) if len(shared) > 1 else "",
+        muscle=muscle, also=tuple(next((s.secondary for s in reversed(recent) if s.muscle == muscle), ())), free=free, stuck=stuck,
     )
 
 
@@ -942,13 +974,60 @@ def _exercises_of(order: Sequence[Sequence[str]]) -> list[tuple[str, bool]]:
     return [(k, False) for k in last] + [(k, True) for k in usual]
 
 
+def item(x: Advice) -> dosis.Item:
+    return dosis.Item(gym.plain(x.exercise) or x.exercise, x.muscle, x.also, len(x.series), x.free, x.stuck)
+
+
+def _first(advice: Sequence[Advice], weekly: Mapping[str, float]) -> list[Advice]:
+    """Adelanta el músculo que va muy bajo en su semana, si iba después de uno que ya llegó a su meta."""
+    found = dosis.ahead([x.group for x in advice if not x.skipped], weekly)
+    if not found:
+        return list(advice)
+    late, done = found
+    moved = [x for x in advice if x.group == late and not x.skipped]
+    moved[0] = replace(moved[0], notes=(f"Va antes: {week_text(late, weekly.get(late, 0.0))}.", *moved[0].notes))
+    keys = {x.exercise for x in moved}
+    rest_ = [x for x in advice if x.exercise not in keys]
+    at = next(i for i, x in enumerate(rest_) if x.group == done)
+    return [*rest_[:at], *moved, *rest_[at:]]
+
+
+def known(ctx: Context, routine: str) -> dict[str, str]:
+    """Los ejercicios que has hecho en ese gimnasio en los últimos 6 meses -> la rutina donde los hiciste la última vez.
+
+    Solo los de ese gimnasio: en otro no se sabe si está la máquina ni cuánto pesa. Si tienes varios gimnasios y el nombre de
+    la rutina no dice cuál, no hay cómo saberlo."""
+    h = ctx.history
+    if h.gyms and routine not in h.gyms:
+        return {}
+    found = {}
+    for ex, per in h.exercises.items():
+        there = [(x[-1].order, r) for r, x in per.items()
+                 if h.gyms.get(r) == h.gyms.get(routine) and (ctx.today - x[-1].day).days <= ROUTINE_DAYS]
+        if there:
+            found[ex] = max(there)[1]
+    return found
+
+
+def extra(ctx: Context, routine: str, ex: str, sets: int) -> Advice | None:
+    """Un ejercicio que no es de esa rutina, pero que ya haces en ese gimnasio: con el peso que te toca y esas series."""
+    source = known(ctx, routine).get(ex)
+    return _advise(ex, source, ctx, sets=sets) if source else None
+
+
+def _minutes(done: Sequence[gym.GymWorkout], advice: Sequence[Advice]) -> float:
+    """Lo que suele durar, más o menos lo que cambian las series de hoy."""
+    usual = median(sum(1 for s in w.sets if s.working) for w in done)
+    return float(median(w.minutes for w in done)) + (sum(len(x.series) for x in advice if not x.skipped) - usual) * gym.MINUTES_PER_SET
+
+
 def plans(workouts: Sequence[gym.GymWorkout], today: date, ready: Readiness | None = None, *,
           only: str | None = None, same: Same | None = None) -> list[RoutinePlan]:
     """Tu próxima sesión de cada rutina que hiciste en los últimos 6 meses, de la más reciente a la más antigua.
 
     ``only``: solo esa rutina."""
-    h = history(workouts, same)
-    ctx = _Context(today, h, gym.typical_rpe(workouts), gym.weekly_group_sets(workouts, today), ready)
+    ctx = context(workouts, today, ready, same)
+    h = ctx.history
     out = []
     for routine, done in h.workouts.items():
         if only is not None and routine != only:
@@ -956,32 +1035,29 @@ def plans(workouts: Sequence[gym.GymWorkout], today: date, ready: Readiness | No
         last_day = date.fromisoformat(done[-1].date)
         if (today - last_day).days > ROUTINE_DAYS or not h.order[routine]:
             continue
-        advice = []
-        seen: set[str] = set()
-        for ex, skipped in _exercises_of(h.order[routine]):
-            first = gym.group_of(Counter(s.muscle for x in h.exercises[ex][routine][-3:]
-                                         for s in x.sets).most_common(1)[0][0]) not in seen
-            item = _advise(ex, routine, ctx, first_of_group=first, skipped=skipped)
-            if item:
-                advice.append(item)
-                seen.add(item.group)
-        if not advice:
+        found = [(ex, skipped, x) for ex, skipped in _exercises_of(h.order[routine])
+                 if (x := _advise(ex, routine, ctx, skipped=skipped))]
+        if not found:
             continue
+        change = dosis.changes([item(x) for _, _, x in found], ctx.weekly, ctx.often, rested=not (ready and ready.level == "baja"))
+        advice: list[Advice] = []
+        raised: set[str] = set()
+        for ex, skipped, x in found:
+            if n := change.get(item(x).key, 0):
+                x = _advise(ex, routine, ctx, skipped=skipped, change=n, told=x.group in raised) or x
+                raised.update([x.group] if n > 0 else [])
+            advice.append(x)
+        advice = _first(advice, ctx.weekly)
         days = sorted({date.fromisoformat(w.date) for w in done if (today - date.fromisoformat(w.date)).days
                        <= ROUTINE_DAYS})
         gaps = [(b - a).days for a, b in zip(days, days[1:])]
-        trained: dict[str, float] = defaultdict(float)
-        for s in done[-1].sets:
-            if s.hard:
-                main = gym.group_of(s.muscle)
-                trained[main] += 1.0
-                for other in {gym.group_of(m) for m in s.secondary if m != "cardio"} - {main}:
-                    trained[other] += 0.5
+        trained, by_muscle = dosis.totals([item(x) for x in advice if not x.skipped])
         muscles = tuple(sorted(((g, v, ctx.weekly.get(g, 0.0)) for g, v in trained.items() if g != "otros"),
                                key=lambda m: -m[1]))
         out.append(RoutinePlan(
             key=routine, title=h.titles[routine], sessions=len(done), last=last_day,
             every=float(median(gaps)) if len(gaps) >= 2 else None,
-            minutes=float(median(w.minutes for w in done[-5:])), exercises=tuple(advice), muscles=muscles))
+            minutes=_minutes(done[-5:], advice), exercises=tuple(advice), muscles=muscles,
+            load=tuple(sorted(by_muscle.items(), key=lambda m: -m[1]))))
     out.sort(key=lambda p: p.last, reverse=True)
     return out[:MAX_ROUTINES]

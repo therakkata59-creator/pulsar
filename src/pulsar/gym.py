@@ -27,7 +27,7 @@ from __future__ import annotations
 import json
 import re
 import unicodedata
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -55,6 +55,8 @@ TARGET_SETS = 10  # series duras semanales por músculo desde las que se gana m�
 # 6 (Kassiano y cols., 2024); en tríceps, más de 20 contando enteros los presses fueron mejores que 12 a 20 (Baz-Valle y
 # cols., 2022). Aquí cada press suma ½, así que 12 es la versión prudente. En los demás no hay base para otra cifra.
 TARGETS = {"pantorrillas": 12, "triceps": 12}
+DIRECT, PARTIAL = 2, 3.0  # desde cuántas series una sesión cuenta como entrenar un músculo: directas o sumando las ½
+SESSION_MAX = 11.0  # series de un músculo en una sesión desde las que las siguientes suman muy poco (Remmert y cols., 2026)
 
 # Grupos musculares de Hevy -> cómo se muestran.
 GROUPS: tuple[tuple[str, str, frozenset[str]], ...] = (
@@ -149,8 +151,8 @@ def target(key: str) -> int:
 SECONDARY: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
     ("chest", ("press", "bench", "banca", "push up", "pushup", "flexion", "dip", "fondo"), ("triceps", "shoulders")),
     ("shoulders", ("press", "military", "militar", "ohp", "arnold"), ("triceps",)),
-    ("lats", ("pulldown", "jalon", "pull up", "pullup", "dominada", "chin up", "chinup"), ("biceps",)),
-    ("upper_back", ("row", "remo"), ("biceps", "lats")),
+    ("lats", ("pulldown", "jalon", "pull up", "pullup", "dominada", "chin up", "chinup", "row", "remo"), ("biceps",)),
+    ("upper_back", ("row", "remo", "pulldown", "jalon", "t bar"), ("biceps", "lats")),
     ("quadriceps", ("squat", "sentadilla", "leg press", "prensa", "press de pierna", "lunge", "zancada", "estocada", "split", "bulgar",
                     "step up", "subida", "hack"), ("glutes", "adductors")),
     ("hamstrings", ("deadlift", "peso muerto", "romanian", "rumano", "stiff", "rigidas", "good morning",
@@ -160,12 +162,16 @@ SECONDARY: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
 )
 _SECONDARY_RULES = tuple((muscle, re.compile(r"\b(?:" + "|".join(re.escape(k) for k in words) + r")"), extra)
                          for muscle, words, extra in SECONDARY)
+# Se llaman como un compuesto, pero mueven una sola articulación: el jalón con los brazos rectos, por ejemplo.
+_ONE_JOINT = re.compile(r"\b(?:straight arm|brazos? rectos?|brazos? estirados?|brazos? extendidos?|pullover)")
 
 
 @lru_cache(maxsize=2048)
 def guess_secondary(exercise: str, muscle: str) -> tuple[str, ...]:
     """Músculos secundarios de un ejercicio compuesto, por su nombre. Vacío en los ejercicios de aislamiento."""
     name = plain(exercise)
+    if _ONE_JOINT.search(name):
+        return ()
     for main, rule, extra in _SECONDARY_RULES:
         if main == muscle and rule.search(name):
             return extra
@@ -578,6 +584,19 @@ def group_frequency(workouts: Sequence[GymWorkout], today: date, days: int = 28)
         for s in w.sets:
             if s.working:
                 trained[group_of(s.muscle)].add(w.date)
+    return {key: len(dates) / weeks for key, dates in trained.items()}
+
+
+def often(workouts: Sequence[GymWorkout], today: date, days: int = 28) -> dict[str, float]:
+    """Cuántos días por semana trabajas de verdad cada grupo: con DIRECT series directas o PARTIAL sumando las ½."""
+    start, weeks = _weeks(workouts, today, days)
+    trained: dict[str, set[str]] = defaultdict(set)
+    for w in _between(workouts, start, today):
+        total = group_sets([w], start, today)
+        direct = Counter(group_of(s.muscle) for s in w.sets if s.hard)
+        for key, value in total.items():
+            if direct[key] >= DIRECT or value >= PARTIAL:
+                trained[key].add(w.date)
     return {key: len(dates) / weeks for key, dates in trained.items()}
 
 

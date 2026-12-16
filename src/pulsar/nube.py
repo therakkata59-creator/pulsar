@@ -45,7 +45,7 @@ from garminconnect import (
 )
 from plotly.utils import PlotlyJSONEncoder
 
-from . import analysis, avisos, cifrado, dashboard, db, garmin, hevy, iguales, plan_semanal, rutinas
+from . import analysis, avisos, cifrado, dashboard, db, garmin, hevy, iguales, plan_semanal, rutinas, sugerencias
 from .app import APP_RACES_HINT, PHASES, import_message
 from .github import GitHub, GitHubError
 from .profiles import PLACEHOLDER_NAME, Profile, ProfileStore, masked_email, now_iso
@@ -755,7 +755,7 @@ def hevy_routine_action(cloud: Cloud, mailbox: Mailbox, request: Request) -> Out
     mailbox.post("trabajando", force=True, etapa="Mandando tu rutina a Hevy", perfil=profile.id)
     conn = db.connect(store.db_path(profile.id))
     try:
-        sent = rutinas.send_from(conn, store.token_dir(profile.id), str(data.get("rutina") or ""),
+        sent = rutinas.send_from(conn, store.token_dir(profile.id), str(data.get("rutina") or ""), sugerencias.keys(data.get("sumar")),
                                  transport=cloud.hevy_transport, sleep=cloud.sleep)
     except hevy.HevyError as exc:
         return Outcome("error", str(exc), profile.id)

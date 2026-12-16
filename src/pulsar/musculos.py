@@ -34,10 +34,9 @@ from .formats import join_words
 
 # Antebrazos y aductores quedan fuera: casi siempre trabajan de paso con otros. Siguen en el mapa del cuerpo.
 MAIN = ("pecho", "espalda", "hombros", "biceps", "triceps", "cuadriceps", "isquios", "gluteos", "pantorrillas", "abdomen")
-DIRECT, PARTIAL = 2, 3.0  # desde cuántas series una sesión cuenta como entrenar ese músculo: directas o sumando las ½
+DIRECT, PARTIAL, SESSION_MAX = gym.DIRECT, gym.PARTIAL, gym.SESSION_MAX
 REST_DAYS, REST_FAILURE = 2, 3  # días hasta volver a entrenarlo; el segundo, si terminó casi todo al fallo
 MIN_FAILURE = 3  # series al fallo desde las que ese músculo descansa un día más
-SESSION_MAX = 11.0  # series de un músculo en una sesión desde las que las siguientes suman muy poco (Remmert, 2026)
 PAUSE_DAYS = 14  # sin gimnasio desde hace tanto, ningún músculo viene cansado ni hay semana que completar
 TOP = 3  # los que se nombran primero
 RAISE, TOO_MANY = 1.2, 20.0  # estancado: subir un 20% lo que ya haces (Scarpelli y cols., 2022), sin pasar de unas 20
@@ -169,7 +168,7 @@ class Dose:
             return "No sumes más", "Viene bajando: suele ser cansancio. Descansa mejor o quita algunas 1 o 2 semanas."
         if self.usual > TOO_MANY - 0.5:
             return "No sumes más", "Ya hace muchas: si no mejora, cambia de ejercicio o de rango."
-        return f"Prueba {min(more, round(TOO_MANY))}", "Está estancado: un 20% más suele servir."
+        return f"Prueba {min(more, round(TOO_MANY))}", "Está estancado: conviene probar con algunas más."
 
 
 def doses(a: Analysis) -> list[Dose]:

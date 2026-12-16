@@ -445,9 +445,8 @@ def _distance(a: Analysis, d: Day) -> Answer | None:
     last_spike = next((s for s in sorted(insights.spikes(a).values(), key=lambda s: s.date, reverse=True)
                        if s.level and (d.date - date.fromisoformat(s.date)).days <= 3), None)
     text = (f"Tu salida más larga del último mes fue de {fmt(limit.longest_km)} km "
-            f"({fmt_short(date.fromisoformat(limit.longest_date), d.date)}). Correr más de un 10% por sobre eso en una "
-            "sola salida se asoció a más lesiones en un estudio con más de 5.000 corredores. Para ir más lejos, súbelo "
-            "de a poco, semana a semana.")
+            f"({fmt_short(date.fromisoformat(limit.longest_date), d.date)}). Pasarla en más de un 10% de una sola "
+            "vez se asocia a más lesiones. Para ir más lejos, súbelo de a poco, semana a semana.")
     if last_spike:
         text = (f"Tu salida del {fmt_short(date.fromisoformat(last_spike.date), d.date)} fue un "
                 f"{fmt(last_spike.pct, 0)}% más larga que tu máximo del mes anterior: date unos días suaves para "

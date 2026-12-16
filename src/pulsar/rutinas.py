@@ -4,8 +4,11 @@
 Solo corre cuando lo pides. La rutina va en una carpeta aparte, «Pulsar», con el mismo nombre que la tuya: así
 los entrenamientos que hagas con ella quedan en la misma historia y Pulsar sigue tu progreso sin cortes. La
 próxima vez se reemplaza esa misma rutina, en vez de juntar copias. Las rutinas que hiciste tú nunca se tocan;
-si está la original, se copian de ella los descansos (si no tiene, va el que conviene), las superseries y tus notas. Las notas que escribas en la de
+si está la original, se copian de ella las superseries y tus notas. Las notas que escribas en la de
 la carpeta «Pulsar» también se conservan.
+
+El descanso es el que conviene en cada ejercicio. Si en tu rutina tenías uno más largo, se queda el tuyo; y si lo cambias en la
+carpeta «Pulsar», se respeta. Los ejercicios sugeridos que marcas en la página (sugerencias.py) van al final de las pesas.
 
 Cada ejercicio lleva el peso y las repeticiones que recomienda progresion.py, y una nota con lo que conviene tener a
 la vista al entrenar: la meta, por qué, el esfuerzo y lo que hiciste la última vez. Los calentamientos y lo que Pulsar
@@ -15,6 +18,7 @@ importado no se sabe a qué ejercicio de Hevy corresponde cada nombre.
 
 from __future__ import annotations
 
+import re
 import time
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
@@ -23,7 +27,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from . import analysis, gym, hevy, insights, progresion, senales
+from . import analysis, gym, hevy, insights, musculos, progresion, senales, sugerencias
 from .analysis import Analysis
 from .formats import fmt_date, fmt_short
 
@@ -78,12 +82,43 @@ def _notes(exercise: Mapping[str, Any]) -> list[str]:
     return [n for n in pinned if n] or ([str(exercise["notes"]).strip()] if exercise.get("notes") else [])
 
 
-def note(x: progresion.Advice, today: date) -> str:
+def note(x: progresion.Advice, today: date, rest: tuple[int, bool] | None = None) -> str:
     """Lo que conviene tener a la vista en Hevy al hacer el ejercicio, de lo más a lo menos importante."""
-    rest = f" Descansa {x.rest // 60} minutos entre series." if x.rest else ""
+    seconds, own = rest or (x.rest, False)
+    time_ = f"{seconds // 60} min {seconds % 60} s" if seconds % 60 else f"{seconds // 60} minutos"
+    rest = f" Descansa {time_} entre series{f', {OWN_REST}' if own else ''}." if seconds else ""
     lines = [f"{SIGN} · {x.plan}", x.why, *x.notes, f"Esfuerzo: {x.effort.replace(' · ', ', ')}.{rest}",
              f"Última vez ({fmt_short(x.last_day, today)}): {x.last}"]
     return "\n".join(line for line in lines if line)
+
+
+OWN_REST = "como lo pusiste tú"
+_SAID_REST = re.compile(r"Descansa (\d+) min(?:utos)?(?: (\d+) s)?")
+
+
+def _rest(x: progresion.Advice, yours: Mapping[str, Any], sent: Mapping[str, Any]) -> tuple[int, bool]:
+    """(segundos de descanso, si lo pusiste tú). Va el que conviene, salvo que en tu rutina tengas uno más largo o lo hayas
+    cambiado en la de la carpeta «Pulsar» (su nota dice cuánto se mandó la última vez). En una superserie, el tuyo."""
+    mine, now = int(yours.get("rest_seconds") or 0), int(sent.get("rest_seconds") or 0)
+    if yours.get("superset_id") is not None or sent.get("superset_id") is not None:
+        return (now or mine or x.rest), bool(now or mine)
+    notes = " ".join(n for n in _notes(sent) if n.startswith(SIGN))
+    said = _SAID_REST.search(notes)
+    told = int(said[1]) * 60 + int(said[2] or 0) if said else 0
+    if now and (OWN_REST in notes or now not in (mine, told)):
+        return now, True
+    return (mine, True) if mine > x.rest else (x.rest, False)
+
+
+def _ordered(last: Sequence[str], plan: progresion.RoutinePlan, more: Sequence[str], keep: bool) -> list[str]:
+    """Los ejercicios en el orden en que van: los de la última vez (con el músculo que se adelanta, si lo hay), los que te
+    saltaste y los que sumaste; el cardio se queda donde estaba, y lo nuevo va antes si cierra la sesión."""
+    planned = [gym.plain(x.exercise) or x.exercise for x in plan.exercises]
+    inside = [k for k in last if k in planned]
+    moved = iter(inside if keep else [k for k in planned if k in inside])
+    order = [next(moved) if k in planned else k for k in last]
+    at = max((i + 1 for i, k in enumerate(order) if k in planned), default=len(order))
+    return list(dict.fromkeys([*order[:at], *planned, *more, *order[at:]]))
 
 
 def _by_template(routine: Mapping[str, Any] | None) -> dict[str, Mapping[str, Any]]:
@@ -92,11 +127,12 @@ def _by_template(routine: Mapping[str, Any] | None) -> dict[str, Mapping[str, An
 
 def build(plan: progresion.RoutinePlan, workouts: Sequence[gym.GymWorkout], today: date,
           original: Mapping[str, Any] | None = None,
-          ours: Mapping[str, Any] | None = None) -> tuple[list[dict[str, Any]], list[str]]:
+          ours: Mapping[str, Any] | None = None,
+          more: Sequence[progresion.Advice] = ()) -> tuple[list[dict[str, Any]], list[str]]:
     """Los ejercicios de la rutina, como los pide Hevy, y los que no se pudieron incluir."""
     ids = templates(workouts)
     mine = sorted((w for w in workouts if progresion.routine_key(w.title) == plan.key), key=lambda w: w.start)
-    advice = {gym.plain(x.exercise) or x.exercise: x for x in plan.exercises}
+    advice = {gym.plain(x.exercise) or x.exercise: x for x in [*plan.exercises, *more]}
     last: dict[str, list[gym.GymSet]] = {}
     warmups: dict[str, list[gym.GymSet]] = {}
     for w in mine:
@@ -107,7 +143,8 @@ def build(plan: progresion.RoutinePlan, workouts: Sequence[gym.GymWorkout], toda
         last = done
     yours, sent = _by_template(original), _by_template(ours)
     exercises, missing = [], []
-    for key in dict.fromkeys([*last, *advice]):  # en el orden de la última vez y, al final, los que te saltaste
+    paired = any(e.get("superset_id") is not None for e in [*yours.values(), *sent.values()])  # con superseries no se mueve nada
+    for key in _ordered(list(last), plan, [gym.plain(x.exercise) or x.exercise for x in more], paired):
         x, sets = advice.get(key), last.get(key, [])
         name, template = x.exercise if x else sets[0].exercise, ids.get(key)
         if not template:
@@ -120,11 +157,12 @@ def build(plan: progresion.RoutinePlan, workouts: Sequence[gym.GymWorkout], toda
             series = [_as_done(s) for s in sets]
         own = yours.get(template) or sent.get(template) or {}
         mine_notes = [n for n in (*_notes(yours.get(template, {})), *_notes(sent.get(template, {}))) if not n.startswith(SIGN)]
-        notes = [*([note(x, today)] if x else []), *dict.fromkeys(mine_notes)]
+        rest = _rest(x, yours.get(template, {}), sent.get(template, {})) if x else (own.get("rest_seconds"), True)
+        notes = [*([note(x, today, rest)] if x else []), *dict.fromkeys(mine_notes)]
         exercises.append({
             "exercise_template_id": template, "superset_id": own.get("superset_id"),
-            # el descanso que pusiste tú manda; si no pusiste ninguno, el que conviene en ese ejercicio
-            "rest_seconds": own.get("rest_seconds") or (x.rest if x and x.rest else None), "pinned_notes": [{"content": n} for n in notes], "sets": series,
+            "rest_seconds": rest[0] or None,
+            "pinned_notes": [{"content": n} for n in notes], "sets": series,
         })
     shared = Counter(e["superset_id"] for e in exercises)
     for e in exercises:  # una superserie de un solo ejercicio no es una superserie
@@ -139,22 +177,28 @@ class Sent:
     exercises: int
     updated: bool  # ya estaba en la carpeta «Pulsar» y se reemplazó
     missing: tuple[str, ...]
+    added: tuple[str, ...] = ()  # los sugeridos que marcaste
 
     @property
     def message(self) -> str:
         what = "Se actualizó" if self.updated else "Quedó"
         text = (f"{what} «{self.title}» en Hevy, en la carpeta «{FOLDER}», con {self.exercises} "
                 f"ejercicio{'s' if self.exercises != 1 else ''}.")
+        if self.added:
+            text += f" Sumaste: {', '.join(self.added)}."
         if self.missing:
             text += f" No se pudo incluir: {', '.join(self.missing)}."
         return text
 
 
-def send(api: hevy.HevyApi, a: Analysis, key: str) -> Sent:
-    """Deja en Hevy la próxima sesión de una rutina. HevyError (con un mensaje para mostrar) si no se puede."""
-    plan = next((p for p in progresion.plans(a.gym, a.today.date, readiness(a), same=a.same_gear) if p.key == key), None)
+def send(api: hevy.HevyApi, a: Analysis, key: str, add: Sequence[str] = ()) -> Sent:
+    """Deja en Hevy la próxima sesión de una rutina, con los ejercicios sugeridos que marcaste (``add``). HevyError (con un
+    mensaje para mostrar) si no se puede."""
+    ready = readiness(a)
+    plan = next((p for p in progresion.plans(a.gym, a.today.date, ready, same=a.same_gear) if p.key == key), None)
     if plan is None:
         raise hevy.HevyError(GONE)
+    more = sugerencias.chosen(plan, progresion.context(a.gym, a.today.date, ready, a.same_gear), a, musculos.advice(a), add) if add else []
     folder = next((f.get("id") for f in api.folders()
                    if str(f.get("title") or "").strip().lower() == FOLDER.lower() and f.get("id") is not None), None)
     ours: dict[str, Any] | None = None
@@ -166,7 +210,7 @@ def send(api: hevy.HevyApi, a: Analysis, key: str) -> Sent:
             ours = ours or routine
         elif original is None or str(routine.get("updated_at") or "") > str(original.get("updated_at") or ""):
             original = routine
-    exercises, missing = build(plan, a.gym, a.today.date, original, ours)
+    exercises, missing = build(plan, a.gym, a.today.date, original, ours, more)
     if not exercises:
         raise hevy.HevyError(NOTHING)
     if folder is None:
@@ -179,10 +223,10 @@ def send(api: hevy.HevyApi, a: Analysis, key: str) -> Sent:
     updated = bool(ours and ours.get("id") and api.update_routine(str(ours["id"]), routine))
     if not updated:
         api.create_routine(routine)
-    return Sent(plan.title, len(exercises), updated, tuple(missing))
+    return Sent(plan.title, len(exercises), updated, tuple(missing), tuple(x.exercise for x in more if x.exercise not in missing))
 
 
-def send_from(conn: Any, token_dir: Path, key: str, *, transport: hevy.Transport = hevy.urllib_transport,
+def send_from(conn: Any, token_dir: Path, key: str, add: Sequence[str] = (), *, transport: hevy.Transport = hevy.urllib_transport,
               sleep: Callable[[float], None] = time.sleep) -> Sent:
     """Lo mismo, desde la base del perfil y con su llave guardada."""
     secret = hevy.read_key(token_dir)
@@ -191,4 +235,4 @@ def send_from(conn: Any, token_dir: Path, key: str, *, transport: hevy.Transport
     a = analysis.analyze(conn)
     if a is None or not a.gym:
         raise hevy.HevyError(GONE)
-    return send(hevy.HevyApi(secret, transport=transport, sleep=sleep), a, key)
+    return send(hevy.HevyApi(secret, transport=transport, sleep=sleep), a, key, add)

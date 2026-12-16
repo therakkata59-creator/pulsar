@@ -67,11 +67,12 @@ Otras cosas que conviene conocer:
 - **Regularidad de tu sueño** (en Recuperación). Qué tan parecidas son tus horas de dormirte y de despertar, de 0 a 100.
 - **Qué músculos te conviene entrenar** (en Gimnasio y en Hoy, con Hevy). Ordena tus grupos musculares según las series que
   les faltan para su meta semanal (10; 12 en pantorrillas y tríceps) y si ya descansaron (2 días, o 3 si terminaste casi todo al fallo). Si hoy ya entrenaste,
-  mira el día siguiente. Nunca te dice qué rutina hacer: cuando tú eliges una, muestra cómo calza con eso. «En qué se
-  basa» tiene los estudios.
-- **Tu plan frente a los estudios** (en Gimnasio, con Hevy). Revisa tus últimas 4 semanas en ocho puntos: series por músculo, veces
-  por semana, progresión, constancia, elección de ejercicios, orden, repeticiones y descanso. A la vista quedan como máximo los tres
-  cambios que más ayudarían; el detalle trae cada estudio. No propone rutinas.
+  mira el día siguiente. Nunca te dice qué rutina hacer: cuando tú eliges una, muestra cómo calza con eso.
+- **Tu próxima sesión** (en Gimnasio, con Hevy). Eliges la rutina y Pulsar la ajusta por dentro: peso, repeticiones, cuántas series
+  lleva cada ejercicio según lo que le falta a cada músculo en la semana, cuánto descansar y en cuáles puedes llegar al fallo. Los
+  estudios detrás de cada regla están solo en «Cómo se calcula» (en Más).
+- **¿Quieres sumarle algo?** (dentro de «Tu próxima sesión»). Como mucho dos ejercicios opcionales, de los que ya haces en ese gimnasio,
+  cuando un músculo lleva muy pocas series. Van a Hevy solo si los marcas.
 - **¿Es el mismo en tus gimnasios?** (en Gimnasio, con Hevy). El gimnasio sale del final del nombre de tus rutinas. Para cada
   ejercicio que haces en dos o más, también los de pesas libres, tú dices en cuáles es igual: ahí comparten historial, metas y
   récords. Si aparece un gimnasio nuevo, se vuelve a preguntar.
@@ -84,7 +85,8 @@ Otras cosas que conviene conocer:
 - **El mapa de tus músculos** (en Gimnasio). Cada uno se pinta según sus series duras, de los últimos 7 días o en
   promedio. Toca un músculo para ver de qué ejercicios vienen.
 - **Mandar a Hevy** (en Gimnasio, con Hevy Pro conectado). Deja «Tu próxima sesión» en Hevy con los pesos y las
-  repeticiones puestos en cada serie, en una carpeta llamada «Pulsar». Cada ejercicio lleva una nota con la meta, el esfuerzo
+  repeticiones puestos en cada serie y el descanso en cada ejercicio, en una carpeta llamada «Pulsar». Si en tu rutina descansas más, o
+  cambias el descanso en esa carpeta, se respeta el tuyo. Cada ejercicio lleva una nota con la meta, el esfuerzo
   y lo que hiciste la última vez; las notas tuyas se mantienen. Tus rutinas no se tocan, y si la mandas de nuevo se actualiza
   la misma.
 
@@ -313,7 +315,8 @@ Código en `src/pulsar/`:
 | `coach.py`, `semana.py` | El resumen de hoy y el de cada semana: qué significan tus números y qué hacer con ellos. |
 | `insights.py`, `horarios.py`, `senales.py` | Recuperación, sueño que falta, regularidad de tus horarios y el aviso de «algo cambió en tu cuerpo». |
 | `gym.py`, `progresion.py`, `cuerpo.py` | El gimnasio: series, próxima sesión y mapa de los músculos. |
-| `principios.py` | Tu plan frente a los estudios: los ocho puntos. |
+| `dosis.py` | Cuántas series lleva hoy cada ejercicio y qué músculo conviene adelantar. |
+| `sugerencias.py` | Los ejercicios opcionales que se le podrían sumar a una rutina. |
 | `iguales.py` | Qué ejercicios son iguales en tus gimnasios. |
 | `hevy.py`, `rutinas.py` | Conexión con Hevy: leer tus entrenamientos y mandar tu próxima sesión. |
 | `musculos.py` | Qué grupos musculares conviene entrenar hoy, según tus series y tu descanso. |

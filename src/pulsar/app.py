@@ -37,7 +37,7 @@ from garminconnect import (
     GarminConnectTooManyRequestsError,
 )
 
-from . import __version__, analysis, dashboard, db, garmin, gym, hevy, iguales, lock, plan_semanal, rutinas, ui
+from . import __version__, analysis, dashboard, db, garmin, gym, hevy, iguales, lock, plan_semanal, rutinas, sugerencias, ui
 from .formats import fmt_short
 from .profiles import PLACEHOLDER_NAME, Profile, ProfileStore, masked_email, now_iso
 from .sync import run_sync
@@ -503,13 +503,13 @@ class App:
 
         return self._with_db(profile_id, work)
 
-    def hevy_send(self, profile_id: str, key: str) -> dict[str, Any]:
-        """«Mandar a Hevy»: la próxima sesión de una rutina, como rutina de la carpeta «Pulsar»."""
+    def hevy_send(self, profile_id: str, key: str, add: Any = None) -> dict[str, Any]:
+        """«Mandar a Hevy»: la próxima sesión de una rutina, como rutina de la carpeta «Pulsar». ``add``: los sugeridos que marcaste."""
         token_dir = self.store.token_dir(profile_id)
 
         def work(conn: Any) -> dict[str, Any]:
             try:
-                sent = rutinas.send_from(conn, token_dir, key, transport=self.hevy_transport, sleep=self.hevy_sleep)
+                sent = rutinas.send_from(conn, token_dir, key, sugerencias.keys(add), transport=self.hevy_transport, sleep=self.hevy_sleep)
             except hevy.HevyError as exc:
                 return {"status": "error", "message": str(exc)}
             return {"status": "ok", "message": sent.message}
@@ -739,7 +739,7 @@ class Handler(BaseHTTPRequestHandler):
         if action == "hevy/desconectar":
             return self._json(app.hevy_disconnect(profile_id, bool(body.get("forget"))))
         if action == "hevy/rutina":
-            return self._json(app.hevy_send(profile_id, str(body.get("key") or "")))
+            return self._json(app.hevy_send(profile_id, str(body.get("key") or ""), body.get("sumar")))
         if action == "iguales":
             return self._json(app.save_same(profile_id, body.get("respuestas")))
         if action == "plan-semana":

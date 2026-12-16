@@ -393,7 +393,7 @@
       const button = event.currentTarget;
       showError(note, "");
       busy(button, true, "Mandando a Hevy…");
-      const result = await api(`${base}/hevy/rutina`, {key: pick?.value || ""});
+      const result = await api(`${base}/hevy/rutina`, {key: pick?.value || "", sumar: window.PulsarPlan?.added() || []});
       busy(button, false);
       note.classList.toggle("bad", !result.ok);
       showError(note, result.message || (result.ok ? "Listo" : "No se pudo."));
