@@ -474,12 +474,12 @@ DISTANCES = ((5.0, "5 km"), (10.0, "10 km"), (carrera.HALF, "Media"), (carrera.M
 
 def bring_dialog(a: Analysis, v: View | None) -> str:
     """La lista de entrenamientos de tu Garmin, por semana, para elegir los de tu carrera (carrera.js la dibuja)."""
-    rows = traer.offers(a)
-    if not rows:
+    rows, mine = traer.offers(a), v is not None and v.plan.origin == "garmin"
+    if not mine and not any(r["fecha"] >= a.today.date.isoformat() for r in rows):
         return ""
     keys = ("clave", "fecha", "nombre", "km", "s", "grupo", "hecho", "carrera")
-    chosen = [f"{s.garmin['id']}@{s.garmin['fecha']}" for s in v.plan.sessions if s.garmin and s.garmin.get("ajeno")] if v and v.plan.origin == "garmin" else []
-    chosen += [f"{n}@{d}" for n, d in v.plan.parked] if v and v.plan.origin == "garmin" else []
+    chosen = [f"{s.garmin['id']}@{s.garmin['fecha']}" for s in v.plan.sessions if s.garmin and s.garmin.get("ajeno")] if mine else []
+    chosen += [f"{n}@{d}" for n, d in v.plan.parked] if mine else []
     said = json.dumps({"lista": [{k: r[k] for k in keys} for r in rows], "hoy": a.today.date.isoformat(), "elegidos": chosen}, ensure_ascii=False, separators=(",", ":"))
     return f"""<dialog class="dlg wide race-dialog bring-dialog" data-bring-dialog data-bring='{_esc(said)}' aria-labelledby="bring-title">
 <p class="rc-step-n">Paso 1 de 3</p><h2 id="bring-title" tabindex="-1" autofocus>¿Cuáles son de tu carrera?</h2>

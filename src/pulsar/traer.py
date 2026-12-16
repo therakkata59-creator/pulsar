@@ -118,7 +118,7 @@ def key_of(item: Mapping[str, Any]) -> str:
 
 
 PREFIX = re.compile(r"^\s*S(?:em(?:ana)?)?\s*\d{1,2}\s+[A-Za-zÁÉÍÓÚáéíóú]{2,9}\s*[·:\-–|]\s*")
-RACE_WORDS = re.compile(r"\b(?:carrera|race)\b|🏁", re.I)
+RACE_WORDS = re.compile(r"\b(?:CARRERA|RACE)\b|🏁|(?i:race day|d[ií]a de (?:la )?carrera)")  # «Carrera 8 km» es como Garmin llama a cualquier salida a correr
 TIME = re.compile(r"(?<!\d)(\d{1,2}):([0-5]\d)(?::([0-5]\d))?(?!\d)")
 
 
