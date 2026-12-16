@@ -165,7 +165,7 @@ def _more(tab: str, tabs: dict[str, str], question: str) -> str:
             f"{_esc(tabs[tab])}'>Ver en {_esc(tabs[tab])}</button>")
 
 
-SEEN = ("recuperacion", "entrenamiento", "fatiga", "hoy", "fuerza", "correr")  # las que van en tarjetas con su dibujo, en orden
+SEEN = ("recuperacion", "fitness", "fatiga", "hoy", "fuerza", "entrenamiento", "correr")  # las que van en tarjetas con su dibujo, en orden
 LISTED = ("distancia", "carrera")  # las que se dicen con un dato, en renglones
 
 
@@ -236,14 +236,16 @@ def _strength_card(a: Analysis, x: coach.Answer, tabs: dict[str, str]) -> str:
 
 
 def _number_cards(a: Analysis, found: dict[str, coach.Answer], tabs: dict[str, str]) -> dict[str, str]:
-    """Tus números con su gráfico de 6 semanas: Fitness, Fatiga, Frescura, Fuerza y cómo corres. Por la respuesta que explica cada uno."""
+    """Tus números con su gráfico de 6 semanas: Fitness, Fatiga, Frescura, Fuerza, Fase y cómo corres. Por la respuesta que explica cada uno."""
     d, week = a.today, a.day(a.today.date - timedelta(days=7))
     out = {}
     if body := _body_card(a, found["recuperacion"], tabs) if "recuperacion" in found else "":
         out["recuperacion"] = body
     if drawing := vistazo.area(vistazo.recent(a, "ctl"), "@ctl", least=8):
-        out["entrenamiento"] = _card("area", "@ctl", "Fitness", fmt(d.ctl), drawing, inside=_told(found["entrenamiento"], tabs), help_text="tu base de 6 semanas",
-                                     sub=_moved(d.ctl, week.ctl if week else None, good_when_up=True))
+        out["fitness"] = _card(
+            "area", "@ctl", "Fitness", fmt(d.ctl), drawing, help_text="tu base de 6 semanas", sub=_moved(d.ctl, week.ctl if week else None, good_when_up=True),
+            inside="<p>Es tu forma física: lo que has entrenado en las últimas 6 semanas. Se construye de a poco y también se pierde de a poco, así que unos "
+                   "días de descanso la bajan apenas. Hacia dónde va lo dice «Fase».</p>")
     if drawing := vistazo.area(vistazo.recent(a, "atl"), "@atl", least=8):
         tired = d.atl > d.ctl
         out["fatiga"] = _card(
@@ -255,11 +257,15 @@ def _number_cards(a: Analysis, found: dict[str, coach.Answer], tabs: dict[str, s
                            sub=_chip(d.fatigue, states.FATIGUE_STATES))
     if "fuerza" in found and (card := _strength_card(a, found["fuerza"], tabs)):
         out["fuerza"] = card
+    if d.ramp is not None and d.phase is not None and (
+            drawing := vistazo.sides(vistazo.recent(a, "ramp"), "subiendo", "bajando", least=5, name="fase", unit="%")):
+        out["entrenamiento"] = _card("lados", "@ctl", "Fase", f"{fmt(d.ramp, 1, signed=True)}%", drawing, inside=_told(found["entrenamiento"], tabs),
+                                     help_text="tu Fitness en 7 días", sub=_chip(d.phase, states.PHASES))
     if "correr" in found and coach.stale_runs(a) is None and d.level is not None and d.trend is not None and (
             drawing := vistazo.sides(vistazo.recent(a, "trend"), "mejor que antes", "peor que antes", least=0.25, name="correr", digits=1)):
         before = a.day(d.date - timedelta(days=vistazo.DAYS))
-        out["correr"] = _card("lados", "@aerobic", "Al correr", f"{fmt(d.level, 2)} <em>m por latido</em>", drawing, inside=_told(found["correr"], tabs),
-                              help_text="cuánto avanzas con cada latido",
+        out["correr"] = _card("lados", "@aerobic", "Al correr", f"{fmt(d.level, 2)} <em>m</em>", drawing, inside=_told(found["correr"], tabs),
+                              help_text="avance por latido",
                               sub=f"{fmt((d.level / before.level - 1) * 100, 1, signed=True)}% en 6 semanas" if before and before.level else "")
     return out
 

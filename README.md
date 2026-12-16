@@ -34,7 +34,7 @@ La app está ordenada en pestañas (abajo en el teléfono, arriba en el PC). Cad
 
 | Pestaña | Qué tiene |
 |---|---|
-| **Hoy** | Qué te conviene hoy, tus números con su gráfico (Fitness, Fatiga, Frescura, Fuerza), cómo te fue, tu semana y los gráficos de tu forma física. |
+| **Hoy** | Qué te conviene hoy, tus números con su gráfico (Fitness, Fatiga, Frescura, Fuerza, Fase), cómo te fue, tu semana y los gráficos de tu forma física. |
 | **Gimnasio** | Tu próxima sesión, el mapa de tus músculos y tus series, con Hevy. Sin Hevy, tus sesiones de fuerza según el reloj. |
 | **Recuperación** | VFC, pulso en reposo, sueño, respiración y temperatura de la piel (si tu reloj las mide), el sueño que te falta, qué tan regulares son tus horarios y si algo cambió en tu cuerpo. |
 | **Correr** (o **Cardio**, si casi no corres) | Tu semana, la intensidad y cómo vas al correr. |
@@ -51,7 +51,7 @@ de fuerza o más; 4 salidas a correr o más):
 - **Fuerza.** Cómo cambia tu 1RM estimado en 4 semanas, con Hevy. Si entrenas en varios gimnasios, los kilos de uno nunca se comparan con los
   de otro: termina el nombre de cada rutina con el gimnasio, como «Tirón (Centro)», y Pulsar lo reconoce. Sin Hevy, tus sesiones por semana
   según el reloj. La página no te recuerda que falta: si algún día quieres usarlo, está en el menú **⋯**.
-- **Fitness.** Tu forma física: si estás construyéndola, manteniéndola o perdiéndola. Los gráficos están más abajo.
+- **Fitness** y **Fase.** Tu forma física y hacia dónde va: si estás construyéndola, manteniéndola o perdiéndola. Los gráficos están más abajo.
 - **Al correr**, **Puedes correr** y **Tu carrera.** Si corres mejor que hace unas semanas, hasta cuánto alargar una salida y cuánto falta.
 
 Otras cosas que conviene conocer:

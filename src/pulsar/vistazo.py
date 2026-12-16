@@ -1,10 +1,10 @@
 # Escrito por Matías Hernán
-"""Los dibujos de las tarjetas de «Hoy»: Cuerpo, Fitness, Fatiga, Frescura, Fuerza y Al correr.
+"""Los dibujos de las tarjetas de «Hoy»: Cuerpo, Fitness, Fatiga, Frescura, Fuerza, Fase y Al correr.
 
 Cada dato usa el dibujo que mejor lo explica, y ninguno necesita leer un eje de números:
 
 * un arco, para lo que se mueve dentro de un rango (tu VFC): dónde estás y cuál es tu rango;
-* dos lados, para lo que es bueno o malo según el lado (tu Frescura, cómo corres): el cero al medio, un color arriba y otro abajo, y
+* dos lados, para lo que es distinto según el lado (tu Frescura, tu Fase, cómo corres): el cero al medio, un color arriba y otro abajo, y
   en palabras qué significa cada lado;
 * un área con su máximo y su mínimo escritos, para lo que sube y baja (tu Fitness y tu Fatiga);
 * columnas, para lo que se va sumando semana a semana (tu fuerza).
@@ -78,7 +78,7 @@ def _svg(inside: str) -> str:
     return f"<svg viewBox='0 0 100 100' preserveAspectRatio='none' width='100%' height='90' fill='none' aria-hidden='true'>{inside}</svg>"
 
 
-def sides(values: Sequence[float | None], up: str, down: str, *, least: float, name: str, digits: int = 0) -> str:
+def sides(values: Sequence[float | None], up: str, down: str, *, least: float, name: str, digits: int = 0, unit: str = "") -> str:
     """Arriba del cero, un color; abajo, otro. ``up`` y ``down``: qué quiere decir cada lado, en una palabra. ``least``: lo menos que
     abarca cada lado, para que casi nada se vea como casi nada."""
     points = [(i, v) for i, v in enumerate(values) if v is not None]
@@ -101,7 +101,7 @@ def sides(values: Sequence[float | None], up: str, down: str, *, least: float, n
     return (_svg(parts + f"<line class='gl-zero' x1='0' x2='100' y1='{zero:.1f}' y2='{zero:.1f}' stroke='#777' stroke-width='1'/>")
             + _dot(line[-1], " gl-good" if points[-1][1] >= 0 else " gl-bad")
             + f"<u class='gl-word gl-top'>{up}</u><u class='gl-word gl-low'>{down}</u>"
-            + "".join(f"<u class='gl-tick' style='top:{xy(0, v)[1]:.1f}%'>{fmt(v, digits, signed=True)}</u>"
+            + "".join(f"<u class='gl-tick' style='top:{xy(0, v)[1]:.1f}%'>{fmt(v, digits, signed=True)}{unit}</u>"
                       for v in (max(v for _, v in points), min(v for _, v in points)) if abs(xy(0, v)[1] - zero) > 14)
             + f"<u class='gl-tick' style='top:{zero:.1f}%'>0</u>")
 
