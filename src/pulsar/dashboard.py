@@ -228,15 +228,15 @@ def _strength_card(a: Analysis, x: coach.Answer, tabs: dict[str, str]) -> str:
         trend = progresion.strength(a.gym, a.today.date, a.same_gear)
         drawing = vistazo.columns(vistazo.strength_steps(a), least=2) if trend else ""
         return _card("columnas", "@strength", "Fuerza", f"{fmt(trend.change, 1, signed=True)}%", drawing, inside=_told(x, tabs), help_text="en 4 semanas",
-                     sub=f"{trend.up} de {len(trend.lifts)} suben") if trend and drawing else ""
+                     ends=("hace 4 semanas", "hoy"), sub=f"{trend.up} de {len(trend.lifts)} suben") if trend and drawing else ""
     weeks = vistazo.strength_sessions(a)
     drawing = vistazo.columns(weeks, least=3, labels=[str(n) for n in weeks])
     return _card("columnas", "@strength", "Fuerza", f"{fmt(mean(weeks))}", drawing, inside=_told(x, tabs), help_text="sesiones por semana",
-                 sub=f"{weeks[-1]} en los últimos 7 días") if drawing else ""
+                 ends=("hace 4 semanas", "hoy"), sub=f"{weeks[-1]} en los últimos 7 días") if drawing else ""
 
 
 def _number_cards(a: Analysis, found: dict[str, coach.Answer], tabs: dict[str, str]) -> dict[str, str]:
-    """Tus números con su gráfico de 6 semanas: Fitness, Fatiga, Frescura, Fuerza, Fase y cómo corres. Por la respuesta que explica cada uno."""
+    """Tus números con su gráfico de 6 semanas (Fuerza, de 4): Fitness, Fatiga, Frescura, Fuerza, Fase y cómo corres. Por la respuesta que explica cada uno."""
     d, week = a.today, a.day(a.today.date - timedelta(days=7))
     out = {}
     if body := _body_card(a, found["recuperacion"], tabs) if "recuperacion" in found else "":
@@ -1657,6 +1657,8 @@ mala noche si dormiste menos de {insights.SHORT_SLEEP_H:.0f} horas y al menos {f
 mediana de 30 noches), o si el puntaje de Garmin fue menor que {insights.POOR_NIGHT}. Si tu VFC está baja, o hay dos señales a la
 vez, el resumen te sugiere ir suave aunque tu carga diga que puedes exigirte; con una sola, como una mala noche, te avisa. Y si dormiste poco
 pero lo de siempre, no es un aviso: solo se guarda el «día ideal» para cuando dormiste bien.</p>
+<p><b>Hoy</b> parte con los números con que cerraste ayer y solo cambia con lo que vayas entrenando. El descanso de hoy se
+cuenta cuando el día termina: antes de eso te mostraría más fresco de lo que estás.</p>
 <p>La <b>Frescura</b> no incluye el sueño: sale solo de lo que entrenas. Por eso puede estar alta después de varios días
 de descanso aunque hayas dormido mal. Van separadas porque son dos cosas distintas, y el titular de arriba las junta. En
 promedio, una noche de poco sueño baja el rendimiento físico cerca de un 7,5%, con mucha diferencia entre estudios

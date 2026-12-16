@@ -148,6 +148,13 @@ class LoadSeries:
     def tsb(self) -> list[float]:
         return [c - a for c, a in zip(self.ctl, self.atl)]
 
+    def with_open_day(self) -> LoadSeries:
+        """El último día todavía no termina: no baja de como cerró el anterior, solo sube con lo que ya entrenaste. Contarlo
+        como descanso completo desde la medianoche te mostraría más fresco de lo que estás."""
+        if len(self.load) < 2:
+            return self
+        return LoadSeries(self.load, [*self.ctl[:-1], max(self.ctl[-2:])], [*self.atl[:-1], max(self.atl[-2:])])
+
 
 def load_series(loads: Sequence[float]) -> LoadSeries:
     start = seed(loads)

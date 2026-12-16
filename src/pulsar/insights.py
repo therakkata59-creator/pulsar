@@ -390,8 +390,10 @@ class Taper:
 
 
 def _project(a: Analysis, race_day: date, plan) -> Projection:  # type: ignore[no-untyped-def]
-    ctl, atl = a.today.ctl, a.today.atl
-    day = a.today.date + timedelta(days=1)
+    # si hoy todavía no entrenas, hoy también se proyecta: sus números son los de ayer al cerrar el día
+    last = a.today if a.today.load or len(a.days) < 2 else a.days[-2]
+    ctl, atl = last.ctl, last.atl
+    day = last.date + timedelta(days=1)
     while day < race_day:  # hasta la víspera: así amaneces el día de la carrera
         daily = plan(day)
         ctl += (daily - ctl) / load.CTL_DAYS

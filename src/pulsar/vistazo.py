@@ -23,7 +23,7 @@ from .analysis import Analysis
 from .formats import fmt
 
 DAYS = 42
-WEEKS = 6  # semanas de las columnas
+WEEKS = 4  # semanas de «Fuerza»: las mismas con que se calcula su número
 
 
 # ------------------------------------------------------------------ dibujos
@@ -156,7 +156,7 @@ def recent(a: Analysis, attr: str) -> list[float | None]:
 
 
 def strength_sessions(a: Analysis) -> list[int]:
-    """Sesiones de fuerza de cada una de las últimas 6 semanas, según el reloj."""
+    """Sesiones de fuerza de cada una de las últimas 4 semanas, según el reloj."""
     today = a.today.date
     return [sum(1 for x in a.activities if insights.is_strength(x)
                 and (today - timedelta(days=7 * k + 6)).isoformat() <= x.date <= (today - timedelta(days=7 * k)).isoformat())
