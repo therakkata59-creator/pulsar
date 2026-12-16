@@ -1039,7 +1039,7 @@ def plans(workouts: Sequence[gym.GymWorkout], today: date, ready: Readiness | No
                  if (x := _advise(ex, routine, ctx, skipped=skipped))]
         if not found:
             continue
-        change = dosis.changes([item(x) for _, _, x in found], ctx.weekly, ctx.often, rested=not (ready and ready.level == "baja"))
+        change = dosis.changes([item(x) for _, skipped, x in found if not skipped], ctx.weekly, ctx.often, rested=not (ready and ready.level == "baja"))
         advice: list[Advice] = []
         raised: set[str] = set()
         for ex, skipped, x in found:
