@@ -35,6 +35,8 @@
   const BELL = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3a4.5 4.5 0 0 0-4.5 4.5c0 4-1.6 5-1.6 5.9h12.2' +
     'c0-.9-1.6-1.9-1.6-5.9A4.5 4.5 0 0 0 10 3zM8.3 16.2a1.8 1.8 0 0 0 3.4 0" fill="none" stroke="currentColor" ' +
     'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const FLAG = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 17.5V3M5 3.8h10.2l-2.4 3.4 2.4 3.4H5" fill="none" stroke="currentColor" ' +
+    'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
   let config = null;
   let token = "";
@@ -602,7 +604,7 @@
     // sin Hevy, el botón no ocupa la barra: queda en el menú ⋯, por si algún día quiere conectarlo
     const usesHevy = Boolean(profile.hevy?.conectado || Number(profile.hevy?.entrenamientos || 0));
     const about = `${summary}${profile.account ? ` · ${profile.account}` : ""}`;
-    // En el teléfono solo quedan a la vista actualizar y avisos, en un ícono: lo demás va en el menú ⋯ (clases wide y phone).
+    // En el teléfono solo quedan a la vista actualizar, carreras y avisos, en un ícono: lo demás va en el menú ⋯ (clases wide y phone).
     bar.innerHTML = `
       <div class="title">
         <h1>${esc(profile.name)}</h1>
@@ -611,7 +613,7 @@
       </div>
       <div class="actions">
         <button type="button" class="primary" data-action="sync">${REFRESH}<span>Actualizar</span></button>
-        <button type="button" class="wide" data-action="races">Carreras</button>
+        <button type="button" class="flag" data-action="races">${FLAG}<span>Carreras</span></button>
         ${usesHevy ? '<button type="button" class="wide" data-action="hevy" title="Tu gimnasio anotado en Hevy">Hevy</button>' : ""}
         <button type="button" class="bell" data-action="notices">${BELL}<span>Avisos</span></button>
         <div class="menu">
@@ -619,7 +621,6 @@
             aria-label="Más opciones">⋯</button>
           <div class="menu-items" role="menu" hidden>
             <p class="menu-about phone">${esc(about)}</p>
-            <button type="button" role="menuitem" class="phone" data-action="races">Carreras</button>
             ${usesHevy ? '<button type="button" role="menuitem" class="phone" data-action="hevy">Hevy</button>' : ""}
             <button type="button" role="menuitem" data-action="rename">Cambiar nombre</button>
             <button type="button" role="menuitem" data-action="relogin">Volver a iniciar sesión</button>

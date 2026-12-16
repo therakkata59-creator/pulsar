@@ -518,7 +518,7 @@ def _training_card(found: Sequence[entreno.Review], today: date, pictures: dict[
 
 
 def _howto(in_app: bool, who: insights.Focus, with_gym: bool) -> str:
-    races = ("márcala en «Carreras» (en el teléfono, dentro del menú ⋯)" if in_app
+    races = ("márcala en «Carreras» (en el teléfono, la bandera de arriba)" if in_app
              else 'márcala con <code>.\\pulsar.cmd carrera AAAA-MM-DD "Nombre"</code>')
     update = ("aprieta «Actualizar» después de entrenar" if in_app
               else "corre <code>.\\pulsar.cmd sync</code> después de entrenar")
@@ -2019,7 +2019,7 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
         "hoy": form,
         "gimnasio": _gym(a, built, _muscle_card(a) + (_week_plan_card(a, in_app=in_app) if plan else "") + plan) or _gym_by_watch(a),
         "recuperacion": _recovery(a, built),
-        "correr": (race_card if race or who.runner else "") + _training(a, built) + _performance(a, built) + ("" if race or who.runner else race_card),
+        "correr": race_card + _training(a, built) + _performance(a, built),
         "mas": f"""<details class="group garmin" data-lazy-group><summary><h2>¿Cuadra con Garmin?</h2>
 <p>Garmin calcula su carga con otro método, así que importa que se muevan juntas, no que valgan lo mismo.</p></summary>
 {_periods(a)}{garmin}</details>

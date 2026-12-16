@@ -73,20 +73,20 @@ body { background: var(--page, #f9f9f9); }
   .app button.add { white-space: nowrap; flex: none; }
 
   .content { padding: 14px max(14px, env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
-  /* el nombre y tres íconos, en una sola fila: lo importante de la pantalla es lo de abajo */
-  .topbar { flex-wrap: nowrap; align-items: center; gap: 10px; }
+  /* el nombre y cuatro íconos, en una sola fila: lo importante de la pantalla es lo de abajo */
+  .topbar { flex-wrap: nowrap; align-items: center; gap: 8px; }
   .topbar .title { flex: 1; min-width: 0; }
-  .topbar h1 { font-size: 20px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .topbar h1 { font-size: 18px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .topbar .about { display: none; }
   .topbar .sync-line { margin-top: 1px; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .actions { flex: none; flex-wrap: nowrap; gap: 6px; }
-  .actions > button, .actions .icon { width: 44px; padding: 0; justify-content: center; border-radius: 50%; }
+  .actions { flex: none; flex-wrap: nowrap; gap: 4px; }
+  .actions > button, .actions .icon { width: 42px; padding: 0; justify-content: center; border-radius: 50%; }
   .app .actions > button svg { width: 19px; height: 19px; }
-  .actions [data-action=sync] span, .actions .bell span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .actions [data-action=sync] span, .actions :is(.bell, .flag) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .actions > .wide { display: none; }
   .menu-about { margin: 0; padding: 8px 12px 10px; max-width: 270px; color: var(--ink2); font-size: 12.5px; line-height: 1.4; border-bottom: 1px solid var(--border); }
   .app button { min-height: 44px; }
-  .app button.icon { min-width: 46px; justify-content: center; }
+  .app button.icon { min-width: 42px; justify-content: center; }
   .app button.link { min-height: 0; }
   .app input { font-size: 16px; } /* con menos, el iPhone hace zoom al escribir */
   .filters { gap: 8px 12px; }

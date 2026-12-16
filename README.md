@@ -171,7 +171,7 @@ sesión otra vez. Para subir cambios del código o un perfil nuevo del PC, vuelv
 | **＋ Agregar cuenta** | Email, contraseña y, si Garmin lo pide, el código que te llega. La contraseña viaja cifrada, se usa una vez y no se guarda. La primera descarga tarda unos 10 minutos (más si tienes años de historia). |
 | Los círculos de arriba | Tus perfiles: tocas uno y cambias de persona. |
 | **Avisos** | Activa, cambia o apaga los avisos de ese teléfono. Más abajo está cómo funcionan. |
-| **Carreras** y **⋯** | Igual que en el PC: carreras, cambiar nombre, volver a iniciar sesión, actualizar todos, quitar perfil y desconectar este teléfono. |
+| **Carreras** (la bandera) y **⋯** | Igual que en el PC: armar tu plan o anotar una carrera, cambiar nombre, volver a iniciar sesión, actualizar todos, quitar perfil y desconectar este teléfono. |
 
 **Los avisos.** Toca **Avisos** en la app abierta desde su ícono (en una pestaña de Safari el iPhone no los permite; necesita
 iOS 16.4 o más nuevo), elige cuáles quieres y acepta el permiso. Llega uno de prueba al activarlos. Son cuatro:
