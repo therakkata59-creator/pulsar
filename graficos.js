@@ -1298,6 +1298,7 @@ window.PulsarCarrera = (() => {
     return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
   };
   const number = (v, d = 1) => v.toFixed(d).replace(/\.0$/, "").replace(".", ",");
+  const esc = text => String(text).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
   const DAY = 86400000;
   const LONG = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
 
@@ -1372,6 +1373,16 @@ window.PulsarCarrera = (() => {
       button.textContent = going ? "Ver mi plan" : idle[2];
       button.toggleAttribute("data-race-open", !going);
       button.toggleAttribute("data-race-see", Boolean(going));
+      let use = box.parentNode.querySelector(".race-bring");  // y si ya tienes un plan en Garmin, también se ofrece aquí
+      if (!use) {
+        use = document.createElement("button");
+        use.type = "button";
+        use.className = "race-bring";
+        use.textContent = "Usar entrenamientos que ya tengo en Garmin";
+        use.setAttribute("data-bring-open", "");
+        box.after(use);
+      }
+      use.hidden = Boolean(going) || !$("[data-bring-dialog]");
     }
 
     // ---- pedirle algo al servidor
@@ -1410,13 +1421,107 @@ window.PulsarCarrera = (() => {
     });
 
     // ---- el formulario. Vive fuera de las pestañas: si los datos se refrescan mientras lo llenas, no se cierra
-    const fresh = $("[data-race-dialog]");
-    const before = Array.from(document.querySelectorAll("[data-race-dialog]")).filter(d => d !== fresh);
-    if (before.some(d => d.open)) { if (fresh) fresh.remove(); }
-    else {
-      before.forEach(d => d.remove());
-      if (fresh) { host.appendChild(fresh); form(fresh, ask); }
+    for (const [mark, wire] of [["[data-race-dialog]", form], ["[data-bring-dialog]", bring]]) {
+      const fresh = $(mark);
+      const before = Array.from(document.querySelectorAll(mark)).filter(d => d !== fresh);
+      if (before.some(d => d.open)) { if (fresh) fresh.remove(); }
+      else {
+        before.forEach(d => d.remove());
+        if (fresh) { host.appendChild(fresh); wire(fresh, ask); }
+      }
     }
+    document.querySelectorAll("[data-bring-search]").forEach(b => {
+      if (b.dataset.wired) return;
+      b.dataset.wired = "1";
+      b.addEventListener("click", async () => {
+        const result = await ask(b, {hacer: "buscar"}, "Buscando en tu Garmin…");
+        if (result?.ok) b.closest("dialog")?.close();
+      });
+    });
+  }
+
+  // ---- elegir entrenamientos de tu Garmin: por semana o uno por uno
+  function bring(dialog) {
+    const {lista, hoy, elegidos} = JSON.parse(dialog.dataset.bring), $ = s => dialog.querySelector(s);
+    const day = iso => new Date(`${iso}T12:00:00`), iso = d => new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    const monday = text => { const d = day(text); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return iso(d); };
+    const short = text => day(text).toLocaleDateString("es", {day: "numeric", month: "short"}).replace(".", "");
+    // de qué plan es cada uno, según su descripción en Garmin; el que más tiene por delante parte marcado
+    const groups = [...new Set(lista.map(x => x.grupo))].map(g => ({g, items: lista.filter(x => x.grupo === g), ahead: lista.filter(x => x.grupo === g && x.fecha >= hoy).length}))
+      .sort((a, b) => b.ahead - a.ahead);
+    const main = groups.find(x => x.g && x.ahead) || null;
+    const chosen = new Set(elegidos.length ? elegidos : (main ? main.items : lista.filter(x => x.fecha >= hoy)).map(x => x.clave));
+    const weeks = [...new Set(lista.map(x => monday(x.fecha)))].map(w => ({w, items: lista.filter(x => monday(x.fecha) === w)}));
+    const list = $("[data-bring-list]"), now = monday(hoy);
+
+    list.innerHTML = weeks.map(({w, items}, n) => {
+      const end = day(w); end.setDate(end.getDate() + 6);
+      const km = items.reduce((t, x) => t + x.km, 0), other = main ? items.filter(x => x.grupo !== main.g).length : 0;
+      const about = [`${items.length} entrenamiento${items.length === 1 ? "" : "s"}`, km ? `${Math.round(km)} km` : "", w < now ? "ya pasó" : w === now ? "esta semana" : ""].filter(Boolean).join(" · ");
+      return `<div class="br-week" data-week="${n}"><div class="br-head"><label class="br-check"><input type="checkbox" data-week-all aria-label="Toda la semana del ${short(w)}"></label>` +
+        `<button type="button" class="br-open" aria-expanded="false"><span><b>${short(w)} al ${short(iso(end))}</b><small>${about}</small>` +
+        `${other ? `<small class="br-other">${other === 1 ? "1 no es" : `${other} no son`} del mismo plan</small>` : ""}</span><i aria-hidden="true"></i></button></div><div class="br-items" hidden>` +
+        items.map(x => `<label class="br-item"><input type="checkbox" value="${esc(x.clave)}"><span class="br-day">${day(x.fecha).toLocaleDateString("es", {weekday: "short"}).replace(".", "")} ${day(x.fecha).getDate()}</span>` +
+          `<span class="br-name">${esc(x.nombre)}<small>${[x.km ? `${number(x.km)} km` : "", x.s >= 60 ? `${Math.round(x.s / 60)} min` : "", x.hecho ? "hecho" : "", main && x.grupo !== main.g ? "de otro plan" : ""].filter(Boolean).join(" · ")}</small></span></label>`).join("") + "</div></div>";
+    }).join("");
+
+    const boxes = Array.from(list.querySelectorAll(".br-item input"));
+    function paint() {
+      boxes.forEach(b => { b.checked = chosen.has(b.value); });
+      list.querySelectorAll(".br-week").forEach(w => {
+        const inside = Array.from(w.querySelectorAll(".br-item input")), on = inside.filter(b => b.checked).length, all = w.querySelector("[data-week-all]");
+        all.checked = on === inside.length;
+        all.indeterminate = on > 0 && on < inside.length;
+      });
+      const picked = lista.filter(x => chosen.has(x.clave)), left = picked.filter(x => x.fecha >= hoy).length;
+      $("[data-bring-count]").textContent = picked.length ? `${picked.length} elegidos, ${left} por hacer` : "Ninguno elegido";
+      dialog.querySelectorAll("[data-group]").forEach(b => {
+        const keys = b.dataset.group === "todos" ? lista : b.dataset.group === "nada" ? [] : groups[Number(b.dataset.group)].items;
+        b.setAttribute("aria-pressed", String(picked.length === keys.length && keys.every(x => chosen.has(x.clave))));
+      });
+      $("[data-bring-error]").hidden = true;
+    }
+    const named = groups.map((x, i) => [i, x]).filter(([, x]) => x.g).slice(0, 3);
+    $("[data-bring-groups]").innerHTML = named.map(([i, x]) => `<button type="button" data-group="${i}">${esc(x.g.split(" · ")[0])} (${x.items.length})</button>`).join("") +
+      `<button type="button" data-group="todos">Todos (${lista.length})</button><button type="button" data-group="nada">Ninguno</button>`;
+    dialog.querySelectorAll("[data-group]").forEach(b => b.addEventListener("click", () => {
+      chosen.clear();
+      (b.dataset.group === "todos" ? lista : b.dataset.group === "nada" ? [] : groups[Number(b.dataset.group)].items).forEach(x => chosen.add(x.clave));
+      paint();
+    }));
+    list.addEventListener("change", event => {
+      const all = event.target.matches("[data-week-all]");
+      const keys = all ? Array.from(event.target.closest(".br-week").querySelectorAll(".br-item input"), b => b.value) : [event.target.value];
+      keys.forEach(k => event.target.checked ? chosen.add(k) : chosen.delete(k));
+      paint();
+    });
+    list.querySelectorAll(".br-open").forEach(b => b.addEventListener("click", () => {
+      const open = b.getAttribute("aria-expanded") !== "true";
+      b.setAttribute("aria-expanded", String(open));
+      b.closest(".br-week").querySelector(".br-items").hidden = !open;
+    }));
+    $("[data-bring-close]").addEventListener("click", () => dialog.close());
+    dialog.addEventListener("click", event => { if (event.target === dialog) dialog.close(); });
+    $("[data-bring-next]").addEventListener("click", () => {
+      const picked = lista.filter(x => chosen.has(x.clave)), ahead = picked.filter(x => x.fecha >= hoy);
+      if (!ahead.length) {
+        const e = $("[data-bring-error]");
+        e.textContent = "Elige al menos un entrenamiento desde hoy en adelante.";
+        e.hidden = false;
+        return;
+      }
+      const race = [...ahead].reverse().find(x => x.carrera);
+      dialog.close();
+      document.querySelector("[data-race-dialog]")?.bring?.({keys: picked.map(x => x.clave), days: ahead.map(x => (day(x.fecha).getDay() + 6) % 7),
+        weeks: new Set(ahead.map(x => monday(x.fecha))).size, longest: Math.max(...picked.map(x => x.km)), last: ahead[ahead.length - 1].fecha,
+        race: race ? {...race.carrera, fecha: race.fecha} : null, again: elegidos.length > 0});
+    });
+    dialog.start = () => {
+      paint();
+      dialog.showModal();
+      const here = list.querySelectorAll(".br-week")[weeks.findIndex(x => x.w >= now)];
+      if (here) list.scrollTop = here.offsetTop - list.offsetTop;
+    };
   }
 
   function form(dialog, ask) {
@@ -1437,7 +1542,7 @@ window.PulsarCarrera = (() => {
       const left = Math.round(weeks() * 7);
       const text = new Date(`${day}T12:00:00`).toLocaleDateString("es", {weekday: "long", day: "numeric", month: "long", year: "numeric"});
       box.textContent = past() ? "Esa fecha ya pasó. Para anotar una carrera que ya corriste, usa «Carreras»."
-        : `${text[0].toUpperCase()}${text.slice(1)}: ${left === 1 ? "falta 1 día" : `faltan ${left} días`}. Tu plan parte ${data?.parte || "hoy"}.`;
+        : `${text[0].toUpperCase()}${text.slice(1)}: ${left === 1 ? "falta 1 día" : `faltan ${left} días`}.${state.from ? "" : ` Tu plan parte ${data?.parte || "hoy"}.`}`;
     }
     function paintKm() {
       press($$("[data-km]"), b => b.dataset.km ? !state.other && Number(b.dataset.km) === state.km : state.other);
@@ -1452,7 +1557,10 @@ window.PulsarCarrera = (() => {
       $$("[data-long]").forEach(b => b.addEventListener("click", () => { state.long = Number(b.dataset.long); paintDays(); }));
     }
     const weeks = () => (Date.parse(`${f.fecha.value}T12:00:00`) - Date.parse(`${data.hoy}T12:00:00`)) / DAY / 7;
-    const look = () => outlook(data, state.km, weeks(), state.days.size);
+    const look = () => {
+      const o = outlook(data, state.km, weeks(), Math.min(Math.max(state.days.size, 2), 6));
+      return state.from ? {...o, longest: Math.max(state.from.longest, 0)} : o;  // con un plan traído manda su propia salida larga
+    };
     const time = () => {
       const [h, m, s] = [f.h, f.m, f.s].map(x => Number(x.value.replace(/\D/g, "") || 0));
       return h * 3600 + m * 60 + s;
@@ -1481,15 +1589,17 @@ window.PulsarCarrera = (() => {
       const short = o.longest < o.need * 0.9;  // carrera.NEAR_NEED
       if (short) {
         const ready = data.semanas.find(x => { const y = outlook(data, state.km, x, state.days.size); return y.longest >= y.need * 0.9; });
-        text += `<div class="rc-v rc-v-ambiciosa"><b>Para esta distancia falta tiempo</b><p>Subiendo sin arriesgarte, tu salida más larga llegaría a ${number(o.longest, 0)} km, y ` +
+        if (state.from) text += `<div class="rc-v rc-v-ambiciosa"><b>Ese plan se queda corto de distancia</b><p>Su salida más larga es de ${number(o.longest, 0)} km, y conviene ` +
+          `haber pasado de los ${number(o.need, 0)}.</p></div>`;
+        else text += `<div class="rc-v rc-v-ambiciosa"><b>Para esta distancia falta tiempo</b><p>Subiendo sin arriesgarte, tu salida más larga llegaría a ${number(o.longest, 0)} km, y ` +
           `conviene haber pasado de los ${number(o.need, 0)}. ${ready ? `Con unas ${ready} semanas llegarías bien preparado. ` : ""}Puedes hacerla igual, caminando algunos tramos.</p></div>`;
       }
       box.innerHTML = text;
-      const buttons = [], calm = short && !target;  // sin llegar a la distancia, primero está terminarla bien
-      if (calm) buttons.push(["Armar mi plan para llegar bien", null, true]);
+      const buttons = [], calm = short && !target, go_ = state.from ? "Seguir este plan" : "Armar mi plan";  // sin llegar a la distancia, primero está terminarla bien
+      if (calm) buttons.push([`${go_} para llegar bien`, null, true]);
       const own = target && word !== "facil" && target !== best;
-      if (!target || word === "irreal" || word === "facil" || target === best) buttons.push([calm ? `Apuntar a ${clock(best)}` : `Armar mi plan para ${clock(best)}`, best, !calm]);
-      else buttons.push([`Armar mi plan para ${clock(target)}`, target, true]);
+      if (!target || word === "irreal" || word === "facil" || target === best) buttons.push([calm ? `Apuntar a ${clock(best)}` : `${go_} para ${clock(best)}`, best, !calm]);
+      else buttons.push([`${go_} para ${clock(target)}`, target, true]);
       if (word === "irreal") buttons.push([`Seguir con mi meta de ${clock(target)}`, target, false]);
       else if (word === "facil") buttons.push([`Usar ${clock(target)}`, target, false]);
       else if (own) buttons.push([`Usar ${clock(best)}, lo razonable`, best, false]);
@@ -1508,8 +1618,8 @@ window.PulsarCarrera = (() => {
 
     async function make(button, seconds) {
       error("");
-      const result = await ask(button, {hacer: "crear", fecha: f.fecha.value, nombre: f.nombre.value, km: state.km, tiempo: seconds,
-        dias: [...state.days].sort(), largo: state.long}, "Armando tu plan…", true);
+      const result = await ask(button, {hacer: state.from ? "traer" : "crear", ...(state.from ? {entrenos: state.from.keys} : {}), fecha: f.fecha.value, nombre: f.nombre.value, km: state.km, tiempo: seconds,
+        dias: [...state.days].sort(), largo: state.long}, state.from ? "Trayendo tus entrenamientos…" : "Armando tu plan…", true);
       if (!result) return;
       if (result.ok) dialog.close();
       else error(result.message || "No se pudo. Vuelve a intentar.");
@@ -1529,8 +1639,8 @@ window.PulsarCarrera = (() => {
     function show(step) {
       state.step = step;
       $$("[data-race-step]").forEach(x => { x.hidden = Number(x.dataset.raceStep) !== step; });
-      $("[data-race-n]").textContent = `Paso ${step} de 3`;
-      $("[data-race-back]").hidden = step === 1;
+      $("[data-race-n]").textContent = `Paso ${state.from && step === 1 ? 2 : step} de 3`;
+      $("[data-race-back]").hidden = step === 1 && !state.from;
       $("[data-race-next]").hidden = step === 3;
       $("[data-race-go]").hidden = step !== 3;
       error("");
@@ -1559,14 +1669,21 @@ window.PulsarCarrera = (() => {
       paintDays();
     }));
     [f.h, f.m, f.s].forEach(x => x.addEventListener("input", opinion));
-    const next = () => { const problem = check(); if (problem) error(problem); else show(state.step + 1); };
+    const next = () => { const problem = check(); if (problem) error(problem); else show(state.from ? 3 : state.step + 1); };
     $("[data-race-next]").addEventListener("click", next);
     f.addEventListener("submit", event => { event.preventDefault(); if (state.step < 3) next(); });
-    $("[data-race-back]").addEventListener("click", () => show(state.step - 1));
+    $("[data-race-back]").addEventListener("click", () => {
+      if (state.from && state.step === 1) { dialog.close(); document.querySelector("[data-bring-dialog]")?.start?.(); }
+      else show(state.from ? 1 : state.step - 1);
+    });
     $("[data-race-close]").addEventListener("click", () => dialog.close());
     dialog.addEventListener("click", event => { if (event.target === dialog) dialog.close(); });
 
-    dialog.start = (day, name) => {
+    dialog.bring = from => {  // con los entrenamientos que elegiste: la carrera se adivina de ellos y se puede corregir
+      dialog.start(from.race?.fecha || "", from.race?.nombre || "", from);
+    };
+    dialog.start = (day, name, from = null) => {
+      state.from = from;
       if (meta) {
         f.fecha.value = meta.fecha;
         f.nombre.value = meta.nombre;
@@ -1581,6 +1698,20 @@ window.PulsarCarrera = (() => {
         if (!day && only.length === 1) [day, name] = [only[0].dataset.known, only[0].dataset.knownName];
         if (day) f.fecha.value = day;
         if (name) f.nombre.value = name;
+      }
+      if (from) {
+        const count = {};
+        from.days.forEach(d => { count[d] = (count[d] || 0) + 1; });
+        state.days = new Set(Object.keys(count).map(Number).filter(d => count[d] >= from.weeks * 0.4).slice(0, 6));
+        for (const d of [6, 1]) if (state.days.size < 2) state.days.add(d);
+        if (from.race && !from.again) {
+          f.fecha.value = from.race.fecha;
+          f.nombre.value = $$("[data-known]").find(b => b.dataset.known === from.race.fecha)?.dataset.knownName || from.race.nombre;
+          state.km = from.race.km;
+          state.other = !$$("[data-km]").some(b => Number(b.dataset.km) === state.km);
+          if (state.other) f.km.value = number(state.km);
+          if (from.race.tiempo) fill(from.race.tiempo);
+        } else if (!f.fecha.value) f.fecha.value = from.last;
       }
       paintDate();
       paintKm();
@@ -1612,6 +1743,12 @@ window.PulsarCarrera = (() => {
     const dialog = document.querySelector("[data-race-dialog]");
     b.closest("dialog")?.close();
     if (dialog?.start) dialog.start(b.dataset.raceDate || "", b.dataset.raceName || "");
+  });
+  document.addEventListener("click", event => {
+    const b = event.target.closest?.("[data-bring-open]");
+    if (!b) return;
+    b.closest("dialog")?.close();
+    document.querySelector("[data-bring-dialog]")?.start?.();
   });
 
   return {mount, outlook, nice, verdict};
