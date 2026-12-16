@@ -46,8 +46,8 @@ de fuerza o más; 4 salidas a correr o más):
 
 - **Cuerpo.** Tu sueño de anoche, tu VFC y tu pulso en reposo. Una noche solo cuenta como mala si fue peor que las tuyas de siempre; el
   sueño que te falta en la semana está en Recuperación y no cambia el consejo de hoy.
-- **Fatiga** y **Frescura.** Cuánto te pesa lo que entrenaste estos días. Entrenar las empeora; descansar las mejora, sobre todo dormir: una buena noche
-  más y una mala, menos. Al tocar Frescura ves qué la movió hoy.
+- **Fatiga** y **Frescura.** Cuánto te pesa lo que entrenaste estos días. Miran solo tu entrenamiento, no cómo dormiste. Cambian
+  hora a hora: mejoran mientras descansas, también de noche, y empeoran al entrenar. Al tocar Frescura ves qué la movió hoy.
 - **Te conviene entrenar.** Los grupos musculares que más lo necesitan. La rutina la eliges tú.
 - **Fuerza.** Cómo cambia tu 1RM estimado en 6 semanas, con Hevy. Si entrenas en varios gimnasios, los kilos de uno nunca se comparan con los
   de otro: termina el nombre de cada rutina con el gimnasio, como «Tirón (Centro)», y Pulsar lo reconoce. Sin Hevy, tus sesiones por semana
@@ -230,7 +230,7 @@ grande: ahí puedes acercar con dos dedos y elegir el período.
 | Gráfico | En una frase |
 |---|---|
 | **Fitness y Fatiga** | Tu base de 6 semanas (Fitness) y tu cansancio de la última semana (Fatiga). |
-| **Frescura** | Fitness − Fatiga. Arriba: descansado de entrenar. Abajo: cargado. Sube al dormir (más si dormiste mejor que de costumbre) y de a poco durante el día; baja cuando entrenas. |
+| **Frescura** | Fitness − Fatiga. Arriba: descansado de entrenar. Abajo: cargado. No incluye el sueño. Se mueve durante el día: sube de a poco mientras descansas, también de noche, y baja cuando entrenas. |
 | **Fase y Fatiga, día a día** | Hacia dónde va tu Fitness (construcción, mantenimiento, descarga) y cómo amaneciste. |
 | **Carga de cada día** | El esfuerzo de cada día (TRIMP): minutos ponderados por la intensidad del pulso. |
 | **Tendencia al correr** | ¿Corres mejor o peor que hace unas semanas? Tu eficiencia de 2 semanas contra la de 6. |
@@ -329,7 +329,7 @@ Código en `src/pulsar/`:
 | `garmin.py`, `sync.py` | Login y descarga desde Garmin. |
 | `parsers.py`, `db.py`, `lock.py` | Interpretación de las respuestas, base de datos y candado. |
 | `load.py`, `efficiency.py`, `states.py`, `analysis.py` | El modelo: TRIMP, Fitness/Fatiga/Frescura, fI y estados. |
-| `descanso.py` | Cuánto te recuperas cada día, según cómo dormiste. |
+| `descanso.py` | Qué movió tu Frescura hoy, paso a paso. |
 | `coach.py`, `semana.py` | El resumen de hoy y el de cada semana: qué significan tus números y qué hacer con ellos. |
 | `vistazo.py` | Las curvas de las tarjetas de Hoy. |
 | `causas.py` | A qué se puede deber que algo se salga de lo normal. |

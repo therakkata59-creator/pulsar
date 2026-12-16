@@ -3,7 +3,7 @@
 
     TRIMP    = Σ minutos × x × a·e^(b·x),   x = (FC − FC reposo) / (FC máx − FC reposo)
     Fit_t    = Fit_{t−1} + (TRIMP_t − Fit_{t−1}) / 42        (CTL, "Fitness")
-    Fat_t    = Fat_{t−1} + (TRIMP_t − d_t·Fat_{t−1}) / 7     (ATL, "Fatiga"; d_t: cuánto descansaste ese día, 1 en lo normal)
+    Fat_t    = Fat_{t−1} + (TRIMP_t − Fat_{t−1}) / 7         (ATL, "Fatiga")
     Frescura = Fit − Fat                                     (TSB)
 
 Como el promedio exponencial es lineal, el Fitness global es exactamente la suma
@@ -128,13 +128,12 @@ def seed(loads: Sequence[float], days: int = SEED_DAYS) -> float:
     return sum(head) / len(head) if head else 0.0
 
 
-def ewma(loads: Sequence[float], days: int, start: float = 0.0, rest: Sequence[float] | None = None) -> list[float]:
-    """Media móvil exponencial: x_t = x_{t−1} + (carga_t − x_{t−1}) / días. ``rest``: cuánto descansaste cada día (1 = lo normal en ti);
-    multiplica lo que baja."""
+def ewma(loads: Sequence[float], days: int, start: float = 0.0) -> list[float]:
+    """Media móvil exponencial: x_t = x_{t−1} + (carga_t − x_{t−1}) / días."""
     out: list[float] = []
     x = start
-    for i, load in enumerate(loads):
-        x += (load - (rest[i] if rest else 1.0) * x) / days
+    for load in loads:
+        x += (load - x) / days
         out.append(x)
     return out
 
@@ -149,19 +148,18 @@ class LoadSeries:
     def tsb(self) -> list[float]:
         return [c - a for c, a in zip(self.ctl, self.atl)]
 
-    def with_open_day(self, passed: float, rested: float | None = None) -> LoadSeries:
-        """El último día todavía no termina: solo cuenta el descanso de la parte que ya pasó (``passed``, de 0 a 1) y lo que ya entrenaste.
-        Así a medianoche no hay salto y al despertar ya se nota la noche. ``rested``: lo mismo para la Fatiga, que además depende de cómo
-        dormiste (descanso.py)."""
+    def with_open_day(self, elapsed: float) -> LoadSeries:
+        """El último día todavía no termina: solo cuenta el descanso de la parte que ya pasó (``elapsed``, de 0 a 1) y lo que ya entrenaste.
+        Así a medianoche no hay salto, al despertar ya se nota la noche y al final del día da lo mismo que la fórmula completa."""
         if len(self.load) < 2:
             return self
 
-        def now(series: list[float], days: int, part: float) -> list[float]:
-            return [*series[:-1], series[-2] + (self.load[-1] - part * series[-2]) / days]
+        def now(series: list[float], days: int) -> list[float]:
+            return [*series[:-1], series[-2] + (self.load[-1] - elapsed * series[-2]) / days]
 
-        return LoadSeries(self.load, now(self.ctl, CTL_DAYS, passed), now(self.atl, ATL_DAYS, passed if rested is None else rested))
+        return LoadSeries(self.load, now(self.ctl, CTL_DAYS), now(self.atl, ATL_DAYS))
 
 
-def load_series(loads: Sequence[float], rest: Sequence[float] | None = None) -> LoadSeries:
+def load_series(loads: Sequence[float]) -> LoadSeries:
     start = seed(loads)
-    return LoadSeries(list(loads), ewma(loads, CTL_DAYS, start), ewma(loads, ATL_DAYS, start, rest))
+    return LoadSeries(list(loads), ewma(loads, CTL_DAYS, start), ewma(loads, ATL_DAYS, start))

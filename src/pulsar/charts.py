@@ -294,8 +294,8 @@ def _freshness(a: Analysis, days: list[date]) -> Chart:
         "c-tsb", "Frescura", "Fitness − Fatiga: arriba descansado de entrenar, abajo cargado",
         "Es tu Fitness menos tu Fatiga. Positiva (azul): estás descansando más de lo que entrenas, buen momento para "
         "competir; a una carrera importante conviene llegar entre +5 y +25. Negativa (roja): estás entrenando fuerte, "
-        "lo normal en semanas de carga. El problema es quedarse mucho tiempo muy abajo. Baja cuando entrenas y sube "
-        "mientras descansas, más rápido si duermes bien.",
+        "lo normal en semanas de carga. El problema es quedarse mucho tiempo muy abajo. Mira solo lo que entrenas: no "
+        "sabe cómo dormiste.",
         _signed(days, [d.tsb for d in a.days]), layout,
         [item("Frescura", "tsb", "@pos", s=True, mark="area"), item("Estado", "fatigue", "@ink2", kind="state")],
     )

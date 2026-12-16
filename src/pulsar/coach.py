@@ -47,11 +47,12 @@ TODAY = {
     "muy_fresco": (
         "Día ideal para exigirte o competir", "Casi nada",
         "Llevas días entrenando menos de lo habitual, así que el entrenamiento casi no te pesa. Ideal si compites "
-        "estos días; si no, ya puedes volver a entrenar fuerte.",
+        "estos días; si no, ya puedes volver a entrenar fuerte. Esto mira solo lo que entrenas, no cómo dormiste.",
     ),
     "fresco": (
         "Buen día para exigirte", "Poco",
-        "Ya asimilaste lo que entrenaste estos días: puedes hacer series, un fondo largo o una competencia.",
+        "Ya asimilaste lo que entrenaste estos días: puedes hacer series, un fondo largo o una competencia. Esto mira "
+        "solo lo que entrenas, no cómo dormiste.",
     ),
     "neutral": (
         "Puedes entrenar normal", "Lo normal",
@@ -73,7 +74,8 @@ TODAY = {
 
 # Lo mismo para quien sobre todo hace fuerza: cambia solo la explicación.
 TODAY_LIFTER = {
-    "fresco": "Ya asimilaste lo que entrenaste estos días: puedes buscar una repetición o un poco más de peso.",
+    "fresco": "Ya asimilaste lo que entrenaste estos días: puedes buscar una repetición o un poco más de peso. Esto mira "
+              "solo lo que entrenas, no cómo dormiste.",
     "cargado": "Vienes de días de mucho entrenamiento: tu cansancio supera a tu forma física. Es normal en un bloque de "
                "entrenamiento, pero hoy no es día de llegar al fallo ni de buscar marcas. Mejor descanso o una sesión "
                "corta, con menos series.",
