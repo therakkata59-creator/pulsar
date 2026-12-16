@@ -166,6 +166,11 @@ html, body { margin: 0; }
 .rg-said p { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--ink2); }
 .rg-said p:first-child { display: flex; align-items: baseline; gap: 8px; font-size: 17px; line-height: 1.35; color: var(--ink); }
 .rg-said .swatch { width: 13px; height: 13px; position: relative; top: 1px; }
+.rg-week { margin: 10px 0 2px; padding: 10px 0 0; border-top: 1px solid var(--grid); }
+.tile .rg-week > p:first-child { font-size: 13px; font-weight: 600; }
+.rg-week > p:first-child b { margin-left: 4px; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rg-week small { color: var(--ink2); font-size: 12px; font-weight: 500; }
+.rg-week .rg { margin-top: 12px; }
 .fine.rg-key { margin: -4px 2px 16px; }
 .splitbar { display: flex; height: 7px; border-radius: 99px; overflow: hidden; margin: 2px 0 6px; gap: 2px; }
 .splitbar span { background: var(--c); }
