@@ -31,6 +31,7 @@ from . import (
     charts,
     coach,
     cuerpo,
+    descanso,
     dosis,
     efficiency,
     ejecucion,
@@ -240,6 +241,20 @@ def _strength_card(a: Analysis, x: coach.Answer, tabs: dict[str, str]) -> str:
                  sub=f"{weeks[-1]} en los últimos 7 días") if drawing else ""
 
 
+def _freshness_story(a: Analysis) -> str:
+    """Qué movió tu Frescura desde anoche, paso a paso, hasta el número de hoy."""
+    parts = descanso.story(a)
+    if not parts:
+        return ""
+    most = max((abs(p.value) for p in parts[1:-1]), default=0) or 1
+    rows = []
+    for p in parts:
+        edge = p.key in ("ayer", "ahora")
+        bar = "" if edge else f"<i class='fs-bar {'fs-up' if p.value >= 0 else 'fs-down'}' style='width:{max(abs(p.value) / most * 100, 3):.0f}%'></i>"
+        rows.append(f"<li{' class=fs-edge' if edge else ''}><span>{_esc(p.label)}{f'<small>{_esc(p.detail)}</small>' if p.detail else ''}{bar}</span><b>{fmt(p.value, signed=True)}</b></li>")
+    return f"<h4>Qué la movió hoy</h4><ul class='fs'>{''.join(rows)}</ul>"
+
+
 def _number_cards(a: Analysis, found: dict[str, coach.Answer], tabs: dict[str, str]) -> dict[str, str]:
     """Tus números con su gráfico de 6 semanas: Fitness, Fatiga, Frescura, Fuerza, Fase y cómo corres. Por la respuesta que explica cada uno."""
     d, week = a.today, a.day(a.today.date - timedelta(days=7))
@@ -256,9 +271,9 @@ def _number_cards(a: Analysis, found: dict[str, coach.Answer], tabs: dict[str, s
         out["fatiga"] = _card(
             "area", "@atl", "Fatiga", fmt(d.atl), drawing, help_text="tu última semana", sub=_moved(d.atl, week.atl if week else None),
             inside=f"<p>Es lo que pesa lo que entrenaste estos días. Hoy está {'sobre' if tired else 'bajo'} tu Fitness ({fmt(d.atl, 0)} contra {fmt(d.ctl, 0)}): "
-                   f"{'vienes con cansancio encima' if tired else 'tu cuerpo tiene margen'}. Si sube mucho y de golpe, conviene una semana más suave.</p>")
+                   f"{'vienes con cansancio encima' if tired else 'tu cuerpo tiene margen'}. Baja mientras descansas, más rápido si duermes bien. Si sube mucho y de golpe, conviene una semana más suave.</p>")
     if drawing := vistazo.sides(vistazo.recent(a, "tsb"), "descansado", "cansado", least=8, name="frescura"):
-        out["hoy"] = _card("lados", "@pos", "Frescura", fmt(d.tsb, signed=True), drawing, inside=_told(found["hoy"], tabs), help_text="Fitness − Fatiga",
+        out["hoy"] = _card("lados", "@pos", "Frescura", fmt(d.tsb, signed=True), drawing, inside=_freshness_story(a) + _told(found["hoy"], tabs), help_text="Fitness − Fatiga",
                            sub=_chip(d.fatigue, states.FATIGUE_STATES))
     if "fuerza" in found and (card := _strength_card(a, found["fuerza"], tabs)):
         out["fuerza"] = card
@@ -1664,7 +1679,7 @@ para {who}. Dominio <b>Fuerza</b>: {"fuerza, HIIT y lo anotado en Hevy" if a.gym
 {_explain_gym(a)}
 <section><h3>Fitness, Fatiga y Frescura (modelo de Banister)</h3>
 <p><code>Fit = Fit₋₁ + (TRIMP − Fit₋₁) / {load.CTL_DAYS}</code> ·
-<code>Fat = Fat₋₁ + (TRIMP − Fat₋₁) / {load.ATL_DAYS}</code> · <code>Frescura = Fit − Fat</code>.</p>
+<code>Fat = Fat₋₁ + (TRIMP − descanso × Fat₋₁) / {load.ATL_DAYS}</code> · <code>Frescura = Fit − Fat</code>.</p>
 <p>Arrancan con tu carga promedio de las primeras {load.SEED_DAYS // 7} semanas (no desde cero). Las primeras
 {load.CTL_DAYS // 7} semanas, sombreadas, valen menos: el modelo todavía se está llenando.</p></section>
 <section><h3>Tendencia y Nivel al correr (diseño propio)</h3>
@@ -1686,10 +1701,10 @@ mala noche si dormiste menos de {insights.SHORT_SLEEP_H:.0f} horas y al menos {f
 mediana de 30 noches), o si el puntaje de Garmin fue menor que {insights.POOR_NIGHT}. Si tu VFC está baja, o hay dos señales a la
 vez, el resumen te sugiere ir suave aunque tu carga diga que puedes exigirte; con una sola, como una mala noche, te avisa. Y si dormiste poco
 pero lo de siempre, no es un aviso: solo se guarda el «día ideal» para cuando dormiste bien.</p>
-<p><b>Hoy</b> se calcula hora a hora: el cansancio baja de a poco mientras descansas, también de noche, y sube cuando entrenas. A medianoche no salta, al despertar
-ya se nota lo que descansaste y al final del día da lo mismo que las fórmulas de arriba.</p>
-<p>La <b>Frescura</b> no incluye el sueño: sale solo de lo que entrenas. Por eso puede estar alta después de varios días
-de descanso aunque hayas dormido mal. Van separadas porque son dos cosas distintas, y el titular de arriba las junta. En
+<p><b>Cómo mueve el sueño tu Frescura.</b> La Fatiga baja mientras descansas: el {fmt(descanso.NIGHT * 100, 0)}% de lo que baja en un día llega durmiendo y el {fmt(descanso.AWAKE * 100, 0)}%, de a poco, en las horas despierto.
+Una noche mejor que las tuyas de siempre (en horas y en puntaje, contra {descanso.BASE_NIGHTS} noches) la baja hasta una vez y media más rápido; una mala, hasta la mitad. En tu noche normal da lo mismo que la fórmula de arriba.
+Mientras no llega tu sueño, cuenta como una noche normal. Ese reparto es un ajuste propio de Pulsar. La Body Battery de Garmin no se usa: repite lo que ya dice tu sueño y vuelve a contar lo que entrenaste.</p>
+<p>La <b>Frescura</b> no es lo mismo que amanecer bien: después de varios días sin entrenar puede estar alta aunque hayas dormido mal. Cómo amaneció tu cuerpo está en «Cuerpo», y el titular de arriba junta las dos cosas. En
 promedio, una noche de poco sueño baja el rendimiento físico cerca de un 7,5%, con mucha diferencia entre estudios
 (Craven y cols., 2022). En la fuerza, una mala noche casi no se notó, pero varias seguidas pueden bajarla en ejercicios como la sentadilla o
 el press (Knowles y cols., 2018).</p></section>

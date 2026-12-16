@@ -47,12 +47,11 @@ TODAY = {
     "muy_fresco": (
         "Día ideal para exigirte o competir", "Casi nada",
         "Llevas días entrenando menos de lo habitual, así que el entrenamiento casi no te pesa. Ideal si compites "
-        "estos días; si no, ya puedes volver a entrenar fuerte. Esto mira solo lo que entrenas, no cómo dormiste.",
+        "estos días; si no, ya puedes volver a entrenar fuerte.",
     ),
     "fresco": (
         "Buen día para exigirte", "Poco",
-        "Ya asimilaste lo que entrenaste estos días: puedes hacer series, un fondo largo o una competencia. Esto mira "
-        "solo lo que entrenas, no cómo dormiste.",
+        "Ya asimilaste lo que entrenaste estos días: puedes hacer series, un fondo largo o una competencia.",
     ),
     "neutral": (
         "Puedes entrenar normal", "Lo normal",
@@ -74,8 +73,7 @@ TODAY = {
 
 # Lo mismo para quien sobre todo hace fuerza: cambia solo la explicación.
 TODAY_LIFTER = {
-    "fresco": "Ya asimilaste lo que entrenaste estos días: puedes buscar una repetición o un poco más de peso. Esto mira "
-              "solo lo que entrenas, no cómo dormiste.",
+    "fresco": "Ya asimilaste lo que entrenaste estos días: puedes buscar una repetición o un poco más de peso.",
     "cargado": "Vienes de días de mucho entrenamiento: tu cansancio supera a tu forma física. Es normal en un bloque de "
                "entrenamiento, pero hoy no es día de llegar al fallo ni de buscar marcas. Mejor descanso o una sesión "
                "corta, con menos series.",
@@ -202,9 +200,6 @@ def _today(a: Analysis, d: Day, rec: insights.Recovery | None, who: insights.Foc
                 "los días en que tu VFC está en su rango normal da mejores resultados.")
     figures = (f"Frescura {fmt(d.tsb, signed=True)} ({fmt(d.form, 0, signed=True)}% de tu Fitness) · "
                f"Fitness {fmt(d.ctl)} · Fatiga {fmt(d.atl)}")
-    last = a.day(d.date - timedelta(days=1))
-    if last and not d.load and round(d.tsb - last.tsb, 1) > 0:  # que se note lo que hizo la noche
-        figures = f"Ayer cerraste en {fmt(last.tsb, signed=True)} y, con lo que llevas de descanso, vas en {fmt(d.tsb, signed=True)}. " + figures
     return Answer("hoy", Q_TODAY, verdict, text, figures, FATIGUE_SCALE[d.fatigue])
 
 

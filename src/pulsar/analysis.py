@@ -12,7 +12,7 @@ from datetime import date, datetime, timedelta
 from statistics import median
 from typing import Any
 
-from . import db, efficiency, gym, load, parsers, states
+from . import db, descanso, efficiency, gym, load, parsers, states
 
 DEFAULT_HR_REST = 60.0
 HEVY_ONLY = "hevy"  # método de la carga: esfuerzo anotado en Hevy
@@ -130,6 +130,7 @@ class Analysis:
     week_plan: dict[int, str] = field(default_factory=dict)  # día (0 = lunes) -> la rutina que planificaste
     race_plan: dict[str, Any] | None = None  # tu plan para una carrera, tal como se guardó (carrera.py lo lee)
     race_guess: dict[float, float] = field(default_factory=dict)  # km -> segundos que te predice Garmin
+    rest: descanso.Rest | None = None  # lo que llevas descansado hoy
     tracks: dict[int, list[efficiency.Sample]] = field(default_factory=dict)  # tus salidas desde que empezó el plan, segundo a segundo
 
     @property
@@ -262,9 +263,9 @@ def _wellness(conn: sqlite3.Connection) -> dict[str, Wellness]:
     return out
 
 
-def _elapsed(end: date, now: datetime) -> float:
-    """Qué parte del último día ya pasó: a las 6 de la mañana, un cuarto."""
-    return (now.hour * 60 + now.minute) / 1440 if end == now.date() else 1.0 if end < now.date() else 0.0
+def _hour(end: date, now: datetime) -> float:
+    """La hora del último día en que se mira (24 si ya terminó)."""
+    return now.hour + now.minute / 60 if end == now.date() else 24.0 if end < now.date() else 0.0
 
 
 def analyze(conn: sqlite3.Connection, today: date | None = None, now: datetime | None = None) -> Analysis | None:
@@ -373,10 +374,10 @@ def analyze(conn: sqlite3.Connection, today: date | None = None, now: datetime |
     end = max([today or date.today(), *dates])
     days = load.day_range(start, end)
     loads = load.daily_loads(sessions, days)
-    passed = _elapsed(end, now or datetime.now()) if now or today is None else 0.0  # hoy todavía no termina
-    total = load.load_series(loads["total"]).with_open_day(passed)
-    aerobic = load.load_series(loads[load.AEROBIC]).with_open_day(passed)
-    strength = load.load_series(loads[load.STRENGTH]).with_open_day(passed)
+    wellness = _wellness(conn)
+    rest = descanso.until(wellness, end, _hour(end, now or datetime.now()) if now or today is None else 0.0)  # hoy todavía no termina
+    rates = [descanso.whole_day(wellness, day) for day in days]  # cuánto descansaste cada día: la Fatiga baja según cómo dormiste
+    total, aerobic, strength = (load.load_series(loads[k], rates).with_open_day(rest.passed, rest.total) for k in ("total", load.AEROBIC, load.STRENGTH))
     levels, trends = efficiency.form_series([(run.date, run.ef_adj) for run in runs], days)
     garmin = _garmin_reference(conn)
     tsb = total.tsb
@@ -421,7 +422,8 @@ def analyze(conn: sqlite3.Connection, today: date | None = None, now: datetime |
         intensity_slope=slope,
         hr_ref=hr_ref,
         warmup_until=start + timedelta(days=load.CTL_DAYS - 1),
-        wellness=_wellness(conn),
+        wellness=wellness,
+        rest=rest,
         gym=tuple(workouts),
         week_plan=_week_plan(conn),
         same_gear=same_answers(conn),
