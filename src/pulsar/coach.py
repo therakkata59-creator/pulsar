@@ -202,6 +202,9 @@ def _today(a: Analysis, d: Day, rec: insights.Recovery | None, who: insights.Foc
                 "los días en que tu VFC está en su rango normal da mejores resultados.")
     figures = (f"Frescura {fmt(d.tsb, signed=True)} ({fmt(d.form, 0, signed=True)}% de tu Fitness) · "
                f"Fitness {fmt(d.ctl)} · Fatiga {fmt(d.atl)}")
+    last = a.day(d.date - timedelta(days=1))
+    if last and not d.load and round(d.tsb - last.tsb, 1) > 0:  # que se note lo que hizo la noche
+        figures = f"Ayer cerraste en {fmt(last.tsb, signed=True)} y, con lo que llevas de descanso, vas en {fmt(d.tsb, signed=True)}. " + figures
     return Answer("hoy", Q_TODAY, verdict, text, figures, FATIGUE_SCALE[d.fatigue])
 
 

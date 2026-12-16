@@ -262,7 +262,12 @@ def _wellness(conn: sqlite3.Connection) -> dict[str, Wellness]:
     return out
 
 
-def analyze(conn: sqlite3.Connection, today: date | None = None) -> Analysis | None:
+def _elapsed(end: date, now: datetime) -> float:
+    """Qué parte del último día ya pasó: a las 6 de la mañana, un cuarto."""
+    return (now.hour * 60 + now.minute) / 1440 if end == now.date() else 1.0 if end < now.date() else 0.0
+
+
+def analyze(conn: sqlite3.Connection, today: date | None = None, now: datetime | None = None) -> Analysis | None:
     """Calcula carga, Fitness/Fatiga/Frescura, fI y estados. None si no hay actividades."""
     rows = conn.execute(
         f"""SELECT activity_id, date, name, type_key, start_local, duration_s, distance_m, avg_hr, garmin_load,
@@ -368,9 +373,10 @@ def analyze(conn: sqlite3.Connection, today: date | None = None) -> Analysis | N
     end = max([today or date.today(), *dates])
     days = load.day_range(start, end)
     loads = load.daily_loads(sessions, days)
-    total = load.load_series(loads["total"]).with_open_day()  # hoy todavía no termina
-    aerobic = load.load_series(loads[load.AEROBIC]).with_open_day()
-    strength = load.load_series(loads[load.STRENGTH]).with_open_day()
+    passed = _elapsed(end, now or datetime.now()) if now or today is None else 0.0  # hoy todavía no termina
+    total = load.load_series(loads["total"]).with_open_day(passed)
+    aerobic = load.load_series(loads[load.AEROBIC]).with_open_day(passed)
+    strength = load.load_series(loads[load.STRENGTH]).with_open_day(passed)
     levels, trends = efficiency.form_series([(run.date, run.ef_adj) for run in runs], days)
     garmin = _garmin_reference(conn)
     tsb = total.tsb

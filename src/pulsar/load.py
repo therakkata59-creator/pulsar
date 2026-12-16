@@ -148,12 +148,17 @@ class LoadSeries:
     def tsb(self) -> list[float]:
         return [c - a for c, a in zip(self.ctl, self.atl)]
 
-    def with_open_day(self) -> LoadSeries:
-        """El último día todavía no termina: no baja de como cerró el anterior, solo sube con lo que ya entrenaste. Contarlo
-        como descanso completo desde la medianoche te mostraría más fresco de lo que estás."""
+    def with_open_day(self, elapsed: float) -> LoadSeries:
+        """El último día todavía no termina: solo cuenta el descanso de la parte que ya pasó (``elapsed``, de 0 a 1) y lo que ya entrenaste.
+        Así a medianoche no hay salto, al despertar ya se nota la noche y al final del día da lo mismo que el modelo completo."""
         if len(self.load) < 2:
             return self
-        return LoadSeries(self.load, [*self.ctl[:-1], max(self.ctl[-2:])], [*self.atl[:-1], max(self.atl[-2:])])
+        part = min(max(elapsed, 0.0), 1.0)
+
+        def now(series: list[float], days: int) -> list[float]:
+            return [*series[:-1], series[-2] + (self.load[-1] - part * series[-2]) / days]
+
+        return LoadSeries(self.load, now(self.ctl, CTL_DAYS), now(self.atl, ATL_DAYS))
 
 
 def load_series(loads: Sequence[float]) -> LoadSeries:

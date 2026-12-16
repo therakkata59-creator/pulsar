@@ -1686,8 +1686,8 @@ mala noche si dormiste menos de {insights.SHORT_SLEEP_H:.0f} horas y al menos {f
 mediana de 30 noches), o si el puntaje de Garmin fue menor que {insights.POOR_NIGHT}. Si tu VFC está baja, o hay dos señales a la
 vez, el resumen te sugiere ir suave aunque tu carga diga que puedes exigirte; con una sola, como una mala noche, te avisa. Y si dormiste poco
 pero lo de siempre, no es un aviso: solo se guarda el «día ideal» para cuando dormiste bien.</p>
-<p><b>Hoy</b> parte con los números con que cerraste ayer y solo cambia con lo que vayas entrenando. El descanso de hoy se
-cuenta cuando el día termina: antes de eso te mostraría más fresco de lo que estás.</p>
+<p><b>Hoy</b> se calcula hora a hora: el cansancio baja de a poco mientras descansas, también de noche, y sube cuando entrenas. A medianoche no salta, al despertar
+ya se nota lo que descansaste y al final del día da lo mismo que las fórmulas de arriba.</p>
 <p>La <b>Frescura</b> no incluye el sueño: sale solo de lo que entrenas. Por eso puede estar alta después de varios días
 de descanso aunque hayas dormido mal. Van separadas porque son dos cosas distintas, y el titular de arriba las junta. En
 promedio, una noche de poco sueño baja el rendimiento físico cerca de un 7,5%, con mucha diferencia entre estudios
