@@ -9,6 +9,10 @@ la temperatura que sin ella).
 Salirse hacia el otro lado también se muestra, porque es un valor atípico, pero no cuenta para el aviso: una VFC de anoche
 muy alta suele ser descanso.
 
+Además se mira el promedio de los últimos 7 días contra las semanas de los 60 días anteriores: varía mucho menos que una noche y
+muestra lo que se mantiene. Solo se enseña en Recuperación; no cuenta para el aviso ni cambia el consejo del día. La VFC no está
+aquí porque Garmin ya da el rango de su promedio (insights.recovery), y ese sí cambia el consejo.
+
 No es un diagnóstico. En un estudio con avisos parecidos, solo entre 4 y 10% terminó siendo una infección
 (https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11292157/): lo normal es que sea poco sueño, alcohol, calor, estrés o un
 entrenamiento muy duro.
@@ -18,7 +22,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, timedelta
-from statistics import median
+from statistics import mean, median
 
 from .analysis import Analysis
 from .formats import fmt, fmt_short, join_words
@@ -39,6 +43,16 @@ SIGNALS = (
     ("stress", "Estrés del día", "de 100", 0, 1, 3.0),
     ("skin_temp", "Temperatura de la piel", "°C", 1, 1, 0.25),  # ya viene como diferencia con tu nivel de siempre
 )
+# El promedio de 7 días. Con estos valores se sale hacia el lado malo entre el 1 y el 11% de los días, en pocas rachas al año.
+WEEK_BASE, WEEK_MIN, WEEK_NIGHTS, WEEK_OUT = 60, 21, 4, 2.5  # días de base, promedios que hacen falta, noches por semana, veces lo usual
+WEEK = (
+    ("resting_hr", "Pulso en reposo", "lpm", 0, 1, 1.0),
+    ("breath", "Respiración de noche", "por min", 1, 1, 0.3),
+    ("respiration", "Respiración", "por min", 1, 1, 0.3),
+    ("stress", "Estrés", "de 100", 0, 1, 2.0),
+    ("skin_temp", "Temperatura de la piel", "°C", 1, 1, 0.12),
+    ("sleep_h", "Sueño", "h", 1, -1, 0.35),
+)
 IN_WORDS = {"resting_hr": "tu pulso en reposo subió", "hrv": "tu VFC bajó", "respiration": "respiras más rápido",
             "breath": "respiraste más rápido de noche",
             "stress": "tu estrés subió", "skin_temp": "tu piel estuvo más caliente de noche"}
@@ -58,7 +72,7 @@ class Signal:
 
     @property
     def up_is_bad(self) -> bool:
-        return self.key != "hrv"
+        return self.key not in ("hrv", "sleep_h")
 
     @property
     def low(self) -> float:
@@ -78,6 +92,8 @@ class Signal:
         """«Normal», «Alto» o «Alta», «Bajo» o «Baja»."""
         if not self.beyond:
             return "Normal"
+        if self.key == "sleep_h":
+            return "Más que siempre" if self.beyond > 0 else "Menos que siempre"
         return ("Alt" if self.beyond > 0 else "Baj") + ("a" if self.key in FEMININE else "o")
 
     def text(self, value: float) -> str:
@@ -126,6 +142,23 @@ def night(a: Analysis, day: date) -> dict[str, Signal]:
     """Las señales de una noche, por nombre; vacío si no hay con qué comparar."""
     found = check(a, day)
     return {s.key: s for s in found.signals} if found else {}
+
+
+def week(a: Analysis, day: date) -> dict[str, Signal]:
+    """El promedio de los últimos 7 días de cada dato contra tus semanas anteriores. Vacío si no hay historia para comparar."""
+    nights = [a.wellness.get((day - timedelta(days=k)).isoformat()) for k in range(WEEK_BASE + 14)]
+    found = {}
+    for key, label, unit, decimals, bad, floor in WEEK:
+        values = [getattr(w, key) if w else None for w in nights]  # del más nuevo al más antiguo
+        means = [mean(known) if len(known := [v for v in values[k:k + 7] if v is not None]) >= WEEK_NIGHTS else None
+                 for k in range(WEEK_BASE + 7)]
+        usual = [m for m in means[7:] if m is not None]  # sin los 7 días que se comparan
+        if means[0] is None or len(usual) < WEEK_MIN:
+            continue
+        middle = median(usual)
+        limit = middle + bad * WEEK_OUT * max(median(abs(m - middle) for m in usual) * SPREAD, floor)
+        found[key] = Signal(key, label, unit, means[0], middle, limit, (means[0] - limit) * bad >= 0, decimals)
+    return found
 
 
 def latest(a: Analysis) -> Check | None:
