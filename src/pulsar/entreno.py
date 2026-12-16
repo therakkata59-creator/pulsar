@@ -97,6 +97,7 @@ class Review:
     muscles: tuple[tuple[str, float], ...] = ()
     zones: tuple[float, ...] | None = None
     splits: tuple[Split, ...] = ()
+    rest: str = ""  # la parte de ``next`` que dice qué músculos dejar descansar
 
 
 def _plural(n: int, one: str, many: str) -> str:
@@ -327,8 +328,8 @@ def _gym(a: Analysis, x: ActivityMetrics, w: gym.GymWorkout, *, upcoming: dict[s
         elif not steps and plan.exercises:
             steps.append("Repite los pesos y busca llegar a tu meta de repeticiones.")
     sets = gym.group_sets([w], day, day)
-    if newest:
-        steps += _rest(a, sets, today)
+    resting = _rest(a, sets, today) if newest else []
+    steps += resting
 
     facts = [Fact("Duración", _minutes(x.duration_s), _usual_minutes(h.workouts[routine][:-1]))]
     old = gym.summarize(previous) if previous else None
@@ -349,7 +350,7 @@ def _gym(a: Analysis, x: ActivityMetrics, w: gym.GymWorkout, *, upcoming: dict[s
     return Review(
         key=w.workout_id, kind="gimnasio", day=day, end=end, title=" ".join(w.title.split()) or "Gimnasio",
         numbers=" · ".join(numbers), scale=scale, headline=headline, text=text, best=best, improve=improve,
-        next=" ".join(steps), facts=tuple(facts), exercises=tuple(rows), skipped=skipped,
+        next=" ".join(steps), facts=tuple(facts), exercises=tuple(rows), skipped=skipped, rest=" ".join(resting),
         muscles=tuple(sorted(((k, v) for k, v in sets.items() if k != "otros"), key=lambda kv: -kv[1])),
         zones=None)
 

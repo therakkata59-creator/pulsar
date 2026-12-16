@@ -73,13 +73,18 @@ body { background: var(--page, #f9f9f9); }
   .app button.add { white-space: nowrap; flex: none; }
 
   .content { padding: 14px max(14px, env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
-  .topbar { position: relative; flex-direction: column; align-items: stretch; gap: 12px; }
-  /* «Avisos» va arriba, junto al nombre: abajo no cabe con Actualizar, Carreras, Hevy y ⋯ */
-  .topbar .title h1 { padding-right: 112px; min-height: 40px; }
-  .topbar .bell { position: absolute; top: 0; right: 0; min-height: 40px; padding: 8px 12px; }
-  .topbar h1 { font-size: 24px; }
-  .actions { width: 100%; flex-wrap: nowrap; }
-  .actions [data-action=sync] { flex: 1; justify-content: center; }
+  /* el nombre y tres íconos, en una sola fila: lo importante de la pantalla es lo de abajo */
+  .topbar { flex-wrap: nowrap; align-items: center; gap: 10px; }
+  .topbar .title { flex: 1; min-width: 0; }
+  .topbar h1 { font-size: 20px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .topbar .about { display: none; }
+  .topbar .sync-line { margin-top: 1px; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .actions { flex: none; flex-wrap: nowrap; gap: 6px; }
+  .actions > button, .actions .icon { width: 44px; padding: 0; justify-content: center; border-radius: 50%; }
+  .app .actions > button svg { width: 19px; height: 19px; }
+  .actions [data-action=sync] span, .actions .bell span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .actions > .wide { display: none; }
+  .menu-about { margin: 0; padding: 8px 12px 10px; max-width: 270px; color: var(--ink2); font-size: 12.5px; line-height: 1.4; border-bottom: 1px solid var(--border); }
   .app button { min-height: 44px; }
   .app button.icon { min-width: 46px; justify-content: center; }
   .app button.link { min-height: 0; }
@@ -99,10 +104,8 @@ body { background: var(--page, #f9f9f9); }
   .welcome { justify-content: flex-start; padding: calc(env(safe-area-inset-top) + 18px) 14px calc(env(safe-area-inset-bottom) + 18px); }
   .welcome-card { padding: 26px 20px 22px; border-radius: 18px; }
 }
-/* iPhone SE o letra agrandada: «Actualizar» ocupa su propia línea y Carreras, Hevy y ⋯ quedan a la vista */
-@media (max-width: 359px) {
-  .actions { flex-wrap: wrap; }
-  .actions [data-action=sync] { flex: 1 1 100%; }
+@media (min-width: 861px) {
+  .app .menu-items .phone { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .progress .bar.indeterminate { animation-duration: 4s; }

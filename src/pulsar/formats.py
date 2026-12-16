@@ -8,6 +8,8 @@ from collections.abc import Sequence
 from datetime import date
 
 MONTHS = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
+LONG_MONTHS = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre")
+WEEKDAYS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 MINUS = "−"
 
 
@@ -22,6 +24,11 @@ def fmt(value: float | None, decimals: int = 1, *, signed: bool = False, suffix:
 
 def fmt_date(day: date) -> str:
     return f"{day.day} {MONTHS[day.month - 1]} {day.year}"
+
+
+def fmt_long(day: date) -> str:
+    """«Martes 15 de diciembre»."""
+    return f"{WEEKDAYS[day.weekday()].capitalize()} {day.day} de {LONG_MONTHS[day.month - 1]}"
 
 
 def fmt_short(day: date, today: date) -> str:

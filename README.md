@@ -34,26 +34,25 @@ La app está ordenada en pestañas (abajo en el teléfono, arriba en el PC). Cad
 
 | Pestaña | Qué tiene |
 |---|---|
-| **Hoy** | Tu resumen, tu semana, tus números y los gráficos de tu forma física. |
+| **Hoy** | Qué te conviene hoy, cómo estás, cómo te fue, tu semana y los gráficos de tu forma física. |
 | **Gimnasio** | Tu próxima sesión, el mapa de tus músculos y tus series, con Hevy. Sin Hevy, tus sesiones de fuerza según el reloj. |
 | **Recuperación** | VFC, pulso en reposo, sueño, respiración y temperatura de la piel (si tu reloj las mide), el sueño que te falta, qué tan regulares son tus horarios y si algo cambió en tu cuerpo. |
 | **Correr** (o **Cardio**, si casi no corres) | Tu semana, la intensidad y cómo vas al correr. |
-| **Más** | La comparación con Garmin, cómo se calcula todo, los datos en tablas y el tema claro u oscuro. |
+| **Más** | Tus números (Fitness, Fatiga, Frescura), la comparación con Garmin, cómo se calcula todo, los datos en tablas y el tema claro u oscuro. |
 
-En **Hoy**, arriba de todo, está **Tu resumen de hoy**, en palabras simples. Las preguntas dependen de lo que entrenaste
-las últimas 12 semanas (6 sesiones de fuerza o más; 4 salidas a correr o más):
+En **Hoy** hay una sola respuesta arriba: qué te conviene hacer hoy. Si ya entrenaste, arriba va cómo te fue y después, qué viene mañana.
+Debajo, cada renglón dice cómo está una cosa y se abre al tocarlo. Cuáles ves depende de lo que entrenaste las últimas 12 semanas (6 sesiones
+de fuerza o más; 4 salidas a correr o más):
 
-- **¿Traigo cansancio de entrenar?** Cuánto te pesa lo que entrenaste estos días. Mira solo tu entrenamiento.
-- **¿Dormí y me recuperé bien?** Tu sueño de anoche, tu VFC y tu pulso en reposo. El titular junta las dos respuestas. Una
-  noche solo cuenta como mala si fue peor que las tuyas de siempre; el sueño que te falta en la semana está en Recuperación
-  y no cambia el consejo de hoy.
-- **¿Cómo va mi entrenamiento?** Si estás construyendo forma, manteniéndola o perdiéndola.
-- **¿Estoy más fuerte?** Si haces fuerza: cómo cambia tu 1RM estimado en 4 semanas, con Hevy. Si entrenas en varios
-  gimnasios, los kilos de uno nunca se comparan con los de otro: termina el nombre de cada rutina con el gimnasio, como
-  «Tirón (Centro)», y Pulsar lo reconoce. Sin Hevy, la pregunta es **¿Cuánta fuerza estoy haciendo?**: tus sesiones por
-  semana según el reloj. La página no te recuerda que falta: si algún día quieres usarlo, está en el menú **⋯**.
-- **¿Estoy corriendo mejor?** Si corres más rápido con el mismo pulso que hace unas semanas.
-- **¿Cómo llego a mi carrera?** Cuántos días faltan para la próxima que marques y cómo llegar con las piernas descansadas.
+- **Cuerpo.** Tu sueño de anoche, tu VFC y tu pulso en reposo. Una noche solo cuenta como mala si fue peor que las tuyas de siempre; el
+  sueño que te falta en la semana está en Recuperación y no cambia el consejo de hoy.
+- **Cansancio de entrenar.** Cuánto te pesa lo que entrenaste estos días. Mira solo tu entrenamiento.
+- **Te conviene entrenar.** Los grupos musculares que más lo necesitan. La rutina la eliges tú.
+- **Fuerza.** Cómo cambia tu 1RM estimado en 4 semanas, con Hevy. Si entrenas en varios gimnasios, los kilos de uno nunca se comparan con los
+  de otro: termina el nombre de cada rutina con el gimnasio, como «Tirón (Centro)», y Pulsar lo reconoce. Sin Hevy, tus sesiones por semana
+  según el reloj. La página no te recuerda que falta: si algún día quieres usarlo, está en el menú **⋯**.
+- **Forma física.** Si estás construyéndola, manteniéndola o perdiéndola. Los gráficos están más abajo.
+- **Al correr**, **Puedes correr** y **Tu carrera.** Si corres mejor que hace unas semanas, hasta cuánto alargar una salida y cuánto falta.
 
 Otras cosas que conviene conocer:
 

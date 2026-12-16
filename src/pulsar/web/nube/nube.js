@@ -601,21 +601,26 @@
     const summary = profile.summary || (profile.has_session ? "Sin datos todavía" : "Sin sesión de Garmin");
     // sin Hevy, el botón no ocupa la barra: queda en el menú ⋯, por si algún día quiere conectarlo
     const usesHevy = Boolean(profile.hevy?.conectado || Number(profile.hevy?.entrenamientos || 0));
+    const about = `${summary}${profile.account ? ` · ${profile.account}` : ""}`;
+    // En el teléfono solo quedan a la vista actualizar y avisos, en un ícono: lo demás va en el menú ⋯ (clases wide y phone).
     bar.innerHTML = `
       <div class="title">
         <h1>${esc(profile.name)}</h1>
-        <p class="muted">${esc(summary)}${profile.account ? ` · ${esc(profile.account)}` : ""}</p>
+        <p class="muted about">${esc(about)}</p>
         <p class="muted sync-line"><span id="sync-status">${esc(syncText(profile))}</span></p>
       </div>
       <div class="actions">
         <button type="button" class="primary" data-action="sync">${REFRESH}<span>Actualizar</span></button>
-        <button type="button" data-action="races">Carreras</button>
-        ${usesHevy ? '<button type="button" data-action="hevy" title="Tu gimnasio anotado en Hevy">Hevy</button>' : ""}
+        <button type="button" class="wide" data-action="races">Carreras</button>
+        ${usesHevy ? '<button type="button" class="wide" data-action="hevy" title="Tu gimnasio anotado en Hevy">Hevy</button>' : ""}
         <button type="button" class="bell" data-action="notices">${BELL}<span>Avisos</span></button>
         <div class="menu">
           <button type="button" class="icon" data-action="menu" aria-haspopup="menu" aria-expanded="false"
             aria-label="Más opciones">⋯</button>
           <div class="menu-items" role="menu" hidden>
+            <p class="menu-about phone">${esc(about)}</p>
+            <button type="button" role="menuitem" class="phone" data-action="races">Carreras</button>
+            ${usesHevy ? '<button type="button" role="menuitem" class="phone" data-action="hevy">Hevy</button>' : ""}
             <button type="button" role="menuitem" data-action="rename">Cambiar nombre</button>
             <button type="button" role="menuitem" data-action="relogin">Volver a iniciar sesión</button>
             ${usesHevy ? "" : '<button type="button" role="menuitem" data-action="hevy">Conectar Hevy…</button>'}

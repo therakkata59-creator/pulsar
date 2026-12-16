@@ -82,6 +82,13 @@ TODAY_LIFTER = {
 }
 
 
+LABELS = {"recuperacion": "Cuerpo", "hoy": "Cansancio de entrenar", "musculos": "Te conviene entrenar", "distancia": "Puedes correr",
+          "fuerza": "Fuerza", "correr": "Al correr", "entrenamiento": "Forma física", "carrera": "Tu carrera"}
+SHORT = {"Sí, lo normal en ti": "Normal", "Sí, bien recuperado": "Bien recuperado", "No del todo": "No del todo recuperado",
+         "Sí, más fuerte": "Más fuerte", "Sí, un poco más": "Un poco más fuerte", "Un poco menos": "Un poco menos que antes",
+         "Sí, mejorando": "Mejorando"}
+
+
 @dataclass(frozen=True)
 class Answer:
     """Una respuesta del resumen: la pregunta, el veredicto corto y qué significa."""
@@ -93,6 +100,17 @@ class Answer:
     figures: str  # los números detrás del veredicto, en chico ("" si no hay)
     scale: int | None  # color en la escala divergente de los gráficos; None = sin color
     tab: str = ""  # la pestaña con el detalle (dashboard.TABS); "" si no tiene
+    note: str = ""  # una línea que va siempre a la vista: la posible causa, si algo anda mal
+
+    @property
+    def label(self) -> str:
+        """De qué habla, en el renglón de «Hoy»."""
+        return LABELS.get(self.key, self.question)
+
+    @property
+    def short(self) -> str:
+        """El veredicto sin el tono de respuesta: «Sí, lo normal en ti» es «Normal» al lado de «Cuerpo»."""
+        return SHORT.get(self.verdict, self.verdict)
 
 
 @dataclass(frozen=True)
@@ -178,7 +196,7 @@ def _today(a: Analysis, d: Day, rec: insights.Recovery | None, who: insights.Foc
         text += f" Ya llevas {streak} días seguidos así: planifica 2 o 3 días tranquilos pronto."
     if d.fatigue in FRESH and _careful(d, rec):
         text = ("Estos días entrenaste menos que lo habitual, así que lo entrenado no te pesa. Eso no es lo mismo que tener "
-                "energía: cómo dormiste va en la respuesta siguiente.")
+                "energía: cómo dormiste está en «Cuerpo».")
     if _hold_back(d, rec):
         text = (f"Por tu carga podrías exigirte, pero {_join(rec.flags)}: hoy mejor algo suave. Entrenar fuerte solo "
                 "los días en que tu VFC está en su rango normal da mejores resultados.")
@@ -403,6 +421,7 @@ def _recovery(rec: insights.Recovery, d: Day, night: dict[str, senales.Signal] |
               why: causas.Why | None = None) -> Answer:
     night = night or {}
     cause = f" Una posible causa: {why.seen[0]}." if why and why.seen else ""
+    note = f"{why.seen[0].split('. ')[0][:1].upper()}{why.seen[0].split('. ')[0][1:]}." if why and why.seen else ""
     parts = []
     if rec.hrv is not None:
         odd = f" ({night['hrv'].state.lower()})" if "hrv" in night and night["hrv"].beyond else ""
@@ -435,10 +454,10 @@ def _recovery(rec: insights.Recovery, d: Day, night: dict[str, senales.Signal] |
     if rec.level == "atencion":
         return Answer("recuperacion", Q_RECOVERY, "A medias",
                       f"Ojo: {_join(rec.flags)}.{cause} Puedes entrenar, pero escucha a tu cuerpo y no fuerces si te cuesta.",
-                      figures, RECOVERY_SCALE["atencion"])
+                      figures, RECOVERY_SCALE["atencion"], note=note)
     return Answer("recuperacion", Q_RECOVERY, "Poco recuperado",
                   f"{_join(rec.flags)[:1].upper()}{_join(rec.flags)[1:]}.{cause} Tu cuerpo todavía está asimilando: hoy descanso o algo muy suave. "
-                  "Si te sientes enfermo o dura varios días, para.", figures, RECOVERY_SCALE["baja"])
+                  "Si te sientes enfermo o dura varios días, para.", figures, RECOVERY_SCALE["baja"], note=note)
 
 
 def _distance(a: Analysis, d: Day) -> Answer | None:

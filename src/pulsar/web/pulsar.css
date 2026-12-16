@@ -67,30 +67,47 @@ html, body { margin: 0; }
 
 /* --------------------------------------------------------------- resumen de hoy */
 .today { padding: 22px 24px 20px; margin: 18px 0 16px; }
-.today-head { display: flex; gap: 16px; justify-content: space-between; align-items: flex-start; }
 .eyebrow { color: var(--ink2); font-size: 12.5px; font-weight: 500; margin: 0 0 4px; }
 .today h2 { display: flex; align-items: center; gap: 10px; font-size: 27px; line-height: 1.15; margin: 0 0 8px;
   font-weight: 700; letter-spacing: -0.02em; }
 .today h2 .swatch { width: 16px; height: 16px; border-radius: 5px; }
 .today .lead { color: var(--ink); font-size: 15.5px; margin: 0; max-width: 76ch; }
-.answers { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 12px;
-  margin-top: 18px; }
-.answer { background: var(--surface2); border-radius: 14px; padding: 12px 14px 10px; }
-.answer h3 { font-size: 12.5px; color: var(--ink2); font-weight: 500; margin: 0 0 4px; }
-.answer .verdict { display: flex; align-items: center; gap: 7px; font-size: 16px; font-weight: 650; margin: 0 0 4px; }
-.answer p { margin: 0 0 6px; color: var(--ink); font-size: 14px; }
-.answer .figures { color: var(--ink2); font-size: 12.5px; margin: 0; }
-.viz-root .answer button.more { display: inline-block; font: inherit; font-size: 13px; font-weight: 600; line-height: 1.3;
-  color: var(--accent); background: none; border: 0; padding: 8px 0 4px; margin: 0; min-height: 0; cursor: pointer; }
-.viz-root .answer button.more:hover { background: none; text-decoration: underline; }
+.viz-root .cta { display: block; width: 100%; max-width: 420px; margin: 14px 0 0; padding: 12px 16px; min-height: 46px; font: inherit; font-size: 15px;
+  font-weight: 650; text-align: center; color: #fff; background: #1b64be; border: 1px solid transparent; border-radius: 12px; cursor: pointer; }
+.viz-root .cta.calm { color: var(--accent); background: none; border-color: var(--border); }
+.states { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 0 14px; align-items: start; }
+.state { padding: 14px 16px 6px; margin: 0 0 14px; }
+.state h3 { margin: 0 0 2px; font-size: 13.5px; font-weight: 600; color: var(--ink2); }
+/* un renglón: de qué habla y cómo está; el detalle se abre al tocarlo */
+.row { border-top: 1px solid var(--grid); }
+.state h3 + .row { border-top: 0; }
+div.row, .row summary, .fold > summary { display: flex; align-items: center; gap: 12px; padding: 10px 0; min-height: 44px; box-sizing: border-box; }
+.row summary, .fold > summary { cursor: pointer; list-style: none; -webkit-tap-highlight-color: transparent; }
+.row summary::-webkit-details-marker, .fold > summary::-webkit-details-marker { display: none; }
+.row summary::after, .fold > summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: 0 4px 0 auto; border: solid var(--ink3);
+  border-width: 2px 2px 0 0; transform: rotate(45deg); transition: transform .15s; }
+.row[open] summary::after, .fold[open] > summary::after { transform: rotate(135deg); }
+.row-said { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.row-said small { color: var(--ink2); font-size: 12.5px; line-height: 1.3; }
+.row-said b { font-size: 15.5px; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; }
+.row-said em { font-style: normal; color: var(--ink2); font-size: 13px; line-height: 1.4; }
+.row .swatch.none { background: var(--ink3); opacity: .5; }
+.row-in { margin: 0 0 10px 23px; padding: 10px 13px 11px; background: var(--surface2); border-radius: 12px; }
+.row-in p { margin: 0; font-size: 14px; line-height: 1.45; }
+.row-in .figures { margin-top: 5px; color: var(--ink2); font-size: 12.5px; }
+.viz-root .row-in button.more { display: inline-block; font: inherit; font-size: 13.5px; font-weight: 600; line-height: 1.3;
+  color: var(--accent); background: none; border: 0; padding: 9px 0 2px; margin: 0; min-height: 0; cursor: pointer; }
+.viz-root .row-in button.more:hover { background: none; text-decoration: underline; }
+.fold { padding: 4px 16px; margin: 0 0 14px; }
+.fold-in { padding: 4px 0 12px; }
 .howto { padding: 18px 22px 18px; }
 .howto ol { margin: 8px 0 12px; padding-left: 22px; }
 .howto li { margin: 0 0 7px; }
 .howto code { font-size: 12.5px; }
-.today-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; flex: none; }
-.today .howto-open { display: none; }
 .guia-vista .howto { display: none; }
-.guia-vista .today .howto-open { display: inline-block; }
+.viz-root .howto-open { display: none; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--accent); background: none; border: 0; padding: 8px 2px; margin: 0;
+  min-height: 0; cursor: pointer; }
+.guia-vista .howto-open { display: inline-block; }
 
 /* -------------------------------------------------------------- las pestañas */
 /* <html data-tab="..."> dice cuál se ve. En pantallas anchas van arriba; en el teléfono y la tableta, abajo. */
@@ -289,7 +306,6 @@ details.group > summary p { color: var(--ink2); margin: 0 0 12px; }
 .odd p:last-child { margin: 0; }
 
 /* tu semana */
-.week-card { padding: 18px 20px; }
 .wk-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 0 0 10px; }
 .wk-head h2 { margin: 0; }
 .wk-nav { display: flex; gap: 6px; }
@@ -312,7 +328,7 @@ details.group > summary p { color: var(--ink2); margin: 0 0 12px; }
 .wk-advice { margin: 8px 0 0; padding: 11px 14px; border-radius: 12px; background: var(--accent-soft); font-size: 14.5px; }
 
 /* cómo te fue: lo importante a la vista y el resto, al abrir el detalle */
-.training-card { padding: 18px 20px 12px; }
+.training-card:not(.fold) { padding: 18px 20px 12px; }
 .training-card .wk-head { align-items: flex-start; margin: 0 0 12px; }
 .wk-nav[hidden], .tr-panel[hidden], .tr-same[hidden] { display: none; }
 .tr-headline { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 21px; line-height: 1.25; font-weight: 700;
@@ -734,8 +750,9 @@ footer { color: var(--ink2); font-size: 12.5px; margin-top: 24px; text-align: ce
 /* --------------------------------------------------------- pantallas medianas */
 @media (max-width: 1099px) {
   /* «Tu día» acompaña a los gráficos de «Hoy»; en las otras pestañas se abre desde la barra del día */
-  :root[data-tab]:not([data-tab="hoy"]) .tabbed [data-day-card] { display: none; }
-  :root[data-tab]:not([data-tab="hoy"]) .tabbed .db-open { display: inline-flex !important; }
+  /* los números del día se abren desde la barra: en «Hoy» quedarían entre lo corto de arriba y los gráficos */
+  .tabbed [data-day-card] { display: none; }
+  .tabbed .db-open { display: inline-flex !important; }
   .explore-grid { grid-template-columns: minmax(0, 1fr); }
   .day-panel { grid-column: 1; grid-row: 1; position: static; max-height: none; }
   .explore-charts { grid-row: 2; }
@@ -781,20 +798,19 @@ footer { color: var(--ink2); font-size: 12.5px; margin-top: 24px; text-align: ce
   .today { padding: 16px 16px 14px; margin-top: 14px; }
   .today h2 { font-size: 23px; }
   .today .lead { font-size: 15px; }
-  .today-head { flex-direction: column; gap: 10px; }
-  .today-actions { justify-content: flex-start; }
-  .answers { gap: 10px; }
+  .viz-root .cta { max-width: none; }
   .plan-head { flex-direction: column; gap: 10px; }
   .map-body { flex-direction: column; align-items: stretch; gap: 10px; }
-  .week-card, .training-card { padding: 14px; }
-  .training-card { padding-bottom: 8px; }
+  .training-card:not(.fold) { padding: 14px; }
+  .training-card:not(.fold) { padding-bottom: 8px; }
+  .state { padding: 12px 14px 4px; margin-bottom: 12px; }
+  .fold { padding: 3px 14px; margin-bottom: 12px; }
   .tr-headline { font-size: 20px; }
   .tr-lines { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .wk-facts { grid-template-columns: 1fr 1fr; gap: 8px; }
   .wk-blocks { grid-template-columns: minmax(0, 1fr); }
   .wk-facts > :last-child:nth-child(odd) { grid-column: 1 / -1; }
   .nights text { font-size: 13px; }
-  .today-actions .pill { white-space: normal; text-align: left; line-height: 1.3; }
   .wp-card .plan-head .pill { align-self: stretch; justify-content: center; }
   .need-list { grid-template-columns: 1fr; }
   .wp-muscles { grid-template-columns: minmax(0, 1fr); }
