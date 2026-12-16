@@ -23,6 +23,7 @@ from plotly.offline import get_plotlyjs
 from plotly.utils import PlotlyJSONEncoder
 
 from . import (
+    causas,
     charts,
     coach,
     cuerpo,
@@ -239,14 +240,28 @@ def _today_panel(r: coach.Reading, tabs: dict[str, str], *, gym_plan: str = "", 
 </section>"""
 
 
+def _why(found: causas.Why | None) -> str:
+    """A qué se puede deber: primero lo que se ve en tus datos y después lo que el reloj no puede saber."""
+    if found is None or not (found.seen or found.unseen):
+        return ""
+    seen = (f"<p><b>En tus datos</b> no se ve la causa: {_esc(found.nothing)}</p>" if found.nothing else
+            f"<p><b>En tus datos:</b> {_esc(found.seen[0])}.</p>" if len(found.seen) == 1 else
+            f"<p><b>En tus datos:</b></p><ul>{''.join(f'<li>{_esc(x)}</li>' for x in found.seen)}</ul>" if found.seen else "")
+    unseen = f"<p><b>Lo que el reloj no sabe:</b> {_esc(found.unknown)}.</p>" if found.unseen else ""
+    sick = ("<p>Cuando la respiración o la temperatura suben junto con un cambio en la VFC o en el pulso, a veces es el comienzo de un "
+            "resfrío: fíjate si tienes molestias.</p>") if found.sick else ""
+    return f"<div class='rg-why'><h4>A qué se puede deber</h4>{seen}{unseen}{sick}</div>"
+
+
 def _odd_box(r: coach.Reading) -> str:
     """El aviso de «algo raro en tu cuerpo»: solo aparece cuando 3 señales o más se salen a la vez."""
     if r.odd is None:
         return ""
     when = senales.when(r.odd, r.day)
     return (f"<aside class='odd' role='note'><h3>{_swatch(4)}Algo cambió en tu cuerpo</h3>"
-            f"<p>{when.capitalize()}, {_esc(senales.reasons(r.odd))}. Suele pasar por poco sueño, alcohol, calor, estrés o un "
-            "entrenamiento muy duro; a veces, porque te estás enfermando.</p>"
+            f"<p>{when.capitalize()}, {_esc(senales.reasons(r.odd))}.</p>"
+            + (_why(r.why) or "<p>Suele pasar por poco sueño, alcohol, calor, estrés o un entrenamiento muy duro; a veces, porque te estás "
+               "resfriando.</p>") +
             "<p><b>Qué hacer:</b> entrena suave o descansa hasta que vuelvan a lo tuyo. Si además te sientes mal, "
             "consulta. Es un aviso de tu reloj, no un diagnóstico.</p></aside>")
 
@@ -571,16 +586,16 @@ HRV_STATES = {"normal": ("Normal", 1), "alta": ("Sobre tu rango", 2), "desequili
 SLEEP_SCALE = {"excelente": 1, "buena": 1, "regular": 2, "mala": 4}  # la nota de Garmin, con los colores de la página
 
 
-def _week(text: str, unit: str, state: str, scale: int, bar: str, note: str = "") -> str:
+def _week(text: str, unit: str, state: str, scale: int, bar: str) -> str:
     """El promedio de los últimos 7 días. Si está en lo normal basta una línea; si no, va con su propia barra: su rango es más
     angosto que el de una noche y, sin verlo, no se entiende qué está alto o bajo."""
     if not bar:
         return f"<p class='sub'>7 días: {text}{f' · {state}' if state else ''}</p>"
     return (f"<div class='rg-week'><p>Últimos 7 días <b>{text}{f' <small>{unit}</small>' if unit else ''}</b></p>{bar}"
-            f"<p class='sub'><span class='chip'>{_swatch(scale)}{_esc(state)}</span></p>{f'<p class=sub>{note}</p>' if note else ''}</div>")
+            f"<p class='sub'><span class='chip'>{_swatch(scale)}{_esc(state)}</span></p></div>")
 
 
-def _hrv_week(a: Analysis, rec: insights.Recovery) -> str:
+def _hrv_week(rec: insights.Recovery) -> str:
     """La VFC de los últimos 7 días, con el rango de Garmin. Es la que cambia el consejo del día."""
     if rec.hrv_week is None:
         return ""
@@ -588,10 +603,8 @@ def _hrv_week(a: Analysis, rec: insights.Recovery) -> str:
         return _week(f"{fmt(rec.hrv_week, 0)} ms", "", rec.hrv_state or "", 1, "")
     state, scale = HRV_STATES[rec.hrv_state]
     low = rec.hrv_state in ("baja", "muy baja")
-    nights = [(s.value, day) for k in range(7) if (s := senales.night(a, day := rec.day - timedelta(days=k)).get("hrv")) and s.out]
-    note = f"la noche más baja: {fmt(min(nights)[0], 0)} ms, el {fmt_short(min(nights)[1], a.today.date)}" if low and nights else ""
-    return _week(fmt(rec.hrv_week, 0), "ms", state, scale, note=note,
-                 bar=_range("VFC de los últimos 7 días", rec.hrv_week, rec.hrv_low, rec.hrv_high, _axis(0), bad=-1, out=low))
+    return _week(fmt(rec.hrv_week, 0), "ms", state, scale,
+                 _range("VFC de los últimos 7 días", rec.hrv_week, rec.hrv_low, rec.hrv_high, _axis(0), bad=-1, out=low))
 
 
 def _usual_week(s: senales.Signal | None) -> str:
@@ -636,7 +649,7 @@ def _recovery(a: Analysis, cards: dict[str, str]) -> str:
             some.append(_tile("Estrés", f"{fmt(wellness.stress, 0)} <small>de 100</small>", gauge("stress", "hoy"), help_text="promedio del día"))
         when = "" if rec.day == a.today.date else f" Son datos del {fmt_short(rec.day, a.today.date)}."
         tiles = _night_verdict(a, rec, night) + f"<div class='kpis{'' if len(some) == 1 else ' three'}'>" + "".join([
-            _tile("VFC", f"{fmt(rec.hrv, 0)} <small>ms</small>", gauge("hrv") + _hrv_week(a, rec), help_text="variabilidad del pulso"),
+            _tile("VFC", f"{fmt(rec.hrv, 0)} <small>ms</small>", gauge("hrv") + _hrv_week(rec), help_text="variabilidad del pulso"),
             _tile("Pulso en reposo", f"{fmt(rec.rhr, 0)} <small>lpm</small>", gauge("resting_hr", "hoy", rhr_high), help_text="el más bajo del día"),
             _sleep_tile(a), *some,
         ]) + "</div>" + (f"<p class='fine rg-key'>El punto es tu última noche y la parte azul, lo normal en ti según tus {senales.BASE_DAYS} noches "
@@ -705,10 +718,21 @@ def _night_verdict(a: Analysis, rec: insights.Recovery, night: dict[str, senales
     elif good or good_weeks:
         scale, head, lines = 1, "Nada que preocupe", _when_lines(good, good_weeks)
         more = "Fuera de tu rango, pero no hacia el lado que preocupa."
+        more += _good_sign(a, {s.key for s in [*night.values(), *weeks.values()] if s.beyond and not s.out})
     else:
         scale, head, more = 1, "Todo dentro de lo normal en ti", ""
+    why = _why(causas.why(a, rec)) if scale >= 3 else ""
     return (f"<div class='rg-said'><p>{_swatch(scale)}<b>{_esc(head)}</b></p>{''.join(lines)}"
-            f"{f'<p class=rg-do>{_esc(more)}</p>' if more else ''}</div>")
+            f"{f'<p class=rg-do>{_esc(more)}</p>' if more else ''}{why}</div>")
+
+
+def _good_sign(a: Analysis, keys: set[str]) -> str:
+    """Por qué algo se sale hacia el lado que no preocupa."""
+    if "hrv" in keys and a.today.fatigue in coach.HIGH_LOAD:
+        return " Con tanta carga encima, una VFC alta no siempre es descanso: guíate por cómo te sientes."
+    if keys & causas.BODY:
+        return " Suele pasar cuando descansas más, duermes mejor o mejora tu estado físico."
+    return ""
 
 
 def _when_lines(today: Sequence[str], lasting: Sequence[str]) -> list[str]:
@@ -1513,6 +1537,18 @@ def _studies(with_gym: bool = False) -> str:
          "45:2061–2071.", "https://pubmed.ncbi.nlm.nih.gov/24136138/"),
         ("Natarajan y cols. (2021). La respiración de noche medida con relojes y la COVID-19. npj Digit Med 4:136.",
          "https://pmc.ncbi.nlm.nih.gov/articles/PMC8443549/"),
+        ("Leota y cols. (2025). Entrenar de noche: cuánto, a qué hora y cómo se duerme después. Nat Commun 16.",
+         "https://pubmed.ncbi.nlm.nih.gov/40234380/"),
+        ("Faust y cols. (2020). Acostarse a otra hora y el pulso en reposo. npj Digit Med 3:39.",
+         "https://pmc.ncbi.nlm.nih.gov/articles/PMC7090013/"),
+        ("Pietilä y cols. (2018). Alcohol y recuperación en las primeras horas de sueño, en 4.098 personas. JMIR Ment Health 5:e23.",
+         "https://pmc.ncbi.nlm.nih.gov/articles/PMC5878366/"),
+        ("O'Connor y cols. (2025). La temperatura de la pieza y la VFC de noche en personas mayores. BMC Med 23:703.",
+         "https://pmc.ncbi.nlm.nih.gov/articles/PMC12751657/"),
+        ("Goodale y cols. (2019). Lo que cambia en el cuerpo durante el ciclo menstrual, medido en la muñeca. J Med Internet Res 21:e13404.",
+         "https://pmc.ncbi.nlm.nih.gov/articles/PMC6495289/"),
+        ("Alzueta y cols. (2022). Sueño, temperatura y pulso durante el ciclo menstrual. Int J Womens Health 14:491–503.",
+         "https://pmc.ncbi.nlm.nih.gov/articles/PMC9005074/"),
         ("Windred y cols. (2023). La regularidad del sueño predice la mortalidad mejor que su duración. Sleep 47:zsad253.",
          "https://pmc.ncbi.nlm.nih.gov/articles/PMC10782501/"),
         ("Esmaeilpour y cols. (2024). Detección de infecciones respiratorias con relojes en 470 trabajadores de la salud. "
@@ -1613,6 +1649,17 @@ iguales y 0, al azar. Las etiquetas usan los valores del estudio de Windred y co
 del medio quedó entre 73,8 y 86,3. En ese estudio, con 60.977 personas, las de horarios más parejos tuvieron entre 20 y 48% menos riesgo
 de morir en los años siguientes, y eso lo predijo mejor que las horas dormidas. Es una asociación: no prueba que sea la causa. Aquí sale de tus horas de dormirte y de despertar, sin siestas ni despertares de la
 noche, así que puede dar algo más alto que en el estudio.</p></section>
+<section><h3>A qué se puede deber</h3>
+<p>Cuando algo se sale hacia el lado que preocupa, primero se buscan pistas en tus datos: un día de entrenamiento con {fmt(causas.HARD)} veces tu carga
+habitual, haber terminado de entrenar a menos de {fmt(causas.LATE_H, 0)} horas de dormirte, acostarte {fmt(causas.BED_H, 0)} hora más tarde o dormir {fmt(causas.SLEEP_H, 0)}
+hora menos que de costumbre, más estrés el día anterior o una semana con un {fmt((causas.WEEK_MORE - 1) * 100, 0)}% más de carga. Si no hay ninguna, también te lo digo.
+Después van las causas que el reloj no puede ver.</p>
+<p>En qué se apoya: en 4 millones de noches, entrenar más fuerte y más cerca de dormirse fue de la mano con un pulso más alto y una VFC más baja;
+terminando 4 horas antes, no (Leota y cols., 2025). Acostarse aunque sea 30 minutos más tarde subió el pulso en reposo hasta el día siguiente (Faust y cols., 2020).
+El alcohol sube el pulso y baja la VFC, también con poco (Pietilä y cols., 2018). Una pieza a más de 24 °C hizo algo parecido en mayores de 65 años
+(O'Connor y cols., 2025). Al resfriarse suben la respiración y el pulso (Natarajan y cols., 2021). En la segunda mitad del ciclo
+menstrual suben la temperatura, el pulso y la respiración (Goodale y cols., 2019; Alzueta y cols., 2022); solo se nombra si tu perfil de
+Garmin dice que eres mujer. Son cosas que van juntas en grupos de personas: en tu caso, son posibles causas y no un diagnóstico.</p></section>
 <section><h3>Cuándo te aviso que algo cambió en tu cuerpo</h3>
 <p>Mira tu pulso en reposo, tu VFC, tu respiración y tu estrés, y la temperatura de tu piel si tu reloj la mide. Cada uno se
 compara con la mediana de tus {senales.BASE_DAYS} días anteriores; se sale de lo tuyo cuando se aleja {fmt(senales.OUT, 0)} veces lo

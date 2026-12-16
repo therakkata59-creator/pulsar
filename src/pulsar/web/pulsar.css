@@ -167,6 +167,12 @@ html, body { margin: 0; }
 .rg-said p + p { margin-left: 21px; }
 .rg-said p + p b { font-weight: 600; color: var(--ink); }
 .rg-said .rg-do { color: var(--ink); margin-top: 3px; }
+.rg-why { margin: 10px 0 0; padding: 11px 13px; background: var(--surface2); border-radius: 12px; }
+.rg-why h4 { margin: 0 0 4px; font-size: 14px; font-weight: 650; color: var(--ink); }
+.rg-why ul { margin: 2px 0 0; padding: 0 0 0 17px; font-size: 13.5px; line-height: 1.45; color: var(--ink2); display: flex; flex-direction: column; gap: 3px; }
+.rg-why b { font-weight: 600; color: var(--ink); }
+.rg-said .rg-why p, .odd .rg-why p { margin: 5px 0 0; display: block; font-size: 13.5px; line-height: 1.45; color: var(--ink); }
+.odd .rg-why { margin: 8px 0 10px; background: var(--surface); }
 .rg-said .swatch { width: 13px; height: 13px; position: relative; top: 1px; }
 .rg-week { margin: 10px 0 2px; padding: 10px 0 0; border-top: 1px solid var(--grid); }
 .tile .rg-week > p:first-child { font-size: 13px; font-weight: 600; }

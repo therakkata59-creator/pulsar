@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 
-from . import gym, insights, musculos, progresion, senales, states
+from . import causas, gym, insights, musculos, progresion, senales, states
 from .analysis import Analysis, Day
 from .formats import clock_words as _bedtime
 from .formats import duration as shortage
@@ -104,6 +104,7 @@ class Reading:
     warming_up: bool  # menos de 6 semanas de datos: los números son aproximados
     scale: int  # color del titular, en la misma escala que las respuestas
     odd: senales.Check | None = None  # varias señales de tu cuerpo fuera de lo tuyo a la vez
+    why: causas.Why | None = None  # a qué se puede deber lo que se salió de lo tuyo
 
 
 def last_measured_run(a: Analysis) -> date | None:
@@ -398,8 +399,10 @@ def _body(d: Day, night: dict[str, senales.Signal], usual_short: bool) -> str:
     return f"{said} Suele ser buena señal: {ready}"
 
 
-def _recovery(rec: insights.Recovery, d: Day, night: dict[str, senales.Signal] | None = None) -> Answer:
+def _recovery(rec: insights.Recovery, d: Day, night: dict[str, senales.Signal] | None = None,
+              why: causas.Why | None = None) -> Answer:
     night = night or {}
+    cause = f" Una posible causa: {why.seen[0]}." if why and why.seen else ""
     parts = []
     if rec.hrv is not None:
         odd = f" ({night['hrv'].state.lower()})" if "hrv" in night and night["hrv"].beyond else ""
@@ -431,10 +434,10 @@ def _recovery(rec: insights.Recovery, d: Day, night: dict[str, senales.Signal] |
                       slept + _body(d, night, usual_short), figures, RECOVERY_SCALE["bien"])
     if rec.level == "atencion":
         return Answer("recuperacion", Q_RECOVERY, "A medias",
-                      f"Ojo: {_join(rec.flags)}. Puedes entrenar, pero escucha a tu cuerpo y no fuerces si te cuesta.",
+                      f"Ojo: {_join(rec.flags)}.{cause} Puedes entrenar, pero escucha a tu cuerpo y no fuerces si te cuesta.",
                       figures, RECOVERY_SCALE["atencion"])
     return Answer("recuperacion", Q_RECOVERY, "Poco recuperado",
-                  f"{_join(rec.flags)[:1].upper()}{_join(rec.flags)[1:]}. Tu cuerpo todavía está asimilando: hoy descanso o algo muy suave. "
+                  f"{_join(rec.flags)[:1].upper()}{_join(rec.flags)[1:]}.{cause} Tu cuerpo todavía está asimilando: hoy descanso o algo muy suave. "
                   "Si te sientes enfermo o dura varios días, para.", figures, RECOVERY_SCALE["baja"])
 
 
@@ -544,8 +547,9 @@ def read(a: Analysis, *, races_hint: str = "con el botón «Carreras»") -> Read
     rec = insights.recovery(a)
     who = insights.focus(a)
     answers = [_today(a, d, rec, who)]
+    why = causas.why(a, rec)
     if rec is not None:
-        answers.append(replace(_recovery(rec, d, senales.night(a, rec.day)), tab="recuperacion"))
+        answers.append(replace(_recovery(rec, d, senales.night(a, rec.day), why), tab="recuperacion"))
     odd = senales.alert(a)
     easy = odd is not None or d.fatigue in HIGH_LOAD or (rec is not None and rec.level == "baja")
     if who.lifter and a.gym and (muscles := _muscles(a, easy=easy)) is not None:
@@ -573,4 +577,5 @@ def read(a: Analysis, *, races_hint: str = "con el botón «Carreras»") -> Read
         warming_up=warming_up,
         scale=scale,
         odd=odd,
+        why=causas.find(a, odd.day, {s.key for s in odd.out}, ()) if odd is not None else why,
     )

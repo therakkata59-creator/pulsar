@@ -68,6 +68,8 @@ Otras cosas que conviene conocer:
   ti y el punto, tu última noche. En el sueño, una raya marca lo que necesitabas según Garmin. La historia de cada uno está en los gráficos de abajo.
   Cada tarjeta trae también el promedio de 7 días, con su propia barra si se sale de tus semanas anteriores. Arriba, una frase dice si todo está
   dentro de lo normal en ti o qué se salió, y qué hacer.
+- **A qué se puede deber** (en Recuperación y en el aviso de Hoy). Cuando algo se sale hacia el lado que preocupa, busca pistas en tus datos (un
+  entrenamiento más fuerte o muy tarde, acostarte más tarde, dormir menos, más estrés) y nombra lo que el reloj no puede saber. No es un diagnóstico.
 - **Regularidad de tu sueño** (en Recuperación). Qué tan parecidas son tus horas de dormirte y de despertar, de 0 a 100.
 - **Qué músculos te conviene entrenar** (en Gimnasio y en Hoy, con Hevy). Ordena tus grupos musculares según las series que
   les faltan para su meta semanal (10; 12 en pantorrillas y tríceps) y si ya descansaron (2 días, o 3 si terminaste casi todo al fallo). Si hoy ya entrenaste,
@@ -317,6 +319,7 @@ Código en `src/pulsar/`:
 | `parsers.py`, `db.py`, `lock.py` | Interpretación de las respuestas, base de datos y candado. |
 | `load.py`, `efficiency.py`, `states.py`, `analysis.py` | El modelo: TRIMP, Fitness/Fatiga/Frescura, fI y estados. |
 | `coach.py`, `semana.py` | El resumen de hoy y el de cada semana: qué significan tus números y qué hacer con ellos. |
+| `causas.py` | A qué se puede deber que algo se salga de lo normal. |
 | `insights.py`, `horarios.py`, `senales.py` | Recuperación, sueño que falta, regularidad de tus horarios y el aviso de «algo cambió en tu cuerpo». |
 | `gym.py`, `progresion.py`, `cuerpo.py` | El gimnasio: series, próxima sesión y mapa de los músculos. |
 | `dosis.py` | Cuántas series lleva hoy cada ejercicio y qué músculo conviene adelantar. |
