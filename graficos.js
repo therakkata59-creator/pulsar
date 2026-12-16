@@ -1053,6 +1053,7 @@ window.PulsarGraficos = (() => {
         store(KEYS.routine, JSON.stringify({day, key: pick.value}));
       });
     }
+    if (window.PulsarCarrera) window.PulsarCarrera.mount(root);  // tu plan de carrera (carrera.js)
     // «Tu semana de gimnasio»: eliges la rutina de cada día y las series por músculo se suman al momento. Guardar es
     // de cada app (app.js en el PC, nube.js en el iPhone).
     const weekPlan = $("[data-wp]");
@@ -1283,4 +1284,285 @@ window.PulsarGraficos = (() => {
   }
 
   return {mount, fmt};
+})();
+
+// Escrito por Matías Hernán
+// Tu plan de carrera: el formulario que opina de tu meta mientras la escribes, las semanas y los botones para mandar al reloj.
+// Va pegado a graficos.js (dashboard.CHARTS_JS) y sirve igual en el PC y en el iPhone. Guardar y mandar es de cada app: las dos
+// ofrecen window.PulsarPlanCarrera(datos, texto) → {ok, message} (app.js en el PC, nube.js en el iPhone).
+window.PulsarCarrera = (() => {
+  "use strict";
+
+  const clock = seconds => {
+    const t = Math.round(seconds), h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = String(t % 60).padStart(2, "0");
+    return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+  };
+  const number = (v, d = 1) => v.toFixed(d).replace(/\.0$/, "").replace(".", ",");
+  const DAY = 86400000;
+  const LONG = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
+
+  // Entre dos distancias de la tabla se interpola en escala logarítmica, que es como cambia el tiempo con la distancia.
+  function between(kms, values, km, log) {
+    const f = log ? Math.log : x => x, back = log ? Math.exp : x => x;
+    if (km <= kms[0]) return log ? values[0] * Math.pow(km / kms[0], 1.07) : values[0];
+    for (let i = 1; i < kms.length; i++) {
+      if (km > kms[i] && i < kms.length - 1) continue;
+      const t = (Math.log(km) - Math.log(kms[i - 1])) / (Math.log(kms[i]) - Math.log(kms[i - 1]));
+      return back(f(values[i - 1]) + (f(values[i]) - f(values[i - 1])) * t);
+    }
+    return values[values.length - 1];
+  }
+
+  // Lo mismo que carrera.outlook, desde la tabla que manda el servidor.
+  function outlook(data, km, weeks, days) {
+    const now = between(data.km, data.ahora, km, true), grid = data.semanas, rows = data.tabla[days];
+    const at = Math.min(Math.max(weeks, 0), grid[grid.length - 1]);
+    const i = grid.findIndex(w => w >= at), before = i ? grid[i - 1] : 0, part = (at - before) / (grid[i] - before);
+    const read = k => {
+      const a = i ? between(data.km, rows[i - 1][k], km, true) : now, b = between(data.km, rows[i][k], km, true);
+      return a + (b - a) * part;
+    };
+    return {now, likely: read(0), best: read(1), longest: between(data.km, rows[i][2], km, false), need: between(data.km, data.falta, km, false)};
+  }
+
+  function nice(seconds, km) {  // carrera.nice
+    const step = km <= 5 ? 10 : km <= 12 ? 30 : km <= 25 ? 60 : 300;
+    return Math.ceil(seconds / step - 1e-9) * step;
+  }
+
+  function verdict(target, o) {  // carrera.verdict
+    if (target > o.now * 1.005) return "facil";
+    if (target >= o.likely * 0.995) return "alcance";
+    return target >= o.best * 0.995 ? "ambiciosa" : "irreal";
+  }
+
+  function mount(root) {
+    const host = root === document ? (document.querySelector(".viz-root") || document.body) : (root.closest?.(".viz-root") || document.body);
+    const $ = (s, r = root) => r.querySelector(s), $$ = (s, r = root) => Array.from(r.querySelectorAll(s));
+
+    // ---- las semanas del plan
+    const card = $("[data-race]");
+    const weeks = card ? $$("[data-rc-week]", card) : [];
+    if (weeks.length) {
+      const nav = $("[data-rc-nav]", card), steps = $$("[data-rc-step]", nav), cols = $$("[data-rc-to]", card);
+      let shown = Number(card.dataset.rcHere || 1);
+      const show = n => {
+        shown = Math.min(Math.max(n, 1), weeks.length);
+        weeks.forEach(w => { w.hidden = Number(w.dataset.rcWeek) !== shown; });
+        cols.forEach(c => c.classList.toggle("is-on", Number(c.dataset.rcTo) === shown));
+        steps.forEach(b => { b.disabled = Number(b.dataset.rcStep) < 0 ? shown === 1 : shown === weeks.length; });
+      };
+      nav.hidden = false;
+      steps.forEach(b => b.addEventListener("click", () => show(shown + Number(b.dataset.rcStep))));
+      cols.forEach(c => c.addEventListener("click", () => show(Number(c.dataset.rcTo))));
+      show(shown);
+    }
+
+    // ---- pedirle algo al servidor
+    async function ask(button, datos, text, note) {
+      const run = window.PulsarPlanCarrera;
+      if (!run) return null;
+      const label = button.querySelector(".label") || button, idle = label.textContent;
+      label.textContent = text;
+      button.disabled = true;
+      const result = await run(datos, text, note);
+      if (button.isConnected) {
+        label.textContent = idle;
+        button.disabled = false;
+      }
+      return result;
+    }
+    $$("[data-race-send]").forEach(b => b.addEventListener("click", event => {
+      event.preventDefault();
+      const id = b.dataset.raceSend;
+      ask(b, {hacer: "enviar", sesiones: id === "todas" ? null : [id]}, "Mandando a tu Garmin…");
+    }));
+    $$("[data-race-answer]").forEach(b => b.addEventListener("click", () => {
+      const yes = b.dataset.raceAccept === "1";
+      ask(b, {hacer: "responder", cambio: b.dataset.raceAnswer, acepta: yes}, yes ? "Ajustando tu plan…" : "Guardando…");
+    }));
+    const remove = $("[data-race-remove]");
+    if (remove) remove.addEventListener("click", () => {
+      if (remove.dataset.armed !== "1") {  // quitar pide un segundo toque
+        const label = remove.querySelector(".label"), idle = label.textContent;
+        remove.dataset.armed = "1";
+        label.textContent = "Toca de nuevo para quitarlo";
+        setTimeout(() => { remove.dataset.armed = "0"; if (!remove.disabled) label.textContent = idle; }, 4000);
+        return;
+      }
+      ask(remove, {hacer: "quitar"}, "Quitando el plan…");
+    });
+
+    // ---- el formulario. Vive fuera de las pestañas: si los datos se refrescan mientras lo llenas, no se cierra
+    const fresh = $("[data-race-dialog]");
+    const before = Array.from(document.querySelectorAll("[data-race-dialog]")).filter(d => d !== fresh);
+    if (before.some(d => d.open)) { if (fresh) fresh.remove(); }
+    else {
+      before.forEach(d => d.remove());
+      if (fresh) { host.appendChild(fresh); form(fresh, ask); }
+    }
+  }
+
+  function form(dialog, ask) {
+    const f = dialog.querySelector("form"), {datos: data, meta} = JSON.parse(f.dataset.raceForm);
+    const $ = s => dialog.querySelector(s), $$ = s => Array.from(dialog.querySelectorAll(s));
+    const state = {step: 1, km: null, other: false, days: new Set(data ? data.dias : [1, 3, 6]), long: data ? data.largo : 6};
+    const error = text => { const e = $("[data-race-error]"); e.textContent = text || ""; e.hidden = !text; };
+    const press = (buttons, test) => buttons.forEach(b => b.setAttribute("aria-pressed", String(test(b))));
+    const typed = value => Number(String(value).trim().replace(",", "."));
+
+    function paintKm() {
+      press($$("[data-km]"), b => b.dataset.km ? !state.other && Number(b.dataset.km) === state.km : state.other);
+      $("[data-race-other]").hidden = !state.other;
+    }
+    function paintDays() {
+      press($$("[data-day]"), b => state.days.has(Number(b.dataset.day)));
+      const days = [...state.days].sort();
+      if (!state.days.has(state.long)) state.long = days[days.length - 1] ?? 6;
+      $("[data-race-long]").innerHTML = days.map(d =>
+        `<button type="button" data-long="${d}" aria-pressed="${d === state.long}">${LONG[d][0].toUpperCase()}${LONG[d].slice(1)}</button>`).join("");
+      $$("[data-long]").forEach(b => b.addEventListener("click", () => { state.long = Number(b.dataset.long); paintDays(); }));
+    }
+    const weeks = () => (Date.parse(`${f.fecha.value}T12:00:00`) - Date.parse(`${data.hoy}T12:00:00`)) / DAY / 7;
+    const look = () => outlook(data, state.km, weeks(), state.days.size);
+    const time = () => {
+      const [h, m, s] = [f.h, f.m, f.s].map(x => Number(x.value.replace(/\D/g, "") || 0));
+      return h * 3600 + m * 60 + s;
+    };
+    const fill = seconds => {
+      f.h.value = Math.floor(seconds / 3600) || "";
+      f.m.value = String(Math.floor(seconds % 3600 / 60)).padStart(2, "0");
+      f.s.value = String(Math.round(seconds % 60)).padStart(2, "0");
+    };
+
+    function opinion() {  // qué tan razonable es, al momento
+      const o = look(), best = nice(o.likely, state.km), target = time(), w = weeks(), box = $("[data-race-verdict]"), go = $("[data-race-go]");
+      const left = w < 2 ? `${Math.round(w * 7)} días` : `${Math.floor(w)} semanas`;
+      $("[data-race-now]").innerHTML = `Hoy la correrías en cerca de <b>${clock(Math.round(o.now / 30) * 30)}</b>. Con ${left} de plan, lo razonable es llegar a ` +
+        `<b>${clock(best)}</b>.${data.seguro ? "" : " Es una estimación con pocas salidas: se irá afinando a medida que corras."}`;
+      const word = target ? verdict(target, o) : "";
+      const more = (1 - target / o.now) * 100, usual = [(1 - o.likely / o.now) * 100, (1 - o.best / o.now) * 100];
+      const said = {
+        facil: ["Hoy ya la correrías más rápido", "Puedes apuntar más alto, o elegir esta para ir con calma."],
+        alcance: ["Está a tu alcance", "Siguiendo el plan con constancia, llegas."],
+        ambiciosa: ["Ambiciosa, pero posible", "Necesitas que casi todo salga bien: constancia, buen sueño y ninguna lesión."],
+        irreal: ["Con el tiempo que queda, no es realista", `Tendrías que mejorar un ${number(more, 0)}% en ${left}, y con un buen plan lo normal es entre ${number(usual[0], 0)} y ` +
+          `${number(usual[1], 0)}%. Apurar los ritmos y los kilómetros te arriesga a una lesión: te propongo ${clock(best)}.`],
+      }[word];
+      let text = said ? `<div class="rc-v rc-v-${word}"><b>${said[0]}</b><p>${said[1]}</p></div>` : "";
+      const short = o.longest < o.need * 0.9;  // carrera.NEAR_NEED
+      if (short) {
+        const ready = data.semanas.find(x => { const y = outlook(data, state.km, x, state.days.size); return y.longest >= y.need * 0.9; });
+        text += `<div class="rc-v rc-v-ambiciosa"><b>Para esta distancia falta tiempo</b><p>Subiendo sin arriesgarte, tu salida más larga llegaría a ${number(o.longest, 0)} km, y ` +
+          `conviene haber pasado de los ${number(o.need, 0)}. ${ready ? `Con unas ${ready} semanas llegarías bien preparado. ` : ""}Puedes hacerla igual, caminando algunos tramos.</p></div>`;
+      }
+      box.innerHTML = text;
+      const buttons = [], calm = short && !target;  // sin llegar a la distancia, primero está terminarla bien
+      if (calm) buttons.push(["Armar mi plan para llegar bien", null, true]);
+      const own = target && word !== "facil" && target !== best;
+      if (!target || word === "irreal" || word === "facil" || target === best) buttons.push([calm ? `Apuntar a ${clock(best)}` : `Armar mi plan para ${clock(best)}`, best, !calm]);
+      else buttons.push([`Armar mi plan para ${clock(target)}`, target, true]);
+      if (word === "irreal") buttons.push([`Seguir con mi meta de ${clock(target)}`, target, false]);
+      else if (word === "facil") buttons.push([`Usar ${clock(target)}`, target, false]);
+      else if (own) buttons.push([`Usar ${clock(best)}, lo razonable`, best, false]);
+      if (!calm) buttons.push(["Solo quiero llegar bien, sin tiempo", null, false]);
+      go.replaceChildren(...buttons.map(([label, seconds, main]) => {
+        const b = document.createElement("button"), span = document.createElement("span");
+        b.type = "button";
+        b.className = main ? "cta" : "pill";
+        span.className = "label";
+        span.textContent = label;
+        b.append(span);
+        b.addEventListener("click", () => make(b, seconds));
+        return b;
+      }));
+    }
+
+    async function make(button, seconds) {
+      error("");
+      const result = await ask(button, {hacer: "crear", fecha: f.fecha.value, nombre: f.nombre.value, km: state.km, tiempo: seconds,
+        dias: [...state.days].sort(), largo: state.long}, "Armando tu plan…", true);
+      if (!result) return;
+      if (result.ok) dialog.close();
+      else error(result.message || "No se pudo. Vuelve a intentar.");
+    }
+
+    function check() {
+      if (state.step === 1) {
+        if (state.other) state.km = typed(f.km.value);
+        if (!f.fecha.value) return "Elige la fecha de la carrera.";
+        if (weeks() <= 0) return "Para armar un plan, la carrera tiene que ser desde mañana en adelante.";
+        if (weeks() > 52) return "Esa carrera está a más de un año: arma el plan cuando falte menos.";
+        if (!(state.km >= 3 && state.km <= 50)) return state.other ? "Escribe una distancia entre 3 y 50 km." : "Elige la distancia.";
+      }
+      if (state.step === 2 && (state.days.size < 2 || state.days.size > 6)) return "Elige entre 2 y 6 días: al menos uno tiene que ser de descanso.";
+      return "";
+    }
+    function show(step) {
+      state.step = step;
+      $$("[data-race-step]").forEach(x => { x.hidden = Number(x.dataset.raceStep) !== step; });
+      $("[data-race-n]").textContent = `Paso ${step} de 3`;
+      $("[data-race-back]").hidden = step === 1;
+      $("[data-race-next]").hidden = step === 3;
+      $("[data-race-go]").hidden = step !== 3;
+      error("");
+      if (step === 2) paintDays();
+      if (step === 3) opinion();
+      dialog.scrollTop = 0;
+    }
+    $$("[data-km]").forEach(b => b.addEventListener("click", () => {
+      state.other = !b.dataset.km;
+      state.km = state.other ? typed(f.km.value) || null : Number(b.dataset.km);
+      paintKm();
+      if (state.other) f.km.focus();
+    }));
+    $$("[data-day]").forEach(b => b.addEventListener("click", () => {
+      const d = Number(b.dataset.day);
+      if (state.days.has(d)) state.days.delete(d); else state.days.add(d);
+      error("");
+      paintDays();
+    }));
+    [f.h, f.m, f.s].forEach(x => x.addEventListener("input", opinion));
+    const next = () => { const problem = check(); if (problem) error(problem); else show(state.step + 1); };
+    $("[data-race-next]").addEventListener("click", next);
+    f.addEventListener("submit", event => { event.preventDefault(); if (state.step < 3) next(); });
+    $("[data-race-back]").addEventListener("click", () => show(state.step - 1));
+    $("[data-race-close]").addEventListener("click", () => dialog.close());
+    dialog.addEventListener("click", event => { if (event.target === dialog) dialog.close(); });
+
+    dialog.start = (day, name) => {
+      if (meta) {
+        f.fecha.value = meta.fecha;
+        f.nombre.value = meta.nombre;
+        state.days = new Set(meta.dias);
+        state.long = meta.largo;
+        state.km = meta.km;
+        state.other = !$$("[data-km]").some(b => Number(b.dataset.km) === meta.km);
+        if (state.other) f.km.value = number(meta.km);
+        if (meta.tiempo) fill(meta.tiempo);
+      } else {
+        if (day) f.fecha.value = day;
+        if (name) f.nombre.value = name;
+      }
+      paintKm();
+      show(1);
+      if (!data) {
+        $$("[data-race-step]").forEach(x => { x.hidden = true; });
+        $("[data-race-next]").hidden = true;
+        error("Todavía no hay ninguna salida a correr en tus datos. Sal a trotar 20 minutos con el reloj, actualiza Pulsar y arma el plan.");
+      }
+      dialog.showModal();
+    };
+  }
+
+  // Se puede abrir desde la tarjeta del plan, desde Hoy o desde «Carreras».
+  document.addEventListener("click", event => {
+    const b = event.target.closest?.("[data-race-open]");
+    if (!b) return;
+    const dialog = document.querySelector("[data-race-dialog]");
+    b.closest("dialog")?.close();
+    if (dialog?.start) dialog.start(b.dataset.raceDate || "", b.dataset.raceName || "");
+  });
+
+  return {mount, outlook, nice, verdict};
 })();
