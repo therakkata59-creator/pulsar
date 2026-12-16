@@ -205,10 +205,10 @@ def _review(a: Analysis, h: progresion.History, start: date) -> Week:
         before = ({k: v / len(weeks) for k, v in gym.group_sets(a.gym, prior_start, prior_end).items()}
                   if prior_start and prior_end else {})
         trend = progresion.strength(a.gym, end, a.same_gear)
-        if trend is not None and trend.change >= 1:
-            better.insert(0, f"Estás más fuerte: {fmt(trend.change, 1, signed=True)}% en 4 semanas.")
-        elif trend is not None and trend.change <= -1:
-            missing.append(f"Tu fuerza bajó un {fmt(-trend.change, 1)}% en 4 semanas.")
+        if trend is not None and trend.change >= progresion.STRENGTH_STEP:
+            better.insert(0, f"Estás más fuerte: {fmt(trend.change, 1, signed=True)}% en 6 semanas.")
+        elif trend is not None and trend.change <= -progresion.STRENGTH_STEP:
+            missing.append(f"Tu fuerza bajó un {fmt(-trend.change, 1)}% en 6 semanas.")
         reached = [k for k in BIG if groups.get(k, 0) >= gym.target(k) and before.get(k, 99) < gym.target(k)]
         if reached:
             better.append(f"{join_words([gym.GROUP_LABELS[reached[0]], *map(_muscle, reached[1:])])} "
@@ -301,7 +301,7 @@ def _advice(a: Analysis, start: date, end: date, *, short_of_sleep: bool, worse_
         key, _ = short[0]
         return "series", (f"Suma 2 series de {_muscle(key)} en la sesión en que ya los trabajas."
                           if key in gym.PLURAL else f"Suma 2 series de {_muscle(key)} en la sesión en que ya entrenas esa zona.")
-    if trend is not None and trend.change < 1:
+    if trend is not None and trend.change < progresion.STRENGTH_STEP:
         return "fuerza", ("Tu fuerza está estable: busca 1 repetición más por serie antes de subir el peso. «Tu próxima "
                           "sesión» ya te lo calcula.")
     if short_of_sleep:  # dormir corto como siempre: vale la pena decirlo, pero después de todo lo demás

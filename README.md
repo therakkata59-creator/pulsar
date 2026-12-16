@@ -48,7 +48,7 @@ de fuerza o más; 4 salidas a correr o más):
   sueño que te falta en la semana está en Recuperación y no cambia el consejo de hoy.
 - **Fatiga** y **Frescura.** Cuánto te pesa lo que entrenaste estos días. Mira solo tu entrenamiento.
 - **Te conviene entrenar.** Los grupos musculares que más lo necesitan. La rutina la eliges tú.
-- **Fuerza.** Cómo cambia tu 1RM estimado en 4 semanas, con Hevy. Si entrenas en varios gimnasios, los kilos de uno nunca se comparan con los
+- **Fuerza.** Cómo cambia tu 1RM estimado en 6 semanas, con Hevy. Si entrenas en varios gimnasios, los kilos de uno nunca se comparan con los
   de otro: termina el nombre de cada rutina con el gimnasio, como «Tirón (Centro)», y Pulsar lo reconoce. Sin Hevy, tus sesiones por semana
   según el reloj. La página no te recuerda que falta: si algún día quieres usarlo, está en el menú **⋯**.
 - **Fitness** y **Fase.** Tu forma física y hacia dónde va: si estás construyéndola, manteniéndola o perdiéndola. Los gráficos están más abajo.

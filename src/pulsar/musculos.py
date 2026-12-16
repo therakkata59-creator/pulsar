@@ -150,7 +150,7 @@ class Dose:
 
     key: str
     usual: float  # series duras por semana, promedio de 4 semanas
-    change: float | None  # % de tu 1RM estimado en 4 semanas, la mediana de sus ejercicios (None: faltan sesiones)
+    change: float | None  # % de tu 1RM estimado en 6 semanas, la mediana de sus ejercicios (None: faltan sesiones)
 
     @property
     def next(self) -> tuple[str, str]:

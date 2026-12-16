@@ -227,16 +227,16 @@ def _strength_card(a: Analysis, x: coach.Answer, tabs: dict[str, str]) -> str:
     if a.gym:
         trend = progresion.strength(a.gym, a.today.date, a.same_gear)
         drawing = vistazo.columns(vistazo.strength_steps(a), least=2) if trend else ""
-        return _card("columnas", "@strength", "Fuerza", f"{fmt(trend.change, 1, signed=True)}%", drawing, inside=_told(x, tabs), help_text="en 4 semanas",
-                     ends=("hace 4 semanas", "hoy"), sub=f"{trend.up} de {len(trend.lifts)} suben") if trend and drawing else ""
+        return _card("columnas", "@strength", "Fuerza", f"{fmt(trend.change, 1, signed=True)}%", drawing, inside=_told(x, tabs), help_text="en 6 semanas",
+                     sub=f"{trend.up} de {len(trend.lifts)} suben") if trend and drawing else ""
     weeks = vistazo.strength_sessions(a)
     drawing = vistazo.columns(weeks, least=3, labels=[str(n) for n in weeks])
     return _card("columnas", "@strength", "Fuerza", f"{fmt(mean(weeks))}", drawing, inside=_told(x, tabs), help_text="sesiones por semana",
-                 ends=("hace 4 semanas", "hoy"), sub=f"{weeks[-1]} en los últimos 7 días") if drawing else ""
+                 sub=f"{weeks[-1]} en los últimos 7 días") if drawing else ""
 
 
 def _number_cards(a: Analysis, found: dict[str, coach.Answer], tabs: dict[str, str]) -> dict[str, str]:
-    """Tus números con su gráfico de 6 semanas (Fuerza, de 4): Fitness, Fatiga, Frescura, Fuerza, Fase y cómo corres. Por la respuesta que explica cada uno."""
+    """Tus números con su gráfico de 6 semanas: Fitness, Fatiga, Frescura, Fuerza, Fase y cómo corres. Por la respuesta que explica cada uno."""
     d, week = a.today, a.day(a.today.date - timedelta(days=7))
     out = {}
     if body := _body_card(a, found["recuperacion"], tabs) if "recuperacion" in found else "":
@@ -1190,8 +1190,8 @@ def _history_chart(x: progresion.Advice, today: date) -> str:
     trend, word = "", ""
     if x.change is not None:
         trend = "up" if x.change >= progresion.STRENGTH_STEP else "down" if x.change <= -progresion.STRENGTH_STEP else "flat"
-        word = {"up": f"▲ Subes {fmt(x.change, 0)}% en 4 semanas", "down": f"▼ Bajas {fmt(-x.change, 0)}% en 4 semanas",
-                "flat": "= Estable en 4 semanas"}[trend]
+        word = {"up": f"▲ Subes {fmt(x.change, 0)}% en 6 semanas", "down": f"▼ Bajas {fmt(-x.change, 0)}% en 6 semanas",
+                "flat": "= Estable en 6 semanas"}[trend]
     marks = "".join(f"<i class='hx-dot{' hx-top' if i == top else ''}{' hx-now' if i == len(dots) - 1 else ''}' "
                     f"style='left:{px:.1f}%;top:{py:.1f}%'></i>" for i, (px, py) in enumerate(dots))
     px, py = dots[top]
@@ -1375,7 +1375,7 @@ def _lifts(a: Analysis) -> str:
                          f"{fmt(at.best.reps, 0)}</span>{tag}</li>")
         rows.append(f"<li><h4>{_picture(pictures, x.exercise)}{_esc(x.exercise)}</h4><ul>{''.join(lines)}</ul></li>")
     return ("<section class='card list-card'><h3>Tus levantamientos principales</h3>"
-            "<p class='sub muted'>Tu mejor serie reciente y cuánto cambió tu fuerza en 4 semanas, en cada gimnasio por separado</p>"
+            "<p class='sub muted'>Tu mejor serie reciente y cuánto cambió tu fuerza en 6 semanas, en cada gimnasio por separado</p>"
             f"<ul class='lifts'>{''.join(rows)}</ul>"
             "<p class='fine'>La misma máquina puede pesar distinto en otro gimnasio: los kilos de uno no se comparan con los de "
             "otro, salvo en los ejercicios que marcaste como iguales. Pulsar reconoce el gimnasio por el final del nombre de tus rutinas, como «Tirón (Centro)». El cambio es el de "
@@ -1764,8 +1764,8 @@ no anotaste usan tu carga típica por minuto en Hevy.</p>
 <b>1RM estimado</b> = peso × (1 + repeticiones / 30), con 1 a 12 repeticiones.</p>
 <p><b>«{coach.LABELS['fuerza']}»</b>: la tendencia de tu 1RM estimado en cada ejercicio con peso (una recta robusta sobre sus
 sesiones de 12 semanas) y, de todas, la del medio. Cada sesión se compara solo con otras de la misma rutina: si entrenas en
-varios gimnasios se juntan los cambios en %, nunca los kilos. Desde +{progresion.STRENGTH_STEP:.0f}% en
-4 semanas cuenta como subida.</p>
+varios gimnasios se juntan los cambios en %, nunca los kilos. Desde +{fmt(progresion.STRENGTH_STEP)}% en
+6 semanas cuenta como subida.</p>
 <h3>Qué músculos te conviene entrenar</h3>
 <p>De cada músculo se suman sus series duras de los últimos 7 días y su promedio de 4 semanas. La prioridad es lo que le
 falta para su meta ({gym.TARGET_SETS} series; {gym.TARGETS['pantorrillas']} en pantorrillas y tríceps), en las dos cuentas:

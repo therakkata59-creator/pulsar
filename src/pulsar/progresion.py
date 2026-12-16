@@ -297,7 +297,7 @@ def steps(sessions: Sequence[Session], equip: str, *, assisted: bool = False) ->
 
 
 def trend(*routines: Sequence[tuple[date, float]]) -> float | None:
-    """Cuánto cambia tu 1RM estimado en 4 semanas, en %: una recta robusta (Theil-Sen) sobre tus sesiones.
+    """Cuánto cambia tu 1RM estimado en 6 semanas, en %: una recta robusta (Theil-Sen) sobre tus sesiones.
 
     Con varias rutinas, cada sesión se compara solo con otras de su misma rutina (en otro gimnasio el peso no se compara) y
     se juntan los cambios, en %, nunca los kilos."""
@@ -307,7 +307,7 @@ def trend(*routines: Sequence[tuple[date, float]]) -> float | None:
         if len(points) < 3 or (points[-1][0] - points[0][0]).days < 14 or not level:
             continue
         slopes += [(v1 - v0) / (d1 - d0).days / level for i, (d0, v0) in enumerate(points) for d1, v1 in points[i + 1:] if d1 != d0]
-    return median(slopes) * 28 * 100 if slopes else None
+    return median(slopes) * TREND_WEEKS * 7 * 100 if slopes else None
 
 
 def stall(points: Sequence[tuple[date, float]]) -> tuple[str, float] | None:
@@ -344,18 +344,19 @@ def elsewhere(per_routine: dict[str, list[Session]], routine: str, since: date, 
 
 # ------------------------------------------------------------------ ¿estás más fuerte?
 
+TREND_WEEKS = 6  # el cambio de tu fuerza se cuenta en 6 semanas, el mismo período que los demás gráficos de «Hoy»
 STRENGTH_RECENT = 28  # un ejercicio cuenta si lo hiciste en las últimas 4 semanas
 STRENGTH_MIN = 3  # ejercicios medibles para responder
-STRENGTH_STEP = 1.0  # % en 4 semanas que ya cuenta como cambio
+STRENGTH_STEP = 1.5  # % en 6 semanas que ya cuenta como cambio
 STRENGTH_SOLID = 6  # sesiones para nombrar un ejercicio: con pocas, una buena o mala tarde parece un gran cambio
 
 
 @dataclass(frozen=True)
 class Strength:
-    """Cómo va tu fuerza: el cambio de tu 1RM estimado en 4 semanas, con todos tus ejercicios con peso."""
+    """Cómo va tu fuerza: el cambio de tu 1RM estimado en 6 semanas, con todos tus ejercicios con peso."""
 
     change: float  # %, la mediana de tus ejercicios
-    lifts: tuple[tuple[str, float], ...]  # (ejercicio, % en 4 semanas), del que más sube al que más baja
+    lifts: tuple[tuple[str, float], ...]  # (ejercicio, % en 6 semanas), del que más sube al que más baja
     solid: tuple[tuple[str, float], ...] = ()  # los que tienen STRENGTH_SOLID sesiones o más, en el mismo orden
 
     @property
@@ -375,14 +376,14 @@ class LiftAt:
     sessions: int
     last: date
     best: gym.GymSet  # tu mejor serie de las últimas 4 semanas que lo hiciste ahí
-    change: float | None  # % de tu 1RM estimado en 4 semanas (None: faltan sesiones)
+    change: float | None  # % de tu 1RM estimado en 6 semanas (None: faltan sesiones)
 
 
 @dataclass(frozen=True)
 class LiftTrend:
     exercise: str
     group: str  # su grupo muscular principal
-    change: float | None  # % de tu 1RM estimado en 4 semanas, con todos tus gimnasios (None: faltan sesiones)
+    change: float | None  # % de tu 1RM estimado en 6 semanas, con todos tus gimnasios (None: faltan sesiones)
     sessions: int
     places: tuple[LiftAt, ...] = ()  # primero donde lo hiciste hace menos
 
@@ -497,7 +498,7 @@ class Advice:
     reps: tuple[int, int] | None  # tu rango
     learned: bool  # rango aprendido de tus subidas de peso
     e1rm: float | None  # tu 1RM estimado de la última sesión
-    change: float | None  # % en 4 semanas
+    change: float | None  # % en 6 semanas
     status: str | None  # estancado | bajando
     best: str  # tu mejor serie en esta rutina: «85 kg × 8»
     best_now: bool  # la última sesión fue tu mejor marca
@@ -679,7 +680,7 @@ def _advise(ex: str, routine: str, ctx: Context, *, skipped: bool = False, chang
         low, high = GROWTH_REPS, max(high, GROWTH_REPS + 4)
     status = stall(points) if kind == "peso" else None
     if status and status[0] == "estancado" and (trend(points) or 0.0) >= STRENGTH_STEP:
-        status = None  # sin marca nueva en las últimas sesiones, pero en 4 semanas vas subiendo: eso no es estancarse
+        status = None  # sin marca nueva en las últimas sesiones, pero en 6 semanas vas subiendo: eso no es estancarse
     weight: float | None = None
     extras: list[tuple[float, int]] = []
     climbing = False  # va bajo su rango, pero con más repeticiones que la vez anterior

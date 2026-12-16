@@ -329,21 +329,22 @@ def _strength(a: Analysis, d: Day, who: insights.Focus) -> Answer:
                       "Para saberlo hacen falta al menos 3 ejercicios repetidos 3 veces o más en la misma rutina, "
                       "durante un par de semanas. Sigue anotando tus series en Hevy.", "", None)
     change = trend.change
-    if change >= 1:
-        verdict, scale = ("Sí, más fuerte", 0) if change >= 2 else ("Sí, un poco más", 1)
+    step = progresion.STRENGTH_STEP
+    if change >= step:
+        verdict, scale = ("Sí, más fuerte", 0) if change >= 2 * step else ("Sí, un poco más", 1)
         text = "Estas semanas mueves más que antes: tu entrenamiento está funcionando."
-    elif change > -1:
+    elif change > -step:
         verdict, scale = "Estable", 2
         text = ("Tus pesos se mantienen. Para volver a subir, suma una repetición por serie o una serie más en los "
                 "músculos que hacen menos de 10 por semana.")
     else:
-        verdict, scale = ("Un poco menos", 3) if change > -3 else ("Menos que antes", 4)
+        verdict, scale = ("Un poco menos", 3) if change > -3 * step else ("Menos que antes", 4)
         text = ("Estas semanas mueves menos que antes. Suele pasar con cansancio acumulado, poco sueño, comer poco o "
                 "después de una pausa.")
     total = len(trend.lifts)
     text += f" De tus {total} ejercicios con historial, {trend.up} {'sube' if trend.up == 1 else 'suben'}"
     text += f" y {trend.down} {'baja' if trend.down == 1 else 'bajan'}." if trend.down else "."
-    figures = f"Fuerza estimada {fmt(change, 1, signed=True)}% en 4 semanas"
+    figures = f"Fuerza estimada {fmt(change, 1, signed=True)}% en 6 semanas"
     top, low = (trend.solid[0], trend.solid[-1]) if trend.solid else (("", 0.0), ("", 0.0))
     if top[1] >= progresion.STRENGTH_STEP:
         figures += f" · el que más sube: {top[0]} ({fmt(top[1], 0, signed=True)}%)"
@@ -387,11 +388,11 @@ def _strength_by_watch(a: Analysis, d: Day) -> Answer:
     def number(value: float) -> str:
         return fmt(value, 0 if round(value, 1) == round(value) else 1)
 
-    now, before = per_week(0, 28), per_week(28, 56)
+    now, before = per_week(0, 42), per_week(42, 56)
     if not now:
-        return Answer("fuerza", Q_SESSIONS, "Ninguna sesión en 4 semanas",
+        return Answer("fuerza", Q_SESSIONS, "Ninguna sesión en 6 semanas",
                       f"Las 8 semanas anteriores hacías {number(before)} por semana.", "", None, tab="gimnasio")
-    text = "Es tu promedio de las últimas 4 semanas"
+    text = "Es tu promedio de las últimas 6 semanas"
     if before:
         change = now - before
         text += (f", {'más' if change > 0 else 'menos'} que antes: " if abs(change) >= 0.5 else ", parecido a lo de antes: ")
