@@ -570,6 +570,24 @@ HRV_STATES = {"normal": ("Normal", 1), "alta": ("Sobre tu rango", 2), "desequili
 SLEEP_SCALE = {"excelente": 1, "buena": 1, "regular": 2, "mala": 4}  # la nota de Garmin, con los colores de la página
 
 
+def _hrv_week(a: Analysis, rec: insights.Recovery) -> str:
+    """La VFC de los últimos 7 días, que es la que cambia el consejo del día. Si está en tu rango basta una línea; si no, va con su
+    propia barra: el rango del promedio (el de Garmin) es otro que el de una noche, y sin verlo no se entiende qué está bajo."""
+    if rec.hrv_week is None:
+        return ""
+    said = f"últimos 7 días: {fmt(rec.hrv_week, 0)} ms"
+    if rec.hrv_state in ("normal", None):
+        return f"<p class='sub'>{said}{', normal' if rec.hrv_state else ''}</p>"
+    state, scale = HRV_STATES[rec.hrv_state]
+    low = rec.hrv_state in ("baja", "muy baja")
+    bar = (_range("VFC de los últimos 7 días", rec.hrv_week, rec.hrv_low, rec.hrv_high, _axis(0), bad=-1, out=low)
+           if rec.hrv_low is not None and rec.hrv_high is not None else "")
+    nights = [(s.value, day) for k in range(7) if (s := senales.night(a, day := rec.day - timedelta(days=k)).get("hrv")) and s.out]
+    worst = f"<p class='sub'>la noche más baja: {fmt(min(nights)[0], 0)} ms, el {fmt_short(min(nights)[1], a.today.date)}</p>" if low and nights else ""
+    return (f"<div class='rg-week'><p>Últimos 7 días <b>{fmt(rec.hrv_week, 0)} <small>ms</small></b></p>{bar}"
+            f"<p class='sub'><span class='chip'>{_swatch(scale)}{_esc(state)}</span></p>{worst}</div>")
+
+
 def _recovery(a: Analysis, cards: dict[str, str]) -> str:
     rec = insights.recovery(a)
     blocks = [cards.get(name, "") for name in ("c-hrv", "c-rhr", "c-sleep", "c-resp", "c-temp")]
@@ -577,18 +595,17 @@ def _recovery(a: Analysis, cards: dict[str, str]) -> str:
         return ""
     tiles = ""
     if rec is not None:
-        state, scale = HRV_STATES.get(rec.hrv_state or "", ("—", None))
         rhr_sub = (f"habitual {fmt(rec.rhr_usual, 0)} lpm" if rec.rhr_usual else "sin promedio todavía")
         if rec.rhr is not None and rec.rhr_usual:
             diff = rec.rhr - rec.rhr_usual
             rhr_sub += f" · hoy <span class='{'down-bad' if diff >= insights.RHR_HIGH else ''}'>{fmt(diff, 0, signed=True)}</span>"
         night = senales.night(a, rec.day)
 
-        def gauge(key: str) -> str:
+        def gauge(key: str, when: str = "") -> str:
             """La barra con tu rango y, debajo, si estuvo dentro."""
             s = night.get(key)
             return (_range(s.label, s.value, s.low, s.high, s.text, bad=1 if s.up_is_bad else -1, out=s.out)
-                    + f"<p class='sub'>{_state_chip(s)}</p>") if s else ""
+                    + f"<p class='sub'>{_state_chip(s)}{when}</p>") if s else ""
 
         wellness, some = a.wellness[rec.day.isoformat()], []  # lo que tu reloj no midió no aparece
         for key, label, unit, about, signed in (
@@ -604,16 +621,14 @@ def _recovery(a: Analysis, cards: dict[str, str]) -> str:
         when = "" if rec.day == a.today.date else f" Son datos del {fmt_short(rec.day, a.today.date)}."
         tiles = _night_verdict(a, rec, night) + f"<div class='kpis{'' if len(some) == 1 else ' three'}'>" + "".join([
             _tile("VFC", f"{fmt(rec.hrv, 0)} <small>ms</small>",
-                  f"{gauge('hrv')}<p class='sub'>promedio 7 días: {fmt(rec.hrv_week, 0)} ms"
-                  + (f" <span class='chip'>{_swatch(scale)}{_esc(state)}</span>" if rec.hrv_state not in ("normal", None) else "") + "</p>",
-                  help_text="variabilidad del pulso"),
+                  gauge("hrv", " anoche") + _hrv_week(a, rec), help_text="variabilidad del pulso"),
             _tile("Pulso en reposo", f"{fmt(rec.rhr, 0)} <small>lpm</small>", f"{gauge('resting_hr')}<p class='sub'>{rhr_sub}</p>",
                   help_text="el más bajo del día"),
             _sleep_tile(a), *some,
         ]) + "</div>" + (f"<p class='fine rg-key'>El punto es tu última noche y la parte azul, lo normal en ti según tus {senales.BASE_DAYS} noches "
                          f"anteriores. Cómo ha ido en el tiempo, en los gráficos de más abajo. No es un diagnóstico.{when}</p>" if night else "")
-    return _group("Recuperación", "Cómo amanece tu cuerpo: lo mide el reloj mientras duermes. Si tu VFC cae bajo tu "
-                  "rango normal, hoy conviene ir suave aunque tu carga diga lo contrario.",
+    return _group("Recuperación", "Cómo amanece tu cuerpo: lo mide el reloj mientras duermes. Si tu VFC de los "
+                  "últimos 7 días cae bajo su rango, hoy conviene ir suave aunque tu carga diga lo contrario.",
                   tiles + _sleep_card(a) + _regularity(a) + (_periods(a) if any(blocks) else "") + "".join(blocks),
                   group_id="recuperacion")
 
@@ -640,7 +655,7 @@ def _night_verdict(a: Analysis, rec: insights.Recovery, night: dict[str, senales
     out = [f"{NIGHT_WORDS[s.key]} ({s.state.lower()})" for s in night.values() if s.out]
     week = rec.hrv_state if rec.hrv_state in ("baja", "muy baja", "desequilibrada") else ""
     if week and not ("hrv" in night and night["hrv"].out):  # la de anoche no, pero el promedio de 7 días sí
-        out.insert(0, f"VFC de 7 días ({week})")
+        out.insert(0, f"VFC de los últimos 7 días ({week})")
     if _short_night(a, rec):
         out.append("sueño (malo)" if rec.bad_night == "mal" else "sueño (poco)")
     other = [f"{NIGHT_WORDS[s.key]} ({s.state.lower()})" for s in night.values() if s.beyond and not s.out]
@@ -1540,7 +1555,7 @@ el press (Knowles y cols., 2018).</p></section>
 <p>La parte azul de cada barra es lo normal en ti: la mediana de tus {senales.BASE_DAYS} noches anteriores y {fmt(senales.OUT, 0)} veces lo que sueles
 variar, hacia cada lado. El rojo suave marca el lado que preocupa. En el sueño, que cambia mucho más, es el tramo donde caen 8 de cada 10 de tus noches:
 dice si dormiste como siempre, no si te alcanzó; eso lo dice la raya, que es lo que Garmin estima que necesitabas.</p>
-<p>En la VFC hay dos rangos. El de Garmin es para tu promedio de 7 días y está en su gráfico. El de una noche es el de la barra y es más ancho, porque
+<p>En la VFC hay dos rangos. El de Garmin es para tu promedio de 7 días: está en su gráfico y, si el promedio se sale, también en la tarjeta. El de una noche es el de la barra y es más ancho, porque
 una noche suelta varía más. Una VFC alta suele ser descanso; pero en atletas con
 semanas de mucha carga también subió cuando ya estaban sobrecargados (Le Meur y cols., 2013), y por eso con carga alta no se
 toma como buena señal.</p>
