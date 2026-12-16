@@ -141,6 +141,27 @@ html, body { margin: 0; }
 .tile .sp-y, .tile .sp-x { display: flex; justify-content: space-between; color: var(--ink2); font-size: 11px; line-height: 1.1;
   font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tile .sp-y { flex-direction: column; text-align: right; }
+/* lo que se mueve dentro de un rango: la barra, lo normal en ti al medio y un punto donde cayó la última noche */
+.rg { margin: 14px 0 8px; }
+.rg-bar { position: relative; height: 10px; }
+.rg-bar i { position: absolute; top: 0; bottom: 0; box-sizing: border-box; border: 0 solid transparent; background-clip: padding-box; }
+.rg-side { background: var(--ink3); opacity: .28; border-radius: 5px; }
+.rg-side.rg-bad { background: var(--bad); opacity: .42; }
+.rg-mine { background: var(--rg); }
+.rg-side:first-child { border-radius: 5px 0 0 5px; }
+.rg-side:not(:first-child) { border-radius: 0 5px 5px 0; }
+.viz-root { --rg: #a3cbf6; }
+@media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) .viz-root { --rg: #2a5c92; } }
+:root[data-theme="dark"] .viz-root { --rg: #2a5c92; }
+.rg-bar .rg-mine { border-width: 0 2px; }
+.rg-bar .rg-goal { top: -5px; bottom: -5px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--ink2); }
+.rg-now { position: absolute; top: 50%; width: 14px; height: 14px; border: 3px solid var(--surface); border-radius: 50%; background: var(--accent);
+  transform: translate(-50%, -50%); box-shadow: 0 0 0 1px var(--border); }
+.rg-now.rg-out { background: var(--bad); }
+.tile .rg-ends { position: relative; height: 14px; margin: 6px 0 0; color: var(--ink2); font-size: 11.5px; line-height: 14px;
+  font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rg-ends span { position: absolute; transform: translateX(-50%); }
+.fine.rg-key { margin: -4px 2px 16px; }
 .splitbar { display: flex; height: 7px; border-radius: 99px; overflow: hidden; margin: 2px 0 6px; gap: 2px; }
 .splitbar span { background: var(--c); }
 
