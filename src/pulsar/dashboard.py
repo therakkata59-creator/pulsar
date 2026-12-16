@@ -16,7 +16,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from statistics import mean, pstdev
+from statistics import mean
 from typing import Any
 
 from plotly.offline import get_plotlyjs
@@ -125,40 +125,56 @@ PLAIN = "height='66' width='100%' fill='none' stroke='#4a9af0' stroke-width='2'"
 PLAIN_AREA = "fill='#4a9af0' stroke='none' opacity='.14'"
 
 
-def _spark(values: Sequence[float | None], label: Callable[[float], str], *, zero: bool = False, smooth: bool = False) -> str:
+def _spark(values: Sequence[float | None], label: Callable[[float], str], *, zero: bool = False) -> str:
     """El gráfico de una tarjeta: un valor por día, hasta hoy, con su máximo y su mínimo escritos.
 
     La escala va del mínimo al máximo, no desde cero: lo que importa es ver si sube o baja. ``zero``: dibuja la línea del 0 si
-    cae dentro. ``smooth``: para lo que salta de una noche a otra se dibuja el promedio de 7 días, y la escala es la suya: una
-    sola noche rara no aplasta la línea."""
+    cae dentro. Es para lo que tiene una tendencia; lo que se mueve dentro de un rango, noche a noche, va en ``_range``."""
     points = [(i, v) for i, v in enumerate(values) if v is not None]
     if len(points) < 2:
         return ""
-    line, least = points, 0.0
-    if smooth:
-        line = [(i, mean(near)) for i, _ in points if len(near := [v for k, v in points if i - 7 < k <= i]) >= 3]
-        if len(line) < 2:
-            line, smooth = points, False
-        else:
-            least = pstdev(v for _, v in points)  # si el promedio casi no se mueve, que se vea casi quieto
-    low, high = min(v for _, v in line), max(v for _, v in line)
-    middle, span = (low + high) / 2, max(high - low, least, abs(low + high) / 2 * 0.01, 1e-6)
+    low, high = min(v for _, v in points), max(v for _, v in points)
+    middle, span = (low + high) / 2, max(high - low, abs(low + high) / 2 * 0.01, 1e-6)
     last = len(values) - 1
 
     def xy(i: int, v: float) -> tuple[float, float]:
         return i / last * 100, 50 - (v - middle) / span * 88
 
-    path = " ".join(f"{x:.1f},{y:.1f}" for x, y in (xy(i, v) for i, v in line))
-    first, end = xy(*line[0]), xy(*line[-1])
+    path = " ".join(f"{x:.1f},{y:.1f}" for x, y in (xy(i, v) for i, v in points))
+    first, end = xy(*points[0]), xy(*points[-1])
     base = (f"<line class='zero' x1='0' x2='100' y1='{xy(0, 0)[1]:.1f}' y2='{xy(0, 0)[1]:.1f}'/>" if zero and low < 0 < high else "")
     ago = f"hace {round(last / 7)} semanas" if last >= 14 else f"hace {last} días"
-    if smooth:
-        ago = "promedio 7 días"
     return (f"<div class='sp' aria-hidden='true'><div class='sp-plot'><svg viewBox='0 0 100 100' preserveAspectRatio='none' {PLAIN}>"
             f"<polygon {PLAIN_AREA} points='{first[0]:.1f},100 {path} {end[0]:.1f},100'/>{base}<polyline points='{path}'/></svg>"
             f"<i class='sp-now' style='left:{end[0]:.1f}%;top:{end[1]:.1f}%'></i></div>"
             f"<p class='sp-y'><span>{label(high)}</span><span>{label(low)}</span></p>"
             f"<p class='sp-x'><span>{ago}</span><span>hoy</span></p></div>")
+
+
+def _range(label: str, value: float, low: float, high: float, text: Callable[[float], str], *, bad: int, out: bool = False,
+           goal: float | None = None) -> str:
+    """Dónde cayó un valor dentro de lo normal en ti: la barra, tu rango al medio y un punto.
+
+    ``bad``: hacia qué lado preocupa salirse (1 hacia arriba, −1 hacia abajo); ese extremo va en rojo suave. ``goal``: una raya con
+    otra referencia. Un valor muy lejano se queda en el borde, para que tu rango no se achique hasta no verse."""
+    span = max(high - low, 1e-6)
+    start = max(min(low - span * 0.45, value - span * 0.12), low - span)
+    end = min(max(high + span * 0.45, value + span * 0.12), high + span)
+    if goal is not None:
+        end = max(end, min(goal + span * 0.15, high + span * 1.7))
+
+    def at(v: float) -> float:
+        return min(max((v - start) / (end - start) * 100, 3.0), 97.0)
+
+    left, right = at(low), at(high)
+    tick = f"<i class='rg-goal' style='left:{at(goal):.1f}%'></i>" if goal is not None else ""
+    said = f"{label}: {text(value)}. Lo normal en ti va de {text(low)} a {text(high)}."
+    return (f"<div class='rg' role='img' aria-label='{_esc(said)}'><div class='rg-bar'>"
+            f"<i class='rg-side{' rg-bad' if bad < 0 else ''}' style='left:0;width:{left:.1f}%'></i>"
+            f"<i class='rg-mine' style='left:{left:.1f}%;width:{right - left:.1f}%'></i>"
+            f"<i class='rg-side{' rg-bad' if bad > 0 else ''}' style='left:{right:.1f}%;width:{100 - right:.1f}%'></i>{tick}"
+            f"<b class='rg-now{' rg-out' if out else ''}' style='left:{at(value):.1f}%'></b></div>"
+            f"<p class='rg-ends'><span style='left:{left:.1f}%'>{text(low)}</span><span style='left:{right:.1f}%'>{text(high)}</span></p></div>")
 
 
 def _axis(digits: int, signed: bool = False) -> Callable[[float], str]:
@@ -400,15 +416,20 @@ y con qué frescura llegarías.</li>{lifting}
 </section>"""
 
 
-def _night_tile(a: Analysis) -> str:
-    """Cómo dormiste anoche. El promedio de la semana va en Recuperación."""
+def _sleep_tile(a: Analysis) -> str:
+    """Cómo dormiste anoche: las horas dentro de tu rango de siempre, la nota de Garmin y lo que necesitabas."""
     rec = insights.recovery(a)
     if rec is None or rec.sleep_h is None:
         return ""
-    sub = f"puntaje {fmt(rec.sleep_score, 0)} · noche {insights.night_label(rec.sleep_score)}" if rec.sleep_score is not None else ""
-    nights = [a.wellness.get((a.today.date - timedelta(days=k)).isoformat()) for k in range(41, -1, -1)]
-    return _tile("Sueño", _hours(rec.sleep_h), f"<p class='sub'>{sub}</p>" if sub else "",
-                 spark=_spark([w.sleep_h if w else None for w in nights], lambda v: fmt(v, 1) + " h", smooth=True),
+    night = a.wellness[rec.day.isoformat()]
+    usual, need = insights.usual_sleep(a, rec.day), night.sleep_need_h
+    short = bool(rec.bad_night) or (usual is not None and rec.sleep_h < usual[0])
+    gauge = (_range("Sueño", rec.sleep_h, usual[0], usual[1], _hours, bad=-1, out=short, goal=need) if usual else "")
+    said = [f"<span class='chip'>{_swatch(SLEEP_SCALE[insights.night_label(rec.sleep_score)])}"
+            f"{insights.night_label(rec.sleep_score).capitalize()}</span> puntaje {fmt(rec.sleep_score, 0)}"] if rec.sleep_score is not None else []
+    if need:
+        said.append(f"{'la raya: ' if gauge else ''}lo que necesitabas, {_hours(need)}")
+    return _tile("Sueño", _hours(rec.sleep_h), gauge + "".join(f"<p class='sub'>{x}</p>" for x in said),
                  help_text="anoche" if rec.day == a.today.date else f"noche del {fmt_short(rec.day, a.today.date)}")
 
 
@@ -459,7 +480,7 @@ def _tiles(a: Analysis) -> str:
               _delta(_level_change(a), good_when_up=True, suffix="%", period="en 6 semanas"),
               spark=_spark(_recent(a, "level"), _axis(3)), help_text="metros por latido sobre tu reposo"),
     ]
-    other = ([_strength_tile(a)] if who.lifter else []) + [_night_tile(a)]
+    other = ([_strength_tile(a)] if who.lifter else []) + [_sleep_tile(a)]
     return "".join([
         _tile("Fitness", fmt(today.ctl),
               _delta(today.ctl - week.ctl if week else None, good_when_up=True, suffix="", period="en 7 días"),
@@ -547,6 +568,7 @@ def _group(title: str, sub: str, inner: str, *, group_id: str = "") -> str:
 
 HRV_STATES = {"normal": ("Normal", 1), "alta": ("Sobre tu rango", 2), "desequilibrada": ("Desequilibrada", 3),
               "baja": ("Baja", 4), "muy baja": ("Muy baja", 4)}
+SLEEP_SCALE = {"excelente": 1, "buena": 1, "regular": 2, "mala": 4}  # la nota de Garmin, con los colores de la página
 
 
 def _recovery(a: Analysis, cards: dict[str, str]) -> str:
@@ -556,41 +578,37 @@ def _recovery(a: Analysis, cards: dict[str, str]) -> str:
         return ""
     tiles = ""
     if rec is not None:
-        recent = [a.wellness.get((a.today.date - timedelta(days=k)).isoformat()) for k in range(41, -1, -1)]
         state, scale = HRV_STATES.get(rec.hrv_state or "", ("—", None))
-        band = (f"tu rango {fmt(rec.hrv_low, 0)}–{fmt(rec.hrv_high, 0)} ms"
-                if rec.hrv_low is not None and rec.hrv_high is not None else "sin rango todavía")
-        when = "" if rec.day == a.today.date else f" · datos del {fmt_short(rec.day, a.today.date)}"
         rhr_sub = (f"habitual {fmt(rec.rhr_usual, 0)} lpm" if rec.rhr_usual else "sin promedio todavía")
         if rec.rhr is not None and rec.rhr_usual:
             diff = rec.rhr - rec.rhr_usual
             rhr_sub += f" · hoy <span class='{'down-bad' if diff >= insights.RHR_HIGH else ''}'>{fmt(diff, 0, signed=True)}</span>"
         night = senales.night(a, rec.day)
-        week = (f"<p class='sub'>promedio 7 días: {fmt(rec.hrv_week, 0)} ms <span class='chip'>{_swatch(scale)}{_esc(state)}</span> "
-                f"{band}{when}</p>")
-        last = f"<p class='sub'>{_state_chip(night['hrv'])} lo normal en ti: {night['hrv'].band}</p>" if "hrv" in night else ""
+
+        def gauge(key: str) -> str:
+            """La barra con tu rango y, debajo, si estuvo dentro."""
+            s = night.get(key)
+            return (_range(s.label, s.value, s.low, s.high, s.text, bad=1 if s.up_is_bad else -1, out=s.out)
+                    + f"<p class='sub'>{_state_chip(s)}</p>") if s else ""
+
         some = []  # lo que solo miden algunos relojes: si anoche no lo midió, no aparece
         for key, label, unit, about, signed in (
                 ("breath", "Respiración de noche", "por min", "veces que respiras, dormido", False),
-                ("skin_temp", "Temperatura de la piel", "°C", "anoche, contra tu nivel de siempre", True)):
+                ("skin_temp", "Temperatura de la piel", "°C", "anoche, contra tu nivel", True)):
             value = getattr(a.wellness[rec.day.isoformat()], key)
-            if value is None or not charts.records(a, key):
-                continue
-            sub = f"<p class='sub'>{_state_chip(night[key])} lo normal en ti: {night[key].band}</p>" if key in night else ""
-            some.append(_tile(label, f"{fmt(value, 1, signed=signed)} <small>{unit}</small>", sub, help_text=about,
-                              spark=_spark([getattr(w, key) if w else None for w in recent], _axis(1, signed), zero=signed,
-                                           smooth=True)))
+            if value is not None and charts.records(a, key):
+                some.append(_tile(label, f"{fmt(value, 1, signed=signed)} <small>{unit}</small>", gauge(key), help_text=about))
+        when = "" if rec.day == a.today.date else f" Son datos del {fmt_short(rec.day, a.today.date)}."
         tiles = f"<div class='kpis{'' if len(some) == 1 else ' three'}'>" + "".join([
-            _tile("VFC", f"{fmt(rec.hrv, 0)} <small>ms</small>", last + week,
-                  spark=_spark([w.hrv if w else None for w in recent], _axis(0), smooth=True), help_text="variabilidad del pulso, anoche"),
-            _tile("Pulso en reposo", f"{fmt(rec.rhr, 0)} <small>lpm</small>", f"<p class='sub'>{rhr_sub}</p>",
-                  spark=_spark([w.resting_hr if w else None for w in recent], _axis(0), smooth=True), help_text="el más bajo del día"),
-            _tile("Sueño", _hours(rec.sleep_h),
-                  f"<p class='sub'>promedio 7 días {_hours(rec.sleep_week_h)}"
-                  + (f" · puntaje {fmt(rec.sleep_score, 0)}" if rec.sleep_score is not None else "") + "</p>",
-                  spark=_spark([w.sleep_h if w else None for w in recent], lambda v: fmt(v, 1) + " h", smooth=True), help_text="anoche"),
-            *some,
-        ]) + "</div>"
+            _tile("VFC", f"{fmt(rec.hrv, 0)} <small>ms</small>",
+                  f"{gauge('hrv')}<p class='sub'>promedio 7 días: {fmt(rec.hrv_week, 0)} ms"
+                  + (f" <span class='chip'>{_swatch(scale)}{_esc(state)}</span>" if rec.hrv_state not in ("normal", None) else "") + "</p>",
+                  help_text="variabilidad del pulso"),
+            _tile("Pulso en reposo", f"{fmt(rec.rhr, 0)} <small>lpm</small>", f"{gauge('resting_hr')}<p class='sub'>{rhr_sub}</p>",
+                  help_text="el más bajo del día"),
+            _sleep_tile(a), *some,
+        ]) + "</div>" + (f"<p class='fine rg-key'>El punto es tu última noche y la parte azul, lo normal en ti según tus {senales.BASE_DAYS} noches "
+                         f"anteriores. Cómo ha ido en el tiempo, en los gráficos de más abajo.{when}</p>" if night else "")
     return _group("Recuperación", "Cómo amanece tu cuerpo: lo mide el reloj mientras duermes. Si tu VFC cae bajo tu "
                   "rango normal, hoy conviene ir suave aunque tu carga diga lo contrario.",
                   tiles + _sleep_card(a) + _signals(a) + _regularity(a) + (_periods(a) if any(blocks) else "") + "".join(blocks),
@@ -1495,8 +1513,11 @@ promedio, una noche de poco sueño baja el rendimiento físico cerca de un 7,5%,
 (Craven y cols., 2022). En la fuerza, una mala noche casi no se notó, pero varias seguidas pueden bajarla en ejercicios como la sentadilla o
 el press (Knowles y cols., 2018).</p></section>
 <section><h3>VFC de anoche, respiración y temperatura</h3>
-<p>Hay dos rangos. El de Garmin es para tu promedio de 7 días. El de una noche lo calcula Pulsar con tus {senales.BASE_DAYS} noches
-anteriores y es más ancho, porque una noche suelta varía más. Una VFC alta suele ser descanso; pero en atletas con
+<p>La parte azul de cada barra es lo normal en ti: la mediana de tus {senales.BASE_DAYS} noches anteriores y {fmt(senales.OUT, 0)} veces lo que sueles
+variar, hacia cada lado. El rojo suave marca el lado que preocupa. En el sueño, que cambia mucho más, es el tramo donde caen 8 de cada 10 de tus noches:
+dice si dormiste como siempre, no si te alcanzó; eso lo dice la raya, que es lo que Garmin estima que necesitabas.</p>
+<p>En la VFC hay dos rangos. El de Garmin es para tu promedio de 7 días y está en su gráfico. El de una noche es el de la barra y es más ancho, porque
+una noche suelta varía más. Una VFC alta suele ser descanso; pero en atletas con
 semanas de mucha carga también subió cuando ya estaban sobrecargados (Le Meur y cols., 2013), y por eso con carga alta no se
 toma como buena señal.</p>
 <p>La respiración es la de mientras duermes: casi no cambia de una noche a otra y suele subir al enfermarse (Natarajan y

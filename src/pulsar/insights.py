@@ -29,7 +29,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
-from statistics import mean, median, pstdev
+from statistics import mean, median, pstdev, quantiles
 
 from . import gym, load, states
 from .analysis import ActivityMetrics, Analysis, Wellness
@@ -164,6 +164,18 @@ def _bad_night(w: Wellness, usual_h: float | None) -> str:
     if w.sleep_score is not None and w.sleep_score < POOR_NIGHT:
         return "poco" if short else "mal"
     return ""
+
+
+def usual_sleep(a: Analysis, day: date) -> tuple[float, float] | None:
+    """Entre qué horas cae tu sueño 8 de cada 10 noches, con las 30 anteriores. None con menos de dos semanas de datos.
+
+    No es la mediana ± lo que sueles variar, como las otras señales: el sueño cambia tanto de una noche a otra que ese rango
+    iría de 3 a casi 8 horas y no diría nada."""
+    nights = [w.sleep_h for k in range(1, 31) if (w := a.wellness.get((day - timedelta(days=k)).isoformat())) and w.sleep_h]
+    if len(nights) < 14:
+        return None
+    cuts = quantiles(nights, n=10)
+    return cuts[0], cuts[-1]
 
 
 def _hrv_state(w: Wellness) -> str | None:

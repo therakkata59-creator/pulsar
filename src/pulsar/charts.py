@@ -438,13 +438,17 @@ def _resting(a: Analysis, xs: list[str]) -> Chart | None:
     values = clean((w.resting_hr if (w := a.wellness.get(x)) else None for x in xs), 0)
     if sum(v is not None for v in values) < 7:
         return None
+    usual = [senales.night(a, date.fromisoformat(x)).get("resting_hr") for x in xs]
+    band_x, band_y = _band(xs, [s.low if s else None for s in usual], [s.high if s else None for s in usual], 1)
     return Chart(
-        "c-rhr", "Pulso en reposo", "Latidos por minuto, cada mañana",
+        "c-rhr", "Pulso en reposo", "Latidos por minuto, cada mañana. La franja es lo normal en ti",
         "Tu pulso más bajo del día. Con buena forma aeróbica tiende a bajar de a poco. Si un día amanece 5 o más "
         "latidos sobre lo habitual, suele ser cansancio, poco sueño, calor, alcohol o el comienzo de un resfrío: "
         "ese día conviene ir suave.",
-        [_line(xs, values, "Pulso en reposo", "@atl")], _layout(150),
-        [item("Reposo", "rhr", "@atl", d=0, u=" lpm")],
+        [{"type": "scatter", "x": band_x, "y": band_y, "name": "Lo normal en ti", "mode": "lines", "fill": "toself",
+          "fillcolor": "@atl@0.14", "line": {"width": 0, "color": "@atl@0"}, "connectgaps": False},
+         _line(xs, values, "Pulso en reposo", "@atl")], _layout(170, y={"rangemode": "normal"}),
+        [item("Reposo", "rhr", "@atl", d=0, u=" lpm", trace=1)],
     )
 
 
