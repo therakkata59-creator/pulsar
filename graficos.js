@@ -1361,6 +1361,19 @@ window.PulsarCarrera = (() => {
       show(shown);
     }
 
+    // ---- el cuadro «Carreras»: con un plan en marcha, lleva directo a él
+    const box = document.querySelector("#dlg-races .race-plan");
+    if (box) {
+      const [title, text, button] = [box.querySelector("b"), box.querySelector("p"), box.querySelector("button")];
+      box.dataset.idle = box.dataset.idle || JSON.stringify([title.textContent, text.textContent, button.textContent]);
+      const idle = JSON.parse(box.dataset.idle), going = card && card.querySelector(".rc-left");
+      title.textContent = going ? `Tu plan: ${card.querySelector("h3").textContent}` : idle[0];
+      text.textContent = going ? `Faltan ${going.textContent}.` : idle[1];
+      button.textContent = going ? "Ver mi plan" : idle[2];
+      button.toggleAttribute("data-race-open", !going);
+      button.toggleAttribute("data-race-see", Boolean(going));
+    }
+
     // ---- pedirle algo al servidor
     async function ask(button, datos, text, note) {
       const run = window.PulsarPlanCarrera;
@@ -1583,6 +1596,14 @@ window.PulsarCarrera = (() => {
 
   for (const type of ["input", "change"]) document.addEventListener(type, event => { if (event.target.matches?.(".date-pick input")) emptyDate(event.target); });
   document.addEventListener("reset", event => setTimeout(() => event.target.querySelectorAll?.(".date-pick input").forEach(emptyDate)));
+
+  document.addEventListener("click", event => {
+    const b = event.target.closest?.("[data-race-see]");
+    if (!b) return;
+    b.closest("dialog")?.close();
+    document.querySelector("[data-tab-to=correr]")?.click();
+    document.querySelector("#plan-carrera")?.scrollIntoView({block: "start"});
+  });
 
   // Se puede abrir desde la tarjeta del plan, desde Hoy o desde «Carreras».
   document.addEventListener("click", event => {
