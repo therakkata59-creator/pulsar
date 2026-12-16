@@ -110,47 +110,10 @@ def _chip(key: str | None, classes: Sequence[tuple[str, str]]) -> str:
     return f"<span class='chip'>{_swatch(index)}{_esc(states.LABELS[key])}</span>"
 
 
-def _delta(value: float | None, *, good_when_up: bool | None, suffix: str, period: str, decimals: int = 1) -> str:
-    if value is None:
-        return f"<p class='sub'>sin dato {period}</p>"
-    value = round(value, decimals)  # un −0,00 no es una baja
-    arrow = "▲" if value > 0 else ("▼" if value < 0 else "■")
-    css = ""
-    if good_when_up is not None and value:
-        css = "up-good" if (value > 0) == good_when_up else "down-bad"
-    return f"<p class='sub'><span class='{css}'>{arrow} {fmt(abs(value), decimals)}{suffix}</span> {period}</p>"
-
-
 # Los colores van en el CSS; estos son el respaldo para un teléfono que todavía tiene los estilos de una versión anterior,
 # donde un dibujo sin estilo se pinta entero de negro.
 PLAIN = "height='66' width='100%' fill='none' stroke='#4a9af0' stroke-width='2'"
 PLAIN_AREA = "fill='#4a9af0' stroke='none' opacity='.14'"
-
-
-def _spark(values: Sequence[float | None], label: Callable[[float], str], *, zero: bool = False) -> str:
-    """El gráfico de una tarjeta: un valor por día, hasta hoy, con su máximo y su mínimo escritos.
-
-    La escala va del mínimo al máximo, no desde cero: lo que importa es ver si sube o baja. ``zero``: dibuja la línea del 0 si
-    cae dentro. Es para lo que tiene una tendencia; lo que se mueve dentro de un rango, noche a noche, va en ``_range``."""
-    points = [(i, v) for i, v in enumerate(values) if v is not None]
-    if len(points) < 2:
-        return ""
-    low, high = min(v for _, v in points), max(v for _, v in points)
-    middle, span = (low + high) / 2, max(high - low, abs(low + high) / 2 * 0.01, 1e-6)
-    last = len(values) - 1
-
-    def xy(i: int, v: float) -> tuple[float, float]:
-        return i / last * 100, 50 - (v - middle) / span * 88
-
-    path = " ".join(f"{x:.1f},{y:.1f}" for x, y in (xy(i, v) for i, v in points))
-    first, end = xy(*points[0]), xy(*points[-1])
-    base = (f"<line class='zero' x1='0' x2='100' y1='{xy(0, 0)[1]:.1f}' y2='{xy(0, 0)[1]:.1f}'/>" if zero and low < 0 < high else "")
-    ago = f"hace {round(last / 7)} semanas" if last >= 14 else f"hace {last} días"
-    return (f"<div class='sp' aria-hidden='true'><div class='sp-plot'><svg viewBox='0 0 100 100' preserveAspectRatio='none' {PLAIN}>"
-            f"<polygon {PLAIN_AREA} points='{first[0]:.1f},100 {path} {end[0]:.1f},100'/>{base}<polyline points='{path}'/></svg>"
-            f"<i class='sp-now' style='left:{end[0]:.1f}%;top:{end[1]:.1f}%'></i></div>"
-            f"<p class='sp-y'><span>{label(high)}</span><span>{label(low)}</span></p>"
-            f"<p class='sp-x'><span>{ago}</span><span>hoy</span></p></div>")
 
 
 def _range(label: str, value: float, low: float, high: float, text: Callable[[float], str], *, bad: int, out: bool = False,
@@ -159,11 +122,7 @@ def _range(label: str, value: float, low: float, high: float, text: Callable[[fl
 
     ``bad``: hacia qué lado preocupa salirse (1 hacia arriba, −1 hacia abajo); ese extremo va en rojo suave. ``goal``: una raya con
     otra referencia. Un valor muy lejano se queda en el borde, para que tu rango no se achique hasta no verse."""
-    span = max(high - low, 1e-6)
-    start = max(min(low - span * 0.45, value - span * 0.12), low - span)
-    end = min(max(high + span * 0.45, value + span * 0.12), high + span)
-    if goal is not None:
-        end = max(end, min(goal + span * 0.15, high + span * 1.7))
+    start, end = vistazo.reach(value, low, high, goal)
 
     def at(v: float) -> float:
         return min(max((v - start) / (end - start) * 100, 3.0), 97.0)
@@ -189,18 +148,6 @@ def _tile(label: str, value: str, extra: str = "", *, spark: str = "", help_text
     return f"<div class='tile'><p class='label'>{_esc(label)}</p>{help_html}{value_html}{extra}{spark}</div>"
 
 
-def _recent(a: Analysis, attr: str, days: int = 42) -> list[float | None]:
-    return [getattr(d, attr) for d in a.days[-days:]]
-
-
-def _level_change(a: Analysis) -> float | None:
-    today = a.today
-    six = a.day(today.date - timedelta(days=42))
-    if today.level and six and six.level:
-        return (today.level / six.level - 1) * 100
-    return None
-
-
 def _hours(h: float | None) -> str:
     if h is None:
         return "—"
@@ -218,7 +165,7 @@ def _more(tab: str, tabs: dict[str, str], question: str) -> str:
             f"{_esc(tabs[tab])}'>Ver en {_esc(tabs[tab])}</button>")
 
 
-SEEN = ("recuperacion", "hoy", "entrenamiento", "fuerza", "correr")  # las que tienen su curva, en tarjetas
+SEEN = ("recuperacion", "entrenamiento", "fatiga", "hoy", "fuerza", "correr")  # las que van en tarjetas con su dibujo, en orden
 LISTED = ("distancia", "carrera")  # las que se dicen con un dato, en renglones
 
 
@@ -230,20 +177,91 @@ def _row(label: str, value: str, *, scale: int | None = None, note: str = "", in
 
 
 def _answer_row(x: coach.Answer, tabs: dict[str, str]) -> str:
-    return _row(x.label, x.short, scale=x.scale, note=x.note, inside=f"<p>{_esc(x.text)}</p>" + (
-        f"<p class='figures'>{_esc(x.figures)}</p>" if x.figures else "") + _more(x.tab, tabs, x.question))
+    return _row(x.label, x.short, scale=x.scale, note=x.note, inside=_told(x, tabs))
 
 
-def _glance(x: coach.Answer, g: vistazo.Glance, tabs: dict[str, str]) -> str:
-    """Una tarjeta: una palabra y su curva. Al tocarla se abre a todo el ancho con la explicación. Si algo anda mal, va ancha desde
-    el principio, con la posible causa a la vista."""
-    change = f" <em>{_esc(g.change)}</em>" if g.change else ""
-    note = f"<span class='gl-note'>{_esc(x.note)}</span>" if x.note else ""
-    warn = _swatch(x.scale) if (x.scale or 0) >= 3 else ""
-    return (f"<details class='glance{' gl-wide' if x.note else ''}' style='{_colors(g.token)}'><summary><small>{_esc(x.label)}{warn}</small>"
-            f"<b>{_esc(x.short)}</b>{note}<span class='gl-num'>{_esc(g.number)}{change}</span>"
-            f"<span class='gl-plot'>{g.drawing}</span></summary><div class='row-in'><p>{_esc(x.text)}</p>"
-            + (f"<p class='figures'>{_esc(x.figures)}</p>" if x.figures else "") + _more(x.tab, tabs, x.question) + "</div></details>")
+def _card(kind: str, token: str, label: str, value: str, drawing: str, *, inside: str, help_text: str = "", sub: str = "", note: str = "",
+          wide: bool = False, ends: tuple[str, str] | None = ("hace 6 semanas", "hoy")) -> str:
+    """Una tarjeta de «Hoy»: el nombre, su valor en grande y su dibujo. Al tocarla se abre ahí mismo, a todo el ancho, con la explicación
+    (graficos.js la deja en la fila en que la tocaste)."""
+    when = f"<span class='gl-when'><span>{ends[0]}</span><span>{ends[1]}</span></span>" if ends and drawing else ""
+    return (f"<details class='glance gl-{kind}{' gl-wide' if wide else ''}' data-glance style='{_colors(token)}'><summary>"
+            f"<span class='gl-said'><small>{_esc(label)}</small>" + (f"<span class='gl-help'>{_esc(help_text)}</span>" if help_text else "")
+            + f"<b>{value}</b>" + (f"<span class='gl-sub'>{sub}</span>" if sub else "") + (f"<span class='gl-note'>{_esc(note)}</span>" if note else "")
+            + f"</span><span class='gl-plot'>{drawing}</span>{when}</summary><div class='row-in'>{inside}</div></details>")
+
+
+def _told(x: coach.Answer, tabs: dict[str, str]) -> str:
+    """La explicación de una respuesta, para cuando se abre su tarjeta o su renglón."""
+    return f"<p>{_esc(x.text)}</p>" + (f"<p class='figures'>{_esc(x.figures)}</p>" if x.figures else "") + _more(x.tab, tabs, x.question)
+
+
+def _moved(now: float, before: float | None, *, good_when_up: bool | None = None) -> str:
+    """«▼ 3,0 en 7 días», en verde o rojo solo si subir es bueno o malo."""
+    if before is None:
+        return ""
+    change = round(now - before, 1)
+    if not change:
+        return "igual que hace 7 días"
+    css = "" if good_when_up is None else "up-good" if (change > 0) == good_when_up else "down-bad"
+    return f"<span class='{css}'>{'▲' if change > 0 else '▼'} {fmt(abs(change))}</span> en 7 días"
+
+
+def _body_card(a: Analysis, x: coach.Answer, tabs: dict[str, str]) -> str:
+    """Cómo amaneciste: en palabras y, al lado, dónde está tu VFC de 7 días en tu rango (sin VFC, tu pulso en reposo)."""
+    rec = insights.recovery(a)
+    if rec is None:
+        return ""
+    if rec.hrv_week is not None and rec.hrv_low is not None and rec.hrv_high is not None:
+        drawing = vistazo.arc(rec.hrv_week, rec.hrv_low, rec.hrv_high, fmt(rec.hrv_week, 0), "ms", bad=-1)
+        sub = f"VFC de 7 días<br>tu rango: {fmt(rec.hrv_low, 0)} a {fmt(rec.hrv_high, 0)}"
+    elif rec.rhr is not None and rec.rhr_usual:
+        drawing = vistazo.arc(rec.rhr, rec.rhr_usual - insights.RHR_HIGH, rec.rhr_usual + insights.RHR_HIGH, fmt(rec.rhr, 0), "lpm", bad=1)
+        sub = f"Pulso en reposo<br>lo habitual: {fmt(rec.rhr_usual, 0)}"
+    else:
+        return ""
+    return _card("arco", "@body", x.label, _esc(x.short), drawing, inside=_told(x, tabs), sub=sub, note=x.note, wide=True, ends=None)
+
+
+def _strength_card(a: Analysis, x: coach.Answer, tabs: dict[str, str]) -> str:
+    if a.gym:
+        trend = progresion.strength(a.gym, a.today.date, a.same_gear)
+        drawing = vistazo.columns(vistazo.strength_steps(a), least=2) if trend else ""
+        return _card("columnas", "@strength", "Fuerza", f"{fmt(trend.change, 1, signed=True)}%", drawing, inside=_told(x, tabs), help_text="en 4 semanas",
+                     sub=f"{trend.up} de {len(trend.lifts)} suben") if trend and drawing else ""
+    weeks = vistazo.strength_sessions(a)
+    drawing = vistazo.columns(weeks, least=3, labels=[str(n) for n in weeks])
+    return _card("columnas", "@strength", "Fuerza", f"{fmt(mean(weeks))}", drawing, inside=_told(x, tabs), help_text="sesiones por semana",
+                 sub=f"{weeks[-1]} en los últimos 7 días") if drawing else ""
+
+
+def _number_cards(a: Analysis, found: dict[str, coach.Answer], tabs: dict[str, str]) -> dict[str, str]:
+    """Tus números con su gráfico de 6 semanas: Fitness, Fatiga, Frescura, Fuerza y cómo corres. Por la respuesta que explica cada uno."""
+    d, week = a.today, a.day(a.today.date - timedelta(days=7))
+    out = {}
+    if body := _body_card(a, found["recuperacion"], tabs) if "recuperacion" in found else "":
+        out["recuperacion"] = body
+    if drawing := vistazo.area(vistazo.recent(a, "ctl"), "@ctl", least=8):
+        out["entrenamiento"] = _card("area", "@ctl", "Fitness", fmt(d.ctl), drawing, inside=_told(found["entrenamiento"], tabs), help_text="tu base de 6 semanas",
+                                     sub=_moved(d.ctl, week.ctl if week else None, good_when_up=True))
+    if drawing := vistazo.area(vistazo.recent(a, "atl"), "@atl", least=8):
+        tired = d.atl > d.ctl
+        out["fatiga"] = _card(
+            "area", "@atl", "Fatiga", fmt(d.atl), drawing, help_text="tu última semana", sub=_moved(d.atl, week.atl if week else None),
+            inside=f"<p>Es lo que pesa lo que entrenaste estos días. Hoy está {'sobre' if tired else 'bajo'} tu Fitness ({fmt(d.atl, 0)} contra {fmt(d.ctl, 0)}): "
+                   f"{'vienes con cansancio encima' if tired else 'tu cuerpo tiene margen'}. Si sube mucho y de golpe, conviene una semana más suave.</p>")
+    if drawing := vistazo.sides(vistazo.recent(a, "tsb"), "descansado", "cansado", least=8, name="frescura"):
+        out["hoy"] = _card("lados", "@pos", "Frescura", fmt(d.tsb, signed=True), drawing, inside=_told(found["hoy"], tabs), help_text="Fitness − Fatiga",
+                           sub=_chip(d.fatigue, states.FATIGUE_STATES))
+    if "fuerza" in found and (card := _strength_card(a, found["fuerza"], tabs)):
+        out["fuerza"] = card
+    if "correr" in found and coach.stale_runs(a) is None and d.level is not None and d.trend is not None and (
+            drawing := vistazo.sides(vistazo.recent(a, "trend"), "mejor que antes", "peor que antes", least=0.25, name="correr", digits=1)):
+        before = a.day(d.date - timedelta(days=vistazo.DAYS))
+        out["correr"] = _card("lados", "@aerobic", "Al correr", f"{fmt(d.level, 2)} <em>m por latido</em>", drawing, inside=_told(found["correr"], tabs),
+                              help_text="cuánto avanzas con cada latido",
+                              sub=f"{fmt((d.level / before.level - 1) * 100, 1, signed=True)}% en 6 semanas" if before and before.level else "")
+    return out
 
 
 def _muscle_bars(x: coach.Answer, a: Analysis | None, tabs: dict[str, str], label: str) -> str:
@@ -281,12 +299,12 @@ def _today_panel(r: coach.Reading, tabs: dict[str, str], *, a: Analysis | None =
     if done and done.rest:
         rest = done.rest.removeprefix("Deja descansar ").rstrip(".").replace("; ", ", ")
         coming.append(_row("Deja descansar", rest[:1].upper() + rest[1:]))
-    drawn = vistazo.glances(a) if a is not None else {}
-    cards = "".join(_glance(found[k], drawn[k], tabs) for k in SEEN if k in found and k in drawn)
+    drawn = _number_cards(a, found, tabs) if a is not None else {}
+    cards = "".join(drawn[k] for k in SEEN if k in drawn)
     listed = [_answer_row(found[k], tabs) for k in (*(k for k in SEEN if k not in drawn), *LISTED) if k in found]
     title = "Para mañana" if tomorrow and done else ""
     return (f"{hero}{_odd_box(r)}" + (_rows(title, coming) if coming else "")
-            + (f"<div class='glances'><h3>Cómo estás <small>últimas 6 semanas</small></h3>{cards}</div>" if cards else "")
+            + (f"<div class='glances' data-glances><h3>Cómo estás <small>últimas 6 semanas</small></h3>{cards}</div>" if cards else "")
             + (_rows("", listed) if listed else ""))
 
 
@@ -526,60 +544,6 @@ def _sleep_card(a: Analysis) -> str:
     return (f"<section class='card list-card sleep-week'><h3>{_esc(x.question)}</h3><p class='big'>{_esc(x.verdict)}</p>"
             f"<p>{_esc(x.text)}</p><p class='fine'>Es el promedio de tus últimas {debt.nights} noches y no cambia lo que "
             "te digo en Hoy: eso depende de cómo dormiste anoche.</p></section>")
-
-
-def _strength_tile(a: Analysis) -> str:
-    """Cómo va tu fuerza (con Hevy) o cuántas sesiones hiciste esta semana (solo con el reloj)."""
-    trend = progresion.strength(a.gym, a.today.date, a.same_gear) if a.gym else None
-    if trend is not None:
-        return _tile("Fuerza", f"{fmt(trend.change, 1, signed=True)}%",
-                     f"<p class='sub'>{trend.up} de {len(trend.lifts)} ejercicios suben</p>",
-                     help_text="tu 1RM estimado, en 4 semanas")
-    today = a.today.date
-    counts = [sum(1 for x in a.activities if insights.is_strength(x)
-                  and (today - timedelta(days=7 * k + 6)).isoformat() <= x.date
-                  <= (today - timedelta(days=7 * k)).isoformat()) for k in range(5)]
-    return _tile("Sesiones de fuerza", fmt(counts[0], 0),
-                 f"<p class='sub'>promedio de las 4 semanas anteriores: {fmt(mean(counts[1:]))}</p>",
-                 help_text="últimos 7 días")
-
-
-def _tiles(a: Analysis) -> str:
-    today = a.today
-    who = insights.focus(a)
-    week = a.day(today.date - timedelta(days=7))
-    trends = [(d.trend, d.date) for d in a.days if d.trend is not None]
-    lowest = min(trends) if trends else None
-    stale = coach.stale_runs(a)
-    if stale:
-        trend_sub = f"<p class='sub'>sin carreras al aire libre desde el {fmt_short(stale, today.date)}</p>"
-    elif lowest:
-        trend_sub = f"<p class='sub'>mínimo {fmt(lowest[0], 2, signed=True)} el {fmt_short(lowest[1], today.date)}</p>"
-    else:
-        trend_sub = "<p class='sub'>faltan carreras al aire libre</p>"
-    running = [
-        _tile("Tendencia al correr", "—" if stale else fmt(today.trend, 2, signed=True), trend_sub,
-              spark=_spark(_recent(a, "trend"), _axis(2, True), zero=True), help_text="eficiencia: 2 semanas vs 6"),
-        _tile("Nivel de corredor", f"{fmt(today.level, 3)} <small>m/latido</small>",
-              _delta(_level_change(a), good_when_up=True, suffix="%", period="en 6 semanas"),
-              spark=_spark(_recent(a, "level"), _axis(3)), help_text="metros por latido sobre tu reposo"),
-    ]
-    other = [_strength_tile(a)] if who.lifter else []
-    return "".join([
-        _tile("Fitness", fmt(today.ctl),
-              _delta(today.ctl - week.ctl if week else None, good_when_up=True, suffix="", period="en 7 días"),
-              spark=_spark(_recent(a, "ctl"), _axis(0)), help_text="tu base: carga de 6 semanas"),
-        _tile("Fatiga", fmt(today.atl),
-              _delta(today.atl - week.atl if week else None, good_when_up=None, suffix="", period="en 7 días"),
-              spark=_spark(_recent(a, "atl"), _axis(0)), help_text="tu carga de la última semana"),
-        _tile("Frescura", fmt(today.tsb, signed=True),
-              f"<p class='sub'>{_chip(today.fatigue, states.FATIGUE_STATES)} {fmt(today.form, 0, signed=True)}% de tu "
-              "Fitness</p>", spark=_spark(_recent(a, "tsb"), _axis(0, True), zero=True), help_text="solo tu entrenamiento, no tu sueño"),
-        *(running if who.runner else other),
-        _tile("Fase", "", f"<p class='value small'>{_chip(today.phase, states.PHASES)}</p>"
-              f"<p class='sub'>Fitness {fmt(today.ramp, 1, signed=True)}% en 7 días</p>",
-              spark=_spark(_recent(a, "ramp"), lambda v: fmt(v, 0, signed=True) + "%", zero=True), help_text="hacia dónde va tu Fitness"),
-    ])
 
 
 # ------------------------------------------------------------------ explorar los días
@@ -1964,9 +1928,7 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
         "gimnasio": _gym(a, built, _muscle_card(a) + (_week_plan_card(a, in_app=in_app) if plan else "") + plan) or _gym_by_watch(a),
         "recuperacion": _recovery(a, built),
         "correr": _training(a, built) + _performance(a, built),
-        "mas": f"""{_group("Tus números", "Lo que hay detrás de «Cansancio» y «Forma física».",
-                         f'<section class="kpis three">{_tiles(a)}</section>', group_id="numeros")}
-<details class="group garmin" data-lazy-group><summary><h2>¿Cuadra con Garmin?</h2>
+        "mas": f"""<details class="group garmin" data-lazy-group><summary><h2>¿Cuadra con Garmin?</h2>
 <p>Garmin calcula su carga con otro método, así que importa que se muevan juntas, no que valgan lo mismo.</p></summary>
 {_periods(a)}{garmin}</details>
 <details class="group explain-group"><summary><h2>Cómo se calcula</h2>

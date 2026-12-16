@@ -1,14 +1,21 @@
 # Escrito por Matías Hernán
-"""Lo que se entiende de un vistazo: la curva que va en cada tarjeta de «Hoy».
+"""Los dibujos de las tarjetas de «Hoy»: Cuerpo, Fitness, Fatiga, Frescura, Fuerza y Al correr.
 
-Cada tarjeta dice una cosa con una palabra («Poco», «Más fuerte») y la muestra con su curva de las últimas 6 semanas. No llevan
-ejes: para leer valores están los gráficos grandes. Cada dato tiene siempre su color, el mismo de «Tu forma física».
+Cada dato usa el dibujo que mejor lo explica, y ninguno necesita leer un eje de números:
+
+* un arco, para lo que se mueve dentro de un rango (tu VFC): dónde estás y cuál es tu rango;
+* dos lados, para lo que es bueno o malo según el lado (tu Frescura, cómo corres): el cero al medio, un color arriba y otro abajo, y
+  en palabras qué significa cada lado;
+* un área con su máximo y su mínimo escritos, para lo que sube y baja (tu Fitness y tu Fatiga);
+* columnas, para lo que se va sumando semana a semana (tu fuerza).
+
+Los valores día a día están en los gráficos grandes.
 """
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
-from dataclasses import dataclass
 from datetime import timedelta
 
 from . import charts, insights, progresion
@@ -16,109 +23,150 @@ from .analysis import Analysis
 from .formats import fmt
 
 DAYS = 42
-WEEKS = 6  # semanas de las barras de sesiones
-TOP, BOTTOM = 12.0, 82.0  # la curva no toca los bordes
-NOW = 92.0  # dónde queda hoy: a su derecha sigue el color hasta el borde, para que el punto no quede cortado
+WEEKS = 6  # semanas de las columnas
 
 
-@dataclass(frozen=True)
-class Glance:
-    token: str  # su color (charts.THEMES)
-    drawing: str  # el SVG y sus marcas
-    number: str  # «Fatiga 60»
-    change: str = ""  # «▼ 14 en 7 días»
+# ------------------------------------------------------------------ dibujos
 
 
-def _path(points: Sequence[tuple[float, float]]) -> str:
-    """Una curva suave que pasa por todos los puntos sin inventar subidas ni bajadas (cúbica monótona)."""
-    if len(points) < 3:
-        return "M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in points)
-    slopes = [(y1 - y0) / (x1 - x0) for (x0, y0), (x1, y1) in zip(points, points[1:])]
-    tangents = [slopes[0], *(0.0 if a * b <= 0 else 2 * a * b / (a + b) for a, b in zip(slopes, slopes[1:])), slopes[-1]]
-    out = [f"M{points[0][0]:.1f},{points[0][1]:.1f}"]
-    for (x0, y0), (x1, y1), t0, t1 in zip(points, points[1:], tangents, tangents[1:]):
-        third = (x1 - x0) / 3
-        out.append(f"C{x0 + third:.1f},{y0 + t0 * third:.1f} {x1 - third:.1f},{y1 - t1 * third:.1f} {x1:.1f},{y1:.1f}")
-    return " ".join(out)
+def reach(value: float, low: float, high: float, goal: float | None = None) -> tuple[float, float]:
+    """Hasta dónde llega la escala de un rango: tu rango al medio y un poco a cada lado. Un valor muy lejano no la estira sin límite,
+    para que tu rango no se achique hasta no verse."""
+    span = max(high - low, 1e-6)
+    start = max(min(low - span * 0.45, value - span * 0.12), low - span)
+    end = min(max(high + span * 0.45, value + span * 0.12), high + span)
+    return start, max(end, min(goal + span * 0.15, high + span * 1.7)) if goal is not None else end
 
 
-def curve(values: Sequence[float | None], token: str, *, low: Sequence[float | None] = (), high: Sequence[float | None] = (),
-          least: float = 0.0) -> str:
-    """Una curva con su área, de borde a borde, y un punto en el último valor. ``low`` y ``high``: la franja de lo normal en ti.
-    ``least``: el cambio más chico que llena el alto, para que algo casi quieto se vea casi quieto."""
+def arc(value: float, low: float, high: float, text: str, unit: str, *, bad: int) -> str:
+    """Un arco con tu rango al medio y un punto donde estás. ``bad``: el lado que preocupa (−1 abajo, 1 arriba)."""
+    start, end = reach(value, low, high)
+    cx, cy, radius, gap = 60.0, 58.0, 48.0, 0.035
+
+    def at(v: float) -> float:
+        return min(max((v - start) / (end - start), 0.03), 0.97)
+
+    def spot(share: float) -> tuple[float, float]:
+        angle = math.pi * (1 - share)
+        return cx + radius * math.cos(angle), cy - radius * math.sin(angle)
+
+    def piece(a: float, b: float, css: str, colour: str) -> str:
+        (x0, y0), (x1, y1) = spot(a), spot(b)
+        return f"<path class='{css}' stroke='{colour}' d='M{x0:.1f},{y0:.1f} A{radius:.0f},{radius:.0f} 0 0 1 {x1:.1f},{y1:.1f}'/>"
+
+    left, right = at(low), at(high)
+    out = value < low if bad < 0 else value > high
+    x, y = spot(at(value))
+    red, grey, mine = charts.resolve("@neg", "dark"), charts.resolve("@muted", "dark"), charts.resolve("@body", "dark")
+    return (f"<svg class='gl-arc' viewBox='0 0 120 66' fill='none' stroke-width='9' stroke-linecap='round' aria-hidden='true'>"
+            + piece(0.0, left - gap, "arc-bad" if bad < 0 else "arc-side", red if bad < 0 else grey)
+            + piece(left + gap, right - gap, "arc-mine", mine)
+            + piece(right + gap, 1.0, "arc-bad" if bad > 0 else "arc-side", red if bad > 0 else grey)
+            + f"<circle class='arc-now{' arc-out' if out else ''}' cx='{x:.1f}' cy='{y:.1f}' r='7' stroke='none' fill='#fff'/>"
+            f"<text class='arc-n' x='60' y='55' text-anchor='middle' stroke='none' fill='#999'>{text}<tspan class='arc-u' dx='2'>{unit}</tspan></text></svg>")
+
+
+def _line(points: Sequence[tuple[float, float]]) -> str:
+    return "M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in points)
+
+
+def _dot(point: tuple[float, float], css: str = "") -> str:
+    return f"<i class='gl-dot{css}' style='left:{point[0]:.1f}%;top:{point[1]:.1f}%'></i>"
+
+
+def _svg(inside: str) -> str:
+    return f"<svg viewBox='0 0 100 100' preserveAspectRatio='none' width='100%' height='90' fill='none' aria-hidden='true'>{inside}</svg>"
+
+
+def sides(values: Sequence[float | None], up: str, down: str, *, least: float, name: str, digits: int = 0) -> str:
+    """Arriba del cero, un color; abajo, otro. ``up`` y ``down``: qué quiere decir cada lado, en una palabra. ``least``: lo menos que
+    abarca cada lado, para que casi nada se vea como casi nada."""
     points = [(i, v) for i, v in enumerate(values) if v is not None]
     if len(points) < 3:
         return ""
-    band = [(i, lo, hi) for i, (lo, hi) in enumerate(zip(low, high)) if lo is not None and hi is not None]
-    every = [v for _, v in points] + [v for _, lo, hi in band for v in (lo, hi)]
-    middle, span = (min(every) + max(every)) / 2, max(max(every) - min(every), least, abs(sum(every) / len(every)) * 0.01, 1e-6)
+    top, bottom = max(max(v for _, v in points), least), min(min(v for _, v in points), -least)
     last = len(values) - 1
 
     def xy(i: float, v: float) -> tuple[float, float]:
-        return i / last * NOW, (TOP + BOTTOM) / 2 - (v - middle) / span * (BOTTOM - TOP)
+        return i / last * 100, 17 + (top - v) / (top - bottom) * 66
 
-    line = [xy(i, v) for i, v in points]
-    path = _path(line)
-    plain = charts.resolve(token, "dark")
-    stripe = ""
-    if len(band) >= 3:
-        (_, low_now, high_now), over = band[-1], band[-1][0] == last
-        edge = ([xy(i, hi) for i, _, hi in band] + ([(100.0, xy(last, high_now)[1]), (100.0, xy(last, low_now)[1])] if over else [])
-                + [xy(i, lo) for i, lo, _ in reversed(band)])
-        stripe = f"<polygon class='gl-band' fill='{plain}' opacity='.16' points='{' '.join(f'{x:.1f},{y:.1f}' for x, y in edge)}'/>"
-    shade = f"gl-{token.lstrip('@')}"
-    area = "" if stripe else (
-        f"<defs><linearGradient id='{shade}' x1='0' y1='0' x2='0' y2='1'><stop class='gl-stop' offset='0' stop-color='{plain}' stop-opacity='.45'/>"
-        f"<stop class='gl-stop' offset='1' stop-color='{plain}' stop-opacity='.04'/></linearGradient></defs>"
-        f"<path class='gl-area' fill='url(#{shade})' d='{path} L100,{line[-1][1]:.1f} L100,100 L{line[0][0]:.1f},100 Z'/>")
-    return (f"<svg viewBox='0 0 100 100' preserveAspectRatio='none' width='100%' height='56' fill='none' aria-hidden='true'>{stripe}{area}"
-            f"<path class='gl-line' stroke='{plain}' stroke-width='2.5' d='{path}'/></svg>"
-            f"<i class='gl-dot' style='left:{line[-1][0]:.1f}%;top:{line[-1][1]:.1f}%'></i>")
+    line, zero = [xy(i, v) for i, v in points], xy(0, 0)[1]
+    path = _line(line)
+    good, bad = charts.resolve("@pos", "dark"), charts.resolve("@neg", "dark")
+    sheet = f"{path} L{line[-1][0]:.1f},{zero:.1f} L{line[0][0]:.1f},{zero:.1f} Z"
+    parts = "".join(
+        f"<clipPath id='gl-{name}-{side}'><rect x='0' y='{y:.1f}' width='100' height='{height:.1f}'/></clipPath><g clip-path='url(#gl-{name}-{side})'>"
+        f"<path class='gl-fill {side}' fill='{colour}' opacity='.26' d='{sheet}'/><path class='gl-line {side}' stroke='{colour}' stroke-width='2.5' d='{path}'/></g>"
+        for side, colour, y, height in (("gl-good", good, 0.0, zero), ("gl-bad", bad, zero, 100 - zero)))
+    return (_svg(parts + f"<line class='gl-zero' x1='0' x2='100' y1='{zero:.1f}' y2='{zero:.1f}' stroke='#777' stroke-width='1'/>")
+            + _dot(line[-1], " gl-good" if points[-1][1] >= 0 else " gl-bad")
+            + f"<u class='gl-word gl-top'>{up}</u><u class='gl-word gl-low'>{down}</u>"
+            + "".join(f"<u class='gl-tick' style='top:{xy(0, v)[1]:.1f}%'>{fmt(v, digits, signed=True)}</u>"
+                      for v in (max(v for _, v in points), min(v for _, v in points)) if abs(xy(0, v)[1] - zero) > 14)
+            + f"<u class='gl-tick' style='top:{zero:.1f}%'>0</u>")
 
 
-def bars(values: Sequence[float], token: str) -> str:
-    """Una barra por semana, la última más viva."""
-    if len(values) < 3 or not max(values):
+def area(values: Sequence[float | None], token: str, *, least: float) -> str:
+    """Una línea con su área y, a la derecha, su máximo y su mínimo. ``least``: el cambio más chico que llena el alto."""
+    points = [(i, v) for i, v in enumerate(values) if v is not None]
+    if len(points) < 3:
         return ""
-    plain, width = charts.resolve(token, "dark"), 84 / len(values)
-    items = "".join(f"<rect class='gl-bar{' gl-now' if i == len(values) - 1 else ''}' fill='{plain}' x='{8 + (i + 0.14) * width:.1f}' "
-                    f"width='{width * 0.72:.1f}' y='{100 - max(v / max(values) * 88, 2):.1f}' height='{max(v / max(values) * 88, 2):.1f}'/>"
-                    for i, v in enumerate(values))
-    return f"<svg viewBox='0 0 100 100' preserveAspectRatio='none' width='100%' height='56' aria-hidden='true'>{items}</svg>"
+    low, high = min(v for _, v in points), max(v for _, v in points)
+    middle, span = (low + high) / 2, max(high - low, least)
+    last = len(values) - 1
+
+    def xy(i: float, v: float) -> tuple[float, float]:
+        return i / last * 100, 48 - (v - middle) / span * 74
+
+    line, plain, shade = [xy(i, v) for i, v in points], charts.resolve(token, "dark"), f"gl-{token.lstrip('@')}"
+    path, (top, bottom) = _line(line), (xy(0, high)[1], xy(0, low)[1])
+    grid = "".join(f"<line class='gl-grid' x1='0' x2='100' y1='{y:.1f}' y2='{y:.1f}' stroke='#777' stroke-width='1' opacity='.35'/>" for y in (top, bottom))
+    words = [f"<u class='gl-tick' style='top:{top:.1f}%'>{fmt(high, 0)}</u>"]
+    if bottom - top > 18:  # si casi no se movió, un solo número: dos se tapan
+        words.append(f"<u class='gl-tick' style='top:{bottom:.1f}%'>{fmt(low, 0)}</u>")
+    return (_svg(f"<defs><linearGradient id='{shade}' x1='0' y1='0' x2='0' y2='1'><stop class='gl-stop' offset='0' stop-color='{plain}' stop-opacity='.5'/>"
+                 f"<stop class='gl-stop' offset='1' stop-color='{plain}' stop-opacity='.03'/></linearGradient></defs>{grid}"
+                 f"<path fill='url(#{shade})' d='{path} L{line[-1][0]:.1f},100 L{line[0][0]:.1f},100 Z'/>"
+                 f"<path class='gl-line' stroke='{plain}' stroke-width='2.5' d='{path}'/>") + _dot(line[-1]) + "".join(words))
 
 
-def _moved(now: float, before: float | None, decimals: int = 0) -> str:
-    if before is None:
+def columns(values: Sequence[float], *, least: float, labels: Sequence[str] = ()) -> str:
+    """Una columna por semana, desde cero; la última, más viva y con su valor. ``labels``: lo que va sobre cada una."""
+    if len(values) < 3 or not any(values):
         return ""
-    change = round(now - before, decimals)
-    return f"{'▲' if change > 0 else '▼' if change < 0 else '='} {fmt(abs(change), decimals)} en 7 días" if change else "igual que hace 7 días"
+    top, bottom = max(max(values), least if max(values) > 0 else 0.0, 0.0), min(min(values), 0.0)
+    if bottom < 0:
+        bottom = min(bottom, -least)
+    zero = top / (top - bottom) * 100
+    items = []
+    for i, v in enumerate(values):
+        height = max(abs(v) / (top - bottom) * 100, 2.5)
+        place = f"bottom:{100 - zero:.1f}%" if v >= 0 else f"top:{zero:.1f}%"
+        text = f"<u>{labels[i]}</u>" if i < len(labels) and labels[i] else ""
+        items.append(f"<span><i class='{'gl-last ' if i == len(values) - 1 else ''}{'gl-under' if v < 0 else ''}' style='height:{height:.1f}%;{place}'>{text}</i></span>")
+    return f"<span class='gl-cols'>{''.join(items)}</span>"
 
 
-def _body(a: Analysis) -> Glance | None:
-    """Tu VFC de 7 días con su franja; sin VFC, tu pulso en reposo."""
-    days = [a.wellness.get((a.today.date - timedelta(days=k)).isoformat()) for k in range(DAYS - 1, -1, -1)]
-    rec = insights.recovery(a)
-    if rec is None:
-        return None
-    week = [w.hrv_week if w else None for w in days]
-    drawing = curve(week, "@body", low=[w.hrv_low if w else None for w in days], high=[w.hrv_high if w else None for w in days])
-    if drawing and rec.hrv_week is not None:
-        return Glance("@body", drawing, f"VFC {fmt(rec.hrv_week, 0)} ms", "promedio de 7 días")
-    drawing = curve([w.resting_hr if w else None for w in days], "@body", least=6)
-    return Glance("@body", drawing, f"Pulso en reposo {fmt(rec.rhr, 0)}") if drawing and rec.rhr is not None else None
+# ------------------------------------------------------------------ datos
 
 
-def _load(a: Analysis, attr: str, token: str, name: str) -> Glance | None:
-    drawing = curve([getattr(d, attr) for d in a.days[-DAYS:]], token, least=8)
-    week = a.day(a.today.date - timedelta(days=7))
-    now = getattr(a.today, attr)
-    return Glance(token, drawing, f"{name} {fmt(now, 0)}", _moved(now, getattr(week, attr) if week else None)) if drawing else None
+def recent(a: Analysis, attr: str) -> list[float | None]:
+    """Un valor por día, de las últimas 6 semanas hasta hoy."""
+    return [getattr(d, attr) for d in a.days[-DAYS:]]
 
 
-def strength_curve(a: Analysis) -> list[float]:
+def strength_sessions(a: Analysis) -> list[int]:
+    """Sesiones de fuerza de cada una de las últimas 6 semanas, según el reloj."""
+    today = a.today.date
+    return [sum(1 for x in a.activities if insights.is_strength(x)
+                and (today - timedelta(days=7 * k + 6)).isoformat() <= x.date <= (today - timedelta(days=7 * k)).isoformat())
+            for k in range(WEEKS - 1, -1, -1)]
+
+
+def strength_steps(a: Analysis) -> list[float]:
     """Cuánto has sumado de fuerza, en %, semana a semana: se acumula el mismo cambio que muestra «Fuerza», visto cada 7 días."""
     total, out = 0.0, []
-    for back in range(DAYS, -1, -7):
+    for back in range((WEEKS - 1) * 7, -1, -7):
         day = a.today.date - timedelta(days=back)
         found = progresion.strength([w for w in a.gym if w.date <= day.isoformat()], day, a.same_gear)
         if found is None:
@@ -128,32 +176,3 @@ def strength_curve(a: Analysis) -> list[float]:
         total += found.change / 4  # el cambio es de 4 semanas
         out.append(total)
     return out
-
-
-def _strength(a: Analysis) -> Glance | None:
-    if a.gym:
-        now = progresion.strength(a.gym, a.today.date, a.same_gear)
-        drawing = curve(strength_curve(a), "@strength", least=3) if now else ""
-        return Glance("@strength", drawing, f"{fmt(now.change, 1, signed=True)}%", "en 4 semanas") if now and drawing else None
-    weeks = [sum(1 for x in a.activities if insights.is_strength(x)
-                 and (a.today.date - timedelta(days=7 * k + 6)).isoformat() <= x.date <= (a.today.date - timedelta(days=7 * k)).isoformat())
-             for k in range(WEEKS - 1, -1, -1)]
-    drawing = bars(weeks, "@strength")
-    return Glance("@strength", drawing, f"{weeks[-1]} en los últimos 7 días", "cada barra, una semana") if drawing else None
-
-
-def _running(a: Analysis) -> Glance | None:
-    levels = [d.level for d in a.days[-DAYS:]]
-    drawing = curve(levels, "@aerobic", least=(a.today.level or 1.0) * 0.04)
-    if not drawing or a.today.level is None or a.today.trend is None:
-        return None
-    before = a.day(a.today.date - timedelta(days=DAYS))
-    change = f"{fmt((a.today.level / before.level - 1) * 100, 0, signed=True)}% en 6 semanas" if before and before.level else ""
-    return Glance("@aerobic", drawing, f"{fmt(a.today.level, 2)} m/latido", change)
-
-
-def glances(a: Analysis) -> dict[str, Glance]:
-    """La curva de cada respuesta del resumen que tiene una (por su ``key``, ver coach.Answer)."""
-    found = {"recuperacion": _body(a), "hoy": _load(a, "atl", "@atl", "Fatiga"), "entrenamiento": _load(a, "ctl", "@ctl", "Fitness"),
-             "fuerza": _strength(a), "correr": _running(a)}
-    return {key: g for key, g in found.items() if g is not None}

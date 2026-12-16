@@ -1119,6 +1119,40 @@ window.PulsarGraficos = (() => {
       detail.hidden = false;
       paint();
     }
+    const bottomTabs = window.matchMedia("(max-width: 860px)");
+    const scroller = () => document.scrollingElement || html;
+    // Cómo estás: al tocar una tarjeta se abre justo donde está. Ocupa su fila entera; las que estaban a su izquierda pasan abajo.
+    const glances = $("[data-glances]");
+    if (glances) {
+      const cards = Array.from(glances.querySelectorAll("[data-glance]"));
+      const twoColumns = window.matchMedia("(max-width: 720px)");  // igual que en pulsar.css
+      const place = () => {  // la que sobra en la última fila la ocupa entera, también cuando hay una abierta
+        cards.forEach(c => c.classList.remove("gl-alone"));
+        const inOrder = cards.slice().sort((x, y) => Number(x.style.order || 0) - Number(y.style.order || 0));
+        let left = 0;  // las que van de a dos después de la última que ocupa la fila entera
+        inOrder.forEach(c => { left = c.open || c.classList.contains("gl-wide") ? 0 : left + 1; });
+        if (left % 2 && twoColumns.matches) inOrder[inOrder.length - 1].classList.add("gl-alone");
+      };
+      const arrange = open => {
+        cards.forEach((c, i) => { c.open = false; c.style.order = String(i * 2 + 1); });
+        place();
+        if (!open) return;
+        const top = open.getBoundingClientRect().top;
+        const first = cards.find(c => Math.abs(c.getBoundingClientRect().top - top) < 2);  // la primera de su fila
+        open.style.order = String(Number(first.style.order) - 1);
+        open.open = true;
+        place();
+      };
+      glances.classList.add("is-live");
+      arrange(null);
+      cards.forEach(card => on(card.querySelector("summary"), "click", event => {
+        event.preventDefault();
+        const before = card.getBoundingClientRect().top;
+        arrange(card.open ? null : card);
+        scroller().scrollTop += card.getBoundingClientRect().top - before;  // queda a la misma altura en que la tocaste
+      }));
+      on(twoColumns, "change", () => arrange(null));
+    }
     // Tu semana y cómo te fue en cada entrenamiento: las flechas pasan por los anteriores.
     const pages = (card, name) => {
       const nav = card && card.querySelector(`[data-${name}-nav]`);
@@ -1164,8 +1198,6 @@ window.PulsarGraficos = (() => {
     const tabButtons = $$("[data-tab-to]");
     const tabKeys = tabButtons.map(b => b.dataset.tabTo);
     const tabbed = $("[data-tabbed]");
-    const bottomTabs = window.matchMedia("(max-width: 860px)");
-    const scroller = () => document.scrollingElement || html;
     const places = {};  // dónde ibas en cada pestaña
     function tabTop() {  // en el teléfono cada pestaña parte arriba de todo; en el PC, justo bajo el nombre del perfil
       if (bottomTabs.matches || !tabbed) return 0;
