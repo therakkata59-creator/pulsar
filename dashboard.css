@@ -76,32 +76,68 @@ html, body { margin: 0; }
 .viz-root .cta { display: block; width: 100%; max-width: 420px; margin: 14px 0 0; padding: 12px 16px; min-height: 46px; font: inherit; font-size: 15px;
   font-weight: 650; text-align: center; color: #fff; background: #1b64be; border: 1px solid transparent; border-radius: 12px; cursor: pointer; }
 .viz-root .cta.calm { color: var(--accent); background: none; border-color: var(--border); }
-/* cómo estás, de un vistazo: una palabra y su curva. Cada dato tiene su color */
-.glances { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 0 0 14px; align-items: start;
-  grid-auto-flow: row dense; }
+/* cómo estás, de un vistazo: tus números con su dibujo. Cada dato tiene su color */
+.glances { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 0 0 14px; align-items: start; }
 .glances > h3 { grid-column: 1 / -1; margin: 8px 4px 0; font-size: 18px; font-weight: 700; display: flex; align-items: baseline; gap: 8px; }
 .glances > h3 small { color: var(--ink2); font-size: 12.5px; font-weight: 500; letter-spacing: 0; }
 .glance { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow-card); overflow: hidden; min-width: 0; }
 .glance summary { display: flex; flex-direction: column; cursor: pointer; list-style: none; padding: 13px 0 0; -webkit-tap-highlight-color: transparent; }
 .glance summary::-webkit-details-marker { display: none; }
-.glance summary > :not(.gl-plot) { padding: 0 15px; }
-.glance summary small { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--ink2); font-size: 12.5px; font-weight: 500; line-height: 1.3; }
-.glance summary b { font-size: 17.5px; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; margin: 2px 0 3px; }
-.gl-num { color: var(--ink2); font-size: 12.5px; line-height: 1.35; font-variant-numeric: tabular-nums; }
-.gl-num em { display: block; font-style: normal; white-space: nowrap; }
-.gl-note { color: var(--ink); font-size: 13.5px; line-height: 1.4; margin: 0 0 4px; }
-.gl-plot { position: relative; display: block; height: 66px; margin: 8px 0 0; }
+.gl-said { display: flex; flex-direction: column; min-width: 0; padding: 0 15px; }
+.gl-said small { color: var(--ink); font-size: 14px; font-weight: 650; line-height: 1.3; }
+.gl-help { color: var(--ink2); font-size: 12px; line-height: 1.35; }
+.gl-said b { font-size: 28px; font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; margin: 6px 0 3px; font-variant-numeric: tabular-nums; }
+.gl-said b em { font-style: normal; font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--ink2); }
+.gl-sub { color: var(--ink2); font-size: 12.5px; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.gl-note { color: var(--ink); font-size: 13.5px; line-height: 1.4; margin: 5px 0 0; }
+.gl-when { display: flex; justify-content: space-between; color: var(--ink2); font-size: 11.5px; line-height: 1; padding: 0 15px 13px; }
+.gl-lados .gl-when, .gl-area .gl-when { padding-right: 40px; }
+.gl-plot { position: relative; display: block; height: 92px; margin: 10px 16px 13px 0; }
 .gl-plot svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.gl-line { stroke: var(--c); stroke-width: 2.75; vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; }
+.gl-line { stroke: var(--c); stroke-width: 2.5; vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; }
 .gl-stop { stop-color: var(--c); }
-.gl-band { fill: var(--c); opacity: .17; }
-.gl-bar { fill: var(--c); opacity: .42; }
-.gl-bar.gl-now { opacity: 1; }
+.gl-grid { stroke: var(--ink3); opacity: .35; vector-effect: non-scaling-stroke; }
+.gl-zero { stroke: var(--ink3); vector-effect: non-scaling-stroke; }
 .gl-dot { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: var(--c); border: 3px solid var(--surface);
   transform: translate(-50%, -50%); box-sizing: content-box; }
+.gl-plot u { position: absolute; text-decoration: none; font-size: 11.5px; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* dos lados: arriba del cero, un color; abajo, otro. El eje va en palabras */
+.viz-root { --up: #2370cd; --down: #d63c3d; }
+@media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) .viz-root { --up: #519ced; --down: #eb6263; } }
+:root[data-theme="dark"] .viz-root { --up: #519ced; --down: #eb6263; }
+.gl-line.gl-good { stroke: var(--up); } .gl-line.gl-bad { stroke: var(--down); }
+.gl-fill.gl-good { fill: var(--up); } .gl-fill.gl-bad { fill: var(--down); }
+.gl-dot.gl-good { background: var(--up); } .gl-dot.gl-bad { background: var(--down); }
+.gl-plot .gl-word { left: 15px; font-weight: 600; }
+.gl-word.gl-top { top: 0; color: var(--up); } .gl-word.gl-low { bottom: 0; color: var(--down); }
+/* un área con su máximo y su mínimo */
+.gl-area .gl-plot, .gl-lados .gl-plot { margin: 10px 40px 7px 0; }
+.gl-plot .gl-tick { left: calc(100% + 11px); transform: translateY(-50%); color: var(--ink2); }
+/* una columna por semana */
+.gl-columnas .gl-plot { margin: 10px 15px 7px; }
+.gl-cols { display: flex; gap: 6px; height: 100%; padding-top: 14px; box-sizing: border-box; }
+.gl-cols span { position: relative; flex: 1; height: 100%; }
+.gl-cols i { position: absolute; left: 0; right: 0; border-radius: 5px 5px 2px 2px; background: var(--c); opacity: .5; }
+.gl-cols .gl-under { border-radius: 2px 2px 5px 5px; }
+.gl-cols .gl-last { opacity: 1; }
+.gl-cols u { left: 0; right: 0; top: -14px; text-align: center; color: var(--ink); font-weight: 600; font-style: normal; }
+/* un arco: tu rango al medio y un punto donde estás */
+.gl-arc .arc-mine { stroke: var(--c); }
+.gl-arc .arc-bad { stroke: var(--down); opacity: .5; }
+.gl-arc .arc-side { stroke: var(--ink3); opacity: .35; }
+.gl-arc .arc-now { fill: var(--ink); stroke: var(--surface); stroke-width: 3.5; }
+.gl-arc .arc-out { fill: var(--down); }
+.gl-arc .arc-n { fill: var(--ink); font-size: 23px; font-weight: 700; letter-spacing: -0.02em; }
+.gl-arc .arc-u { fill: var(--ink2); font-size: 10px; font-weight: 500; letter-spacing: 0; }
 .glance .row-in { margin: 12px 13px 13px; }
-.glance[open], .gl-wide { grid-column: 1 / -1; }
-.glance[open] .gl-plot { height: 84px; }
+.glance[open], .gl-wide, .gl-alone { grid-column: 1 / -1; }
+.glance[open]:not(.gl-arco) .gl-plot { height: 120px; }
+/* «Cuerpo» va ancha: el texto a un lado y el arco al otro */
+.gl-arco summary { display: grid; grid-template-columns: minmax(0, 1fr) 150px; align-items: center; }
+.gl-arco .gl-plot { margin: 0 16px 13px 0; height: 78px; }
+.gl-arco .gl-said { padding-bottom: 14px; }
+.gl-arco .gl-said b { font-size: 21px; margin: 3px 0; }
+
 /* los músculos que tocan, con lo que llevan de su meta */
 .mbs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 7px 0 2px; }
 .mb-row .row-said { flex: 1; }
@@ -839,7 +875,8 @@ footer { color: var(--ink2); font-size: 12.5px; margin-top: 24px; text-align: ce
   .training-card:not(.fold) { padding-bottom: 8px; }
   .state { padding: 12px 14px 4px; margin-bottom: 12px; }
   .glances { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
-  .glances > .glance:last-child:nth-child(even):not(.gl-wide):not(.gl-wide ~ .glance), .glances > .gl-wide ~ .glance:last-child:nth-child(odd) { grid-column: 1 / -1; }  /* la que sobra ocupa la fila */
+  .glances:not(.is-live) > .glance:last-child:nth-child(even):not(.gl-wide):not(.gl-wide ~ .glance),
+  .glances:not(.is-live) > .gl-wide ~ .glance:last-child:nth-child(odd) { grid-column: 1 / -1; }  /* la que sobra ocupa la fila (con la página viva lo ve graficos.js) */
   .mbs { gap: 11px; }
   .fold { padding: 3px 14px; margin-bottom: 12px; }
   .tr-headline { font-size: 20px; }
