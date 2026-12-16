@@ -991,7 +991,8 @@
     if (result.estado === "listo") {
       const n = Number(result.nuevas || 0);
       if (result.hevy) toast(result.hevy, 9000);  // Garmin anduvo, pero Hevy no
-      else toast(n ? `Listo: ${n} actividad${n === 1 ? "" : "es"} nueva${n === 1 ? "" : "s"}` : "Todo al día");
+      else toast(n ? `Listo: ${n} actividad${n === 1 ? "" : "es"} nueva${n === 1 ? "" : "s"}` : $("[data-sync-note]")
+        ? "Garmin todavía no tiene tu sueño de anoche: abre Garmin Connect y vuelve a actualizar." : "Todo al día");
     } else {
       const after = profileById(profileId) || profile;
       banner({state: result.estado === "login" ? "login" : "error",
