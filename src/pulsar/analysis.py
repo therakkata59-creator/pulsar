@@ -130,6 +130,7 @@ class Analysis:
     week_plan: dict[int, str] = field(default_factory=dict)  # día (0 = lunes) -> la rutina que planificaste
     race_plan: dict[str, Any] | None = None  # tu plan para una carrera, tal como se guardó (carrera.py lo lee)
     race_guess: dict[float, float] = field(default_factory=dict)  # km -> segundos que te predice Garmin
+    tracks: dict[int, list[efficiency.Sample]] = field(default_factory=dict)  # tus salidas desde que empezó el plan, segundo a segundo
 
     @property
     def today(self) -> Day:
@@ -403,6 +404,8 @@ def analyze(conn: sqlite3.Connection, today: date | None = None) -> Analysis | N
                 vo2max=vo2,
             )
         )
+    race_plan = _race_plan(conn)
+    since = str((race_plan or {}).get("inicio") or "9999")
     return Analysis(
         athlete=athlete,
         model=model,
@@ -416,8 +419,10 @@ def analyze(conn: sqlite3.Connection, today: date | None = None) -> Analysis | N
         gym=tuple(workouts),
         week_plan=_week_plan(conn),
         same_gear=same_answers(conn),
-        race_plan=_race_plan(conn),
+        race_plan=race_plan,
         race_guess=_race_guess(conn),
+        tracks={r["activity_id"]: samples[r["activity_id"]] for r in rows
+                if r["date"] >= since and "running" in (r["type_key"] or "") and r["activity_id"] in samples},
     )
 
 

@@ -289,16 +289,20 @@ def dialogs(profile: Profile | None, races: Sequence[tuple[str, str, str]],
   </form>
 </dialog>
 <dialog id="dlg-races" class="dlg wide" aria-labelledby="dlg-races-title">
-  <h2 id="dlg-races-title">Carreras</h2>
-  <p class="muted">Las pasadas se ven como líneas verticales en los gráficos. Marca también tu próxima carrera: el resumen te dirá cuántos días faltan y cómo llegar.</p>
+  <h2 id="dlg-races-title" tabindex="-1" autofocus>Carreras</h2>
+  <div class="race-plan"><div><b>Prepararme para una carrera</b><p class="muted">Dices qué día es y Pulsar te arma el plan hasta ese día.</p></div>
+    <button type="button" class="primary" data-race-open>Armar mi plan</button></div>
+  <h3 class="race-sub">Tus carreras</h3>
   <ul class="race-list">{_race_rows(races)}</ul>
+  <details class="race-past"><summary>Anotar una carrera que ya corriste</summary>
+  <p class="muted small">Solo la marca con una línea en tus gráficos.</p>
   <form data-race-add class="race-add" novalidate>
-    <label>Fecha <input type="date" name="date" required></label>
+    <label>¿Qué día la corriste? <span class="date-pick is-empty"><input type="date" name="date" max="{date.today().isoformat()}" required></span></label>
     <label class="grow">Nombre <input name="name" maxlength="80" placeholder="Si lo dejas vacío, se usa el de la actividad"></label>
-    <button type="submit" class="primary">Agregar</button>
-  </form>
+    <button type="submit">Anotar</button>
+  </form></details>
   <p class="form-error" role="alert" hidden></p>
-  <div class="form-actions"><button type="button" class="left" data-race-open>Armar un plan de entrenamiento</button><button type="button" data-close>Listo</button></div>
+  <div class="form-actions"><button type="button" data-close>Listo</button></div>
 </dialog>""" + hevy_dialog(hevy_status)
 
 

@@ -3,7 +3,8 @@
 
 1. **Tu forma de hoy** (``fitness``): cuánto tardarías en correr 10 km. Sale de hasta tres fuentes, y se usa la del medio: tus
    mejores tramos de las últimas 16 semanas, el ritmo que llevarías a tu pulso de umbral según tu eficiencia y lo que predice
-   Garmin. Nunca queda más lenta que lo que ya corriste.
+   Garmin. Nunca queda más lenta que lo que ya corriste. Además se mira de dónde vienes (``history``): cuánto mejoras por semana, tu mejor
+   forma del año y los kilómetros que ya aguantaste.
 2. **Otras distancias** (``time_for``): la fórmula de Riegel con exponente 1,07. Calza bien hasta la media maratón, pero en maratón
    da 10 minutos de menos a la mitad de los corredores (Vickers y Vertosick, 2016): por eso se suma un recargo, mayor mientras
    menos kilómetros corres por semana.
@@ -31,8 +32,8 @@ from datetime import date, timedelta
 from statistics import mean, median
 from typing import Any
 
-from . import db, insights, plan_semanal
-from .analysis import RACE_PLAN_KEY, Analysis
+from . import db, efficiency, gym, insights, plan_semanal
+from .analysis import RACE_PLAN_KEY, ActivityMetrics, Analysis
 from .formats import fmt
 
 RIEGEL = 1.07
@@ -46,6 +47,11 @@ LTHR_SHARE = 0.89  # del pulso máximo, si Garmin no sabe tu umbral
 EASY_LOW, EASY_HIGH = 0.72, 0.89  # del pulso de umbral: lo suave termina antes de que cueste conversar
 EASY_SPEED = 0.80  # del ritmo de 10 km: para calcular cuánto dura una salida suave
 GAIN, BEST_GAIN, GAIN_WEEKS = 0.10, 0.18, 26.0  # 3,7% y 6,7% en 12 semanas, y cada vez menos
+USUAL_RATE = 0.35  # % por semana que mejora la gente con un plan: contra esto se mira tu propio avance
+RATE_WEEKS, RATE_RUNS = 8, 6
+PULL_LOW, PULL_HIGH, PULL_BACK = 0.9, 1.15, 0.35  # cuánto pesa tu avance: poco hacia abajo (puede ser el calor), más si recuperas una forma que ya tuviste
+MOST_GAIN = 1.6
+FADE = 0.0005  # un tramo de hace más de 6 semanas cuenta un poco menos por cada día
 DAYS_GAIN = {2: 0.75, 3: 0.92, 4: 1.0, 5: 1.05, 6: 1.08}
 CALM_DAYS = 5  # los últimos días antes de la carrera
 CAN_RUN_KM = 5.0  # quien corrió esto de una vez en el último año no parte de cero
@@ -126,6 +132,24 @@ class Fitness:
     runs: int  # salidas en 6 semanas
     best_year_km: float  # la más larga del último año
     sources: tuple[str, ...]  # tramos | pulso | garmin
+    easy: float = 0.0  # m/s a tu pulso suave (0: se supone)
+    rate: float | None = None  # % por semana que vienes mejorando (negativo: bajando); None si no hay con qué saberlo
+    best_ten: tuple[float, date] | None = None  # tu mejor forma del último año
+    peak_week: tuple[float, date] | None = None  # tu mejor promedio de 4 semanas del último año, en km
+
+    @property
+    def easy_speed(self) -> float:
+        return self.easy or speed(self.ten_s, 10) * EASY_SPEED
+
+    @property
+    def pull(self) -> float:
+        """Cuánto más (o menos) que el promedio se espera que mejores, según cómo vienes avanzando. Recuperar una forma que ya tuviste
+        es más rápido que ganarla por primera vez: por eso ahí el tope es mayor."""
+        if self.rate is None:
+            return 1.0
+        behind = _clip((self.ten_s / self.best_ten[0] - 1) / 0.05, 0, 1) if self.best_ten else 0.0
+        sure = 0.6 * _clip(self.runs / 10, 0, 1)
+        return _clip(1 + sure * (self.rate / USUAL_RATE - 1), PULL_LOW, PULL_HIGH + PULL_BACK * behind)
 
     @property
     def new(self) -> bool:
@@ -161,20 +185,81 @@ def weekly_km(a: Analysis) -> float:
     return max(sum(weeks[:4]) / 4, 0.8 * mean(sorted(weeks)[-2:]))
 
 
+def efforts(runs: Iterable[ActivityMetrics], day: date, weekly: float, window: int = EFFORT_DAYS) -> list[tuple[float, ActivityMetrics, float, float]]:
+    """(10 km equivalentes, salida, metros, segundos) de tus mejores tramos hasta ese día, del mejor al peor."""
+    out = []
+    for r in runs:
+        ago = _days_ago(r.date, day)
+        if 0 <= ago <= window:
+            out += [(ten_for(s, m / 1000, weekly) * (1 + FADE * max(ago - 42, 0)), r, m, s) for m, s in r.best if m >= 1600]
+    return sorted(out, key=lambda x: x[0])
+
+
+def _by_pulse(a: Analysis, runs: Iterable[ActivityMetrics], day: date, window: int) -> float | None:
+    """Los 10 km que correrías según tu eficiencia: los metros de una hora a tu pulso de umbral."""
+    recent = [r.ef_adj for r in runs if r.ef_adj is not None and 0 <= _days_ago(r.date, day) <= window]
+    if len(recent) < 2:
+        return None
+    beat, level = threshold_hr(a), median(recent)
+    ef = level * (1 + _clip(a.intensity_slope * (beat - a.hr_ref) / level, -0.2, 0.0))
+    metres = ef * (beat - a.athlete.hr_rest) / 60 * 3600
+    return 3600 * (10000 / metres) ** RIEGEL if metres > 4000 else None
+
+
+HISTORY_WEEKS = 26
+POINT_RUNS, POINT_BEAT = 4, 0.92  # una o dos salidas tranquilas no dicen tu forma: hacen falta 4, o una exigente de verdad
+
+
+def history(a: Analysis, weeks: int = HISTORY_WEEKS) -> list[tuple[date, float]]:
+    """Tu forma semana a semana (los 10 km que habrías corrido), con lo que hiciste en las 6 semanas anteriores a cada punto."""
+    runs, today, weekly = insights.runs(a), a.today.date, weekly_km(a)
+    out = []
+    for k in range(weeks, -1, -1):
+        day = today - timedelta(weeks=k)
+        near = [r for r in runs if 0 <= _days_ago(r.date, day) <= 42]
+        enough = len(near) >= POINT_RUNS
+        hard = efforts(near if enough else [r for r in near if (r.avg_hr or 0) >= threshold_hr(a) * POINT_BEAT], day, weekly, 42)
+        found = [x for x in (hard[0][0] if hard else None, _by_pulse(a, near, day, 42) if enough else None) if x]
+        if found:
+            out.append((day, min(found)))
+    # una semana rara entre dos parecidas no es un cambio de forma; la última se deja tal cual, para no demorar una mejora
+    return [(d, v if i in (0, len(out) - 1) else median((out[i - 1][1], v, out[i + 1][1]))) for i, (d, v) in enumerate(out)]
+
+
+def rate(points: Sequence[tuple[date, float]], today: date, runs: int) -> float | None:
+    """% por semana que vienes mejorando en los últimos dos meses: una recta robusta sobre tu forma de cada semana."""
+    recent = [((d - today).days / 7, math.log(v)) for d, v in points if (today - d).days <= RATE_WEEKS * 7]
+    return -efficiency.theil_sen(recent) * 100 if len(recent) >= 5 and runs >= RATE_RUNS else None
+
+
+def _peak_week(runs: Sequence[ActivityMetrics], today: date) -> tuple[float, date] | None:
+    """Tu mejor promedio de 4 semanas seguidas del último año."""
+    best = None
+    for k in range(48):
+        end = today - timedelta(weeks=k)
+        km = sum((r.distance_m or 0.0) / 1000 for r in runs if 0 <= _days_ago(r.date, end) < 28) / 4
+        if km and (best is None or km > best[0]):
+            best = (km, end)
+    return best
+
+
+def _easy_speed(a: Analysis, runs: Sequence[ActivityMetrics], ten: float) -> float:
+    """A qué velocidad vas de verdad cuando corres suave: la mediana de tus últimas salidas con pulso suave."""
+    top = easy_hr(a)[1]
+    found = [r.distance_m / r.duration_s for r in runs if r.type_key in efficiency.EFFICIENCY_TYPES and r.avg_hr and r.avg_hr <= top + 2
+             and r.distance_m and r.duration_s and r.distance_m >= 3000 and _days_ago(r.date, a.today.date) <= 84]
+    race = speed(ten, 10)
+    return _clip(median(found), race * 0.68, race * 0.9) if len(found) >= 3 else 0.0
+
+
 def fitness(a: Analysis) -> Fitness | None:
-    """Tu forma de hoy. None si no hay nada con qué estimarla (ni salidas ni predicción de Garmin)."""
+    """Tu forma de hoy y de dónde vienes. None si no hay nada con qué estimarla (ni salidas ni predicción de Garmin)."""
     today, weekly = a.today.date, weekly_km(a)
     runs = insights.runs(a)
-    efforts = [ten_for(s, m / 1000, weekly) for r in runs if _days_ago(r.date, today) <= EFFORT_DAYS for m, s in r.best if m >= 1600]
-    found: dict[str, float] = {"tramos": min(efforts)} if efforts else {}
-    recent = [r.ef_adj for r in runs if r.ef_adj is not None and _days_ago(r.date, today) <= PULSE_DAYS]
-    if len(recent) >= 2:
-        beat = threshold_hr(a)
-        level = median(recent)
-        ef = level * (1 + _clip(a.intensity_slope * (beat - a.hr_ref) / level, -0.2, 0.0))
-        metres = ef * (beat - a.athlete.hr_rest) / 60 * 3600  # en una hora a pulso de umbral
-        if metres > 4000:
-            found["pulso"] = 3600 * (10000 / metres) ** RIEGEL
+    hard = efforts(runs, today, weekly)
+    found: dict[str, float] = {"tramos": hard[0][0]} if hard else {}
+    if pulse := _by_pulse(a, runs, today, PULSE_DAYS):
+        found["pulso"] = pulse
     if a.race_guess:
         km = min(a.race_guess, key=lambda k: abs(k - 10))
         found["garmin"] = a.race_guess[km] * (10 / km) ** RIEGEL
@@ -185,8 +270,12 @@ def fitness(a: Analysis) -> Fitness | None:
         ten = min(ten, found["tramos"])
     month = [(r.distance_m or 0.0) / 1000 for r in runs if _days_ago(r.date, today) <= insights.SPIKE_WINDOW]
     year = [(r.distance_m or 0.0) / 1000 for r in runs if _days_ago(r.date, today) <= 365]
-    return Fitness(_clip(ten, 1560, 7200), weekly, max(month, default=0.0), sum(1 for r in runs if _days_ago(r.date, today) < 42),
-                   max(year, default=0.0), tuple(found))
+    ten = _clip(ten, 1560, 7200)
+    points = history(a, 52)
+    best = min(points, key=lambda p: p[1], default=None)
+    return Fitness(ten, weekly, max(month, default=0.0), sum(1 for r in runs if _days_ago(r.date, today) < 42), max(year, default=0.0), tuple(found),
+                   easy=_easy_speed(a, runs, ten), rate=rate(points, today, sum(1 for r in runs if _days_ago(r.date, today) <= RATE_WEEKS * 7)),
+                   best_ten=(best[1], best[0]) if best else None, peak_week=_peak_week(runs, today))
 
 
 # ------------------------------------------------------------------ semanas y kilómetros
@@ -213,12 +302,13 @@ class Week:
     phase: str  # base | especifica | suave | puesta | carrera
 
 
-def volumes(weeks: int, start: float, km: float, days: int) -> list[Week]:
-    """Los kilómetros de cada semana, desde lo que corres hoy hasta la carrera."""
+def volumes(weeks: int, start: float, km: float, days: int, known: float = 0.0) -> list[Week]:
+    """Los kilómetros de cada semana, desde lo que corres hoy hasta la carrera. ``known``: los que ya aguantaste en tu mejor mes del año;
+    hasta ahí se vuelve un poco más rápido."""
     taper = taper_weeks(km, weeks)
     building = weeks - taper
     most = max(start * min(1 + weeks / 12, 3), 22 + weeks * 0.6)  # como mucho, el doble de lo que corres hoy en 12 semanas
-    top = max(min(peak_km(km, days), most), start * 0.9)
+    top = max(min(peak_km(km, days), max(most, known * 1.1)), start * 0.9)
     out: list[Week] = []
     volume = start
     for i in range(building):
@@ -227,7 +317,7 @@ def volumes(weeks: int, start: float, km: float, days: int) -> list[Week]:
             out.append(Week(volume * 0.75, "suave"))
             continue
         if i:
-            volume = min(volume * (1.10 if volume >= 25 else 1.15), volume + days, top) if volume < top else volume
+            volume = min(volume * (1.10 if volume >= max(25, known * 0.85) else 1.15), volume + days, top) if volume < top else volume
         out.append(Week(volume, phase))
     out += [Week(volume * share, "carrera" if k == taper - 1 else "puesta") for k, share in enumerate(TAPER[taper])]
     return out
@@ -277,6 +367,10 @@ class Outlook:
         return self.longest < self.need * NEAR_NEED
 
 
+def known_km(fit: Fitness) -> float:
+    return fit.peak_week[0] if fit.peak_week else 0.0
+
+
 def _start_km(fit: Fitness, days: int) -> float:
     return max(fit.weekly_km, 3.0 * min(days, 3))
 
@@ -300,16 +394,16 @@ def outlook(fit: Fitness, km: float, weeks: float, days: int = 4) -> Outlook:
 def _outlook_at(fit: Fitness, km: float, weeks: int, days: int) -> Outlook:
     whole = weeks
     start = _start_km(fit, days)
-    plan = volumes(whole, start, km, days)
+    plan = volumes(whole, start, km, days, known_km(fit))
     grown = max(w.km for w in plan)
-    factor = DAYS_GAIN[days] * (1.35 if fit.weekly_km < 15 else 1.0)  # quien corre poco tiene más por ganar
+    factor = min(DAYS_GAIN[days] * (1.35 if fit.weekly_km < 15 else 1.0) * fit.pull, MOST_GAIN)  # quien corre poco tiene más por ganar
     share = 1 - math.exp(-weeks / GAIN_WEEKS)
     now = time_for(fit.ten_s, km, fit.weekly_km)
 
     def reach(gain: float) -> float:
         return min(time_for(fit.ten_s * (1 - gain * factor * share), km, grown), now)
 
-    building = longs(plan[: whole - taper_weeks(km, whole)] or plan[:1], days, km, fit.longest_km, speed(fit.ten_s, 10) * EASY_SPEED)
+    building = longs(plan[: whole - taper_weeks(km, whole)] or plan[:1], days, km, fit.longest_km, fit.easy_speed)
     return Outlook(now, reach(GAIN), reach(BEST_GAIN), max([*building, fit.longest_km]), _between(km, NEED), weeks)
 
 
@@ -552,14 +646,14 @@ def build(goal: Goal, fit: Fitness, hr: tuple[int, int], today: date, *, legs: I
     count = (last - monday).days // 7 + 1
     first = _start_km(fit, len(goal.days))
     if goal.date.weekday() <= 2 and count >= 3:  # de lunes a miércoles: la última semana de verdad es la anterior
-        weeks = volumes(count - 1, first, goal.km, len(goal.days))
+        weeks = volumes(count - 1, first, goal.km, len(goal.days), known_km(fit))
         weeks = [*weeks[:-1], Week(weeks[-1].km, "puesta"), weeks[-1]]
     else:
-        weeks = volumes(count, first, goal.km, len(goal.days))
+        weeks = volumes(count, first, goal.km, len(goal.days), known_km(fit))
     grown = max(w.km for w in weeks)
     if ten_goal is None:
         ten_goal = min(ten_for(goal.target, goal.km, grown), fit.ten_s) if goal.target else fit.ten_s * 0.97
-    easy = speed(fit.ten_s, 10) * EASY_SPEED
+    easy = fit.easy_speed
     race = goal.km * 1000 / goal.target if goal.target else goal.km * 1000 / time_for(ten_goal, goal.km, grown)
     coach = _Coach(goal, hr, easy, race)
     long_kms = longs(weeks, len(goal.days), goal.km, fit.longest_km, easy)
@@ -656,11 +750,22 @@ def _race_week(coach: _Coach, start: date, days: Sequence[date], today: date, nu
 
 
 def leg_days(a: Analysis) -> list[int]:
-    """Los días en que planificaste una rutina de pierna, si planificas tu semana de gimnasio."""
-    if not (a.week_plan and a.gym):
+    """Los días en que haces pierna en el gimnasio: los que planificaste o, si no planificas, los que se repiten en tus últimas 6 semanas."""
+    if not a.gym:
         return []
-    sets = plan_semanal.routine_sets(a.gym)
-    return [d for d, key in a.week_plan.items() if sum(v for g, v in sets.get(key, {}).items() if g in LEGS) >= 4]
+
+    def legs(sets: Mapping[str, float]) -> bool:
+        return sum(v for g, v in sets.items() if g in LEGS) >= 4
+
+    if a.week_plan:
+        sets = plan_semanal.routine_sets(a.gym)
+        return [d for d, key in a.week_plan.items() if legs(sets.get(key, {}))]
+    count: dict[int, set[int]] = {}
+    for w in a.gym:
+        ago = _days_ago(w.date, a.today.date)
+        if 0 <= ago < 42 and legs(gym.group_sets([w], date.min, date.max)):
+            count.setdefault(date.fromisoformat(w.date).weekday(), set()).add(ago // 7)
+    return sorted(d for d, weeks in count.items() if len(weeks) >= 3)
 
 
 def usual_days(a: Analysis) -> tuple[list[int], int]:
@@ -766,6 +871,6 @@ def form_data(a: Analysis) -> dict[str, Any] | None:
     for n in range(MIN_DAYS, MAX_DAYS + 1):
         rows = [[_outlook_at(fit, km, w, n) for km in GRID] for w in GRID_WEEKS]
         table[n] = [[[round(o.likely) for o in row], [round(o.best) for o in row], [round(o.longest, 1) for o in row]] for row in rows]
-    return {"hoy": a.today.date.isoformat(), "km": list(GRID), "ahora": [round(time_for(fit.ten_s, km, fit.weekly_km)) for km in GRID],
+    return {"hoy": a.today.date.isoformat(), "parte": "mañana" if ran_today(a) else "hoy", "km": list(GRID), "ahora": [round(time_for(fit.ten_s, km, fit.weekly_km)) for km in GRID],
             "semanas": list(GRID_WEEKS), "tabla": table, "falta": [round(_between(km, NEED), 1) for km in GRID],
             "dias": days, "largo": long_day, "seguro": fit.solid, "nuevo": fit.new, "semanal": round(fit.weekly_km, 1)}

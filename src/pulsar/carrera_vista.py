@@ -17,7 +17,7 @@ from . import ajustes, carrera, charts, insights, reloj
 from .ajustes import Followed, Proposal
 from .analysis import Analysis
 from .carrera import Plan, Session
-from .formats import WEEKDAYS, fmt, fmt_long, fmt_short
+from .formats import WEEKDAYS, fmt, fmt_long, fmt_short, join_words
 
 PHASES = {"base": "Base", "especifica": "Ritmo de carrera", "suave": "Semana suave", "puesta": "Puesta a punto", "carrera": "La carrera"}
 PHASE_TEXT = {
@@ -27,6 +27,7 @@ PHASE_TEXT = {
     "puesta": "Bajan los kilómetros y se mantiene el ritmo, para que llegues descansado sin perder forma.",
     "carrera": "Poco y suave. El trabajo ya está hecho: ahora toca llegar con ganas.",
 }
+CHECKS = {"mejor": "Mejor", "cumplida": "Hecha", "costo": "Costó", "corta": "Corta", "fuerte": "Muy fuerte"}
 STATES = {"hecha": "Hecha", "otro-dia": "Hecha otro día", "hoy": "Hoy", "pendiente": "", "sin-hacer": "Sin hacer"}
 DAYS = ("L", "M", "X", "J", "V", "S", "D")
 
@@ -147,10 +148,29 @@ def _inside(plan: Plan, f: Followed, today: date, in_app: bool) -> str:
     if f.run is not None:
         km = ajustes.km_of(f.run)
         pace = f" a {insights.pace(f.run.distance_m / f.run.duration_s)}" if f.run.distance_m and f.run.duration_s else ""
-        done = f"<p class='rc-done'>Corriste {fmt(km)} km{pace}, el {fmt_short(date.fromisoformat(f.run.date), today)}.</p>"
+        done = f"<p class='rc-done'>Corriste {fmt(km)} km{pace}, el {fmt_short(date.fromisoformat(f.run.date), today)}.</p>{_result(f)}"
     note = f"<p class='rc-note'>{_esc(s.note)}</p>" if s.note else ""
     why = f"<p class='rc-why'>{_esc(carrera.WHY[s.kind])}</p>" if s.kind in carrera.WHY else ""
     return f"{done}{note}{shape(s.steps)}{steps_html(s.steps) if s.steps else ''}{why}{_watch(plan, f, today, in_app)}"
+
+
+def _result(f: Followed) -> str:
+    """Cómo te salió: la frase y, si había tramos a ritmo, cada uno contra lo pedido."""
+    c = f.check
+    if c is None:
+        return ""
+    bars = ""
+    if len(c.paces) > 1 and c.asked:
+        low, high = c.asked
+        bottom, top = min(*c.paces, low) * 0.97, max(*c.paces, high) * 1.015
+
+        def at(v: float) -> float:
+            return (v - bottom) / (top - bottom) * 100
+
+        bars = (f"<div class='rc-reps'><em style='bottom:{at(low):.0f}%;height:{max(at(high) - at(low), 3):.0f}%'></em>"
+                + "".join(f"<span><i style='height:{at(v):.0f}%'></i><small>{_pace(v)}</small></span>" for v in c.paces)
+                + "</div><p class='rc-reps-key'>Tus tramos, en minutos por km. La franja es lo que pedía el plan.</p>")
+    return f"<p class='rc-check rc-is-{c.level}'><b>{c.word}.</b> {_esc(c.text)}</p>{bars}"
 
 
 # ------------------------------------------------------------------ los cambios
@@ -193,6 +213,15 @@ def hero(v: View, in_app: bool, extra: str = "") -> str:
     title = f"Hoy es tu carrera: {s.name}" if s.kind == "carrera" else s.name
     return (f"<section class='card today rc-today' aria-labelledby='hoy-titulo'>{eyebrow}<h2 id='hoy-titulo'>{_esc(title)}</h2>"
             f"<p class='lead'>{_esc(_size(s))}</p>{f'<p class=rc-note>{_esc(s.note)}</p>' if s.note else ''}{shape(s.steps)}{steps_html(s.steps)}{_watch(v.plan, f, v.today, in_app)}{extra}</section>")
+
+
+def finished(v: View) -> str:
+    """La sesión de hoy, ya hecha: cómo te salió contra lo que pedía el plan."""
+    f = next((f for f in v.seen if f.run is not None and f.run.date == v.today.isoformat()), None)
+    if f is None or v.over:
+        return ""
+    return (f"<section class='card rc-finished'><p class='eyebrow'>Tu plan de carrera</p><h3>{_esc(f.session.name)}</h3>"
+            f"{_result(f) or '<p>Sesión hecha.</p>'}</section>")
 
 
 def notice(v: View, in_app: bool) -> str:
@@ -238,9 +267,9 @@ def _week(v: View, number: int, here: int, in_app: bool) -> str:
     for f in rows:
         s = f.session
         sent = reloj.state(plan, s) if f.state in ("hoy", "pendiente") else ""
-        mark = STATES[f.state] or {"listo": "En tu Garmin", "viejo": "Cambió"}.get(sent, "")
+        mark = (CHECKS[f.check.level] if f.check else "") or STATES[f.state] or {"listo": "En tu Garmin", "viejo": "Cambió"}.get(sent, "")
         size = "Tu cuerpo lo necesitaba" if s.kind == "descanso" else _size(s)
-        items.append(f"<details class='rc-s is-{f.state} rc-k-{s.kind}'><summary><span class='rc-day'>{WEEKDAYS[s.date.weekday()][:3].capitalize()}<b>{s.date.day}</b></span>"
+        items.append(f"<details class='rc-s is-{f.state} rc-k-{s.kind}{f' rc-is-{f.check.level}' if f.check else ''}'><summary><span class='rc-day'>{WEEKDAYS[s.date.weekday()][:3].capitalize()}<b>{s.date.day}</b></span>"
                      f"<span class='rc-what'><b>{_esc(s.name)}</b><small>{_esc(size)}</small></span>{f'<em>{mark}</em>' if mark else ''}</summary>"
                      f"<div class='rc-in'>{_inside(plan, f, v.today, in_app)}</div></details>")
     end = start + timedelta(days=6)
@@ -249,6 +278,86 @@ def _week(v: View, number: int, here: int, in_app: bool) -> str:
     return (f"<div class='rc-week' data-rc-week='{number}'{'' if number == here else ' hidden'}><div class='rc-week-head'><h4>Semana {number}"
             f" <small>{days}</small></h4><span>{PHASES[phase]} · {fmt(km, 0)} km</span></div><p class='sub muted'>{PHASE_TEXT[phase]}</p>"
             f"{''.join(items) or empty}</div>")
+
+
+def _road(v: View, a: Analysis) -> str:
+    """Tu camino a la meta: en cuánto habrías corrido tu carrera cada semana, hasta hoy, y lo que falta."""
+    goal, today = v.plan.goal, v.today
+    fit = carrera.fitness(a)
+    if fit is None:
+        return ""
+    points = [(d, carrera.time_for(ten, goal.km, fit.weekly_km)) for d, ten in carrera.history(a, 20) if d < today]
+    now = carrera.time_for(fit.ten_s, goal.km, fit.weekly_km)
+    points.append((today, now))
+    o = carrera.outlook(fit, goal.km, max(carrera.weeks_to(goal.date, today), 0.2), len(goal.days))
+    end = goal.target or carrera.nice(o.likely, goal.km)
+    first = points[0][0]
+    span = max((goal.date - first).days, 1)
+    values = [t for _, t in points] + [end]
+    fast, slow = min(values), max(values)
+    room = max(slow - fast, now * 0.02)
+
+    def at(day: date, t: float) -> tuple[float, float]:
+        return (day - first).days / span * 100, 10 + (t - fast) / room * 78  # más arriba, más rápido
+
+    line = " ".join(f"{x:.1f},{y:.1f}" for x, y in (at(*p) for p in points))
+    (x0, y0), (x1, y1) = at(today, now), at(goal.date, end)
+    blue, orange = (charts.resolve(t, "dark") for t in ("@ctl", "@atl"))
+    best = min(points, key=lambda p: p[1])
+    tick = lambda t, y: f"<u style='top:{y:.0f}%'>{insights.clock(round(t / 30) * 30)}</u>"  # noqa: E731
+    ticks = tick(now, y0) + (tick(end, y1) if abs(y1 - y0) > 13 else "") + (tick(slow, 88) if min(88 - y0, 88 - y1) > 13 else "")
+    word = {True: "tu meta", False: "lo razonable"}[goal.target is not None]
+    return (f"<div class='rc-road'><h4>Tu camino a la meta</h4><p class='sub muted'>En cuánto habrías corrido tu carrera cada semana, según tus ritmos y tu pulso. Más arriba, más rápido.</p>"
+            f"<div class='rc-road-plot'><svg viewBox='0 0 100 100' preserveAspectRatio='none' aria-hidden='true'>"
+            f"<polyline points='{line}' fill='none' stroke='{blue}' stroke-width='2.4' vector-effect='non-scaling-stroke' stroke-linejoin='round'/>"
+            f"<line x1='{x0:.1f}' y1='{y0:.1f}' x2='{x1:.1f}' y2='{y1:.1f}' stroke='{orange}' stroke-width='2' stroke-dasharray='5 5' vector-effect='non-scaling-stroke'/></svg>"
+            f"<i style='left:{x0:.1f}%;top:{y0:.1f}%;background:{blue}'></i><i class='rc-flag' style='left:{x1:.1f}%;top:{y1:.1f}%;background:{orange}'></i>{ticks}</div>"
+            f"<p class='rc-ends'><span>{fmt_short(first, today)}</span><span>{fmt_short(goal.date, today)}</span></p>"
+            f"<p class='rc-key'><span><i class='on'></i>Tú</span><span><i class='rc-dash'></i>Hasta {word}</span></p>"
+            + (f"<p class='sub muted'>Tu mejor momento de estos meses fue cerca del {fmt_short(best[0], today)}: {insights.clock(round(best[1] / 30) * 30)}.</p>"
+               if best[0] < today and best[1] < now * 0.99 else "") + "</div>")
+
+
+def _basis(v: View, a: Analysis) -> str:
+    """En qué se basa el plan: tus datos, con números."""
+    fit, today = carrera.fitness(a), v.today
+    if fit is None:
+        return ""
+    runs, lines = insights.runs(a), []
+    hard = next(iter(carrera.efforts(runs, today, fit.weekly_km)), None)
+    if hard:
+        _, run, metres, seconds = hard
+        km = metres / 1000
+        lines.append(("Tu mejor tramo reciente", f"{fmt(km, 0 if km % 1 == 0 else 1)} km en {insights.clock(seconds)}, el {fmt_short(date.fromisoformat(run.date), today)}"))
+    if fit.rate is not None:
+        pace = (f"mejoras un {fmt(fit.rate)}% por semana" if fit.rate >= 0.15 else f"bajaste un {fmt(-fit.rate)}% por semana (el calor también lo baja)" if fit.rate <= -0.15
+                else "te mantienes parejo")
+        lines.append(("Cómo vienes, en dos meses", pace[:1].upper() + pace[1:]))
+    lines.append(("Lo que corres por semana", f"{fmt(fit.weekly_km, 0)} km" + (f"; tu mejor mes del año, {fmt(fit.peak_week[0], 0)} km" if fit.peak_week and fit.peak_week[0] > fit.weekly_km * 1.1 else "")))
+    if fit.best_year_km:
+        lines.append(("Tu salida más larga", f"{fmt(fit.longest_km)} km en el último mes" + (f"; {fmt(fit.best_year_km)} en el año" if fit.best_year_km > fit.longest_km * 1.1 else "")
+                      if fit.longest_km else f"{fmt(fit.best_year_km)} km en el año"))
+    if fit.easy:
+        lines.append(("Tu ritmo suave de verdad", f"{insights.pace(fit.easy)}, con el pulso tranquilo"))
+    legs = carrera.leg_days(a)
+    if legs:
+        lines.append(("Tus días de pierna en el gimnasio", f"{join_words([WEEKDAYS[d] for d in legs])}: al día siguiente no van sesiones rápidas"))
+    checks = [f.check for f in v.seen if f.check]
+    if checks:
+        better, hard_ones = (sum(1 for c in checks if c.level in x) for x in (("mejor",), ("costo", "corta")))
+        said = [f"{len(checks)} hechas"] + ([f"{better} mejor que lo pedido"] if better else []) + ([f"{hard_ones} que costaron"] if hard_ones else [])
+        lines.append(("Tus sesiones del plan", ", ".join(said)))
+    items = "".join(f"<div><dt>{_esc(k)}</dt><dd>{_esc(t)}</dd></div>" for k, t in lines)
+    return (f"<details class='rc-basis'><summary>En qué se basa tu plan</summary><dl>{items}</dl><p class='fine'>Se vuelve a mirar cada vez que llegan datos nuevos. Si corres una carrera o un "
+            "tramo mejor que lo previsto, o dos sesiones rápidas te quedan cortas, Pulsar te propone subir los ritmos; si te cuestan, bajarlos.</p></details>")
+
+
+def _tip(v: View) -> str:
+    """Si tus salidas suaves se te van de fuertes, se dice una vez aquí."""
+    easy = [f.check for f in v.seen if f.check and f.session.kind in ("suave", "rectas", "largo")][-4:]
+    fast = sum(1 for c in easy if c.level == "fuerte")
+    return (f"<p class='rc-said'>Ojo: {fast} de tus últimas {len(easy)} salidas suaves fueron más fuertes de lo pedido. Más lento llegas mejor a las rápidas, que son las que suben tu ritmo.</p>"
+            if fast >= 3 else "")
 
 
 def _verdict(v: View, a: Analysis) -> tuple[str, str]:
@@ -298,7 +407,7 @@ def card(a: Analysis, v: View | None, *, in_app: bool) -> str:
     change = change_box(v, in_app) if v.change is not None else ""
     return (f"<section class='card race-card' id='plan-carrera' data-race data-rc-here='{here}'><div class='rc-head'><div><h3>{_esc(goal.name)}</h3>"
             f"<p class='sub muted'>{fmt_long(goal.date)} · {km} km</p></div><p class='rc-left'><b>{left}</b> {'día' if left == 1 else 'días'}</p></div>"
-            f"{facts}{said}{change}<div class='rc-top'><h4>Kilómetros por semana</h4>{nav}</div>{_columns(v)}{weeks}{foot}</section>")
+            f"{facts}{said}{change}{_tip(v)}{_road(v, a)}{_basis(v, a)}<div class='rc-top'><h4>Kilómetros por semana</h4>{nav}</div>{_columns(v)}{weeks}{foot}</section>")
 
 
 def _after(a: Analysis, v: View, km: str, in_app: bool) -> str:
@@ -343,13 +452,18 @@ def dialog(a: Analysis, v: View | None) -> str:
     chips = "".join(f"<button type='button' data-km='{km}' aria-pressed='false'>{label}</button>" for km, label in DISTANCES)
     days = "".join(f"<button type='button' data-day='{i}' aria-pressed='false' aria-label='{WEEKDAYS[i]}'>{d}</button>" for i, d in enumerate(DAYS))
     tomorrow = (a.today.date + timedelta(days=1)).isoformat()
+    marked = [(d, name) for d, name, _ in sorted(a.races) if d >= tomorrow][:3]
+    known = ("<fieldset><legend>Ya tienes marcada</legend><div class='rc-chips rc-known'>" + "".join(
+        f"<button type='button' data-known='{_esc(d)}' data-known-name='{_esc(name)}' aria-pressed='false'>{_esc(name)}<small>{fmt_short(date.fromisoformat(d), a.today.date)}</small></button>"
+        for d, name in marked) + "</div></fieldset>") if marked else ""
     return f"""<dialog class="dlg wide race-dialog" data-race-dialog aria-labelledby="race-title"><form data-race-form='{_esc(said)}' novalidate>
 <p class="rc-step-n" data-race-n>Paso 1 de 3</p>
-<div data-race-step="1"><h2 id="race-title">Tu carrera</h2>
-<label>Fecha<input type="date" name="fecha" min="{tomorrow}" required></label>
-<fieldset><legend>Distancia</legend><div class="rc-chips" data-race-km>{chips}<button type="button" data-km="" aria-pressed="false">Otra</button></div>
+<div data-race-step="1"><h2 id="race-title" tabindex="-1" autofocus>Tu carrera</h2>
+{known}<label>¿Qué día es la carrera?<span class="date-pick is-empty"><input type="date" name="fecha" min="{tomorrow}" required></span></label>
+<p class="rc-when" data-race-when aria-live="polite"></p>
+<fieldset><legend>¿Qué distancia?</legend><div class="rc-chips" data-race-km>{chips}<button type="button" data-km="" aria-pressed="false">Otra</button></div>
 <label class="rc-other" data-race-other hidden>Kilómetros<input name="km" inputmode="decimal" placeholder="Por ejemplo, 15" autocomplete="off"></label></fieldset>
-<label>Nombre <span class="muted">(opcional)</span><input name="nombre" maxlength="80" autocomplete="off" placeholder="Por ejemplo, Media de otoño"></label></div>
+<label>¿Cómo se llama? (opcional)<input name="nombre" maxlength="80" autocomplete="off" placeholder="Por ejemplo, Media de otoño"></label></div>
 <div data-race-step="2" hidden><h2>Tus días</h2><p class="muted">Marca los días en que puedes correr. Con 3 o 4 alcanza para la mayoría: los demás son de descanso o de gimnasio.</p>
 <div class="rc-chips rc-days" data-race-days>{days}</div>
 <fieldset><legend>¿En cuál prefieres la salida larga?</legend><div class="rc-chips" data-race-long></div></fieldset></div>

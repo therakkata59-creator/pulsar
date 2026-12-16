@@ -33,6 +33,7 @@ from . import (
     cuerpo,
     dosis,
     efficiency,
+    ejecucion,
     entreno,
     gym,
     horarios,
@@ -294,7 +295,7 @@ def _today_panel(r: coach.Reading, tabs: dict[str, str], *, a: Analysis | None =
     ``done``: hoy ya entrenaste. Entonces arriba va cómo te fue (la tarjeta de la sesión) y aquí, qué viene mañana."""
     gym_button = f"<button type='button' class='pill rc-gym' data-goto='proxima-sesion'>{_esc(gym_plan)}</button>" if gym_plan and not done else ""
     hero = carrera_vista.hero(race, in_app, gym_button) if race else ""  # hoy toca correr: eso es lo primero
-    hero += carrera_vista.notice(race, in_app) if race else ""
+    hero += carrera_vista.finished(race) + carrera_vista.notice(race, in_app) if race else ""
     planned = bool(race and race.now and not race.over)
     if not done and not planned:
         hero = f"""
@@ -1786,6 +1787,11 @@ def _explain_race(a: Analysis) -> str:
 medio y nunca uno más lento que lo que ya corriste. Para otras distancias se usa la fórmula de Riegel, <code>tiempo × (distancia ÷ 10)^{fmt(carrera.RIEGEL, 2)}</code>.
 Calza bien hasta la media, pero en maratón le da al menos 10 minutos de menos a la mitad de los corredores (Vickers y Vertosick, 2016): por eso se suma un recargo, mayor mientras
 menos kilómetros corres por semana. Ese recargo es un ajuste propio de Pulsar.</p>
+<p><b>De dónde vienes.</b> Tu forma se calcula también para cada semana de los últimos meses (con {carrera.POINT_RUNS} salidas en 6 semanas, o una exigente). De ahí sale cuánto mejoras por semana en dos
+meses: si vas más rápido que el {fmt(carrera.USUAL_RATE, 2)}% habitual, el tiempo razonable sube con un tope, que es mayor si estás recuperando una forma que ya tuviste este año. Si vienes bajando, pesa poco: puede ser
+el calor. También cuentan los kilómetros de tu mejor mes, tu ritmo real cuando corres suave y los días en que haces pierna. Cuánto pesa cada cosa es un ajuste propio de Pulsar.</p>
+<p><b>Cómo te salió cada sesión.</b> En la grabación del reloj se buscan tus mejores tramos de la duración que pedía el plan, sin los cerros, y su ritmo se compara con el pedido. Un tramo cuenta si llegó al
+{fmt(ejecucion.REP_OK * 100, 0)}% de ese ritmo. En las suaves se mira cuánto tiempo pasaste sobre tu pulso suave y si, con el mismo pulso, fuiste más rápido que tu nivel. En la cinta no se juzga: ahí el ritmo del reloj no es exacto.</p>
 <p><b>Lo razonable y lo ambicioso.</b> En 10 semanas, corredores aficionados mejoraron entre 3,6 y 5% en 10 km (Muñoz y cols., 2014). En 12 semanas mejoraron un 2,9% con un plan fijo y
 un 6,2% con uno que se ajustaba a su recuperación (Nuuttila y cols., 2022). De ahí salen los dos límites: {fmt(gains[0])}% y {fmt(gains[1])}% en {weeks} semanas, con 4 días por semana.
 Cambian con los días que corres, con las semanas que quedan y si vienes de correr poco. Más allá de lo ambicioso, la app te lo dice, pero la decisión es tuya.</p>
@@ -1797,7 +1803,8 @@ se mantiene el ritmo (Bosquet y cols., 2007; Smyth y Lawlor, 2021). La salida la
 al día siguiente de hacer pierna.</p>
 <p><b>Cuándo propone un cambio.</b> Hoy toca algo exigente y tu VFC de 7 días está bajo tu rango, o varias señales cambiaron a la vez: se corre suave y lo exigente pasa a otro día, si cabe. Llevas
 {ajustes.PAUSE_DAYS} días sin correr, o hiciste menos del {fmt(ajustes.FEW * 100, 0)}% de los kilómetros de dos semanas: se rehace desde lo que corres hoy; una pausa de 7 días o más costó entre 5 y 8% en maratón (Feely y cols., 2023). Llevas
-{ajustes.HEAVY_DAYS} días con sobrecarga: la semana baja un 25%. Corres un {fmt(ajustes.FASTER * 100)}% mejor o un {fmt(ajustes.SLOWER * 100, 0)}% peor que lo previsto: cambian los ritmos. En el estudio de Nuuttila,
+{ajustes.HEAVY_DAYS} días con sobrecarga: la semana baja un 25%. Los ritmos suben apenas corres una carrera o un tramo un {fmt(ajustes.RECORD * 100, 0)}% mejor que lo previsto, o si dos sesiones rápidas seguidas te quedan cortas; bajan si en dos de
+tres no llegas, y también se corrigen si en dos semanas tu forma se aleja de lo previsto. Si en dos semanas hiciste todo, corriste un {fmt((ajustes.PLENTY - 1) * 100, 0)}% más que lo pedido y tu cuerpo está bien, los kilómetros suaves suben un {fmt((ajustes.MORE - 1) * 100, 0)}%. En el estudio de Nuuttila,
 solo 1 de cada 10 decisiones fue bajar la carga: por eso Pulsar propone poco y tú decides.</p></section>
 """
 

@@ -303,7 +303,8 @@
   $("form[data-race-add]")?.addEventListener("submit", async event => {
     event.preventDefault();
     const form = event.currentTarget;
-    if (!form.date.value) return showError($(".form-error", racesDialog), "Elige la fecha de la carrera.");
+    if (!form.date.value) return showError($(".form-error", racesDialog), "Elige qué día la corriste.");
+    if (form.date.max && form.date.value > form.date.max) return showError($(".form-error", racesDialog), "Esa fecha todavía no llega. Para una carrera que viene, toca «Armar mi plan».");
     const result = await api(`${base}/carreras`, {date: form.date.value, name: form.name.value});
     if (result.ok) location.reload();
     else showError($(".form-error", racesDialog), result.message);
