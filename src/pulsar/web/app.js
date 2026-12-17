@@ -391,6 +391,18 @@
     showError($(".wp-error", form), result.message || "No se pudo guardar.");
   });
 
+  // «¿Quién arma tus rutinas?» y los ejercicios que cambias en una sugerida
+  $$("[data-pg-form], [data-pg-edits]").forEach(form => form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const submit = $("[data-pg-save]", form), error = $(".wp-error", form);
+    showError(error, "");
+    busy(submit, true, "Guardando…");
+    const result = await api(`${base}/programa`, {programa: window.PulsarPrograma.answer(form)});
+    if (result.ok) { location.reload(); return; }
+    busy(submit, false);
+    showError(error, result.message || "No se pudo guardar.");
+  }));
+
   // «Mandar a Hevy»: la próxima sesión de la rutina elegida, como rutina en tu app de Hevy
   const send = $("[data-hevy-send]");
   if (send && profile?.hevy_key) {

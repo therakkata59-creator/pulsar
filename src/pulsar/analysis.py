@@ -18,6 +18,7 @@ DEFAULT_HR_REST = 60.0
 HEVY_ONLY = "hevy"  # método de la carga: esfuerzo anotado en Hevy
 TYPICAL = "esfuerzo_tipico"  # sesión de fuerza del reloj sin Hevy: tu esfuerzo típico en Hevy
 SAME_KEY = "ejercicios_iguales"  # qué ejercicios son iguales en tus gimnasios, en la tabla meta (iguales.py)
+PROGRAM_KEY = "programa_gimnasio"  # las rutinas que te sugiere Pulsar, si lo pediste, en la tabla meta (programa.py)
 PLAN_KEY = "plan_semana"  # tu semana de gimnasio, en la tabla meta (plan_semanal.py)
 OFFERS_KEY = "garmin_entrenos"  # los entrenamientos de tu calendario de Garmin, en la tabla meta (traer.py)
 RACE_PLAN_KEY = "plan_carrera"  # tu plan para una carrera, en la tabla meta (carrera.py)
@@ -128,6 +129,7 @@ class Analysis:
     warmup_until: date
     wellness: dict[str, Wellness] = field(default_factory=dict)  # fecha ISO -> registro
     gym: tuple[gym.GymWorkout, ...] = ()  # lo registrado en Hevy (vacío si no usa Hevy)
+    program: dict[str, Any] | None = None  # las rutinas sugeridas y lo que elegiste (programa.py)
     same_gear: dict[str, dict[str, list[str]]] = field(default_factory=dict)  # ejercicio -> tu respuesta (iguales.py)
     week_plan: dict[int, str] = field(default_factory=dict)  # día (0 = lunes) -> la rutina que planificaste
     race_plan: dict[str, Any] | None = None  # tu plan para una carrera, tal como se guardó (carrera.py lo lee)
@@ -429,6 +431,7 @@ def analyze(conn: sqlite3.Connection, today: date | None = None, now: datetime |
         gym=tuple(workouts),
         week_plan=_week_plan(conn),
         same_gear=same_answers(conn),
+        program=saved_program(conn),
         race_plan=race_plan,
         race_guess=_race_guess(conn),
         offers=_offers(conn),
@@ -475,6 +478,15 @@ def same_answers(conn: sqlite3.Connection) -> dict[str, dict[str, list[str]]]:
         return {str(k): {"gyms": [str(g) for g in v["gyms"]], "same": [str(g) for g in v["same"]]} for k, v in saved.items()}
     except (ValueError, AttributeError, KeyError, TypeError):
         return {}
+
+
+def saved_program(conn: sqlite3.Connection) -> dict[str, Any] | None:
+    """Las rutinas que sugirió Pulsar, tal como se guardaron (programa.py). None si nunca las pediste."""
+    try:
+        saved = json.loads(db.get_meta(conn, PROGRAM_KEY) or "null")
+    except ValueError:
+        return None
+    return saved if isinstance(saved, dict) else None
 
 
 def _week_plan(conn: sqlite3.Connection) -> dict[int, str]:

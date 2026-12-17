@@ -37,7 +37,7 @@ from garminconnect import (
     GarminConnectTooManyRequestsError,
 )
 
-from . import __version__, analysis, carrera, dashboard, db, entrenador, garmin, gym, hevy, iguales, lock, plan_semanal, rutinas, sugerencias, ui
+from . import __version__, analysis, carrera, dashboard, db, entrenador, garmin, gym, hevy, iguales, lock, plan_semanal, programa, rutinas, sugerencias, ui
 from .formats import fmt_short
 from .profiles import PLACEHOLDER_NAME, Profile, ProfileStore, masked_email, now_iso
 from .sync import run_sync
@@ -55,7 +55,7 @@ APP_RACES_HINT = "las que agregues con el botón <b>Carreras</b>"
 PROFILE_PAGE = re.compile(r"^/p/([a-z0-9-]{1,40})$")
 PROFILE_API = re.compile(
     r"^/api/perfiles/([a-z0-9-]{1,40})/(sync|nombre|eliminar|carreras|carreras/borrar|hevy/llave|hevy/archivo|"
-    r"hevy/desconectar|hevy/rutina|plan-semana|iguales|plan-carrera)$")
+    r"hevy/desconectar|hevy/rutina|plan-semana|iguales|programa|plan-carrera)$")
 CSP = (
     "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
     f"img-src 'self' data: {gym.IMAGE_CSP}; connect-src 'self'; object-src 'none'; base-uri 'none'; "
@@ -548,6 +548,16 @@ class App:
 
         return self._with_db(profile_id, work)
 
+    def save_program(self, profile_id: str, answer: Any) -> dict[str, Any]:
+        """«¿Quién arma tus rutinas?»: tú, o las que sugiere Pulsar."""
+        def work(conn: Any) -> dict[str, Any]:
+            try:
+                return {"status": "ok", "message": programa.save(conn, answer)}
+            except ValueError as exc:
+                return {"status": "error", "message": str(exc)}
+
+        return self._with_db(profile_id, work)
+
     def remove_race(self, profile_id: str, day: str) -> dict[str, Any]:
         conn = db.connect(self.store.db_path(profile_id))
         try:
@@ -754,6 +764,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(app.hevy_send(profile_id, str(body.get("key") or ""), body.get("sumar")))
         if action == "iguales":
             return self._json(app.save_same(profile_id, body.get("respuestas")))
+        if action == "programa":
+            return self._json(app.save_program(profile_id, body.get("programa")))
         if action == "plan-carrera":
             return self._json(app.race_plan(profile_id, body))
         if action == "plan-semana":

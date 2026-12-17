@@ -88,12 +88,20 @@ Otras cosas que conviene conocer:
 - **Regularidad de tu sueño** (en Recuperación). Qué tan parecidas son tus horas de dormirte y de despertar, de 0 a 100.
 - **Qué músculos te conviene entrenar** (en Gimnasio y en Hoy, con Hevy). Ordena tus grupos musculares según las series que
   les faltan para su meta semanal (10; 12 en pantorrillas y tríceps) y si ya descansaron (2 días, o 3 si terminaste casi todo al fallo). Si hoy ya entrenaste,
-  mira el día siguiente. Nunca te dice qué rutina hacer: cuando tú eliges una, muestra cómo calza con eso.
+  mira el día siguiente. Aquí nunca te dice qué rutina hacer: cuando eliges una, muestra cómo calza con eso.
 - **Tu próxima sesión** (en Gimnasio, con Hevy). Eliges la rutina y Pulsar la ajusta por dentro: peso, repeticiones, cuántas series
   lleva cada ejercicio según lo que le falta a cada músculo en la semana, cuánto descansar y en cuáles puedes llegar al fallo. Los
-  estudios detrás de cada regla están solo en «Cómo se calcula» (en Más).
+  estudios detrás de cada regla están solo en «Cómo se calcula» (en Más), por tema: los números abren cada estudio.
 - **¿Quieres sumarle algo?** (dentro de «Tu próxima sesión»). Como mucho dos ejercicios opcionales, de los que ya haces en ese gimnasio,
   cuando un músculo lleva muy pocas series. Van a Hevy solo si los marcas.
+- **¿Quién arma tus rutinas?** (en Gimnasio, con Hevy). Lo decides tú y lo cambias cuando quieras. «Las armo yo» es lo de
+  siempre: tus rutinas, ajustadas por dentro. «Que las sugiera Pulsar» te propone rutinas y ejercicios según tus días, tu tiempo,
+  tu meta, tu nivel, tu equipo y las zonas que quieres cuidar. Parte por los ejercicios que ya haces en ese gimnasio y reparte las
+  series para acercar cada músculo a su meta. Si el tiempo no alcanza, lo dice. Los ejercicios cambian cada 6 semanas, cada semana o
+  nunca, y puedes reemplazar cualquiera. Cada gimnasio tiene su propio set de rutinas, con su equipo y sus pesos, y el orden de la
+  semana es uno solo: arriba eliges dónde estás y ves la que sigue ahí. Un ejercicio se puede vetar en un gimnasio («no está») o en todos
+  («no me gusta»), y no vuelve a aparecer hasta que lo permitas. Los nuevos van sin peso: lo pones tú la primera vez. Para proponer ejercicios que aún no
+  haces necesita la llave de Hevy, que trae la lista completa. Viene apagado.
 - **¿Es el mismo en tus gimnasios?** (en Gimnasio, con Hevy). El gimnasio sale del final del nombre de tus rutinas. Para cada
   ejercicio que haces en dos o más, también los de pesas libres, tú dices en cuáles es igual: ahí comparten historial, metas y
   récords. Si aparece un gimnasio nuevo, se vuelve a preguntar.
@@ -345,6 +353,7 @@ Código en `src/pulsar/`:
 | `hevy.py`, `rutinas.py` | Conexión con Hevy: leer tus entrenamientos y mandar tu próxima sesión. |
 | `musculos.py` | Qué grupos musculares conviene entrenar hoy, según tus series y tu descanso. |
 | `entreno.py` | Cómo te fue en cada entrenamiento: gimnasio, correr y otro cardio. |
+| `programa.py` | Las rutinas que sugiere Pulsar, si las pides: división, ejercicios, series y rotación. |
 | `plan_semanal.py` | Tu semana de gimnasio: las rutinas que elegiste para cada día y cómo vas. |
 | `charts.py`, `dashboard.py`, `web/graficos.js` | Los gráficos, la página que los ordena y cómo se recorren (día elegido, zoom). |
 | `cli.py`, `config.py`, `formats.py` | Comandos, rutas y formato de números y fechas. |

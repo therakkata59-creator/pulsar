@@ -24,7 +24,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from statistics import mean, median
 
-from . import gym, insights, musculos, progresion, semana
+from . import gym, insights, musculos, programa, progresion, semana
 from .analysis import ActivityMetrics, Analysis, Split
 from .formats import fmt, fmt_short, join_words
 
@@ -264,7 +264,8 @@ def _gym(a: Analysis, x: ActivityMetrics, w: gym.GymWorkout, *, upcoming: dict[s
     plan = plan if plan is not None and plan.last == day and h.workouts[routine][-1] is w else None
     coming = {gym.plain(e.exercise) or e.exercise: e for e in plan.exercises} if plan else {}
     earlier = [y for y in past if y is not w]
-    asked = next(iter(progresion.plans(earlier, day, _readiness(a, day), only=routine, same=a.same_gear)), None)
+    # la meta de una rutina sugerida sale del programa, no del historial de la rutina: de esas no se dice «tocaba»
+    asked = None if programa.is_suggested(a, routine) else next(iter(progresion.plans(earlier, day, _readiness(a, day), only=routine, same=a.same_gear)), None)
     goals = {gym.plain(e.exercise) or e.exercise: e for e in asked.exercises} if asked else {}
     previous = h.workouts[routine][-2] if len(h.workouts[routine]) > 1 else None
 
@@ -706,6 +707,7 @@ def reviews(a: Analysis, count: int = SHOWN) -> list[Review]:
         return []
     by_id = {w.workout_id: w for w in a.gym}
     upcoming = {p.key: p for p in progresion.plans(a.gym, a.today.date, None, same=a.same_gear)} if any(x.gym for x in shown) else {}
+    upcoming.update({x.plan.key: x.plan for x in programa.suggestions(a)} if upcoming else {})
     spikes = insights.spikes(a)
     last_gym = max((w.start for w in a.gym if w.working_sets), default=None)
     last_run = next((x.activity_id for x in real if insights.is_run(x)), None)

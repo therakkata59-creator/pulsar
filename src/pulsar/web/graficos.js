@@ -13,7 +13,7 @@ window.PulsarGraficos = (() => {
   const WEEKDAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
   const WEEKDAYS_SHORT = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
   const MINUS = "−";
-  const KEYS = {guide: "pulsar-guia-uso", theme: "pulsar-theme", period: "pulsar-periodo", routine: "pulsar-rutina",
+  const KEYS = {guide: "pulsar-guia-uso", theme: "pulsar-theme", period: "pulsar-periodo", routine: "pulsar-rutina", gym: "pulsar-gimnasio",
     tab: "pulsar-pestana"};
   const dark = window.matchMedia("(prefers-color-scheme: dark)");
   const BASE_CONFIG = {displaylogo: false, displayModeBar: false, responsive: true, locale: "es"};
@@ -1021,13 +1021,62 @@ window.PulsarGraficos = (() => {
       });
     }
 
-    // «Tu próxima sesión»: eliges la rutina que harás hoy; la elección se recuerda durante el día.
+    // «¿Quién arma tus rutinas?»: las preguntas aparecen al pedir que las sugiera Pulsar. Guardar es de cada app.
+    const who = $("[data-pg-form]");
+    if (who) {
+      const now = who.closest("[data-pg-now-mode]").dataset.pgNowMode;
+      const more = who.querySelector("[data-pg-more]"), save = who.querySelector("[data-pg-save]");
+      const edit = who.querySelector("[data-pg-edit]"), status = who.querySelector("[data-pg-now]"), add = who.querySelector("[data-pg-add]");
+      const days = who.querySelector("[data-pg=dias]"), split = who.querySelector("[data-pg=division]");
+      const allowed = JSON.parse(split.dataset.pgSplits);
+      let editing = false, chosen = false;  // chosen: la división la elegiste tú; si no, sigue a los días
+      const mode = () => who.querySelector("[name=modo]:checked").value;
+      const fitSplit = () => {
+        const can = allowed[days.value] || [];
+        Array.from(split.options).forEach(o => { o.hidden = o.disabled = !can.includes(o.value); });
+        if (!can.includes(split.value)) split.value = can[0];
+      };
+      const paint = () => {
+        const asks = mode() === "pulsar" && (now !== "pulsar" || editing);
+        more.hidden = !asks;
+        save.hidden = !asks && mode() === now;
+        if (edit) edit.hidden = mode() !== "pulsar" || editing;
+        if (status) status.hidden = mode() !== "pulsar" || editing;
+      };
+      who.querySelectorAll("[name=modo]").forEach(x => on(x, "change", () => { editing = false; paint(); }));
+      if (edit) on(edit, "click", () => { editing = true; paint(); });
+      on(split, "change", () => { chosen = true; });
+      on(days, "change", () => {
+        if (!chosen) split.value = (allowed[days.value] || [])[0];
+        fitSplit();
+      });
+      who.querySelectorAll("[data-pg-here]").forEach(x => on(x, "change", () => {
+        x.closest("[data-pg-gym]").querySelector("[data-pg-gear]").hidden = !x.checked;
+      }));
+      if (add) on(add, "click", () => {
+        const fresh = who.querySelector("[data-pg-new]");
+        fresh.hidden = false;
+        add.hidden = true;
+        fresh.querySelector("[data-pg-name]").focus();
+      });
+      fitSplit();
+      paint();
+    }
+
+    // «Tu próxima sesión»: dices dónde entrenas y eliges la rutina; las dos cosas se recuerdan durante el día.
     const plan = $("[data-plan]");
+    const now = new Date();
+    const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const recall = key => {
+      try {
+        const found = JSON.parse(saved(key, "null"));
+        return found && found.day === day ? found.key : null;
+      } catch (e) { return null; }
+    };
     if (plan) {
       const pick = plan.querySelector("[data-plan-pick]");
-      const panels = Array.from(plan.querySelectorAll("[data-plan-id]"));
-      const now = new Date();
-      const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      const panels = Array.from(plan.querySelectorAll("[data-plan-id]")), cards = Array.from(plan.querySelectorAll("[data-rt]"));
+      const gyms = Array.from(plan.querySelectorAll("[data-gym-to]"));
       // los ejercicios sugeridos que marcaste en la rutina a la vista: van con ella al mandarla a Hevy
       const added = () => Array.from(plan.querySelectorAll("[data-plan-id]:not([hidden]) [data-plan-add]:checked"), x => x.dataset.planAdd);
       window.PulsarPlan = {added};
@@ -1039,20 +1088,111 @@ window.PulsarGraficos = (() => {
       plan.querySelectorAll("[data-plan-add]").forEach(x => on(x, "change", name));
       const show = key => {
         panels.forEach(p => { p.hidden = p.dataset.planId !== key; });
+        cards.forEach(c => c.setAttribute("aria-pressed", String(c.dataset.rt === key)));
         plan.toggleAttribute("data-plan-none", !panels.some(p => p.dataset.planId === key));
         name();
       };
-      let remembered = null;
-      try { remembered = JSON.parse(saved(KEYS.routine, "null")); } catch (e) { remembered = null; }
-      if (pick && remembered && remembered.day === day && panels.some(p => p.dataset.planId === remembered.key)) {
-        pick.value = remembered.key;
-        show(remembered.key);
-      }
-      if (pick) on(pick, "change", () => {
+      const choose = key => {
+        if (!key && !pick.querySelector("option[value='']")) pick.prepend(new Option("Elige tu rutina…", ""));
+        pick.value = key;
+        pick.dispatchEvent(new Event("change"));
+      };
+      const inside = (x, gym) => !x.dataset.gym || x.dataset.gym === gym;
+      // cambiar de gimnasio: sus rutinas, sus pesos y, si va con el programa, la misma sesión en ese lugar
+      const move = gym => {
+        gyms.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.gymTo === gym)));
+        [...cards, ...plan.querySelectorAll("[data-note]")].forEach(c => { c.hidden = !inside(c, gym); });
+        root.querySelectorAll("[data-gym-only]").forEach(x => { x.hidden = x.dataset.gymOnly !== gym; });
+      };
+      const current = () => cards.find(c => c.dataset.rt === pick.value);
+      gyms.forEach(b => on(b, "click", () => {
+        const before = current(), gym = b.dataset.gymTo;
+        move(gym);
+        store(KEYS.gym, JSON.stringify({day, key: gym}));
+        if (before && inside(before, gym)) return;
+        const twin = before && cards.find(c => c.dataset.gym === gym && c.parentElement === before.parentElement
+          && c.querySelector("b").textContent === before.querySelector("b").textContent);
+        const next = cards.find(c => c.dataset.gym === gym && c.classList.contains("rt-next"));
+        choose((twin || next || {dataset: {rt: ""}}).dataset.rt);
+      }));
+      on(pick, "change", () => {
         show(pick.value);
         store(KEYS.routine, JSON.stringify({day, key: pick.value}));
       });
+      cards.forEach(c => on(c, "click", () => {
+        choose(c.dataset.rt);
+        plan.querySelector("[data-plan-top]").scrollIntoView({behavior: "smooth", block: "start"});
+      }));
+      const gym = recall(KEYS.gym), routine = recall(KEYS.routine);
+      if (gym && gyms.some(b => b.dataset.gymTo === gym)) move(gym);
+      const here = gyms.find(b => b.getAttribute("aria-pressed") === "true");
+      const remembered = cards.find(c => c.dataset.rt === routine && (!here || inside(c, here.dataset.gymTo)));
+      if (remembered) pick.value = routine;
+      else if (here && current() && !inside(current(), here.dataset.gymTo)) {
+        const next = cards.find(c => c.dataset.gym === here.dataset.gymTo && c.classList.contains("rt-next"));
+        if (next) pick.value = next.dataset.rt;
+      }
+      show(pick.value);
     }
+
+    // Cambiar, vetar o volver a permitir ejercicios: se junta todo y se guarda de una vez.
+    const editBar = $("[data-pg-bar]");
+    let edits = {cambios: {}, vetar: [], permitir: []};
+    if (editBar) {
+      const swaps = Array.from(root.querySelectorAll("[data-swap]")), bans = Array.from(root.querySelectorAll("[data-ban]"));
+      const allows = Array.from(root.querySelectorAll("[data-allow]")), first = new Map(swaps.map(x => [x, x.value]));
+      const paint = () => {
+        edits.cambios = {};
+        let n = edits.vetar.length + edits.permitir.length;
+        swaps.forEach(x => {
+          if (x.value === first.get(x)) return;
+          (edits.cambios[x.dataset.gym] ||= {})[x.dataset.swap] = x.value;
+          n += 1;
+        });
+        const said = (x, list, key) => list.some(e => e.k === key && e.donde === x.dataset.where);
+        bans.forEach(b => b.setAttribute("aria-pressed", String(said(b, edits.vetar, b.dataset.ban))));
+        allows.forEach(b => {
+          const yes = said(b, edits.permitir, b.dataset.allow);
+          b.textContent = yes ? "Se permitirá" : "Permitir";
+          b.closest("[data-allow-item]").style.opacity = yes ? .5 : "";
+        });
+        root.querySelectorAll("[data-ban-item]").forEach(x => {
+          const gym = (x.closest("[data-gym]") || x.closest("[data-gym-only]"))?.dataset || {};
+          x.classList.toggle("is-banned", edits.vetar.some(e => e.k === x.dataset.banItem && (e.donde === "*" || e.donde === (gym.gym ?? gym.gymOnly))));
+        });
+        editBar.hidden = !n;
+        editBar.querySelector("[data-pg-count]").textContent = `${n} cambio${n === 1 ? "" : "s"} sin guardar`;
+      };
+      const toggle = (list, k, donde) => {
+        const at = edits[list].findIndex(e => e.k === k && e.donde === donde);
+        if (at >= 0) edits[list].splice(at, 1);
+        else edits[list] = [...edits[list].filter(e => list !== "vetar" || e.k !== k || (donde !== "*" && e.donde !== "*")), {k, donde}];
+        paint();
+      };
+      swaps.forEach(x => on(x, "change", paint));
+      bans.forEach(b => on(b, "click", () => toggle("vetar", b.dataset.ban, b.dataset.where)));
+      allows.forEach(b => on(b, "click", () => toggle("permitir", b.dataset.allow, b.dataset.where)));
+      on(editBar.querySelector("[data-pg-undo]"), "click", () => {
+        edits = {cambios: {}, vetar: [], permitir: []};
+        swaps.forEach(x => { x.value = first.get(x); });
+        paint();
+      });
+    }
+    window.PulsarPrograma = {
+      answer: form => {
+        if (form.matches("[data-pg-edits]")) return {editar: edits};
+        const modo = form.querySelector("[name=modo]:checked").value;
+        if (modo === "mio") return {modo};
+        const ajustes = Object.fromEntries(Array.from(form.querySelectorAll("[data-pg]"), x => [x.dataset.pg, x.value]));
+        const many = (box, name) => Array.from(box.querySelectorAll(`[data-pg-many=${name}]:checked`), x => x.value);
+        ajustes.cuidar = many(form, "cuidar");
+        ajustes.gimnasios = Array.from(form.querySelectorAll("[data-pg-gym]")).filter(box => {
+          const here = box.querySelector("[data-pg-here]"), fresh = box.querySelector("[data-pg-name]");
+          return here ? here.checked : fresh ? !box.hidden && fresh.value.trim() : true;
+        }).map(box => ({nombre: box.querySelector("[data-pg-name]")?.value || box.dataset.pgGym, equipo: many(box, "equipo")}));
+        return {modo, ajustes};
+      },
+    };
     if (window.PulsarCarrera) window.PulsarCarrera.mount(root);  // tu plan de carrera (carrera.js)
     // «Tu semana de gimnasio»: eliges la rutina de cada día y las series por músculo se suman al momento. Guardar es
     // de cada app (app.js en el PC, nube.js en el iPhone).

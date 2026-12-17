@@ -244,15 +244,15 @@ IMAGE_HOSTS = ("pump-app.s3.eu-west-2.amazonaws.com", "d2l9nsnmtah87f.cloudfront
 IMAGE_CSP = " ".join(f"https://{host} https://*.{host}" for host in IMAGE_HOSTS)
 
 
+def safe_image(url: str | None) -> str:
+    """La misma dirección, si es de Hevy; si no, nada."""
+    host = (urlsplit(url).hostname or "") if url else ""
+    return url if url and any(host == known or host.endswith("." + known) for known in IMAGE_HOSTS) else ""
+
+
 def pictures(workouts: Iterable[GymWorkout]) -> dict[str, str]:
     """La miniatura de cada ejercicio, si Hevy la tiene y viene de un sitio conocido."""
-    found = {}
-    for w in workouts:
-        for s in w.sets:
-            host = (urlsplit(s.image).hostname or "") if s.image else ""
-            if any(host == known or host.endswith("." + known) for known in IMAGE_HOSTS):
-                found[plain(s.exercise) or s.exercise] = s.image
-    return found
+    return {plain(s.exercise) or s.exercise: s.image for w in workouts for s in w.sets if s.image and safe_image(s.image)}
 
 
 def load_workouts(conn: Any) -> list[GymWorkout]:
@@ -649,7 +649,8 @@ def places(titles: Iterable[str]) -> dict[str, str]:
 
     Cuenta como gimnasio lo que va al final, entre paréntesis o tras un «·», si al menos dos rutinas distintas terminan
     igual: «Tirón (Centro)» y «Empuje (Centro)» son del mismo; «Pierna (cuádriceps)» no dice ninguno. Las que no dicen su
-    gimnasio no aparecen, y quien llama las sigue cada una por su lado."""
+    gimnasio no aparecen, y quien llama las sigue cada una por su lado. A las que sugiere Pulsar («Pulsar Torso A (Centro)») el
+    nombre se lo puso Pulsar: ahí basta con una."""
     muscles = {plain(label) for label in GROUP_LABELS.values()}
     found: dict[str, tuple[str, str, str]] = {}
     for title in titles:
@@ -663,7 +664,14 @@ def places(titles: Iterable[str]) -> dict[str, str]:
     for key, routine, label in found.values():
         routines[key].add(routine)
         labels[key] = label
-    return {title: labels[key] for title, (key, _, _) in found.items() if len(routines[key]) >= 2}
+    sure = {key for key, names in routines.items() if len(names) >= 2 or any(n.startswith("pulsar ") for n in names)}
+    return {title: labels[key] for title, (key, _, _) in found.items() if key in sure}
+
+
+def without_place(title: str, place: str) -> str:
+    """«Tirón (Centro)» -> «Tirón», para cuando el gimnasio ya se dice al lado."""
+    match = _PLACE.match(" ".join(title.split())) if place else None
+    return match[1] if match and plain(match[2] or match[3]) == plain(place) else title
 
 
 def share(value: float | None) -> str:

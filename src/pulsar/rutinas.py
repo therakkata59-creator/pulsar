@@ -11,8 +11,8 @@ El descanso es el que conviene en cada ejercicio. Si en tu rutina tenías uno m�
 carpeta «Pulsar», se respeta. Los ejercicios sugeridos que marcas en la página (sugerencias.py) van al final de las pesas.
 
 Cada ejercicio lleva el peso y las repeticiones que recomienda progresion.py, y una nota con lo que conviene tener a
-la vista al entrenar: la meta, por qué, el esfuerzo y lo que hiciste la última vez. Los calentamientos y lo que Pulsar
-no recomienda (el cardio) van como la última vez. Necesita la llave de Hevy (Hevy Pro): con el archivo
+la vista al entrenar: la meta, por qué, el esfuerzo y lo que hiciste la última vez. Los calentamientos son los tuyos, y cambian
+en la misma proporción que el peso de trabajo; lo que Pulsar no recomienda (el cardio) va como la última vez. Necesita la llave de Hevy (Hevy Pro): con el archivo
 importado no se sabe a qué ejercicio de Hevy corresponde cada nombre.
 """
 
@@ -22,12 +22,12 @@ import re
 import time
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 from typing import Any
 
-from . import analysis, gym, hevy, insights, musculos, progresion, senales, sugerencias
+from . import analysis, gym, hevy, insights, musculos, programa, progresion, senales, sugerencias
 from .analysis import Analysis
 from .formats import fmt_date, fmt_short
 
@@ -71,6 +71,14 @@ def _set(kind: str, weight: float | None, reps: tuple[int, int] | None = None, s
     return item
 
 
+def _warmup(s: gym.GymSet, x: progresion.Advice) -> dict[str, Any]:
+    """Tu calentamiento de siempre, en la misma proporción: si el peso de trabajo cambia, el de calentar también."""
+    if not s.weight_kg or not x.weight or abs(x.scale - 1) < 0.001:
+        return _as_done(s)
+    weight = progresion.snap(s.weight_kg * x.scale, s.weight_kg, x.step)
+    return _as_done(replace(s, weight_kg=weight if 0 < weight < x.weight else s.weight_kg))
+
+
 def _as_done(s: gym.GymSet) -> dict[str, Any]:
     reps = int(s.reps) if s.reps else 0
     return _set(s.set_type, s.weight_kg, (reps, reps) if reps else None, s.duration_s, s.distance_m)
@@ -88,7 +96,7 @@ def note(x: progresion.Advice, today: date, rest: tuple[int, bool] | None = None
     time_ = f"{seconds // 60} min {seconds % 60} s" if seconds % 60 else f"{seconds // 60} minutos"
     rest = f" Descansa {time_} entre series{f', {OWN_REST}' if own else ''}." if seconds else ""
     lines = [f"{SIGN} · {x.plan}", x.why, *x.notes, f"Esfuerzo: {x.effort.replace(' · ', ', ')}.{rest}",
-             f"Última vez ({fmt_short(x.last_day, today)}): {x.last}"]
+             f"Última vez ({fmt_short(x.last_day, today)}): {x.last}" if x.sessions else ""]
     return "\n".join(line for line in lines if line)
 
 
@@ -151,7 +159,7 @@ def build(plan: progresion.RoutinePlan, workouts: Sequence[gym.GymWorkout], toda
             missing.append(name)
             continue
         if x:
-            series = [_as_done(s) for s in warmups.get(key, [])]
+            series = [_warmup(s, x) for s in warmups.get(key, [])]
             series += [_set(s.kind, s.weight, s.reps, s.seconds) for s in x.series]
         else:
             series = [_as_done(s) for s in sets]
@@ -168,6 +176,28 @@ def build(plan: progresion.RoutinePlan, workouts: Sequence[gym.GymWorkout], toda
     for e in exercises:  # una superserie de un solo ejercicio no es una superserie
         if e["superset_id"] is not None and shared[e["superset_id"]] < 2:
             e["superset_id"] = None
+    return exercises, missing
+
+
+def build_suggested(found: programa.Suggested, workouts: Sequence[gym.GymWorkout], today: date,
+                    ours: Mapping[str, Any] | None = None) -> tuple[list[dict[str, Any]], list[str]]:
+    """Lo mismo, para una rutina sugerida por Pulsar: sus ejercicios, en su orden y con su calentamiento. Un ejercicio nuevo va sin
+    peso: lo pones tú la primera vez. Se conservan tus notas y el descanso que hayas cambiado en Hevy."""
+    ids, sent = templates(workouts), _by_template(ours)
+    exercises, missing = [], []
+    for x in found.plan.exercises:
+        key = gym.plain(x.exercise) or x.exercise
+        template = found.templates.get(key) or ids.get(key)
+        if not template:
+            missing.append(x.exercise)
+            continue
+        before = sent.get(template, {})
+        rest = _rest(x, {}, before)
+        series = [_set("warmup", w, (r, r)) for w, r in programa.warmup_sets(x, found.warmups.get(key, 0))]
+        exercises.append({
+            "exercise_template_id": template, "superset_id": None, "rest_seconds": rest[0] or None,
+            "pinned_notes": [{"content": n} for n in (note(x, today, rest), *(n for n in _notes(before) if not n.startswith(SIGN)))],
+            "sets": series + [_set(s.kind, s.weight, s.reps, s.seconds) for s in x.series]})
     return exercises, missing
 
 
@@ -195,10 +225,11 @@ def send(api: hevy.HevyApi, a: Analysis, key: str, add: Sequence[str] = ()) -> S
     """Deja en Hevy la próxima sesión de una rutina, con los ejercicios sugeridos que marcaste (``add``). HevyError (con un
     mensaje para mostrar) si no se puede."""
     ready = readiness(a)
-    plan = next((p for p in progresion.plans(a.gym, a.today.date, ready, same=a.same_gear) if p.key == key), None)
+    suggested = next((x for x in programa.suggestions(a, ready) if x.plan.key == key), None)
+    plan = suggested.plan if suggested else next((p for p in progresion.plans(a.gym, a.today.date, ready, same=a.same_gear) if p.key == key), None)
     if plan is None:
         raise hevy.HevyError(GONE)
-    more = sugerencias.chosen(plan, progresion.context(a.gym, a.today.date, ready, a.same_gear), a, musculos.advice(a), add) if add else []
+    more = sugerencias.chosen(plan, progresion.context(a.gym, a.today.date, ready, a.same_gear), a, musculos.advice(a), add) if add and not suggested else []
     folder = next((f.get("id") for f in api.folders()
                    if str(f.get("title") or "").strip().lower() == FOLDER.lower() and f.get("id") is not None), None)
     ours: dict[str, Any] | None = None
@@ -210,7 +241,8 @@ def send(api: hevy.HevyApi, a: Analysis, key: str, add: Sequence[str] = ()) -> S
             ours = ours or routine
         elif original is None or str(routine.get("updated_at") or "") > str(original.get("updated_at") or ""):
             original = routine
-    exercises, missing = build(plan, a.gym, a.today.date, original, ours, more)
+    exercises, missing = (build_suggested(suggested, a.gym, a.today.date, ours) if suggested else
+                          build(plan, a.gym, a.today.date, original, ours, more))
     if not exercises:
         raise hevy.HevyError(NOTHING)
     if folder is None:

@@ -45,7 +45,7 @@ from garminconnect import (
 )
 from plotly.utils import PlotlyJSONEncoder
 
-from . import analysis, avisos, carrera, cifrado, dashboard, db, entrenador, garmin, hevy, iguales, plan_semanal, rutinas, sugerencias
+from . import analysis, avisos, carrera, cifrado, dashboard, db, entrenador, garmin, hevy, iguales, plan_semanal, programa, rutinas, sugerencias
 from .app import APP_RACES_HINT, PHASES, import_message
 from .github import GitHub, GitHubError
 from .profiles import PLACEHOLDER_NAME, Profile, ProfileStore, masked_email, now_iso
@@ -62,9 +62,9 @@ STORE_ASSET = "pulsar.bin"
 STORE_ASSET_NEW = "pulsar-nuevo.bin"
 IMPORT_PREFIX = "importar-"
 ACTIONS = ("actualizar", "agregar", "carrera", "quitar-carrera", "renombrar", "quitar", "importar", "hevy",
-           "hevy-archivo", "hevy-rutina", "plan-semana", "iguales", "avisos", "plan-carrera")
+           "hevy-archivo", "hevy-rutina", "plan-semana", "iguales", "programa", "avisos", "plan-carrera")
 PROFILE_ACTIONS = ("carrera", "quitar-carrera", "renombrar", "quitar", "hevy", "hevy-archivo", "hevy-rutina",
-                   "plan-semana", "iguales", "avisos", "plan-carrera")
+                   "plan-semana", "iguales", "programa", "avisos", "plan-carrera")
 AUTHOR_NAME = "Matías Hernán"
 CODE_WAIT_S = 10 * 60
 CODE_TRIES = 3
@@ -830,6 +830,26 @@ def same_action(cloud: Cloud, request: Request) -> Outcome:
     return Outcome("listo", iguales.message(count), profile.id)
 
 
+def program_action(cloud: Cloud, request: Request) -> Outcome:
+    """Guarda quién arma tus rutinas y, si las sugiere Pulsar, tus respuestas o los ejercicios que cambiaste."""
+    store = cloud.store
+    profile = store.get(request.profile)
+    if profile is None or not store.db_path(request.profile).exists():
+        return Outcome("error", "Ese perfil ya no existe.")
+    try:
+        data = _payload(cloud, request)
+    except cifrado.DecryptError:
+        return Outcome("error", "No se pudieron leer los datos. Cierra y vuelve a abrir Pulsar.", profile.id)
+    conn = db.connect(store.db_path(profile.id))
+    try:
+        message = programa.save(conn, data.get("programa"))
+    except ValueError as exc:
+        return Outcome("error", str(exc), profile.id)
+    finally:
+        conn.close()
+    return Outcome("listo", message, profile.id)
+
+
 # ------------------------------------------------------- avisos en el teléfono
 
 
@@ -1066,6 +1086,8 @@ def run(cloud: Cloud, request: Request) -> int:
             outcome = hevy_routine_action(cloud, mailbox, request)
         elif request.action == "iguales":
             outcome = same_action(cloud, request)
+        elif request.action == "programa":
+            outcome = program_action(cloud, request)
         elif request.action == "plan-carrera":
             outcome = race_plan_action(cloud, mailbox, request)
         elif request.action == "plan-semana":
