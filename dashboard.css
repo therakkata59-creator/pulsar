@@ -1200,7 +1200,7 @@ dialog.bring-dialog[open] { display: flex; flex-direction: column; max-height: c
 }
 .bm-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
 .bm-mini { display: block; width: 100%; height: auto; stroke: var(--rt-bg, var(--surface2)); stroke-width: 1.6; }
-.bm-icon { display: block; width: 100%; height: 100%; stroke: var(--surface); stroke-width: 1.4; }
+.ex-none { position: absolute; inset: 0; width: 46%; height: 46%; margin: auto; fill: none; stroke: var(--ink3); stroke-width: 1.8; stroke-linecap: round; }
 :is(.plan-card, .pg-card) [hidden] { display: none !important; }
 
 /* ¿dónde entrenas hoy? */
@@ -1292,9 +1292,24 @@ dialog.bring-dialog[open] { display: flex; flex-direction: column; max-height: c
 .ex-more summary { padding: 11px 2px; }
 .ex-trend { padding: 2px 8px; border-radius: 999px; background: var(--surface); font-size: 12px; font-weight: 700; }
 .ex-trend.up { color: var(--good); } .ex-trend.down { color: var(--bad); }
-.viz-root .ex-edit label { display: flex; flex-direction: column; gap: 5px; margin: 0 0 10px; color: var(--ink2); font-size: 12.5px; }
-.ex-edit select { font: inherit; font-size: 16px; width: 100%; min-height: 46px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 12px;
-  background: var(--surface); color: var(--ink); }
+.viz-root .sw { min-width: 0; margin: 0 0 14px; padding: 0; border: 0; }
+.sw legend { padding: 0 0 8px; color: var(--ink2); font-size: 12.5px; }
+.sw-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; }
+.viz-root .ex-edit .sw-o { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 0; padding: 10px 8px 11px; border: 1.5px solid transparent;
+  border-radius: 16px; background: var(--surface); color: var(--ink); text-align: center; cursor: pointer; transition: border-color .18s, box-shadow .18s, transform .14s;
+  -webkit-tap-highlight-color: transparent; }
+.viz-root .sw-o:active { transform: scale(.975); }
+.viz-root .sw-o:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.sw-o:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.viz-root .sw-o input { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; margin: 0; }
+.sw-o .ex-face { width: 84px; height: 84px; margin: 0 0 6px; background: var(--surface2); }
+.sw-o b { font-size: 13.5px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.sw-o small { color: var(--ink2); font-size: 11.5px; line-height: 1.3; }
+.sw-where { margin: 10px 0 0; padding: 12px; border-radius: 16px; background: var(--accent-soft); }
+.viz-root .sw-where p { margin: 0; font-size: 13.5px; line-height: 1.4; }
+.sw-where .seg { display: flex; margin: 9px 0 0; background: var(--surface); }
+.viz-root .sw-where .seg button { flex: 1 1 0; min-height: 42px; justify-content: center; text-align: center; white-space: normal; }
+.viz-root .sw-where .seg button[aria-pressed="true"] { background: var(--blue); color: #fff; }
 .ex-bans { display: flex; flex-wrap: wrap; gap: 8px; }
 .viz-root .ex-bans button { flex: 1 1 140px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface);
   color: var(--ink); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
@@ -1322,6 +1337,9 @@ dialog.bring-dialog[open] { display: flex; flex-direction: column; max-height: c
 .pg-who label:has(input:checked) svg { background: var(--blue); stroke: #fff; }
 .pg-facts { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .pg-facts li { padding: 6px 12px; border-radius: 999px; background: var(--surface2); font-size: 12.5px; font-weight: 600; }
+.pg-kept { margin: 14px 0 0; font-size: 13.5px; line-height: 1.45; }
+.viz-root .pg-drop { margin-right: auto; border-color: transparent; background: none; color: var(--ink2); }
+.viz-root .pg-drop.armed { background: var(--bad); color: #fff; }
 .viz-root .pg-now .pg-honest { margin: 12px 0 2px; color: var(--ink2); font-size: 13px; }
 .pg-now details { border-top: 1px solid var(--grid); }
 .pg-now .pg-facts + div { margin-top: 12px; }
@@ -1359,7 +1377,7 @@ dialog.bring-dialog[open] { display: flex; flex-direction: column; max-height: c
 .viz-root .pg-add { width: 100%; min-height: 46px; border: 1.5px dashed var(--border); border-radius: 16px; background: none; color: var(--accent); font: inherit; font-size: 14px;
   font-weight: 600; cursor: pointer; }
 @media (max-width: 720px) {
-  .rt-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rt-grid, .sw-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .hero { grid-template-columns: 104px minmax(0, 1fr); gap: 6px 14px; padding: 14px; }
   .hero h4 { font-size: 20px; }
   .hero-n { gap: 6px 15px; }
