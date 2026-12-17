@@ -1372,7 +1372,7 @@ def _bans(a: Analysis) -> str:
     return f"<details class='pg-pool'><summary>Ejercicios vetados ({len(found)})</summary><ul>{rows}</ul></details>"
 
 
-def _swap_picker(a: Analysis, slot: programa.Slot, place: str, every: Sequence[programa.Program]) -> str:
+def _swap_picker(a: Analysis, slot: programa.Slot, place: str, every: Sequence[programa.Program], sets: int) -> str:
     """Los ejercicios por los que puedes cambiar este, cada uno con su figura, y en qué gimnasios vale el cambio."""
     here = next(p for p in every if p.place == place)
     day = int(slot.key.split("-")[0])
@@ -1389,13 +1389,47 @@ def _swap_picker(a: Analysis, slot: programa.Slot, place: str, every: Sequence[p
     where = ("<div class='sw-where' data-swap-where hidden><p data-swap-said></p><div class='seg' role='group' aria-label='Dónde cambiarlo'>"
              f"<button type='button' data-swap-to='uno' aria-pressed='true'>Solo en {_esc(here.settings.place)}</button>"
              "<button type='button' data-swap-to='todos' aria-pressed='false'></button></div></div>") if twins else ""
-    return (f"<fieldset class='sw' data-swap='{slot.key}' data-gym='{_esc(place)}' data-swap-twins='{_esc(_json(twins))}'><legend>Cambiar por</legend>"
-            f"<div class='sw-list'>{''.join(cards)}</div>{where}</fieldset>")
+    find = "<button type='button' class='sw-find' data-find-open>Buscar otro ejercicio</button>" if a.exercise_list else ""
+    return (f"<fieldset class='sw' data-swap='{slot.key}' data-gym='{_esc(place)}' data-swap-group='{gym.group_of(slot.chosen.muscle)}' data-swap-sets='{sets}' "
+            f"data-swap-twins='{_esc(_json(twins))}'><legend>Cambiar por</legend><div class='sw-list'>{''.join(cards)}</div>{find}"
+            f"<p class='sw-note' data-swap-note hidden></p>{where}</fieldset>")
+
+
+GEAR = {"barbell": "Barra", "plate": "Discos", "dumbbell": "Mancuernas", "machine": "Máquina", "cable": "Polea", "smith": "Smith", "kettlebell": "Pesa rusa",
+        "band": "Banda", "none": "Peso corporal"}
+
+
+def _finder(a: Analysis, every: Sequence[programa.Program]) -> str:
+    """Todos los ejercicios de Hevy, para poner el que quieras. Se abre en su propia vista."""
+    if not a.exercise_list or not every:
+        return ""
+    found = programa.every_exercise(a.exercise_list, a.gym)
+    images = gym.pictures(a.gym)
+    groups = [g for g in gym.GROUP_LABELS if any(gym.group_of(x.muscle) == g for x in found)]
+    rows = [[x.key, x.name, gym.group_of(x.muscle), GEAR.get(x.equipment, "Otro"), gym.safe_image(x.image) or images.get(x.key, "")] for x in found]
+    done: dict[str, dict[str, int]] = {p.place: {} for p in every}
+    labels = gym.places(dict.fromkeys(" ".join(w.title.split()) for w in a.gym))
+    for w in a.gym:
+        place = gym.plain(labels.get(" ".join(w.title.split()), ""))
+        if place in done:
+            for key in {gym.plain(s.exercise) or s.exercise for s in w.sets if s.working}:
+                done[place][key] = done[place].get(key, 0) + 1
+    gyms = {p.place: {"l": p.settings.place, "s": done[p.place], "v": sorted(x.key for x in found if {x.key, x.template} & programa.refused(a, p.place)),
+                      "e": ["Peso corporal", "Otro", *(GEAR[k] for g in p.settings.equipment for k in programa.EQUIPMENT[g][1])]} for p in every}
+    muscle = "".join(f"<option value='{g}'>{gym.GROUP_LABELS[g]}</option>" for g in groups)
+    gear = "".join(f"<option>{g}</option>" for g in dict.fromkeys(r[3] for r in rows))
+    data = _esc(_json({"x": rows, "g": gyms, "m": dict(gym.GROUP_LABELS)}))
+    return (f"<dialog class='finder' data-finder='{data}' aria-label='Buscar otro ejercicio'><header><button type='button' class='plan-back' data-find-close>Volver</button>"
+            "<h3>Buscar ejercicio</h3><input type='search' data-find-text placeholder='Nombre, músculo o equipo' aria-label='Buscar ejercicio' autocomplete='off' "
+            f"enterkeyhint='search'><div class='finder-by'><select data-find-muscle aria-label='Músculo'><option value=''>Todos los músculos</option>{muscle}</select>"
+            f"<select data-find-gear aria-label='Equipo'><option value=''>Todo el equipo</option>{gear}</select></div></header>"
+            "<ul data-find-list></ul><button type='button' class='pill' data-find-more hidden>Ver más</button></dialog>")
 
 
 def _slot_tools(a: Analysis, slot: programa.Slot, x: programa.Suggested, place: str, every: Sequence[programa.Program]) -> str:
     """Cambiar el ejercicio por otro del mismo músculo, o vetarlo."""
-    swap = _swap_picker(a, slot, x.place, every) if len(slot.options) > 1 else ""
+    sets = len(next((e.series for s, e in zip(x.slots, x.plan.exercises) if s.key == slot.key), ()))
+    swap = _swap_picker(a, slot, x.place, every, sets) if len(slot.options) > 1 or a.exercise_list else ""
     return (f"<details class='ex-more ex-edit'><summary>Cambiar o vetar</summary>{swap}<div class='ex-bans'>"
             f"{_ban_buttons(slot.chosen.key, x.place, place)}</div></details>")
 
@@ -2461,7 +2495,7 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
             waiting = sum(q.pending for q in iguales.questions(a)) if pending else 0
             settings = (_program_card(a, now) + _gy_fold("Ejercicios iguales en tus gimnasios", card, said=f"faltan {waiting}" if waiting else "")
                         + _gy_fold("Planificar mi semana", "" if total else week))
-            bar = EDIT_BAR if suggested else ""
+            bar = EDIT_BAR + _finder(a, programa.programs(a)) if suggested else ""
     elif a.gym:
         more = _muscle_card(a)
     who = insights.focus(a)

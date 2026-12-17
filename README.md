@@ -105,7 +105,7 @@ Otras cosas que conviene conocer:
   nunca, y puedes reemplazar cualquiera. Cada gimnasio tiene su propio set de rutinas, con su equipo y sus pesos, y el orden de la
   semana es uno solo: arriba eliges dónde estás y ves la que sigue ahí. Un ejercicio se puede vetar en un gimnasio («no está») o en todos
   («no me gusta»), y no vuelve a aparecer hasta que lo permitas. Al cambiar
-  uno ves la figura de cada opción y eliges si el cambio vale solo ahí o también en tus otros gimnasios. Los nuevos van sin peso: lo pones tú la primera vez. Para proponer ejercicios que aún no
+  uno ves la figura de cada opción, o buscas cualquier otro en la lista completa de Hevy, y eliges si el cambio vale solo ahí o también en tus otros gimnasios. Los nuevos van sin peso: lo pones tú la primera vez. Para proponer ejercicios que aún no
   haces necesita la llave de Hevy, que trae la lista completa. Viene apagado.
 - **¿Es el mismo en tus gimnasios?** (en Gimnasio, con Hevy). El gimnasio sale del final del nombre de tus rutinas. Para cada
   ejercicio que haces en dos o más, también los de pesas libres, tú dices en cuáles es igual: ahí comparten historial, metas y

@@ -37,7 +37,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from . import db, dosis, gym, insights, musculos, progresion
-from .analysis import PROGRAM_KEY, Analysis, saved_program
+from .analysis import PROGRAM_KEY, Analysis, exercise_rows, saved_program
 from .formats import join_words
 
 BAD = "No se entendieron tus respuestas. Vuelve a intentar."
@@ -272,9 +272,12 @@ def _yours(workouts: Sequence[gym.GymWorkout], place: str, today: date) -> list[
 
 def _catalogue(conn: sqlite3.Connection) -> list[Option]:
     """La lista de ejercicios de Hevy (llega con la llave), sin los que creaste tú."""
+    return _parse(r for r in exercise_rows(conn) if not r["is_custom"])
+
+
+def _parse(rows: Iterable[Mapping[str, Any]]) -> list[Option]:
     found = []
-    for r in conn.execute("SELECT t.template_id, t.title, t.kind, t.muscle, t.secondary, t.equipment, i.url FROM hevy_templates t "
-                          "LEFT JOIN hevy_images i ON i.template_id = t.template_id WHERE t.is_custom = 0 ORDER BY t.title"):
+    for r in rows:
         if r["kind"] not in KINDS or not r["title"] or not r["muscle"]:
             continue
         try:
@@ -285,6 +288,17 @@ def _catalogue(conn: sqlite3.Connection) -> list[Option]:
         found.append(Option(gym.plain(r["title"]), r["title"], r["muscle"], also, progresion.equipment(r["title"], r["equipment"]), kind,
                             r["template_id"], r["url"] or ""))
     return found
+
+
+def every_exercise(rows: Iterable[Mapping[str, Any]], workouts: Sequence[gym.GymWorkout]) -> list[Option]:
+    """Todo lo que puedes elegir a mano: la lista de Hevy y los que creaste tú. Los que ya haces van con el nombre que les das."""
+    names = {s.template_id: s.exercise for w in workouts for s in w.sets if s.template_id}
+    found: dict[str, Option] = {}
+    for x in _parse(rows):
+        name = names.get(x.template, x.name)
+        x = replace(x, key=gym.plain(name) or x.key, name=name)
+        found.setdefault(x.key, x)
+    return list(found.values())
 
 
 def _new(catalogue: Sequence[Option], muscle: str, kind: str) -> list[Option]:
@@ -431,6 +445,34 @@ def _edit(conn: sqlite3.Connection, now: dict[str, Any], value: Mapping[str, Any
     changes = value.get("cambios") or {}
     if not isinstance(changes, Mapping):
         raise ValueError(BAD)
+    def chosen(name: str) -> list[tuple[str, str, str]]:
+        found = value.get(name) or {}
+        if not isinstance(found, Mapping):
+            raise ValueError(BAD)
+        if any(place not in gyms or not isinstance(slots, Mapping) for place, slots in found.items()):
+            raise gone
+        return [(place, str(slot), str(key)) for place, slots in found.items() for slot, key in slots.items()]
+
+    def hole_at(place: str, slot: str) -> dict[str, Any]:
+        found = re.fullmatch(r"(\d{1,2})-(\d{1,2})", slot)
+        try:
+            return gyms[place]["rutinas"][int(found[1])]["huecos"][int(found[2])] if found else {}
+        except IndexError:
+            return {}
+
+    free = chosen("libres")  # los que buscaste en la lista completa: manda tu elección, calce o no con el equipo
+    full = {x.key: x for x in every_exercise(exercise_rows(conn), workouts)} if free else {}
+    for place, slot, key in free:
+        hole = hole_at(place, slot)
+        if not hole or key not in full:
+            raise gone
+        x = full[key]
+        x = next((y for y in _yours(workouts, gyms[place]["nombre"], today) if y.key == key), x)
+        hole["opciones"] = [*[o for o in hole["opciones"] if o["k"] != key][:KEEP - 1], _as_json(x)]
+        gyms[place]["cambios"][slot] = key
+        lifted = [b for b in bans if b["donde"] in (EVERYWHERE, place) and {b["k"], b["id"]} & {v for v in (x.key, x.template) if v}]
+        bans = [b for b in bans if b not in lifted]  # elegirlo aquí levanta el veto aquí; en los demás gimnasios sigue
+        bans += [{**b, "donde": other} for b in lifted if b["donde"] == EVERYWHERE for other in gyms if other != place]
     for place, slots in changes.items():
         if place not in gyms or not isinstance(slots, Mapping):
             raise gone
@@ -514,6 +556,11 @@ class Slot:
     chosen: Option
     options: tuple[Option, ...]
     yours: bool  # lo elegiste tú
+
+    @property
+    def work(self) -> str:
+        """Cómo se entrena: si lo elegiste tú, según lo que es el ejercicio y no según lo que pedía el hueco."""
+        return self.chosen.category if self.yours else self.kind
 
 
 @dataclass(frozen=True)
@@ -687,13 +734,13 @@ def rest_for(x: Option, reps: tuple[int, int], s: Settings) -> int:
 
 def _seconds(day: Sequence[Slot], counts: Sequence[int], s: Settings) -> float:
     """Cuánto dura una sesión, con sus calentamientos."""
-    rests = [rest_for(x.chosen, REPS[s.goal][x.kind], s) for x in day]
+    rests = [rest_for(x.chosen, REPS[s.goal][x.work], s) for x in day]
     return sum(n * (SET_S + r) + SETUP_S for n, r in zip(counts, rests)) + sum(warmups(i, x) for i, x in enumerate(day)) * (WARMUP_S + 30)
 
 
 def warmups(place: int, x: Slot) -> int:
     """Series de calentamiento: dos en el primer ejercicio grande y una en el segundo. Solo con peso."""
-    return max(2 - place, 0) if x.kind == COMPOUND and x.chosen.kind == "peso" else 0
+    return max(2 - place, 0) if x.work == COMPOUND and x.chosen.kind == "peso" else 0
 
 
 def _totals(day: Sequence[Slot], counts: Sequence[int]) -> tuple[dict[str, float], dict[str, float]]:
@@ -764,7 +811,7 @@ def allocate(p: Program) -> list[list[int]]:
 
 def _reps(x: Slot, s: Settings, sessions: Sequence[progresion.Session]) -> tuple[int, int]:
     """El rango de tu meta. Si buscas músculo y ya tienes el tuyo, el tuyo: crecer, se crece con casi cualquiera."""
-    aim = REPS[s.goal][x.kind]
+    aim = REPS[s.goal][x.work]
     if s.goal != "fuerza" and len(sessions) >= 3:
         low, high, _ = progresion.rep_range(sessions, x.chosen.kind)
         if OWN_RANGE[0] <= low and high <= OWN_RANGE[1]:
@@ -835,8 +882,8 @@ def _suggest(a: Analysis, p: Program, ctx: progresion.Context) -> list[Suggested
                 found = progresion._advise(mine, source, ctx, sets=n, aim=reps)
                 if found and source != key and not found.shared:
                     found = replace(found, shared=f"«{ctx.history.titles.get(source, source)}»")  # de dónde sale su historial
-            found = found or _first_time(x, REPS[s.goal][x.kind], n, today)
-            found = replace(found, rest=rest_for(x.chosen, found.reps or REPS[s.goal][x.kind], s), stuck=False)
+            found = found or _first_time(x, REPS[s.goal][x.work], n, today)
+            found = replace(found, rest=rest_for(x.chosen, found.reps or REPS[s.goal][x.work], s), stuck=False)
             name = gym.plain(found.exercise) or found.exercise
             warm[name], ids[name] = warmups(i, x), x.chosen.template
             if image := pictures.get(name) or gym.safe_image(x.chosen.image):
@@ -882,7 +929,7 @@ def now(found: Sequence[Suggested], a: Analysis, rest: musculos.Advice | None) -
     waiting = {m.key for m in rest.waiting} if rest and not rest.pause else set()
 
     def free(x: Suggested) -> bool:
-        main = [gym.group_of(slot.chosen.muscle) for slot in x.slots if slot.kind == COMPOUND]
+        main = [gym.group_of(slot.chosen.muscle) for slot in x.slots if slot.work == COMPOUND]
         return sum(g in waiting for g in main) * 2 < max(len(main), 1)
 
     best = next((x for x in order if free(x)), order[0])

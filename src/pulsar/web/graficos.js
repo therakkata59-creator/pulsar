@@ -1202,11 +1202,11 @@ window.PulsarGraficos = (() => {
 
     // Cambiar, vetar o volver a permitir ejercicios: se junta todo y se guarda de una vez.
     const editBar = $("[data-pg-bar]");
-    let edits = {cambios: {}, vetar: [], permitir: []};
+    let edits = {cambios: {}, libres: {}, vetar: [], permitir: []};
     if (editBar) {
       const swaps = Array.from(root.querySelectorAll("[data-swap-twins]"), box => {  // una página guardada de antes no los trae
         const radios = Array.from(box.querySelectorAll("input")), first = box.querySelector("input:checked");
-        return {box, radios, first, gym: box.dataset.gym, slot: box.dataset.swap, twins: JSON.parse(box.dataset.swapTwins), all: false,
+        return {box, radios, first, gym: box.dataset.gym, slot: box.dataset.swap, twins: JSON.parse(box.dataset.swapTwins), all: false, free: new Map(),
           where: box.querySelector("[data-swap-where]"), get value() { return radios.find(r => r.checked).value; },
           get name() { return radios.find(r => r.checked).closest("label").querySelector("b").textContent; }};
       });
@@ -1214,11 +1214,19 @@ window.PulsarGraficos = (() => {
       const bans = Array.from(root.querySelectorAll("[data-ban]"));
       const allows = Array.from(root.querySelectorAll("[data-allow]"));
       // dónde vale el cambio: aquí siempre; en los otros, si allá se puede hacer y todavía no lo tienen
+      const mark = x => x.radios.forEach(r => r.closest("label").classList.toggle("is-on", r.checked));
+      swaps.forEach(mark);
       const ask = x => {
+        mark(x);
+        const found = x.value !== x.first.value && x.free.get(x.value), note = x.box.querySelector("[data-swap-note]");
+        if (note) {
+          note.textContent = found || "";
+          note.hidden = !found;
+        }
         if (!x.where) return;
         const changed = x.value !== x.first.value, names = ok => listed(x.twins.filter(ok).map(t => t.l));
-        const can = t => t.n !== x.value && t.c.includes(x.value);
-        const free = names(can), has = names(t => t.n === x.value), no = names(t => t.n !== x.value && !t.c.includes(x.value));
+        const can = t => t.n !== x.value && (t.c.includes(x.value) || x.free.has(x.value));
+        const free = names(can), has = names(t => t.n === x.value), no = names(t => t.n !== x.value && !can(t));
         const to = x.where.querySelectorAll("[data-swap-to]");
         x.where.hidden = !changed;
         x.where.querySelector(".seg").hidden = !free;
@@ -1230,13 +1238,18 @@ window.PulsarGraficos = (() => {
       };
       const paint = () => {
         edits.cambios = {};
+        edits.libres = {};
         let n = edits.vetar.length + edits.permitir.length;
-        const put = (gym, slot, key) => { (edits.cambios[gym] ||= {})[slot] = key; };
+        const put = (gym, slot, key, free) => {
+          delete edits.cambios[gym]?.[slot];
+          delete edits.libres[gym]?.[slot];
+          (edits[free ? "libres" : "cambios"][gym] ||= {})[slot] = key;
+        };
         const changed = swaps.filter(x => x.value !== x.first.value);
         changed.filter(x => x.all).forEach(x => x.twins.forEach(t => {
-          if (t.n !== x.value && t.c.includes(x.value)) put(t.g, t.s, x.value);
+          if (t.n !== x.value && (t.c.includes(x.value) || x.free.has(x.value))) put(t.g, t.s, x.value, x.free.has(x.value));
         }));
-        changed.forEach(x => put(x.gym, x.slot, x.value));  // lo que elegiste directo en un gimnasio manda sobre lo copiado de otro
+        changed.forEach(x => put(x.gym, x.slot, x.value, x.free.has(x.value)));  // lo que elegiste directo en un gimnasio manda sobre lo copiado de otro
         n += changed.length;
         swaps.forEach(ask);
         const said = (x, list, key) => list.some(e => e.k === key && e.donde === x.dataset.where);
@@ -1263,10 +1276,109 @@ window.PulsarGraficos = (() => {
         x.radios.forEach(r => on(r, "change", paint));
         x.box.querySelectorAll("[data-swap-to]").forEach(b => on(b, "click", () => { x.all = b.dataset.swapTo === "todos"; paint(); }));
       });
+      // «Buscar otro ejercicio»: toda la lista de Hevy, en su propia vista
+      const finder = $("[data-finder]");
+      if (finder) {
+        const all = JSON.parse(finder.dataset.finder), part = name => finder.querySelector(`[data-find-${name}]`);
+        const text = part("text"), muscle = part("muscle"), gear = part("gear"), list = part("list"), more = part("more");
+        const plain = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+        // los nombres de Hevy vienen en inglés: estas palabras también se entienden en español
+        const WORDS = {sentadilla: "squat", banca: "bench", remo: "row", jalon: "pulldown", dominada: "pull up", prensa: "leg press", zancada: "lunge",
+          estocada: "lunge", fondo: "dip", aperturas: "fly", elevacion: "raise", lateral: "lateral", rumano: "romanian", extension: "extension", plancha: "plank",
+          inclinado: "incline", declinado: "decline", sentado: "seated", acostado: "lying", hombro: "shoulder", encogimiento: "shrug", frances: "skullcrusher",
+          "peso muerto": "deadlift", flexiones: "push up", gemelos: "calf", polea: "cable"};
+        const rows = all.x.map(([key, name, group, tool, image]) => ({key, name, group, tool, image, text: plain(`${name} ${all.m[group]} ${tool}`)}));
+        let target = null, limit = 40;
+        const draw = () => {
+          let asked = plain(text.value).trim();
+          const spanish = Object.entries(WORDS).filter(([es]) => asked.includes(es) || asked.length > 3 && es.startsWith(asked));
+          const hits = (row, words) => words.split(/\s+/).every(w => row.text.includes(w));
+          const translated = spanish.reduce((t, [es, en]) => t.includes(es) ? t.replace(new RegExp(`${es}(e?s)?`), en) : en, asked);
+          const gym = all.g[target.gym];
+          const here = new Set(target.box.closest(".plan-list") ? Array.from(target.box.closest(".plan-list").querySelectorAll("[data-ban-item]"), x => x.dataset.banItem) : []);
+          const found = rows.filter(r => (!muscle.value || r.group === muscle.value) && (!gear.value || r.tool === gear.value)
+            && (!asked || hits(r, asked) || hits(r, translated)));
+          found.sort((a, b) => (gym.s[b.key] || 0) - (gym.s[a.key] || 0) || a.name.localeCompare(b.name));
+          list.replaceChildren(...found.slice(0, limit).map(r => {
+            const li = document.createElement("li"), b = document.createElement("button"), face = document.createElement("span"), said = document.createElement("span");
+            b.type = "button";
+            face.className = "ex-face";
+            face.append(document.querySelector(".ex-face .ex-none").cloneNode(true));
+            if (r.image) {
+              const img = new Image(60, 60);
+              Object.assign(img, {className: "ex-pic", alt: "", loading: "lazy", referrerPolicy: "no-referrer"});
+              img.addEventListener("error", () => { img.hidden = true; });
+              img.src = r.image;
+              face.append(img);
+            }
+            const name = document.createElement("b"), small = document.createElement("small"), n = gym.s[r.key];
+            name.textContent = r.name;
+            const warn = here.has(r.key) ? "ya está en esta rutina" : gym.v.includes(r.key) ? "lo vetaste aquí" : !gym.e.includes(r.tool) ? "no marcaste ese equipo aquí" : "";
+            small.textContent = [all.m[r.group], r.tool, n ? `${n} ${n === 1 ? "sesión" : "sesiones"}` : "", warn].filter(Boolean).join(" · ");
+            b.disabled = here.has(r.key);
+            said.append(name, small);
+            b.append(face, said);
+            b.addEventListener("click", () => take(r));
+            li.append(b);
+            return li;
+          }));
+          if (!found.length) {
+            const li = document.createElement("li");
+            li.className = "finder-none";
+            li.textContent = muscle.value || gear.value ? "Nada con eso. Prueba con todos los músculos y todo el equipo." : "Nada con ese nombre.";
+            list.append(li);
+          }
+          more.hidden = found.length <= limit;
+        };
+        const take = r => {
+          const x = target, gym = all.g[x.gym];
+          let radio = x.radios.find(o => o.value === r.key);
+          if (!radio) {
+            const card = x.first.closest("label").cloneNode(true);
+            radio = card.querySelector("input");
+            radio.value = r.key;
+            radio.defaultChecked = radio.checked = false;  // la copia viene marcada: al sumarla desmarcaría la otra sin repintarla
+            card.querySelector("b").textContent = r.name;
+            card.querySelector("small").textContent = gym.s[r.key] ? `${gym.s[r.key]} sesiones` : "nuevo para ti";
+            card.querySelector(".ex-face").replaceWith(faceOf(r));
+            x.box.querySelector(".sw-list").append(card);
+            x.radios.push(radio);
+            on(radio, "change", paint);
+            const was = x.box.dataset.swapGroup, sets = x.box.dataset.swapSets;
+            x.free.set(r.key, [r.group !== was ? `Es de ${all.m[r.group].toLowerCase()}: ${all.m[was].toLowerCase()} pierde unas ${sets} series por semana en este plan.` : "",
+              gym.v.includes(r.key) ? "Lo habías vetado aquí: al guardarlo se permite de nuevo en este gimnasio." : "",
+              gym.e.includes(r.tool) ? "" : "No marcaste ese equipo en este gimnasio, pero lo pongo igual."].filter(Boolean).join(" "));
+          }
+          radio.checked = true;
+          finder.close();
+          paint();
+          radio.closest("label").scrollIntoView({block: "center"});
+        };
+        const faceOf = r => {
+          const face = Array.from(list.querySelectorAll("b")).find(b => b.textContent === r.name).closest("button").querySelector(".ex-face").cloneNode(true);
+          return face;
+        };
+        root.querySelectorAll("[data-find-open]").forEach(b => on(b, "click", () => {
+          target = swaps.find(x => x.box.contains(b));
+          text.value = "";
+          gear.value = "";
+          muscle.value = target.box.dataset.swapGroup;
+          limit = 40;
+          draw();
+          finder.showModal();
+          finder.scrollTop = 0;
+        }));
+        const again = () => { limit = 40; draw(); finder.scrollTop = 0; };
+        on(text, "input", () => { if (text.value.trim() && muscle.value === target.box.dataset.swapGroup) muscle.value = ""; again(); });  // al escribir se busca en todos
+        on(muscle, "change", again);
+        on(gear, "change", again);
+        on(more, "click", () => { limit += 60; draw(); });
+        on(part("close"), "click", () => finder.close());
+      }
       bans.forEach(b => on(b, "click", () => toggle("vetar", b.dataset.ban, b.dataset.where)));
       allows.forEach(b => on(b, "click", () => toggle("permitir", b.dataset.allow, b.dataset.where)));
       on(editBar.querySelector("[data-pg-undo]"), "click", () => {
-        edits = {cambios: {}, vetar: [], permitir: []};
+        edits = {cambios: {}, libres: {}, vetar: [], permitir: []};
         swaps.forEach(x => { x.first.checked = true; x.all = false; });
         paint();
       });
