@@ -1046,7 +1046,7 @@
     return follow(task, null);
   }
 
-  const reading = () => editingPlan() || document.querySelector("dialog[open]") || $("#contenido details[open]") ||
+  const reading = () => editingPlan() || document.querySelector("dialog[open]") || $("#contenido details[open], #contenido [data-plan][data-open]") ||
     (document.scrollingElement || document.documentElement).scrollTop > 240;
 
   async function arrived(id) {
