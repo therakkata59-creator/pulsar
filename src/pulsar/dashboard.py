@@ -1276,25 +1276,31 @@ PG_ICONS = {"mio": "<path d='M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4zM13.5 6.5l4 4
 def _program_card(a: Analysis, here: programa.Now | None) -> str:
     """«¿Quién arma tus rutinas?»: la elección es tuya y se cambia cuando quieras."""
     every = programa.programs(a)
+    plan = every or programa.saved(a)  # el que está en uso o el que dejaste guardado
     now = "pulsar" if every else "mio"
     ways = (("mio", "Las armo yo", "Pulsar adapta los pesos, las series, las repeticiones y el descanso de tus rutinas."),
-            ("pulsar", "Que las sugiera Pulsar", "Te propone rutinas y ejercicios, con un set para cada gimnasio. Cambias lo que quieras."))
+            ("pulsar", "Que las sugiera Pulsar", "Vuelve a tu plan guardado, sin responder nada de nuevo." if plan and not every else
+             "Te propone rutinas y ejercicios, con un set para cada gimnasio. Cambias lo que quieras."))
     who = "".join(f"<label><input type='radio' name='modo' value='{k}'{' checked' if k == now else ''}><svg viewBox='0 0 24 24' aria-hidden='true'>"
                   f"{PG_ICONS[k]}</svg><span><b>{t}</b><small>{d}</small></span></label>" for k, t, d in ways)
     status = edit = ""
-    if every:
-        p = every[0]
+    if plan:
+        p = plan[0]
         s = p.settings
         turn = f"Los ejercicios cambian el {fmt_short(p.changes_on, a.today.date)}" if p.changes_on else "Los ejercicios no cambian solos"
-        facts = [f"{s.days} día{'s' if s.days != 1 else ''}", programa.SPLITS[s.split], programa.GOALS[s.goal], f"{s.minutes} min", f"Semana {p.week}", turn]
-        status = (f"<div class='pg-now' data-pg-now><ul class='pg-facts'>{''.join(f'<li>{_esc(x)}</li>' for x in facts)}</ul>"
-                  + "".join(_program_week(x, shown=here is None or x.place == here.place) for x in every) + _bans(a) + "</div>")
-        edit = "<button type='button' class='pill' data-pg-edit>Cambiar mis respuestas</button>"
+        facts = [f"{s.days} día{'s' if s.days != 1 else ''}", programa.SPLITS[s.split], programa.GOALS[s.goal], f"{s.minutes} min",
+                 *([join_words([x.settings.place for x in plan])] if s.place else []), f"Semana {p.week}", *([turn] if every else [])]
+        resume = "" if every else ("<p class='pg-kept'><b>Tu plan está guardado.</b> Al volver sigue donde lo dejaste, con los ejercicios que cambiaste y "
+                                   "los que vetaste.</p>")
+        status = (f"<div class='pg-now' data-pg-now>{resume}<ul class='pg-facts'>{''.join(f'<li>{_esc(x)}</li>' for x in facts)}</ul>"
+                  + ("".join(_program_week(x, shown=here is None or x.place == here.place) for x in every) + _bans(a) if every else "") + "</div>")
+        edit = ("<button type='button' class='pill pg-drop' data-pg-drop>Borrar mi plan</button>"
+                "<button type='button' class='pill' data-pg-edit>Cambiar mis respuestas</button>")
     again = ("<p class='pg-again'>Al guardar se arma de nuevo: los ejercicios que cambiaste a mano vuelven a elegirse. Los vetados siguen vetados y tu "
-             "historial no se toca.</p>") if every else ""
-    return (f"<section class='card pg-card' id='quien-arma' data-pg-now-mode='{now}'><h3>¿Quién arma tus rutinas?</h3>"
+             "historial no se toca.</p>") if plan else ""
+    return (f"<section class='card pg-card' id='quien-arma' data-pg-now-mode='{now}'{' data-pg-has' if plan else ''}><h3>¿Quién arma tus rutinas?</h3>"
             f"<form class='pg-form' data-pg-form novalidate><div class='pg-who' role='radiogroup' aria-label='Quién arma tus rutinas'>{who}</div>{status}"
-            f"<div class='pg-more' data-pg-more hidden>{_program_form(a, every)}{again}</div>"
+            f"<div class='pg-more' data-pg-more hidden>{_program_form(a, plan)}{again}</div>"
             f"<p class='wp-error' role='alert' hidden></p><div class='wp-actions'>{edit}<button type='submit' class='pill wp-save' data-pg-save hidden>"
             "<span class='label'>Guardar</span></button></div></form></section>")
 
@@ -1318,11 +1324,14 @@ def _program_week(p: programa.Program, *, shown: bool) -> str:
             f"<details class='pg-pool'><summary>Todo lo que te puedo recomendar{where}</summary>{listed}</details></div>")
 
 
-def _face(image: str, group: str) -> str:
-    """La imagen de Hevy o, si no hay, el músculo que trabaja."""
+NO_PICTURE = ("<svg class='ex-none' viewBox='0 0 24 24' aria-hidden='true'><path d='M3 9.5v5M6 7v10M18 7v10M21 9.5v5M6 12h12'/></svg>")
+
+
+def _face(image: str) -> str:
+    """La imagen del ejercicio en Hevy. Si Hevy no tiene (uno creado por ti), una mancuerna."""
     picture = (f"<img class='ex-pic' src='{_esc(image)}' alt='' width='60' height='60' loading='lazy' decoding='async' referrerpolicy='no-referrer'>"
                if image else "")
-    return f"<span class='ex-face'>{cuerpo.icon(group)}{picture}</span>"
+    return f"<span class='ex-face'>{NO_PICTURE}{picture}</span>"
 
 
 def _ban_buttons(key: str, place: str, label: str) -> str:
@@ -1332,7 +1341,7 @@ def _ban_buttons(key: str, place: str, label: str) -> str:
 
 
 def _pool_row(o: programa.Option, place: str) -> str:
-    return (f"<li data-ban-item='{_esc(o.key)}'>{_face(gym.safe_image(o.image), gym.group_of(o.muscle))}<span>{_esc(o.name)}"
+    return (f"<li data-ban-item='{_esc(o.key)}'>{_face(gym.safe_image(o.image))}<span>{_esc(o.name)}"
             f"<small>{f'{o.sessions} sesiones' if o.sessions else 'nuevo para ti'}</small></span>"
             f"<button type='button' class='pg-no' data-ban='{_esc(o.key)}' data-where='{_esc(place or programa.EVERYWHERE)}' "
             f"aria-label='No recomendar {_esc(o.name)}'>Vetar</button></li>")
@@ -1342,17 +1351,35 @@ def _bans(a: Analysis) -> str:
     found = programa.bans(a)
     if not found:
         return ""
-    rows = "".join(f"<li data-allow-item>{_face(b.image, b.group)}<span>{_esc(b.name)}<small>vetado {_esc(b.label)}</small></span>"
+    rows = "".join(f"<li data-allow-item>{_face(b.image)}<span>{_esc(b.name)}<small>vetado {_esc(b.label)}</small></span>"
                    f"<button type='button' class='pg-no' data-allow='{_esc(b.key)}' data-where='{_esc(b.where)}'>Permitir</button></li>" for b in found)
     return f"<details class='pg-pool'><summary>Ejercicios vetados ({len(found)})</summary><ul>{rows}</ul></details>"
 
 
-def _slot_tools(slot: programa.Slot, x: programa.Suggested, place: str) -> str:
+def _swap_picker(a: Analysis, slot: programa.Slot, place: str, every: Sequence[programa.Program]) -> str:
+    """Los ejercicios por los que puedes cambiar este, cada uno con su figura, y en qué gimnasios vale el cambio."""
+    here = next(p for p in every if p.place == place)
+    day = int(slot.key.split("-")[0])
+    elsewhere = {x.chosen.key: here.names[d] for d, r in enumerate(here.routines) if d != day for x in r}
+    cards = []
+    for o in slot.options:
+        now = o.key == slot.chosen.key
+        said = "el de ahora" if now else f"{o.sessions} sesiones" if o.sessions else "nuevo para ti"
+        if o.key in elsewhere and not now:
+            said += f" · está en {elsewhere[o.key]}"
+        cards.append(f"<label class='sw-o'><input type='radio' name='sw-{_esc(place.replace(' ', '-'))}-{slot.key}' value='{_esc(o.key)}'{' checked' if now else ''}>"
+                     f"{_face(gym.safe_image(o.image))}<b>{_esc(o.name)}</b><small>{_esc(said)}</small></label>")
+    twins = [{"g": t.place, "l": t.label, "s": t.slot, "n": t.now, "c": list(t.can)} for t in programa.twins(a, every, here, slot)]
+    where = ("<div class='sw-where' data-swap-where hidden><p data-swap-said></p><div class='seg' role='group' aria-label='Dónde cambiarlo'>"
+             f"<button type='button' data-swap-to='uno' aria-pressed='true'>Solo en {_esc(here.settings.place)}</button>"
+             "<button type='button' data-swap-to='todos' aria-pressed='false'></button></div></div>") if twins else ""
+    return (f"<fieldset class='sw' data-swap='{slot.key}' data-gym='{_esc(place)}' data-swap-twins='{_esc(_json(twins))}'><legend>Cambiar por</legend>"
+            f"<div class='sw-list'>{''.join(cards)}</div>{where}</fieldset>")
+
+
+def _slot_tools(a: Analysis, slot: programa.Slot, x: programa.Suggested, place: str, every: Sequence[programa.Program]) -> str:
     """Cambiar el ejercicio por otro del mismo músculo, o vetarlo."""
-    options = "".join(f"<option value='{_esc(o.key)}'{' selected' if o.key == slot.chosen.key else ''}>{_esc(o.name)}"
-                      f"{'' if o.sessions else ' · nuevo'}</option>" for o in slot.options)
-    swap = (f"<label><span>Cambiar por</span><select data-swap='{slot.key}' data-gym='{_esc(x.place)}'>{options}</select></label>"
-            if len(slot.options) > 1 else "")
+    swap = _swap_picker(a, slot, x.place, every) if len(slot.options) > 1 else ""
     return (f"<details class='ex-more ex-edit'><summary>Cambiar o vetar</summary>{swap}<div class='ex-bans'>"
             f"{_ban_buttons(slot.chosen.key, x.place, place)}</div></details>")
 
@@ -1382,12 +1409,13 @@ def _hero(name: str, sets: Mapping[str, float], facts: Sequence[tuple[str, str]]
             f"<ul class='hero-m' aria-label='Series por músculo en esta sesión'>{chips}</ul></header>")
 
 
-def _suggested_panel(x: programa.Suggested, today: date, *, hidden: bool, why: str, label: str, found: musculos.Advice | None,
-                     pictures: dict[str, str], in_app: bool) -> str:
+def _suggested_panel(a: Analysis, x: programa.Suggested, every: Sequence[programa.Program], *, hidden: bool, why: str, label: str,
+                     found: musculos.Advice | None, pictures: dict[str, str], in_app: bool) -> str:
+    today = a.today.date
     p = x.plan
     said = " · ".join([*([label] if label else []), f"la hiciste {_ago(x.last, today)}" if x.last else "todavía no la haces"])
     rows = "".join(_exercise_row(e, today, {**pictures, **x.pictures}, warm=programa.warmup_sets(e, x.warmups.get(gym.plain(e.exercise) or e.exercise, 0)),
-                                 tools=_slot_tools(slot, x, label) if in_app else "", ban=slot.chosen.key) for slot, e in zip(x.slots, p.exercises))
+                                 tools=_slot_tools(a, slot, x, label, every) if in_app else "", ban=slot.chosen.key) for slot, e in zip(x.slots, p.exercises))
     hero = _hero(x.name, {g: n for g, n, _ in p.muscles}, [
         (fmt(max(round((p.minutes or 0) / 5) * 5, 5), 0), "min"), (str(len(p.exercises)), "ejercicios"), (str(sum(len(e.series) for e in p.exercises)), "series")], said)
     return (f"<div class='plan' data-plan-id='{_esc(p.key)}'{' hidden' if hidden else ''}{_at_gym(x.place)}>{hero}"
@@ -1470,7 +1498,7 @@ def _exercise_row(x: progresion.Advice, today: date, pictures: dict[str, str], *
     mark = f" data-ban-item='{_esc(ban)}'" if ban else ""
     # lo que hay que decidir al empezar (el peso de uno nuevo) se lee sin abrir nada
     more = f"<details class='ex-more'><summary>Por qué y cómo vas{trend}</summary>{why}{last}{chart}{hist}</details>" if x.sessions else ""
-    return (f"<li class='ex'{mark}><div class='ex-top'>{_face(image, x.group)}<div><b>{_esc(x.exercise)}</b>"
+    return (f"<li class='ex'{mark}><div class='ex-top'>{_face(image)}<div><b>{_esc(x.exercise)}</b>"
             f"<div class='ex-line'><span class='ex-tag {x.direction}'>{_esc(x.tag)}</span>"
             f"<small>{_esc(gym.GROUP_LABELS.get(x.group, ''))}{f' · descansa {_rest_text(x.rest)}' if x.rest else ''}</small></div></div></div>{'' if x.sessions else why}{_sets_table(x, warm)}"
             f"<p class='ex-effort'>{_esc(x.effort)}</p>{notes}{more}{tools}</li>")
@@ -1527,7 +1555,8 @@ def _plan_card(a: Analysis, *, in_app: bool = False, suggested: Sequence[program
         return ""
     found = musculos.advice(a)
     ctx = progresion.context(a.gym, today, ready, a.same_gear)
-    labels = {p.place: p.settings.place for p in programa.programs(a)}
+    every = programa.programs(a)
+    labels = {p.place: p.settings.place for p in every}
     where = {p.key: ctx.history.gyms.get(p.key, "") for p in routines}  # en qué gimnasio es cada rutina tuya
     known = programa.places_of(a.gym)
     places = {gym.plain(x): x for x in [*labels.values(), *known] if x}
@@ -1580,7 +1609,7 @@ def _plan_card(a: Analysis, *, in_app: bool = False, suggested: Sequence[program
         f"<button type='button' data-gym-to='{_esc(k)}' aria-pressed='{'true' if k == here else 'false'}'>{_esc(v)}</button>" for k, v in places.items())
         + "</div></div>") if len(places) > 1 else ""
     pictures = gym.pictures(a.gym)
-    panels = "".join(_suggested_panel(x, today, hidden=x.plan.key != chosen, why=now.why if now and x.plan.key in follows.values() else "",
+    panels = "".join(_suggested_panel(a, x, every, hidden=x.plan.key != chosen, why=now.why if now and x.plan.key in follows.values() else "",
                                       label=labels.get(x.place, ""), found=found, pictures=pictures, in_app=in_app) for x in suggested)
     panels += "".join(_routine_panel(p, today, hidden=p.key != chosen, found=found, ideas=sugerencias.ideas(a, p, ctx, found), pictures=pictures,
                                      place=where[p.key]) for p in routines)

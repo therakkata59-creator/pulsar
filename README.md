@@ -94,13 +94,15 @@ Otras cosas que conviene conocer:
   estudios detrás de cada regla están solo en «Cómo se calcula» (en Más), por tema: los números abren cada estudio.
 - **¿Quieres sumarle algo?** (dentro de «Tu próxima sesión»). Como mucho dos ejercicios opcionales, de los que ya haces en ese gimnasio,
   cuando un músculo lleva muy pocas series. Van a Hevy solo si los marcas.
-- **¿Quién arma tus rutinas?** (en Gimnasio, con Hevy). Lo decides tú y lo cambias cuando quieras. «Las armo yo» es lo de
+- **¿Quién arma tus rutinas?** (en Gimnasio, con Hevy). Lo decides tú y lo cambias cuando quieras: tu plan queda guardado y, al volver,
+  sigue donde lo dejaste, sin responder nada de nuevo. Solo se pierde si tocas «Borrar mi plan». «Las armo yo» es lo de
   siempre: tus rutinas, ajustadas por dentro. «Que las sugiera Pulsar» te propone rutinas y ejercicios según tus días, tu tiempo,
   tu meta, tu nivel, tu equipo y las zonas que quieres cuidar. Parte por los ejercicios que ya haces en ese gimnasio y reparte las
   series para acercar cada músculo a su meta. Si el tiempo no alcanza, lo dice. Los ejercicios cambian cada 6 semanas, cada semana o
   nunca, y puedes reemplazar cualquiera. Cada gimnasio tiene su propio set de rutinas, con su equipo y sus pesos, y el orden de la
   semana es uno solo: arriba eliges dónde estás y ves la que sigue ahí. Un ejercicio se puede vetar en un gimnasio («no está») o en todos
-  («no me gusta»), y no vuelve a aparecer hasta que lo permitas. Los nuevos van sin peso: lo pones tú la primera vez. Para proponer ejercicios que aún no
+  («no me gusta»), y no vuelve a aparecer hasta que lo permitas. Al cambiar
+  uno ves la figura de cada opción y eliges si el cambio vale solo ahí o también en tus otros gimnasios. Los nuevos van sin peso: lo pones tú la primera vez. Para proponer ejercicios que aún no
   haces necesita la llave de Hevy, que trae la lista completa. Viene apagado.
 - **¿Es el mismo en tus gimnasios?** (en Gimnasio, con Hevy). El gimnasio sale del final del nombre de tus rutinas. Para cada
   ejercicio que haces en dos o más, también los de pesas libres, tú dices en cuáles es igual: ahí comparten historial, metas y

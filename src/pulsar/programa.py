@@ -8,6 +8,9 @@
 Si entrenas en varios gimnasios, cada uno tiene su propio set de rutinas, con su equipo, sus máquinas y sus pesos: lo de uno nunca
 se mezcla con lo de otro. El orden de la semana sí es uno solo: si hiciste Torso A en uno, en cualquiera te toca Pierna A.
 
+Se puede pasar de un modo al otro cuando quieras: el plan queda guardado, con tus cambios, y al volver sigue en la semana donde lo
+dejaste. Solo se pierde si lo borras.
+
 Un ejercicio vetado no se vuelve a proponer, en un gimnasio («aquí no está esa máquina») o en ninguno («no me gusta»).
 
 Cada día es una lista de huecos («un compuesto de pecho», «uno de una articulación para bíceps»), los compuestos primero:
@@ -424,6 +427,7 @@ def _edit(conn: sqlite3.Connection, now: dict[str, Any], value: Mapping[str, Any
             raise ValueError(BAD)
         return [(x["k"], x["donde"]) for x in found]
 
+    workouts, catalogue = gym.load_workouts(conn), _catalogue(conn)
     changes = value.get("cambios") or {}
     if not isinstance(changes, Mapping):
         raise ValueError(BAD)
@@ -433,16 +437,22 @@ def _edit(conn: sqlite3.Connection, now: dict[str, Any], value: Mapping[str, Any
         for slot, key in slots.items():
             found = re.fullmatch(r"(\d{1,2})-(\d{1,2})", str(slot))
             try:
-                options = gyms[place]["rutinas"][int(found[1])]["huecos"][int(found[2])]["opciones"] if found else []
+                hole = gyms[place]["rutinas"][int(found[1])]["huecos"][int(found[2])] if found else None
             except IndexError:
-                options = []
-            if not any(x["k"] == key for x in options):
+                hole = None
+            if hole is None or key not in everything:
                 raise gone
+            if not any(x["k"] == key for x in hole["opciones"]):  # lo elegiste en otro gimnasio: aquí entra si se puede hacer
+                p = _program(now, gyms[place], today)
+                x = _from_json(everything[key])
+                x = next((y for y in _yours(workouts, p.settings.place, today) if y.key == key), replace(x, sessions=0)) if p else x
+                if p is None or x.muscle not in (hole["musculo"], *NEAR.get(hole["musculo"], ())) or not _allowed(x, p.settings, _refused(bans, place)):
+                    raise ValueError(f"{x.name} no se puede hacer en {gyms[place]['nombre']}: no calza con su equipo o lo vetaste ahí.")
+                hole["opciones"] = [*hole["opciones"][:KEEP - 1], _as_json(x)]
             gyms[place]["cambios"][str(slot)] = key
     for key, where in asked("permitir"):
         back = [b for b in bans if b["k"] == key and b["donde"] == where]
         bans = [b for b in bans if b not in back]
-    workouts, catalogue = gym.load_workouts(conn), _catalogue(conn)
     for key, where in asked("vetar"):
         if key not in everything or where != EVERYWHERE and where not in gyms:
             raise gone
@@ -456,8 +466,9 @@ def _edit(conn: sqlite3.Connection, now: dict[str, Any], value: Mapping[str, Any
 
 
 def save(conn: sqlite3.Connection, value: Any, today: date | None = None) -> str:
-    """Guarda lo que mandó la página y devuelve qué decir. ``modo``: «mio» vuelve a tus rutinas (el programa queda guardado);
-    «pulsar» con ``ajustes`` lo arma de nuevo. ``editar``: ejercicios que cambias, vetas o vuelves a permitir."""
+    """Guarda lo que mandó la página y devuelve qué decir. ``modo``: «mio» vuelve a tus rutinas (el plan queda guardado);
+    «pulsar» lo retoma o, con ``ajustes``, arma uno nuevo. ``editar``: ejercicios que cambias, vetas o vuelves a permitir.
+    ``borrar``: olvida el plan, pero no lo que vetaste."""
     today = today or date.today()
     if not isinstance(value, Mapping):
         raise ValueError(BAD)
@@ -469,8 +480,18 @@ def save(conn: sqlite3.Connection, value: Any, today: date | None = None) -> str
             fresh, said = _edit(conn, now, value["editar"], today), "Listo: tus rutinas quedaron como las pediste."
         except (KeyError, TypeError, AttributeError):
             raise ValueError("Ese programa ya no está. Recarga la página.") from None
+    elif value.get("borrar") is True:
+        fresh, said = {"modo": "mio", "vetados": _as_bans(now)}, "Listo: tu plan se borró. Tus rutinas y tu historial siguen igual."
     elif value.get("modo") == "mio":
-        fresh, said = {**now, "modo": "mio"}, "Listo: tus rutinas las armas tú y Pulsar las adapta."
+        kept = bool(_programs(now, today))
+        fresh = {**now, "modo": "mio", **({"detenido": today.isoformat()} if kept and now.get("modo") == "pulsar" else {})}
+        said = "Listo: tus rutinas las armas tú y Pulsar las adapta." + (" Tu plan queda guardado." if kept else "")
+    elif value.get("modo") == "pulsar" and "ajustes" not in value:
+        if not _programs(now, today):
+            raise ValueError("Ese plan ya no está. Responde las preguntas y te armo uno nuevo.")
+        fresh = {**now, "modo": "pulsar", "pausa": _paused(now, today)}
+        fresh.pop("detenido", None)
+        said = "Listo: volviste a tu plan, donde lo dejaste."
     elif value.get("modo") == "pulsar" and isinstance(value.get("ajustes"), Mapping):
         fresh = create(conn, settings(value["ajustes"], places_of(gym.load_workouts(conn))), today, _as_bans(now))
         n, names = len(fresh["gimnasios"][0]["rutinas"]), [g["nombre"] for g in fresh["gimnasios"]]
@@ -488,6 +509,7 @@ def save(conn: sqlite3.Connection, value: Any, today: date | None = None) -> str
 @dataclass(frozen=True)
 class Slot:
     key: str  # «0-3»: la rutina y el hueco
+    muscle: str  # el músculo que pide el hueco
     kind: str
     chosen: Option
     options: tuple[Option, ...]
@@ -533,6 +555,14 @@ def _turns(change: str, week: int) -> tuple[int, int]:
     return (week // BLOCK_WEEKS,) * 2 if change == "seis" else (0, 0)
 
 
+def _paused(raw: Mapping[str, Any], today: date) -> int:
+    """Las semanas que el plan estuvo guardado mientras hacías tus rutinas: no cuentan para cambiar de ejercicios."""
+    weeks = max(int(raw.get("pausa") or 0), 0)
+    if raw.get("detenido"):
+        weeks += max((insights.monday(today) - insights.monday(date.fromisoformat(str(raw["detenido"])))).days // 7, 0)
+    return weeks
+
+
 def _program(raw: Mapping[str, Any], entry: Mapping[str, Any], today: date) -> Program | None:
     """Las rutinas de un gimnasio, con los ejercicios de esta semana."""
     try:
@@ -540,7 +570,8 @@ def _program(raw: Mapping[str, Any], entry: Mapping[str, Any], today: date) -> P
         s = Settings(saved["dias"], saved["meta"], saved["nivel"], saved["minutos"], saved["division"], saved["foco"], str(entry["nombre"]),
                      saved["cambio"], saved["descanso"], saved["nuevos"], tuple(entry["equipo"]), tuple(saved["cuidar"]))
         start = date.fromisoformat(raw["inicio"])
-        week = max((insights.monday(today) - insights.monday(start)).days // 7, 0)
+        paused = _paused(raw, today)
+        week = max((insights.monday(today) - insights.monday(start)).days // 7 - paused, 0)
         turns = dict(zip((COMPOUND, SINGLE), _turns(s.change, week)))
         mine = {str(k): str(v) for k, v in entry["cambios"].items()}
         used: set[str] = set(mine.values())
@@ -563,13 +594,13 @@ def _program(raw: Mapping[str, Any], entry: Mapping[str, Any], today: date) -> P
                     continue
                 here.add(picked.key)
                 used.add(picked.key)
-                slots.append(Slot(name, kind, picked, options, picked.key == mine.get(name)))
+                slots.append(Slot(name, str(slot["musculo"]), kind, picked, options, picked.key == mine.get(name)))
             routines.append(tuple(slots))
         names, titles = zip(*((str(day["nombre"]), str(day["titulo"])) for day in entry["rutinas"]))
     except (KeyError, TypeError, ValueError, AttributeError):
         return None
     every = {"seis": BLOCK_WEEKS, "semana": 1}.get(s.change)
-    changes = insights.monday(start) + timedelta(days=7 * every * (week // every + 1)) if every else None
+    changes = insights.monday(start) + timedelta(days=7 * (every * (week // every + 1) + paused)) if every else None
     return Program(s, start, names, titles, tuple(routines), week + 1, changes)
 
 
@@ -578,9 +609,40 @@ def _programs(raw: Any, today: date) -> list[Program]:
     return [p for x in entries if (p := _program(raw, x, today))] if isinstance(entries, list) else []
 
 
+def saved(a: Analysis) -> list[Program]:
+    """Tu plan, un set de rutinas por gimnasio, aunque ahora estés haciendo las tuyas. Vacío si nunca lo armaste o lo borraste."""
+    return _programs(a.program, a.today.date)
+
+
 def programs(a: Analysis) -> list[Program]:
-    """Un set de rutinas por gimnasio. Vacío si las armas tú."""
-    return _programs(a.program, a.today.date) if a.program and a.program.get("modo") == "pulsar" else []
+    """Lo mismo, pero solo si las rutinas las sugiere Pulsar. Vacío si las armas tú."""
+    return saved(a) if a.program and a.program.get("modo") == "pulsar" else []
+
+
+@dataclass(frozen=True)
+class Twin:
+    """El mismo hueco en otro de tus gimnasios, para cambiarlo también ahí."""
+
+    place: str
+    label: str
+    slot: str
+    now: str  # el ejercicio que tiene hoy
+    can: tuple[str, ...]  # de las opciones de este, las que allá se pueden hacer
+
+
+def twins(a: Analysis, every: Sequence[Program], here: Program, slot: Slot) -> list[Twin]:
+    """Dónde más valdría el cambio: el mismo día del programa y el mismo tipo de ejercicio para ese músculo."""
+    day, found = int(slot.key.split("-")[0]), []
+    alike = [x for x in here.routines[day] if (x.muscle, x.kind) == (slot.muscle, slot.kind)]
+    for p in every:
+        there = [x for x in p.routines[day] if (x.muscle, x.kind) == (slot.muscle, slot.kind)] if p.place != here.place and day < len(p.routines) else []
+        if not there:
+            continue
+        twin = next((x for x in there if x.chosen.key == slot.chosen.key), there[min(alike.index(slot), len(there) - 1)])
+        no, has = _refused(_as_bans(a.program), p.place), {x.key for x in twin.options}
+        found.append(Twin(p.place, p.settings.place, twin.key, twin.chosen.key,
+                          tuple(x.key for x in slot.options if x.key in has or _allowed(replace(x, sessions=0), p.settings, no))))
+    return found
 
 
 @dataclass(frozen=True)

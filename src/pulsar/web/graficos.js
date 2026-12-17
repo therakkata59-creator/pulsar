@@ -1024,7 +1024,9 @@ window.PulsarGraficos = (() => {
     // «¿Quién arma tus rutinas?»: las preguntas aparecen al pedir que las sugiera Pulsar. Guardar es de cada app.
     const who = $("[data-pg-form]");
     if (who) {
-      const now = who.closest("[data-pg-now-mode]").dataset.pgNowMode;
+      const card = who.closest("[data-pg-now-mode]"), now = card.dataset.pgNowMode;
+      const has = now === "pulsar" || card.hasAttribute("data-pg-has");  // hay un plan: en uso o guardado
+      const drop = who.querySelector("[data-pg-drop]");
       const more = who.querySelector("[data-pg-more]"), save = who.querySelector("[data-pg-save]");
       const edit = who.querySelector("[data-pg-edit]"), status = who.querySelector("[data-pg-now]"), add = who.querySelector("[data-pg-add]");
       const days = who.querySelector("[data-pg=dias]"), split = who.querySelector("[data-pg=division]");
@@ -1037,14 +1039,25 @@ window.PulsarGraficos = (() => {
         if (!can.includes(split.value)) split.value = can[0];
       };
       const paint = () => {
-        const asks = mode() === "pulsar" && (now !== "pulsar" || editing);
+        const asks = mode() === "pulsar" && (!has || editing);
         more.hidden = !asks;
         save.hidden = !asks && mode() === now;
-        if (edit) edit.hidden = mode() !== "pulsar" || editing;
-        if (status) status.hidden = mode() !== "pulsar" || editing;
+        save.querySelector(".label").textContent = asks || mode() === now ? "Guardar" : mode() === "mio" ? "Usar mis rutinas" : "Volver a mi plan";
+        [edit, drop, status].forEach(x => { if (x) x.hidden = mode() !== "pulsar" || editing; });
       };
       who.querySelectorAll("[name=modo]").forEach(x => on(x, "change", () => { editing = false; paint(); }));
       if (edit) on(edit, "click", () => { editing = true; paint(); });
+      if (drop) on(drop, "click", () => {  // borrar el plan pide un segundo toque
+        if (!drop.classList.contains("armed")) {
+          drop.classList.add("armed");
+          drop.textContent = "Toca de nuevo para borrarlo";
+          setTimeout(() => { drop.classList.remove("armed"); drop.textContent = "Borrar mi plan"; }, 4000);
+          return;
+        }
+        who.dataset.pgDelete = "1";
+        save.hidden = false;
+        who.requestSubmit(save);
+      });
       on(split, "change", () => { chosen = true; });
       on(days, "change", () => {
         if (!chosen) split.value = (allowed[days.value] || [])[0];
@@ -1139,16 +1152,41 @@ window.PulsarGraficos = (() => {
     const editBar = $("[data-pg-bar]");
     let edits = {cambios: {}, vetar: [], permitir: []};
     if (editBar) {
-      const swaps = Array.from(root.querySelectorAll("[data-swap]")), bans = Array.from(root.querySelectorAll("[data-ban]"));
-      const allows = Array.from(root.querySelectorAll("[data-allow]")), first = new Map(swaps.map(x => [x, x.value]));
+      const swaps = Array.from(root.querySelectorAll("[data-swap-twins]"), box => {  // una página guardada de antes no los trae
+        const radios = Array.from(box.querySelectorAll("input")), first = box.querySelector("input:checked");
+        return {box, radios, first, gym: box.dataset.gym, slot: box.dataset.swap, twins: JSON.parse(box.dataset.swapTwins), all: false,
+          where: box.querySelector("[data-swap-where]"), get value() { return radios.find(r => r.checked).value; },
+          get name() { return radios.find(r => r.checked).closest("label").querySelector("b").textContent; }};
+      });
+      const listed = names => names.length > 1 ? `${names.slice(0, -1).join(", ")} y ${names.at(-1)}` : names[0] || "";
+      const bans = Array.from(root.querySelectorAll("[data-ban]"));
+      const allows = Array.from(root.querySelectorAll("[data-allow]"));
+      // dónde vale el cambio: aquí siempre; en los otros, si allá se puede hacer y todavía no lo tienen
+      const ask = x => {
+        if (!x.where) return;
+        const changed = x.value !== x.first.value, names = ok => listed(x.twins.filter(ok).map(t => t.l));
+        const can = t => t.n !== x.value && t.c.includes(x.value);
+        const free = names(can), has = names(t => t.n === x.value), no = names(t => t.n !== x.value && !t.c.includes(x.value));
+        const to = x.where.querySelectorAll("[data-swap-to]");
+        x.where.hidden = !changed;
+        x.where.querySelector(".seg").hidden = !free;
+        to[0].setAttribute("aria-pressed", String(!x.all));
+        to[1].setAttribute("aria-pressed", String(x.all));
+        to[1].textContent = `También en ${free}`;
+        x.where.querySelector("[data-swap-said]").textContent = [free ? `¿Dónde pongo ${x.name}? Cada gimnasio sigue con sus pesos.` : "",
+          has ? `En ${has} ya lo tienes.` : "", no ? `En ${no} no se puede: no calza con su equipo o lo vetaste ahí.` : ""].filter(Boolean).join(" ");
+      };
       const paint = () => {
         edits.cambios = {};
         let n = edits.vetar.length + edits.permitir.length;
-        swaps.forEach(x => {
-          if (x.value === first.get(x)) return;
-          (edits.cambios[x.dataset.gym] ||= {})[x.dataset.swap] = x.value;
-          n += 1;
-        });
+        const put = (gym, slot, key) => { (edits.cambios[gym] ||= {})[slot] = key; };
+        const changed = swaps.filter(x => x.value !== x.first.value);
+        changed.filter(x => x.all).forEach(x => x.twins.forEach(t => {
+          if (t.n !== x.value && t.c.includes(x.value)) put(t.g, t.s, x.value);
+        }));
+        changed.forEach(x => put(x.gym, x.slot, x.value));  // lo que elegiste directo en un gimnasio manda sobre lo copiado de otro
+        n += changed.length;
+        swaps.forEach(ask);
         const said = (x, list, key) => list.some(e => e.k === key && e.donde === x.dataset.where);
         bans.forEach(b => b.setAttribute("aria-pressed", String(said(b, edits.vetar, b.dataset.ban))));
         allows.forEach(b => {
@@ -1169,20 +1207,27 @@ window.PulsarGraficos = (() => {
         else edits[list] = [...edits[list].filter(e => list !== "vetar" || e.k !== k || (donde !== "*" && e.donde !== "*")), {k, donde}];
         paint();
       };
-      swaps.forEach(x => on(x, "change", paint));
+      swaps.forEach(x => {
+        x.radios.forEach(r => on(r, "change", paint));
+        x.box.querySelectorAll("[data-swap-to]").forEach(b => on(b, "click", () => { x.all = b.dataset.swapTo === "todos"; paint(); }));
+      });
       bans.forEach(b => on(b, "click", () => toggle("vetar", b.dataset.ban, b.dataset.where)));
       allows.forEach(b => on(b, "click", () => toggle("permitir", b.dataset.allow, b.dataset.where)));
       on(editBar.querySelector("[data-pg-undo]"), "click", () => {
         edits = {cambios: {}, vetar: [], permitir: []};
-        swaps.forEach(x => { x.value = first.get(x); });
+        swaps.forEach(x => { x.first.checked = true; x.all = false; });
         paint();
       });
     }
     window.PulsarPrograma = {
       answer: form => {
         if (form.matches("[data-pg-edits]")) return {editar: edits};
+        if (form.dataset.pgDelete) {
+          delete form.dataset.pgDelete;
+          return {borrar: true};
+        }
         const modo = form.querySelector("[name=modo]:checked").value;
-        if (modo === "mio") return {modo};
+        if (modo === "mio" || form.querySelector("[data-pg-more]").hidden) return {modo};  // sin preguntas a la vista: se retoma el plan
         const ajustes = Object.fromEntries(Array.from(form.querySelectorAll("[data-pg]"), x => [x.dataset.pg, x.value]));
         const many = (box, name) => Array.from(box.querySelectorAll(`[data-pg-many=${name}]:checked`), x => x.value);
         ajustes.cuidar = many(form, "cuidar");

@@ -93,11 +93,9 @@ def svg(week: Mapping[str, float], month: Mapping[str, float]) -> str:
             + _figure("De frente", FRONT, values, 92, FRONT_LINES) + _figure("De espalda", BACK, values, 280) + "</svg>")
 
 
-# Las figuras chicas (una por rutina, una por ejercicio) se dibujan una sola vez y se repiten con <use>; el color de cada músculo
+# Las figuras chicas (una por rutina) se dibujan una sola vez y se repiten con <use>; el color de cada músculo
 # llega por una variable.
 SESSION = (0.01, 2.0, 3.5, 6.0)  # series de una sesión desde las que sube el color
-FROM_BEHIND = frozenset({"espalda", "triceps", "gluteos", "isquios", "pantorrillas"})
-LOWER = frozenset({"cuadriceps", "isquios", "gluteos", "aductores", "pantorrillas"})
 
 
 def symbols() -> str:
@@ -118,14 +116,6 @@ def mini(sets: Mapping[str, float]) -> str:
     """El cuerpo de frente y de espalda, con lo que trabaja una sesión. Es un adorno: los números van escritos al lado."""
     return (f"<svg class='bm-mini' viewBox='0 0 372 410' aria-hidden='true' style='{_colors(sets)}'><use href='#bm-f' width='184' height='410'/>"
             "<use href='#bm-b' x='188' width='184' height='410'/></svg>")
-
-
-def icon(muscle: str) -> str:
-    """El músculo de un ejercicio, de cerca: la parte del cuerpo donde está."""
-    view = "-4 178 192 192" if muscle in LOWER else "2 14 180 180"
-    side = "bm-b" if muscle in FROM_BEHIND else "bm-f"
-    return (f"<svg class='bm-icon' viewBox='{view}' aria-hidden='true' style='--g-{muscle}:var(--m3)'>"
-            f"<use href='#{side}' width='184' height='410'/></svg>")
 
 
 def legend() -> str:

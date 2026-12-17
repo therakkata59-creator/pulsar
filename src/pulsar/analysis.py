@@ -486,7 +486,16 @@ def saved_program(conn: sqlite3.Connection) -> dict[str, Any] | None:
         saved = json.loads(db.get_meta(conn, PROGRAM_KEY) or "null")
     except ValueError:
         return None
-    return saved if isinstance(saved, dict) else None
+    if not isinstance(saved, dict):
+        return None
+    try:  # las imágenes, las que Hevy entrega hoy: pueden cambiar de dirección después de armar el plan
+        images = {r["template_id"]: r["url"] for r in conn.execute("SELECT template_id, url FROM hevy_images")}
+        options = [x for g in saved.get("gimnasios") or [] for day in g["rutinas"] for slot in day["huecos"] for x in slot["opciones"]]
+        for x in [*options, *(saved.get("vetados") or [])]:
+            x["i"] = images.get(x["id"], x["i"])
+    except (KeyError, TypeError, AttributeError):
+        pass  # dañado: programa.py lo da por perdido
+    return saved
 
 
 def _week_plan(conn: sqlite3.Connection) -> dict[int, str]:
