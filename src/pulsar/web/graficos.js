@@ -13,7 +13,7 @@ window.PulsarGraficos = (() => {
   const WEEKDAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
   const WEEKDAYS_SHORT = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
   const MINUS = "−";
-  const KEYS = {guide: "pulsar-guia-uso", theme: "pulsar-theme", period: "pulsar-periodo", routine: "pulsar-rutina", gym: "pulsar-gimnasio",
+  const KEYS = {guide: "pulsar-guia-uso", theme: "pulsar-theme", period: "pulsar-periodo", routine: "pulsar-rutina", gym: "pulsar-gimnasio", part: "pulsar-gimnasio-parte", open: "pulsar-rutina-abierta",
     tab: "pulsar-pestana"};
   const dark = window.matchMedia("(prefers-color-scheme: dark)");
   const BASE_CONFIG = {displaylogo: false, displayModeBar: false, responsive: true, locale: "es"};
@@ -1021,6 +1021,29 @@ window.PulsarGraficos = (() => {
       });
     }
 
+    // Gimnasio en partes (Entrenar, Progreso, Ajustes): se ve una a la vez. Se recuerda mientras la app siga abierta.
+    const gymGroup = $("[data-gy-group]"), remember = {
+      get(key) { try { return sessionStorage.getItem(key); } catch (e) { return null; } },
+      set(key, value) { try { if (value) sessionStorage.setItem(key, value); else sessionStorage.removeItem(key); } catch (e) { /* nada */ } },
+    };
+    const gymParts = gymGroup ? Array.from(gymGroup.querySelectorAll("[data-gy-to]")) : [];
+    const showPart = key => {
+      if (!gymParts.length) return;
+      if (!gymParts.some(b => b.dataset.gyTo === key)) key = gymParts[0].dataset.gyTo;
+      gymGroup.dataset.gyNow = key;
+      remember.set(KEYS.part, key);
+      gymParts.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.gyTo === key)));
+    };
+    if (gymGroup) {
+      gymGroup.querySelector("[data-gy-nav]").hidden = gymParts.length < 2;
+      gymParts.forEach(b => on(b, "click", () => {
+        showPart(b.dataset.gyTo);
+        showTab(html.dataset.tab, {move: false});  // los gráficos que estaban escondidos se dibujan al aparecer
+      }));
+      showPart(remember.get(KEYS.part));
+    }
+    let openPlan = () => false;  // abre la rutina elegida en su propia vista
+
     // «¿Quién arma tus rutinas?»: las preguntas aparecen al pedir que las sugiera Pulsar. Guardar es de cada app.
     const who = $("[data-pg-form]");
     if (who) {
@@ -1101,7 +1124,6 @@ window.PulsarGraficos = (() => {
       plan.querySelectorAll("[data-plan-add]").forEach(x => on(x, "change", name));
       const show = key => {
         panels.forEach(p => { p.hidden = p.dataset.planId !== key; });
-        cards.forEach(c => c.setAttribute("aria-pressed", String(c.dataset.rt === key)));
         plan.toggleAttribute("data-plan-none", !panels.some(p => p.dataset.planId === key));
         name();
       };
@@ -1115,6 +1137,9 @@ window.PulsarGraficos = (() => {
       const move = gym => {
         gyms.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.gymTo === gym)));
         [...cards, ...plan.querySelectorAll("[data-note]")].forEach(c => { c.hidden = !inside(c, gym); });
+        plan.querySelectorAll(".rt-list").forEach(list => {
+          list.classList.toggle("is-empty", !Array.from(list.children).some(c => !c.hidden));
+        });
         root.querySelectorAll("[data-gym-only]").forEach(x => { x.hidden = x.dataset.gymOnly !== gym; });
       };
       const current = () => cards.find(c => c.dataset.rt === pick.value);
@@ -1123,18 +1148,39 @@ window.PulsarGraficos = (() => {
         move(gym);
         store(KEYS.gym, JSON.stringify({day, key: gym}));
         if (before && inside(before, gym)) return;
-        const twin = before && cards.find(c => c.dataset.gym === gym && c.parentElement === before.parentElement
-          && c.querySelector("b").textContent === before.querySelector("b").textContent);
-        const next = cards.find(c => c.dataset.gym === gym && c.classList.contains("rt-next"));
-        choose((twin || next || {dataset: {rt: ""}}).dataset.rt);
+        choose((cards.find(c => c.dataset.gym === gym && c.hasAttribute("data-next")) || {dataset: {rt: ""}}).dataset.rt);
       }));
       on(pick, "change", () => {
         show(pick.value);
         store(KEYS.routine, JSON.stringify({day, key: pick.value}));
       });
+      // una rutina se abre en su propia vista: la lista, y todo lo demás de Gimnasio, se esconde hasta que vuelvas
+      let listAt = 0;
+      const view = key => {
+        gymGroup?.toggleAttribute("data-gy-open", Boolean(key));
+        plan.toggleAttribute("data-open", Boolean(key));
+        remember.set(KEYS.open, key);
+      };
+      openPlan = () => {
+        if (!panels.some(p => p.dataset.planId === pick.value)) return false;
+        listAt = scroller().scrollTop;
+        showPart("entrenar");
+        view(pick.value);
+        scroller().scrollTop = tabTop();
+        return true;
+      };
       cards.forEach(c => on(c, "click", () => {
         choose(c.dataset.rt);
-        plan.querySelector("[data-plan-top]").scrollIntoView({behavior: "smooth", block: "start"});
+        openPlan();
+      }));
+      const back = plan.querySelector("[data-plan-back]");  // una página guardada de antes no lo trae
+      if (back) on(back, "click", () => {
+        view("");
+        scroller().scrollTop = listAt;
+      });
+      // un ejercicio abierto a la vez
+      plan.querySelectorAll(".ex-d").forEach(d => on(d, "toggle", () => {
+        if (d.open) d.closest(".plan-list").querySelectorAll(".ex-d[open]").forEach(x => { if (x !== d) x.open = false; });
       }));
       const gym = recall(KEYS.gym), routine = recall(KEYS.routine);
       if (gym && gyms.some(b => b.dataset.gymTo === gym)) move(gym);
@@ -1142,8 +1188,14 @@ window.PulsarGraficos = (() => {
       const remembered = cards.find(c => c.dataset.rt === routine && (!here || inside(c, here.dataset.gymTo)));
       if (remembered) pick.value = routine;
       else if (here && current() && !inside(current(), here.dataset.gymTo)) {
-        const next = cards.find(c => c.dataset.gym === here.dataset.gymTo && c.classList.contains("rt-next"));
+        const next = cards.find(c => c.dataset.gym === here.dataset.gymTo && c.hasAttribute("data-next"));
         if (next) pick.value = next.dataset.rt;
+      }
+      if (here) move(here.dataset.gymTo);
+      const open = remember.get(KEYS.open);  // la que mirabas, también después de guardar un cambio
+      if (open && panels.some(p => p.dataset.planId === open)) {
+        pick.value = open;
+        view(open);
       }
       show(pick.value);
     }
@@ -1227,6 +1279,8 @@ window.PulsarGraficos = (() => {
           return {borrar: true};
         }
         const modo = form.querySelector("[name=modo]:checked").value;
+        remember.set(KEYS.part, "entrenar");  // al terminar de guardar, lo que sigue es ver las rutinas
+        remember.set(KEYS.open, "");
         if (modo === "mio" || form.querySelector("[data-pg-more]").hidden) return {modo};  // sin preguntas a la vista: se retoma el plan
         const ajustes = Object.fromEntries(Array.from(form.querySelectorAll("[data-pg]"), x => [x.dataset.pg, x.value]));
         const many = (box, name) => Array.from(box.querySelectorAll(`[data-pg-many=${name}]:checked`), x => x.value);
@@ -1420,13 +1474,18 @@ window.PulsarGraficos = (() => {
       if (!target) return false;
       const holder = target.closest("[data-in]");
       const same = !holder || holder.dataset.in === html.dataset.tab;
-      if (!same) showTab(holder.dataset.in, {move: false});
+      const part = target.closest("[data-gy]");
+      if (part) showPart(part.dataset.gy);
+      if (!same || part) showTab(holder.dataset.in, {move: false});
       const fold = target.closest("details");
       if (fold) fold.open = true;  // una tarjeta cerrada se abre al llegar a ella
       target.scrollIntoView({behavior: same ? "smooth" : "auto", block: "start"});
       return true;
     };
-    $$("[data-goto]").forEach(b => on(b, "click", () => goTo(root.querySelector("#" + CSS.escape(b.dataset.goto)))));
+    $$("[data-goto]").forEach(b => on(b, "click", () => {
+      goTo(root.querySelector("#" + CSS.escape(b.dataset.goto)));
+      if (b.hasAttribute("data-plan-go")) openPlan();
+    }));
 
     // ------------------------------------------------------------------ arranque
     applyTheme();

@@ -94,7 +94,10 @@ Otras cosas que conviene conocer:
   estudios detrás de cada regla están solo en «Cómo se calcula» (en Más), por tema: los números abren cada estudio.
 - **¿Quieres sumarle algo?** (dentro de «Tu próxima sesión»). Como mucho dos ejercicios opcionales, de los que ya haces en ese gimnasio,
   cuando un músculo lleva muy pocas series. Van a Hevy solo si los marcas.
-- **¿Quién arma tus rutinas?** (en Gimnasio, con Hevy). Lo decides tú y lo cambias cuando quieras: tu plan queda guardado y, al volver,
+- **Gimnasio en tres partes** (con Hevy). «Entrenar» es solo lo de hoy: dónde estás y qué rutina toca. Al tocar una se abre en su propia
+  vista, con cada ejercicio en una línea que se despliega. «Progreso» tiene el mapa, tus levantamientos y las series por semana.
+  «Ajustes», lo que eliges tú.
+- **¿Quién arma tus rutinas?** (en Gimnasio, Ajustes, con Hevy). Lo decides tú y lo cambias cuando quieras: tu plan queda guardado y, al volver,
   sigue donde lo dejaste, sin responder nada de nuevo. Solo se pierde si tocas «Borrar mi plan». «Las armo yo» es lo de
   siempre: tus rutinas, ajustadas por dentro. «Que las sugiera Pulsar» te propone rutinas y ejercicios según tus días, tu tiempo,
   tu meta, tu nivel, tu equipo y las zonas que quieres cuidar. Parte por los ejercicios que ya haces en ese gimnasio y reparte las
