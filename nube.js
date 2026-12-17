@@ -1276,6 +1276,11 @@
     });
     document.addEventListener("keydown", event => { if (event.key === "Escape") closeMenu(); });
     document.addEventListener("submit", event => {
+      if (event.target.matches("[data-pg-form], [data-pg-edits]")) {
+        event.preventDefault();
+        saveProgram(event.target);
+        return;
+      }
       const same = event.target.matches("[data-eq-form]");
       if (!same && !event.target.matches("[data-wp-form]")) return;
       event.preventDefault();
@@ -1692,7 +1697,7 @@
   }
 
   // ------------------------------------------------- tu semana de gimnasio
-  const editingPlan = () => Boolean($("[data-wp-form]:not([hidden]), .eq-save:not([hidden])"));  // hay algo sin guardar
+  const editingPlan = () => Boolean($("[data-wp-form]:not([hidden]), .eq-save:not([hidden]), [data-pg-form] [data-pg-save]:not([hidden]), [data-pg-bar]:not([hidden])"));  // hay algo sin guardar
 
   // «¿Es el mismo en tus gimnasios?»: guarda tus respuestas
   async function saveSame(form) {
@@ -1701,6 +1706,19 @@
     busy(submit, true, "Guardando, tarda un minuto…");
     const result = await runTask("iguales", {perfil: currentId, datos: {respuestas: JSON.parse(form.dataset.eqAnswers || "{}")},
       label: "Guardando tus respuestas…"});
+    busy(submit, false);
+    if (!result) return;
+    if (result.estado === "listo") toast(result.mensaje || "Guardado", 5000);
+    else showError(error, result.mensaje || "No se pudo guardar.");
+  }
+
+  // «¿Quién arma tus rutinas?» y los ejercicios que cambias en una sugerida
+  async function saveProgram(form) {
+    const error = $(".wp-error", form), submit = $("[data-pg-save]", form);
+    showError(error, "");
+    busy(submit, true, "Guardando, tarda un minuto…");
+    const result = await runTask("programa", {perfil: currentId, datos: {programa: window.PulsarPrograma.answer(form)},
+      label: "Guardando tus rutinas…"});
     busy(submit, false);
     if (!result) return;
     if (result.estado === "listo") toast(result.mensaje || "Guardado", 5000);
