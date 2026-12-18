@@ -354,6 +354,14 @@
 
   // ------------------------------------------------------------------ el entrenamiento
   let now = read(KEY.now, null), box = null, saveTimer = 0;
+  // La figura de cada ejercicio se crea una vez y pasa de una tarjeta a la siguiente: si se creara de nuevo al marcar una serie, se vería
+  // en blanco mientras carga.
+  const faces = new Map();
+  const faceOf = x => {
+    const key = `${x.id} ${x.im}`;
+    if (!faces.has(key)) faces.set(key, face(x.im));
+    return faces.get(key);
+  };
   const isOpen = () => Boolean(box && !box.hidden);
   const keep = () => { clearTimeout(saveTimer); saveTimer = setTimeout(keepNow, 150); };
   const keepNow = () => { clearTimeout(saveTimer); if (!write(KEY.now, now) && now) say("Este teléfono no tiene espacio: no cierres Pulsar hasta terminar.", 8000); };
@@ -479,7 +487,7 @@
     let n = 0;
     const rows = x.s.map((s, i) => setRow(x, s, i, s.t === "n" ? ++n : (s.t === "f" ? (++n, LETTER.f) : LETTER[s.t])));
     return el("article", {class: "tr-card", "data-ex": x.id, "data-pair": pair || null},
-      el("header", {}, face(x.im), el("div", {}, el("b", {}, x.n), el("small", {}, [pair ? `Superserie ${pair}` : "", x.goal].filter(Boolean).join(" · "))),
+      el("header", {}, faceOf(x), el("div", {}, el("b", {}, x.n), el("small", {}, [pair ? `Superserie ${pair}` : "", x.goal].filter(Boolean).join(" · "))),
         el("button", {type: "button", class: "tr-icon", "aria-label": `Opciones de ${x.n}`, onclick: () => menu(x)}, svg(ICON.more))),
       el("input", {class: "tr-note", value: x.nota, placeholder: "Agregar una nota", "aria-label": `Nota de ${x.n}`, maxlength: 500, oninput: e => { x.nota = e.target.value; keep(); }}),
       el("div", {class: "tr-line"}, button(`Descanso: ${x.r ? clock(x.r) : "apagado"}`, () => editRest(x), "tr-link"),
@@ -719,6 +727,7 @@
   }
   function over() {
     now = null;
+    faces.clear();
     keepNow();
     stopRest();
     minimize();

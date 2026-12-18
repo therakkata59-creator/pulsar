@@ -255,6 +255,24 @@ def pictures(workouts: Iterable[GymWorkout]) -> dict[str, str]:
     return {plain(s.exercise) or s.exercise: s.image for w in workouts for s in w.sets if s.image and safe_image(s.image)}
 
 
+def names(conn: Any) -> dict[str, str]:
+    """Identificador de Hevy -> cómo se llama ese ejercicio: el nombre de la última vez. Hevy puede traducirlo, y entonces el mismo
+    ejercicio queda anotado con dos nombres: sin esto, Pulsar lo tomaría por dos y perdería su historial."""
+    return {r["template_id"]: r["exercise"] for r in conn.execute(
+        "SELECT s.template_id, s.exercise, MAX(w.start_local) FROM hevy_sets s JOIN hevy_workouts w ON w.workout_id = s.workout_id "
+        "WHERE s.template_id IS NOT NULL AND s.template_id != '' GROUP BY s.template_id")}
+
+
+def renamed(conn: Any) -> dict[str, str]:
+    """Los nombres que ya no se usan -> el de ahora, sin tildes ni mayúsculas. Para lo que se guardó con el nombre anterior."""
+    now = names(conn)
+    current = {plain(x) for x in now.values()}
+    found: dict[str, set[str]] = defaultdict(set)
+    for r in conn.execute("SELECT DISTINCT template_id, exercise FROM hevy_sets WHERE template_id IS NOT NULL AND template_id != ''"):
+        found[plain(r["exercise"])].add(plain(now[r["template_id"]]))
+    return {old: next(iter(new)) for old, new in found.items() if old not in current and len(new) == 1}
+
+
 def load_workouts(conn: Any) -> list[GymWorkout]:
     """Los entrenamientos de Hevy del perfil, en orden. Lista vacía si no usa Hevy."""
     templates: dict[str, tuple[str | None, tuple[str, ...], str | None, str | None]] = {}
@@ -266,6 +284,7 @@ def load_workouts(conn: Any) -> list[GymWorkout]:
         templates[r["template_id"]] = (r["muscle"], secondary, r["equipment"], r["kind"])
     own = {k: (r["muscle"], tuple(json.loads(r["secondary"])), r["equipment"], r["kind"]) for k, r in catalogo.by_id().items()}
     images = {r["template_id"]: r["url"] for r in conn.execute("SELECT template_id, url FROM hevy_images")}
+    called = names(conn)
     sets: dict[str, list[GymSet]] = defaultdict(list)
     for r in conn.execute(
         """SELECT workout_id, exercise, template_id, set_type, weight_kg, reps, distance_m, duration_s, rpe
@@ -275,7 +294,7 @@ def load_workouts(conn: Any) -> list[GymWorkout]:
         if not muscle:
             muscle = guess_muscle(r["exercise"])
             secondary = guess_secondary(r["exercise"], muscle)
-        sets[r["workout_id"]].append(GymSet(r["exercise"], muscle, secondary, r["set_type"] or "normal",
+        sets[r["workout_id"]].append(GymSet(called.get(r["template_id"] or "", r["exercise"]), muscle, secondary, r["set_type"] or "normal",
                                             r["weight_kg"], r["reps"], r["duration_s"], r["distance_m"], r["rpe"],
                                             equipment, kind, r["template_id"] or None, images.get(r["template_id"] or "")))
     out = []

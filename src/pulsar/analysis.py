@@ -479,7 +479,9 @@ def same_answers(conn: sqlite3.Connection) -> dict[str, dict[str, list[str]]]:
     """Lo que respondiste: {ejercicio: {"gyms": por cuáles se preguntó, "same": en cuáles es igual}}."""
     try:
         saved = json.loads(db.get_meta(conn, SAME_KEY) or "{}")
-        return {str(k): {"gyms": [str(g) for g in v["gyms"]], "same": [str(g) for g in v["same"]]} for k, v in saved.items()}
+        found = {str(k): {"gyms": [str(g) for g in v["gyms"]], "same": [str(g) for g in v["same"]]} for k, v in saved.items()}
+        new = gym.renamed(conn)  # respondiste con el nombre anterior del ejercicio: la respuesta sigue valiendo
+        return {**{new[k]: v for k, v in found.items() if k in new}, **{k: v for k, v in found.items() if k not in new}}
     except (ValueError, AttributeError, KeyError, TypeError):
         return {}
 
@@ -497,9 +499,28 @@ def saved_program(conn: sqlite3.Connection) -> dict[str, Any] | None:
         options = [x for g in saved.get("gimnasios") or [] for day in g["rutinas"] for slot in day["huecos"] for x in slot["opciones"]]
         for x in [*options, *(saved.get("vetados") or [])]:
             x["i"] = images.get(x["id"], x["i"])
+        _rename(saved, gym.names(conn))
     except (KeyError, TypeError, AttributeError):
         pass  # dañado: programa.py lo da por perdido
     return saved
+
+
+def _rename(saved: dict[str, Any], names: dict[str, str]) -> None:
+    """El plan guardó cada ejercicio con el nombre de ese día: se pone el de ahora, y el que estaba con dos nombres queda una vez."""
+    for g in saved.get("gimnasios") or []:
+        new: dict[str, str] = {}
+        for slot in (slot for day in g["rutinas"] for slot in day["huecos"]):
+            for x in slot["opciones"]:
+                if name := names.get(x["id"]):
+                    new[x["k"]] = gym.plain(name) or name
+                    x["k"], x["n"] = new[x["k"]], name
+            slot["opciones"] = list({x["k"]: x for x in reversed(slot["opciones"])}.values())[::-1]
+        g["cambios"] = {slot: new.get(k, k) for slot, k in g["cambios"].items()}
+        for x in (g.get("relevos") or {}).values():
+            x["k"] = new.get(x["k"], x["k"])
+    for b in saved.get("vetados") or []:
+        if name := names.get(b["id"]):
+            b["k"], b["n"] = gym.plain(name) or name, name
 
 
 def exercise_rows(conn: sqlite3.Connection) -> tuple[dict[str, Any], ...]:

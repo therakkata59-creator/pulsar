@@ -905,7 +905,7 @@ def _picks(raw: Mapping[str, Any], every: Sequence[Settings], turns: Mapping[str
     for d in range(max(len(e["rutinas"]) for e in entries)):
         here[:], hard[:] = [set() for _ in entries], [0] * len(entries)
         for n in range(max((len(e["rutinas"][d]["huecos"]) for e in entries if d < len(e["rutinas"])), default=0)):
-            slot, waiting = f"{d}-{n}", []
+            slot, waiting, taken = f"{d}-{n}", [], set().union(*used)
             for g, e in enumerate(entries):
                 hole = _hole(e, slot)
                 options = [_from_json(x) for x in hole["opciones"]] if hole else []
@@ -915,7 +915,7 @@ def _picks(raw: Mapping[str, Any], every: Sequence[Settings], turns: Mapping[str
                 relief = (e.get("relevos") or {}).get(slot) or {}
                 if mine[g].get(slot) in by_key and mine[g][slot] not in here[g]:
                     take(g, slot, by_key[mine[g][slot]], True)
-                elif relief.get("k") in by_key and relief.get("t") == turns[kind] and relief["k"] not in here[g]:
+                elif relief.get("k") in by_key and relief.get("t") == turns[kind] and relief["k"] not in here[g] | (taken if same else set()):
                     take(g, slot, by_key[relief["k"]], False)
                 else:
                     waiting.append((g, turns[kind], options))
