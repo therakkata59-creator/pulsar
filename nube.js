@@ -875,7 +875,7 @@
 
   function setBusy(on) {
     $$("[data-action=sync]").forEach(b => { b.disabled = on; b.classList.toggle("is-busy", on); });
-    $$("[data-action=races], [data-action=rename], [data-action=delete], [data-action=sync-all], [data-action=hevy], [data-action=hevy-send], [data-action=notices]")
+    $$("[data-action=races], [data-action=rename], [data-action=delete], [data-action=sync-all], [data-action=hevy], [data-action=hevy-send], [data-action=hevy-send-all], [data-action=notices]")
       .forEach(b => { b.disabled = on; });
   }
 
@@ -1046,7 +1046,7 @@
     return follow(task, null);
   }
 
-  const reading = () => editingPlan() || document.querySelector("dialog[open]") || $("#contenido details[open], #contenido [data-plan][data-open]") ||
+  const reading = () => editingPlan() || window.PulsarEntreno?.busy() || document.querySelector("dialog[open]") || $("#contenido details[open], #contenido [data-plan][data-open]") ||
     (document.scrollingElement || document.documentElement).scrollTop > 240;
 
   async function arrived(id) {
@@ -1268,7 +1268,7 @@
       else if (action === "sync-all") runSync(currentId, {all: true});
       else if (action === "races") openRaces();
       else if (action === "hevy") openHevy();
-      else if (action === "hevy-send") sendToHevy(target);
+      else if (action === "hevy-send" || action === "hevy-send-all") sendToHevy(target, action === "hevy-send-all");
       else if (action === "notices") openNotices();
       else if (action === "rename") openRename();
       else if (action === "delete") $("#dlg-delete").showModal();
@@ -1593,6 +1593,8 @@
   let sent = null;  // {id, ok, text}: lo último que se mandó, para mostrarlo aunque la página se vuelva a dibujar
 
   function paintSend() {
+    const on = Boolean(profileById(currentId)?.hevy?.conectado);
+    $$("[data-needs-hevy]").forEach(x => { x.hidden = !on; });
     const box = $("[data-hevy-send]");
     if (!box) return;
     box.hidden = !profileById(currentId)?.hevy?.conectado;
@@ -1604,13 +1606,13 @@
     note.hidden = !mine;
   }
 
-  async function sendToHevy(button) {
+  async function sendToHevy(button, all = false) {
     const id = currentId;
-    const key = $("[data-plan-pick]")?.value || "";
+    const key = all ? `*${$("[data-plan-id]:not([hidden])")?.dataset.gym || ""}` : $("[data-plan-pick]")?.value || "";
     sent = null;
     paintSend();
     busy(button, true, "Mandando a Hevy…");
-    const result = await runTask("hevy-rutina", {perfil: id, datos: {rutina: key, sumar: window.PulsarPlan?.added() || []}, label: "Mandando tu rutina a Hevy…"});
+    const result = await runTask("hevy-rutina", {perfil: id, datos: {rutina: key, sumar: all ? [] : window.PulsarPlan?.added() || []}, label: all ? "Mandando tus rutinas a Hevy…" : "Mandando tu rutina a Hevy…"});
     busy(button, false);
     if (result) sent = {id, ok: result.estado === "listo", text: result.mensaje || "No se pudo mandar."};
     paintSend();
@@ -1736,6 +1738,16 @@
     if (result.estado === "listo") toast(result.mensaje || "Plan guardado", 5000);
     else showError(error, result.mensaje || "No se pudo guardar.");
   }
+
+  // ------------------------------------------------- entrenar en Pulsar (entreno.js)
+  // Lo que se guarda solo: el entrenamiento que terminaste, el orden de la semana, los ejercicios que marcas. Null: ahora no se puede.
+  window.PulsarPerfil = () => currentId || "";
+  window.PulsarHevy = () => Boolean(profileById(currentId)?.hevy?.conectado);
+  window.PulsarTarea = async (accion, datos, label, perfil) => {
+    if (task || !token || !home) return null;
+    const result = await runTask(accion, {perfil: perfil || currentId, datos, label});
+    return result && {ok: result.estado === "listo", message: result.mensaje};
+  };
 
   // ------------------------------------------------- avisos en el teléfono
   // Este dispositivo se suscribe al servicio de avisos de su sistema (el de Apple, en el iPhone) y le pasa la
