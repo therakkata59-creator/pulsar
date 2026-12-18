@@ -530,7 +530,7 @@ def _hevy_send(conn: sqlite3.Connection, store: ProfileStore, profile: Profile, 
             _out(f"  {_launcher()} hevy mandar \"{p.title}\"{_flag(profile, store)}")
         return 1
     try:
-        _out(rutinas.send_from(conn, store.token_dir(profile.id), key, transport=hevy.urllib_transport).message)
+        _out(rutinas.send_from(conn, store.token_dir(profile.id), key, transport=hevy.urllib_transport))
     except hevy.HevyError as exc:
         _out(str(exc))
         return 1

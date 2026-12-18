@@ -182,7 +182,7 @@ CREATE TABLE IF NOT EXISTS hevy_workouts (
     start_local TEXT NOT NULL,               -- AAAA-MM-DDTHH:MM:SS, hora local
     end_local   TEXT,
     start_utc   TEXT,                        -- solo los que llegan por la API
-    source      TEXT NOT NULL,               -- api | archivo
+    source      TEXT NOT NULL,               -- api | archivo | pulsar
     updated_at  TEXT,
     synced_at   TEXT NOT NULL
 );
@@ -202,6 +202,14 @@ CREATE TABLE IF NOT EXISTS hevy_sets (
     rpe          REAL,
     PRIMARY KEY (workout_id, exercise_idx, set_idx)
 ) WITHOUT ROWID;
+
+-- Los entrenamientos hechos en Pulsar, tal como se anotaron (registro.py). También van a hevy_workouts, para que cuenten igual.
+CREATE TABLE IF NOT EXISTS pulsar_workouts (
+    workout_id TEXT PRIMARY KEY,
+    data       TEXT NOT NULL,                -- JSON: ejercicios, series y notas
+    saved_at   TEXT NOT NULL,
+    hevy_at    TEXT                          -- cuándo se mandó a Hevy
+);
 
 -- Ejercicios de Hevy: su grupo muscular (lo da la API; sin ella se deduce del nombre).
 CREATE TABLE IF NOT EXISTS hevy_templates (

@@ -36,7 +36,7 @@ from statistics import median
 from typing import Any
 from urllib.parse import urlsplit
 
-from . import load
+from . import catalogo, load
 from .formats import fmt
 
 GYM_TYPES = frozenset({"strength_training"})  # sesiones del reloj que son gimnasio
@@ -218,7 +218,7 @@ class GymWorkout:
     date: str
     start: datetime
     end: datetime | None
-    source: str  # api | archivo
+    source: str  # api | archivo | pulsar
     sets: tuple[GymSet, ...]
 
     @property
@@ -264,13 +264,14 @@ def load_workouts(conn: Any) -> list[GymWorkout]:
         except ValueError:
             secondary = ()
         templates[r["template_id"]] = (r["muscle"], secondary, r["equipment"], r["kind"])
+    own = {k: (r["muscle"], tuple(json.loads(r["secondary"])), r["equipment"], r["kind"]) for k, r in catalogo.by_id().items()}
     images = {r["template_id"]: r["url"] for r in conn.execute("SELECT template_id, url FROM hevy_images")}
     sets: dict[str, list[GymSet]] = defaultdict(list)
     for r in conn.execute(
         """SELECT workout_id, exercise, template_id, set_type, weight_kg, reps, distance_m, duration_s, rpe
            FROM hevy_sets ORDER BY workout_id, exercise_idx, set_idx"""
     ):
-        muscle, secondary, equipment, kind = templates.get(r["template_id"] or "", (None, (), None, None))
+        muscle, secondary, equipment, kind = templates.get(r["template_id"] or "") or own.get(r["template_id"] or "", (None, (), None, None))
         if not muscle:
             muscle = guess_muscle(r["exercise"])
             secondary = guess_secondary(r["exercise"], muscle)

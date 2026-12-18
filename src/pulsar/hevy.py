@@ -167,7 +167,7 @@ class HevyApi:
             raise HevyError(f"Hevy respondió {status}. Vuelve a intentar más tarde.")
         raise HevyError("No se pudo conectar con Hevy.")  # no se llega aquí
 
-    def _write(self, method: str, path: str, body: Mapping[str, Any]) -> Any:
+    def _write(self, method: str, path: str, body: Mapping[str, Any], what: str = "la rutina") -> Any:
         """Crea (POST) o reemplaza (PUT) algo en Hevy. Crear no se repite a ciegas: podría quedar duplicado."""
         headers = {"api-key": self._key, "Accept": "application/json", "Content-Type": "application/json",
                    "User-Agent": USER_AGENT}
@@ -179,7 +179,7 @@ class HevyApi:
                 if method == "PUT" and attempt < RETRIES:
                     self.sleep(2.0 * 2 ** attempt)
                     continue
-                raise HevyError("Se cortó la conexión con Hevy. Mira en Hevy si la rutina llegó y, si no, vuelve a "
+                raise HevyError(f"Se cortó la conexión con Hevy. Mira en Hevy si {what} llegó y, si no, vuelve a "
                                 "intentar.") from exc
             try:
                 found = json.loads(raw or b"null")
@@ -201,7 +201,7 @@ class HevyApi:
             if status == 429 or status >= 500:
                 raise HevyError("Hevy está ocupado en este momento. Vuelve a intentar en unos minutos.")
             reason = str(detail.get("error") or detail.get("message") or "").strip()[:200]
-            raise HevyError(f"Hevy no aceptó la rutina ({status}{': ' + reason if reason else ''}).")
+            raise HevyError(f"Hevy no aceptó {what} ({status}{': ' + reason if reason else ''}).")
         raise HevyError("No se pudo conectar con Hevy.")  # no se llega aquí
 
     def _pages(self, path: str, key: str, size: int, **query: Any) -> Iterator[dict[str, Any]]:
@@ -244,6 +244,11 @@ class HevyApi:
         if folder.get("id") is None:
             raise HevyError("Hevy no devolvió la carpeta nueva. Vuelve a intentar.")
         return folder["id"]
+
+    def create_workout(self, workout: Mapping[str, Any]) -> None:
+        """Deja en Hevy un entrenamiento ya hecho (registro.py)."""
+        if self._write("POST", "/v1/workouts", {"workout": workout}, "el entrenamiento") is None:
+            raise HevyError("Hevy no aceptó el entrenamiento.")
 
     def create_routine(self, routine: Mapping[str, Any]) -> None:
         if self._write("POST", "/v1/routines", {"routine": routine}) is None:
@@ -422,8 +427,8 @@ def store_api_workout(conn: Any, workout: Mapping[str, Any]) -> bool | None:
     end_utc = _utc(workout.get("end_time"))
     start = _local(start_utc)
     new = conn.execute("SELECT 1 FROM hevy_workouts WHERE workout_id = ?", (workout_id,)).fetchone() is None
-    # si ese mismo entrenamiento ya estaba importado del archivo, queda solo esta versión
-    conn.execute("DELETE FROM hevy_workouts WHERE source = 'archivo' AND start_local BETWEEN ? AND ?", _near(start))
+    # si ese mismo entrenamiento ya estaba importado del archivo, o lo hiciste en Pulsar y lo mandaste, queda solo esta versión
+    conn.execute("DELETE FROM hevy_workouts WHERE source IN ('archivo', 'pulsar') AND start_local BETWEEN ? AND ?", _near(start))
     sets: list[SetRow] = []
     for e, exercise in enumerate(workout.get("exercises") or []):
         if not isinstance(exercise, Mapping):
@@ -450,7 +455,7 @@ def clear(conn: Any, source: str | None = None) -> int:
     if source:
         removed = conn.execute("DELETE FROM hevy_workouts WHERE source = ?", (source,)).rowcount
     else:
-        removed = conn.execute("DELETE FROM hevy_workouts").rowcount
+        removed = conn.execute("DELETE FROM hevy_workouts WHERE source != 'pulsar'").rowcount  # los que hiciste en Pulsar son tuyos
     conn.commit()
     return removed
 
@@ -485,7 +490,7 @@ def old_templates(conn: Any) -> bool:
 def missing_templates(conn: Any) -> bool:
     return conn.execute(
         """SELECT 1 FROM hevy_sets s LEFT JOIN hevy_templates t ON t.template_id = s.template_id
-           WHERE s.template_id IS NOT NULL AND t.template_id IS NULL LIMIT 1""").fetchone() is not None
+           WHERE s.template_id IS NOT NULL AND s.template_id NOT LIKE 'pulsar-%' AND t.template_id IS NULL LIMIT 1""").fetchone() is not None
 
 
 # ------------------------------------------------------------ sincronizar
@@ -603,7 +608,10 @@ def disconnect(conn: Any, token_dir: Path, *, forget: bool = False) -> None:
     db.set_meta(conn, META_PROBLEM, "")
     conn.commit()
     if forget:
+        from . import registro  # registro usa este módulo: se importa aquí
+
         clear(conn)
+        registro.restore(conn)  # los que hiciste en Pulsar se quedan, aunque los hayas mandado a Hevy
 
 
 # ------------------------------------------------------- el archivo de Hevy
@@ -730,7 +738,7 @@ def import_export(conn: Any, text: str) -> ImportResult:
     used: set[str] = set()
     stored = skipped = sets = 0
     for w in workouts:
-        if conn.execute("SELECT 1 FROM hevy_workouts WHERE source = 'api' AND start_local BETWEEN ? AND ? LIMIT 1",
+        if conn.execute("SELECT 1 FROM hevy_workouts WHERE source IN ('api', 'pulsar') AND start_local BETWEEN ? AND ? LIMIT 1",
                         _near(w.start)).fetchone():
             skipped += 1
             continue
@@ -787,8 +795,8 @@ class Status:
 
 
 def status(conn: Any, token_dir: Path) -> Status:
-    row = conn.execute("SELECT COUNT(*), MIN(date), MAX(date) FROM hevy_workouts").fetchone()
-    sources = [r[0] for r in conn.execute("SELECT DISTINCT source FROM hevy_workouts")]
+    row = conn.execute("SELECT COUNT(*), MIN(date), MAX(date) FROM hevy_workouts WHERE source != 'pulsar'").fetchone()
+    sources = [r[0] for r in conn.execute("SELECT DISTINCT source FROM hevy_workouts WHERE source != 'pulsar'")]
     connected = has_key(token_dir)
     source = "api" if "api" in sources else ("archivo" if sources else None)
     return Status(connected, int(row[0] or 0), row[1], row[2], source, db.get_meta(conn, META_SYNCED) or None,

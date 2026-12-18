@@ -410,15 +410,28 @@
     const pick = $("[data-plan-pick]");
     send.hidden = false;
     pick?.addEventListener("change", () => showError(note, ""));
-    $("[data-action=hevy-send]", send).addEventListener("click", async event => {
-      const button = event.currentTarget;
+    $$("[data-action=hevy-send], [data-action=hevy-send-all]", send).forEach(b => b.addEventListener("click", async event => {
+      const button = event.currentTarget, all = button.dataset.action === "hevy-send-all";
+      const key = all ? `*${$("[data-plan-id]:not([hidden])")?.dataset.gym || ""}` : pick?.value || "";
       showError(note, "");
       busy(button, true, "Mandando a Hevy…");
-      const result = await api(`${base}/hevy/rutina`, {key: pick?.value || "", sumar: window.PulsarPlan?.added() || []});
+      const result = await api(`${base}/hevy/rutina`, {key, sumar: all ? [] : window.PulsarPlan?.added() || []});
       busy(button, false);
       note.classList.toggle("bad", !result.ok);
       showError(note, result.message || (result.ok ? "Listo" : "No se pudo."));
-    });
+    }));
+  }
+
+  // Entrenar en Pulsar (entreno.js): lo que se guarda solo
+  if (base) {
+    if (profile?.hevy_key) $$("[data-needs-hevy]").forEach(x => { x.hidden = false; });
+    window.PulsarPerfil = () => profile?.id || "";
+    window.PulsarHevy = () => Boolean(profile?.hevy_key);
+    window.PulsarTarea = async (accion, datos, _label, perfil) => {
+      const result = await api(`/api/perfiles/${perfil || profile.id}/${accion}`, datos);
+      return {ok: Boolean(result.ok), message: result.message};
+    };
+    window.PulsarRecargar = () => setTimeout(() => { if (!window.PulsarEntreno?.busy() && !document.querySelector("dialog[open]")) location.reload(); }, 1500);
   }
 
   $$("[data-hevy-off]").forEach(button => button.addEventListener("click", () => {

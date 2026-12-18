@@ -1022,6 +1022,8 @@ window.PulsarGraficos = (() => {
     }
 
     // Gimnasio en partes (Entrenar, Progreso, Ajustes): se ve una a la vez. Se recuerda mientras la app siga abierta.
+    const dataBox = $("[data-gym-data]"), gymData = dataBox ? JSON.parse(dataBox.dataset.gymData) : null;  // entrenar.py: ejercicios, gimnasios y rutinas
+    window.PulsarGimnasio = gymData;
     const gymGroup = $("[data-gy-group]"), remember = {
       get(key) { try { return sessionStorage.getItem(key); } catch (e) { return null; } },
       set(key, value) { try { if (value) sessionStorage.setItem(key, value); else sessionStorage.removeItem(key); } catch (e) { /* nada */ } },
@@ -1115,7 +1117,8 @@ window.PulsarGraficos = (() => {
       const gyms = Array.from(plan.querySelectorAll("[data-gym-to]"));
       // los ejercicios sugeridos que marcaste en la rutina a la vista: van con ella al mandarla a Hevy
       const added = () => Array.from(plan.querySelectorAll("[data-plan-id]:not([hidden]) [data-plan-add]:checked"), x => x.dataset.planAdd);
-      window.PulsarPlan = {added};
+      const indexed = cards.filter(c => c.dataset.rtI !== undefined), names = gymData?.p?.n || [];
+      const turn = {order: gymData?.p?.orden || [], first: gymData?.p?.sigue ?? null};
       const label = plan.querySelector("[data-action=hevy-send] .label");
       const name = () => {
         const n = added().length;
@@ -1124,6 +1127,9 @@ window.PulsarGraficos = (() => {
       plan.querySelectorAll("[data-plan-add]").forEach(x => on(x, "change", name));
       const show = key => {
         panels.forEach(p => { p.hidden = p.dataset.planId !== key; });
+        const now = cards.find(c => c.dataset.rt === key), pin = plan.querySelector("[data-rt-pin]"), all = plan.querySelector("[data-action=hevy-send-all]");
+        if (pin) pin.hidden = now?.dataset.rtI === undefined || +now.dataset.rtI === turn.first;
+        if (all) all.hidden = now?.dataset.rtI === undefined;
         plan.toggleAttribute("data-plan-none", !panels.some(p => p.dataset.planId === key));
         name();
       };
@@ -1133,22 +1139,46 @@ window.PulsarGraficos = (() => {
         pick.dispatchEvent(new Event("change"));
       };
       const inside = (x, gym) => !x.dataset.gym || x.dataset.gym === gym;
+      const place = () => gyms.find(b => b.getAttribute("aria-pressed") === "true")?.dataset.gymTo;
+      const shownIn = (c, gym) => (gym === undefined || inside(c, gym)) && (c.dataset.rtI === undefined || c.classList.contains("rt-lead") === (+c.dataset.rtI === turn.first));
+      const nextIn = gym => cards.find(c => inside(c, gym) && (c.dataset.rtI === undefined ? c.hasAttribute("data-next") : c.classList.contains("rt-lead") && +c.dataset.rtI === turn.first));
+      const paintTurn = () => {
+        const n = turn.order.length, at = i => (turn.order.indexOf(i) - turn.order.indexOf(turn.first) + n) % n;
+        indexed.forEach(c => { c.hidden = !shownIn(c, place()); c.style.order = n ? at(+c.dataset.rtI) : ""; });
+      };
+      window.PulsarPlan = {
+        added, state: () => ({...turn, names}), current: () => { const c = cards.find(x => x.dataset.rt === pick.value); return c?.dataset.rtI === undefined ? null : +c.dataset.rtI; },
+        // omitir, elegir otro o reordenar: se ve al momento (entreno.js lo guarda)
+        arrange: ({order, first}) => {
+          if (order && order.length === turn.order.length) turn.order = order;
+          if (first !== undefined && first !== null && turn.order.includes(first)) {
+            if (first !== turn.first) indexed.forEach(c => { const why = c.querySelector("[data-rt-why]"); if (why) why.textContent = ""; });
+            turn.first = first;
+          }
+          paintTurn();
+          if (!plan.hasAttribute("data-open")) choose((nextIn(place()) || {dataset: {rt: ""}}).dataset.rt);
+          else show(pick.value);
+        },
+      };
       // cambiar de gimnasio: sus rutinas, sus pesos y, si va con el programa, la misma sesión en ese lugar
       const move = gym => {
         gyms.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.gymTo === gym)));
-        [...cards, ...plan.querySelectorAll("[data-note]")].forEach(c => { c.hidden = !inside(c, gym); });
+        cards.forEach(c => { c.hidden = !shownIn(c, gym); });
+        plan.querySelectorAll("[data-note]").forEach(c => { c.hidden = !inside(c, gym); });
+        paintTurn();
         plan.querySelectorAll(".rt-list").forEach(list => {
           list.classList.toggle("is-empty", !Array.from(list.children).some(c => !c.hidden));
         });
         root.querySelectorAll("[data-gym-only]").forEach(x => { x.hidden = x.dataset.gymOnly !== gym; });
       };
       const current = () => cards.find(c => c.dataset.rt === pick.value);
+      paintTurn();
       gyms.forEach(b => on(b, "click", () => {
         const before = current(), gym = b.dataset.gymTo;
         move(gym);
         store(KEYS.gym, JSON.stringify({day, key: gym}));
         if (before && inside(before, gym)) return;
-        choose((cards.find(c => c.dataset.gym === gym && c.hasAttribute("data-next")) || {dataset: {rt: ""}}).dataset.rt);
+        choose((nextIn(gym) || {dataset: {rt: ""}}).dataset.rt);
       }));
       on(pick, "change", () => {
         show(pick.value);
@@ -1169,7 +1199,7 @@ window.PulsarGraficos = (() => {
         scroller().scrollTop = tabTop();
         return true;
       };
-      cards.forEach(c => on(c, "click", () => {
+      cards.forEach(c => on(c.querySelector("[data-rt-open]") || c, "click", () => {
         choose(c.dataset.rt);
         openPlan();
       }));
@@ -1188,7 +1218,7 @@ window.PulsarGraficos = (() => {
       const remembered = cards.find(c => c.dataset.rt === routine && (!here || inside(c, here.dataset.gymTo)));
       if (remembered) pick.value = routine;
       else if (here && current() && !inside(current(), here.dataset.gymTo)) {
-        const next = cards.find(c => c.dataset.gym === here.dataset.gymTo && c.hasAttribute("data-next"));
+        const next = nextIn(here.dataset.gymTo);
         if (next) pick.value = next.dataset.rt;
       }
       if (here) move(here.dataset.gymTo);
@@ -1200,13 +1230,107 @@ window.PulsarGraficos = (() => {
       show(pick.value);
     }
 
+    // Buscar un ejercicio en la lista completa. ``take`` recibe el que eliges; ``create`` deja crear uno que no está.
+    const finder = $("[data-finder]");
+    window.PulsarBuscar = window.PulsarHallar = null;
+    if (finder && gymData) {
+      const part = name => finder.querySelector(`[data-find-${name}]`);
+      const text = part("text"), muscle = part("muscle"), gear = part("gear"), list = part("list"), more = part("more"), title = finder.querySelector("h3");
+      const plain = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      // los nombres de Hevy vienen en inglés: estas palabras también se entienden en español
+      const WORDS = {sentadilla: "squat", banca: "bench", remo: "row", jalon: "pulldown", dominada: "pull up", prensa: "leg press", zancada: "lunge",
+        estocada: "lunge", fondo: "dip", aperturas: "fly", elevacion: "raise", lateral: "lateral", rumano: "romanian", extension: "extension", plancha: "plank",
+        inclinado: "incline", declinado: "decline", sentado: "seated", acostado: "lying", hombro: "shoulder", encogimiento: "shrug", frances: "skullcrusher",
+        "peso muerto": "deadlift", flexiones: "push up", gemelos: "calf", polea: "cable", bicicleta: "bike", cinta: "treadmill", trotar: "running", correr: "running",
+        eliptica: "elliptical", caminar: "walking", cuerda: "rope", martillo: "hammer", predicador: "preacher", bulgara: "bulgarian", patada: "kickback"};
+      const TIRED = ["", "cansa poco", "cansa medio", "cansa mucho"];
+      const rows = gymData.x.map(row => ({row, key: row[0], name: row[1], group: row[2], tool: row[3], image: row[4], text: plain(`${row[1]} ${gymData.m[row[2]]} ${row[3]}`)}));
+      const hunt = (words, group, tool) => {
+        const asked = plain(words).trim();
+        const spanish = Object.entries(WORDS).filter(([es]) => asked.includes(es) || asked.length > 3 && es.startsWith(asked));
+        const translated = spanish.reduce((t, [es, en]) => t.includes(es) ? t.replace(new RegExp(`${es}(e?s)?`), en) : en, asked);
+        const hits = (r, all) => all.split(/\s+/).every(w => r.text.includes(w));
+        return rows.filter(r => (!group || r.group === group) && (!tool || r.tool === tool) && (!asked || hits(r, asked) || hits(r, translated)));
+      };
+      window.PulsarHallar = (words, group) => hunt(words, group, "").sort((a, b) => a.name.localeCompare(b.name)).map(r => r.row);
+      muscle.append(...Object.entries(gymData.m).filter(([k]) => rows.some(r => r.group === k)).map(([k, label]) => new Option(label, k)));
+      gear.append(...[...new Set(rows.map(r => r.tool))].map(g => new Option(g)));
+      let ask = {}, limit = 40;
+      const line = (image, name, said, go, off) => {
+        const li = document.createElement("li"), b = document.createElement("button"), face = document.createElement("span"), words = document.createElement("span");
+        const strong = document.createElement("b"), small = document.createElement("small");
+        b.type = "button";
+        b.disabled = off;
+        face.className = "ex-face";
+        face.innerHTML = "<svg class='ex-none' viewBox='0 0 24 24' aria-hidden='true'><path d='M3 9.5v5M6 7v10M18 7v10M21 9.5v5M6 12h12'/></svg>";
+        if (image) {
+          const img = new Image(60, 60);
+          Object.assign(img, {className: "ex-pic", alt: "", loading: "lazy", referrerPolicy: "no-referrer"});
+          img.addEventListener("error", () => { img.hidden = true; });
+          img.src = image;
+          face.append(img);
+        }
+        strong.textContent = name;
+        small.textContent = said;
+        words.append(strong, small);
+        b.append(face, words);
+        b.addEventListener("click", go);
+        li.append(b);
+        return li;
+      };
+      const taken = row => { finder.close(); ask.take(row); };
+      const draw = () => {
+        const gym = gymData.g[ask.gym] || Object.values(gymData.g)[0] || {s: {}, v: [], e: []}, here = new Set(ask.here || []);
+        const found = hunt(text.value, muscle.value, gear.value).filter(r => ask.cardio || r.row[6] !== "distance_duration" && r.group !== "cardio");
+        found.sort((a, b) => (gym.s[b.key] || 0) - (gym.s[a.key] || 0) || a.name.localeCompare(b.name));
+        list.replaceChildren(...found.slice(0, limit).map(r => {
+          const n = gym.s[r.key];
+          const warn = here.has(r.key) ? "ya está en esta rutina" : gym.v.includes(r.key) ? "lo vetaste aquí" : !gym.e.includes(r.tool) ? "no marcaste ese equipo aquí" : "";
+          return line(r.image, r.name, [gymData.m[r.group], r.tool, TIRED[r.row[8]], n ? `${n} ${n === 1 ? "sesión" : "sesiones"}` : "", warn].filter(Boolean).join(" · "), () => taken(r.row), here.has(r.key));
+        }));
+        const name = text.value.trim().slice(0, 80);
+        if (ask.create && name.length > 2 && !found.some(r => plain(r.name) === plain(name))) {
+          const group = muscle.value, kind = group === "cardio" ? "distance_duration" : "weight_reps";
+          const inside = {pecho: "chest", espalda: "lats", hombros: "shoulders", biceps: "biceps", triceps: "triceps", antebrazos: "forearms", cuadriceps: "quadriceps", isquios: "hamstrings",
+            gluteos: "glutes", aductores: "adductors", pantorrillas: "calves", abdomen: "abdominals", cardio: "cardio"}[group] || "";
+          list.append(line("", `Crear «${name}»`, group ? `${gymData.m[group]}${gear.value ? ` · ${gear.value}` : ""}` : "Elige antes el músculo, arriba", () => {
+            const row = [plain(name).replace(/[^a-z0-9]+/g, " ").trim(), name, group, gear.value || "Otro", "", "", kind, inside, 0, ""];
+            gymData.x.push(row);
+            rows.push({row, key: row[0], name, group, tool: row[3], image: "", text: plain(`${name} ${gymData.m[group]} ${row[3]}`)});
+            taken(row);
+          }, !group));
+        } else if (!found.length) {
+          const li = document.createElement("li");
+          li.className = "finder-none";
+          li.textContent = muscle.value || gear.value ? "Nada con eso. Prueba con todos los músculos y todo el equipo." : "Nada con ese nombre.";
+          list.append(li);
+        }
+        more.hidden = found.length <= limit;
+      };
+      const again = () => { limit = 40; draw(); finder.scrollTop = 0; };
+      window.PulsarBuscar = options => {
+        ask = options;
+        title.textContent = options.title || "Buscar ejercicio";
+        text.value = gear.value = "";
+        muscle.value = options.group || "";
+        again();
+        finder.showModal();
+        finder.scrollTop = 0;
+      };
+      on(text, "input", () => { if (text.value.trim() && ask.group && muscle.value === ask.group) { muscle.value = ""; ask.group = ""; } again(); });  // al escribir se busca en todos
+      on(muscle, "change", again);
+      on(gear, "change", again);
+      on(more, "click", () => { limit += 60; draw(); });
+      on(part("close"), "click", () => finder.close());
+    }
+
     // Cambiar, vetar o volver a permitir ejercicios: se junta todo y se guarda de una vez.
     const editBar = $("[data-pg-bar]");
     let edits = {cambios: {}, libres: {}, vetar: [], permitir: []};
     if (editBar) {
       const swaps = Array.from(root.querySelectorAll("[data-swap-twins]"), box => {  // una página guardada de antes no los trae
         const radios = Array.from(box.querySelectorAll("input")), first = box.querySelector("input:checked");
-        return {box, radios, first, gym: box.dataset.gym, slot: box.dataset.swap, twins: JSON.parse(box.dataset.swapTwins), all: false, free: new Map(),
+        return {box, radios, first, gym: box.dataset.gym, slot: box.dataset.swap, twins: JSON.parse(box.dataset.swapTwins), all: box.dataset.swapAll === "1", free: new Map(),
           where: box.querySelector("[data-swap-where]"), get value() { return radios.find(r => r.checked).value; },
           get name() { return radios.find(r => r.checked).closest("label").querySelector("b").textContent; }};
       });
@@ -1276,110 +1400,53 @@ window.PulsarGraficos = (() => {
         x.radios.forEach(r => on(r, "change", paint));
         x.box.querySelectorAll("[data-swap-to]").forEach(b => on(b, "click", () => { x.all = b.dataset.swapTo === "todos"; paint(); }));
       });
-      // «Buscar otro ejercicio»: toda la lista de Hevy, en su propia vista
-      const finder = $("[data-finder]");
-      if (finder) {
-        const all = JSON.parse(finder.dataset.finder), part = name => finder.querySelector(`[data-find-${name}]`);
-        const text = part("text"), muscle = part("muscle"), gear = part("gear"), list = part("list"), more = part("more");
-        const plain = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-        // los nombres de Hevy vienen en inglés: estas palabras también se entienden en español
-        const WORDS = {sentadilla: "squat", banca: "bench", remo: "row", jalon: "pulldown", dominada: "pull up", prensa: "leg press", zancada: "lunge",
-          estocada: "lunge", fondo: "dip", aperturas: "fly", elevacion: "raise", lateral: "lateral", rumano: "romanian", extension: "extension", plancha: "plank",
-          inclinado: "incline", declinado: "decline", sentado: "seated", acostado: "lying", hombro: "shoulder", encogimiento: "shrug", frances: "skullcrusher",
-          "peso muerto": "deadlift", flexiones: "push up", gemelos: "calf", polea: "cable"};
-        const rows = all.x.map(([key, name, group, tool, image]) => ({key, name, group, tool, image, text: plain(`${name} ${all.m[group]} ${tool}`)}));
-        let target = null, limit = 40;
-        const draw = () => {
-          let asked = plain(text.value).trim();
-          const spanish = Object.entries(WORDS).filter(([es]) => asked.includes(es) || asked.length > 3 && es.startsWith(asked));
-          const hits = (row, words) => words.split(/\s+/).every(w => row.text.includes(w));
-          const translated = spanish.reduce((t, [es, en]) => t.includes(es) ? t.replace(new RegExp(`${es}(e?s)?`), en) : en, asked);
-          const gym = all.g[target.gym];
-          const here = new Set(target.box.closest(".plan-list") ? Array.from(target.box.closest(".plan-list").querySelectorAll("[data-ban-item]"), x => x.dataset.banItem) : []);
-          const found = rows.filter(r => (!muscle.value || r.group === muscle.value) && (!gear.value || r.tool === gear.value)
-            && (!asked || hits(r, asked) || hits(r, translated)));
-          found.sort((a, b) => (gym.s[b.key] || 0) - (gym.s[a.key] || 0) || a.name.localeCompare(b.name));
-          list.replaceChildren(...found.slice(0, limit).map(r => {
-            const li = document.createElement("li"), b = document.createElement("button"), face = document.createElement("span"), said = document.createElement("span");
-            b.type = "button";
-            face.className = "ex-face";
-            face.append(document.querySelector(".ex-face .ex-none").cloneNode(true));
-            if (r.image) {
-              const img = new Image(60, 60);
-              Object.assign(img, {className: "ex-pic", alt: "", loading: "lazy", referrerPolicy: "no-referrer"});
-              img.addEventListener("error", () => { img.hidden = true; });
-              img.src = r.image;
-              face.append(img);
-            }
-            const name = document.createElement("b"), small = document.createElement("small"), n = gym.s[r.key];
-            name.textContent = r.name;
-            const warn = here.has(r.key) ? "ya está en esta rutina" : gym.v.includes(r.key) ? "lo vetaste aquí" : !gym.e.includes(r.tool) ? "no marcaste ese equipo aquí" : "";
-            small.textContent = [all.m[r.group], r.tool, n ? `${n} ${n === 1 ? "sesión" : "sesiones"}` : "", warn].filter(Boolean).join(" · ");
-            b.disabled = here.has(r.key);
-            said.append(name, small);
-            b.append(face, said);
-            b.addEventListener("click", () => take(r));
-            li.append(b);
-            return li;
-          }));
-          if (!found.length) {
-            const li = document.createElement("li");
-            li.className = "finder-none";
-            li.textContent = muscle.value || gear.value ? "Nada con eso. Prueba con todos los músculos y todo el equipo." : "Nada con ese nombre.";
-            list.append(li);
-          }
-          more.hidden = found.length <= limit;
-        };
-        const take = r => {
-          const x = target, gym = all.g[x.gym];
-          let radio = x.radios.find(o => o.value === r.key);
-          if (!radio) {
-            const card = x.first.closest("label").cloneNode(true);
-            radio = card.querySelector("input");
-            radio.value = r.key;
-            radio.defaultChecked = radio.checked = false;  // la copia viene marcada: al sumarla desmarcaría la otra sin repintarla
-            card.querySelector("b").textContent = r.name;
-            card.querySelector("small").textContent = gym.s[r.key] ? `${gym.s[r.key]} sesiones` : "nuevo para ti";
-            card.querySelector(".ex-face").replaceWith(faceOf(r));
-            x.box.querySelector(".sw-list").append(card);
-            x.radios.push(radio);
-            on(radio, "change", paint);
-            const was = x.box.dataset.swapGroup, sets = x.box.dataset.swapSets;
-            x.free.set(r.key, [r.group !== was ? `Es de ${all.m[r.group].toLowerCase()}: ${all.m[was].toLowerCase()} pierde unas ${sets} series por semana en este plan.` : "",
-              gym.v.includes(r.key) ? "Lo habías vetado aquí: al guardarlo se permite de nuevo en este gimnasio." : "",
-              gym.e.includes(r.tool) ? "" : "No marcaste ese equipo en este gimnasio, pero lo pongo igual."].filter(Boolean).join(" "));
-          }
-          radio.checked = true;
-          finder.close();
-          paint();
-          radio.closest("label").scrollIntoView({block: "center"});
-        };
-        const faceOf = r => {
-          const face = Array.from(list.querySelectorAll("b")).find(b => b.textContent === r.name).closest("button").querySelector(".ex-face").cloneNode(true);
-          return face;
-        };
-        root.querySelectorAll("[data-find-open]").forEach(b => on(b, "click", () => {
-          target = swaps.find(x => x.box.contains(b));
-          text.value = "";
-          gear.value = "";
-          muscle.value = target.box.dataset.swapGroup;
-          limit = 40;
-          draw();
-          finder.showModal();
-          finder.scrollTop = 0;
-        }));
-        const again = () => { limit = 40; draw(); finder.scrollTop = 0; };
-        on(text, "input", () => { if (text.value.trim() && muscle.value === target.box.dataset.swapGroup) muscle.value = ""; again(); });  // al escribir se busca en todos
-        on(muscle, "change", again);
-        on(gear, "change", again);
-        on(more, "click", () => { limit += 60; draw(); });
-        on(part("close"), "click", () => finder.close());
-      }
+      // «Buscar otro ejercicio»: la lista completa, en su propia vista
+      const faceOf = image => {
+        const span = document.createElement("span");
+        span.className = "ex-face";
+        span.append(document.querySelector(".ex-face .ex-none").cloneNode(true));
+        if (image) {
+          const img = new Image(60, 60);
+          Object.assign(img, {className: "ex-pic", alt: "", referrerPolicy: "no-referrer"});
+          img.addEventListener("error", () => { img.hidden = true; });
+          img.src = image;
+          span.append(img);
+        }
+        return span;
+      };
+      const put = (x, row) => {
+        const [key, name, group, tool, image] = row, gym = gymData.g[x.gym], labels = gymData.m;
+        let radio = x.radios.find(o => o.value === key);
+        if (!radio) {
+          const card = x.first.closest("label").cloneNode(true);
+          radio = card.querySelector("input");
+          radio.value = key;
+          radio.defaultChecked = radio.checked = false;  // la copia viene marcada: al sumarla desmarcaría la otra sin repintarla
+          card.querySelector("b").textContent = name;
+          card.querySelector("small").textContent = gym.s[key] ? `${gym.s[key]} sesiones` : "nuevo para ti";
+          card.querySelector(".ex-face").replaceWith(faceOf(image));
+          x.box.querySelector(".sw-list").append(card);
+          x.radios.push(radio);
+          on(radio, "change", paint);
+          const was = x.box.dataset.swapGroup, sets = x.box.dataset.swapSets;
+          x.free.set(key, [group !== was ? `Es de ${labels[group].toLowerCase()}: ${labels[was].toLowerCase()} pierde unas ${sets} series por semana en este plan.` : "",
+            gym.v.includes(key) ? "Lo habías vetado aquí: al guardarlo se permite de nuevo en este gimnasio." : "",
+            gym.e.includes(tool) ? "" : "No marcaste ese equipo en este gimnasio, pero lo pongo igual."].filter(Boolean).join(" "));
+        }
+        radio.checked = true;
+        paint();
+        radio.closest("label").scrollIntoView({block: "center"});
+      };
+      root.querySelectorAll("[data-find-open]").forEach(b => on(b, "click", () => {
+        const x = swaps.find(s => s.box.contains(b)), list = x.box.closest(".plan-list");
+        window.PulsarBuscar?.({gym: x.gym, group: x.box.dataset.swapGroup, title: "Buscar otro ejercicio", take: row => put(x, row),
+          here: Array.from(list?.querySelectorAll("[data-ban-item]") || [], r => r.dataset.banItem)});
+      }));
       bans.forEach(b => on(b, "click", () => toggle("vetar", b.dataset.ban, b.dataset.where)));
       allows.forEach(b => on(b, "click", () => toggle("permitir", b.dataset.allow, b.dataset.where)));
       on(editBar.querySelector("[data-pg-undo]"), "click", () => {
         edits = {cambios: {}, libres: {}, vetar: [], permitir: []};
-        swaps.forEach(x => { x.first.checked = true; x.all = false; });
+        swaps.forEach(x => { x.first.checked = true; x.all = x.box.dataset.swapAll === "1"; });
         paint();
       });
     }
@@ -1404,6 +1471,7 @@ window.PulsarGraficos = (() => {
         return {modo, ajustes};
       },
     };
+    if (window.PulsarEntreno) window.PulsarEntreno.mount(root);  // entrenar, el orden y la tabla de ejercicios (entreno.js)
     if (window.PulsarCarrera) window.PulsarCarrera.mount(root);  // tu plan de carrera (carrera.js)
     // «Tu semana de gimnasio»: eliges la rutina de cada día y las series por músculo se suman al momento. Guardar es
     // de cada app (app.js en el PC, nube.js en el iPhone).

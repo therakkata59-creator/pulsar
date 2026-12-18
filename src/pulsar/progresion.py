@@ -85,6 +85,7 @@ TAGS = {  # acción -> (etiqueta, sentido)
     "sube": ("▲ Sube", "up"), "repite": ("= Mismo peso", "same"), "aguanta": ("= Hoy no subas", "same"),
     "baja": ("▼ Baja", "down"), "retoma": ("↺ Retoma", "down"), "menos_ayuda": ("▲ Menos ayuda", "up"),
     "mas_ayuda": ("▼ Más ayuda", "down"), "reps": ("▲ Suma repeticiones", "up"), "tiempo": ("▲ +5 s", "up"),
+    "descarga": ("Descarga", "same"),
     "nuevo": ("★ Nuevo", "up"),  # solo en las rutinas que sugiere Pulsar (programa.py)
 }
 
@@ -994,6 +995,25 @@ def _advise(ex: str, routine: str, ctx: Context, *, skipped: bool = False, chang
     )
 
 
+LIGHT = 0.9  # en una semana de descarga: cerca de un 10% menos de peso
+
+
+def lighten(x: Advice) -> Advice:
+    """El mismo ejercicio en una semana de descarga: la mitad de las series, algo menos de peso y lejos del fallo."""
+    if x.skipped or not x.series:
+        return x
+    n = max(math.ceil(len([s for s in x.series if s.kind == "normal"]) / 2), 1)
+    weight = snap(x.weight * LIGHT, x.weight, x.step, "down") if x.kind == "peso" and x.weight else x.weight
+    weight = weight if weight and weight > 0 else x.weight
+    series = tuple(replace(s, weight=weight if x.kind == "peso" else s.weight) for s in x.series if s.kind == "normal")[:n]
+    plan = (_clock_targets([s.seconds or 0 for s in series]) if x.kind == "tiempo" else
+            _plan_text(x.kind, weight, [s.reps or (0, 0) for s in series], (), False) if x.weight or x.kind == "reps" else
+            _reps_text([s.reps or (0, 0) for s in series]))
+    return replace(x, action="descarga", plan=plan, series=series, sets=n, weight=weight, effort="RPE 6 · lejos del fallo", stuck=False,
+                   scale=x.scale * (weight / x.weight if weight and x.weight else 1.0),
+                   why="Semana de descarga: menos series y menos peso para soltar el cansancio. La próxima semana vuelves a lo normal.", notes=())
+
+
 def _exercises_of(order: Sequence[Sequence[str]]) -> list[tuple[str, bool]]:
     """Los ejercicios de la rutina: los de la última vez, en su orden, y los que sueles hacer y esa vez no."""
     last = list(order[-1])
@@ -1007,10 +1027,10 @@ def item(x: Advice) -> dosis.Item:
     return dosis.Item(gym.plain(x.exercise) or x.exercise, x.muscle, x.also, len(x.series), x.free, x.stuck)
 
 
-def _first(advice: Sequence[Advice], weekly: Mapping[str, float]) -> list[Advice]:
+def _first(advice: Sequence[Advice], weekly: Mapping[str, float], goals: Mapping[str, float] | None = None) -> list[Advice]:
     """Adelanta el músculo que va muy bajo en su semana, si iba después de uno que ya llegó a su meta."""
     found = dosis.ahead([x.group for x in advice if not x.skipped], weekly)
-    if not found:
+    if not found or not dosis.goal_of(found[0], goals):  # un músculo que no te interesa no se adelanta
         return list(advice)
     late, done = found
     moved = [x for x in advice if x.group == late and not x.skipped]
@@ -1057,10 +1077,10 @@ def _minutes(done: Sequence[gym.GymWorkout], advice: Sequence[Advice]) -> float:
 
 
 def plans(workouts: Sequence[gym.GymWorkout], today: date, ready: Readiness | None = None, *,
-          only: str | None = None, same: Same | None = None) -> list[RoutinePlan]:
+          only: str | None = None, same: Same | None = None, goals: Mapping[str, float] | None = None) -> list[RoutinePlan]:
     """Tu próxima sesión de cada rutina que hiciste en los últimos 6 meses, de la más reciente a la más antigua.
 
-    ``only``: solo esa rutina."""
+    ``only``: solo esa rutina. ``goals``: la meta semanal de cada músculo según cómo va (avance.py)."""
     ctx = context(workouts, today, ready, same)
     h = ctx.history
     out = []
@@ -1074,7 +1094,8 @@ def plans(workouts: Sequence[gym.GymWorkout], today: date, ready: Readiness | No
                  if (x := _advise(ex, routine, ctx, skipped=skipped))]
         if not found:
             continue
-        change = dosis.changes([item(x) for _, skipped, x in found if not skipped], ctx.weekly, ctx.often, rested=not (ready and ready.level == "baja"))
+        change = dosis.changes([item(x) for _, skipped, x in found if not skipped], ctx.weekly, ctx.often, rested=not (ready and ready.level == "baja"),
+                               goals=goals)
         advice: list[Advice] = []
         raised: set[str] = set()
         for ex, skipped, x in found:
@@ -1082,7 +1103,7 @@ def plans(workouts: Sequence[gym.GymWorkout], today: date, ready: Readiness | No
                 x = _advise(ex, routine, ctx, skipped=skipped, change=n, told=x.group in raised) or x
                 raised.update([x.group] if n > 0 else [])
             advice.append(x)
-        advice = _first(advice, ctx.weekly)
+        advice = _first(advice, ctx.weekly, goals)
         days = sorted({date.fromisoformat(w.date) for w in done if (today - date.fromisoformat(w.date)).days
                        <= ROUTINE_DAYS})
         gaps = [(b - a).days for a, b in zip(days, days[1:])]

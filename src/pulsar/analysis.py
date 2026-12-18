@@ -12,7 +12,7 @@ from datetime import date, datetime, timedelta
 from statistics import median
 from typing import Any
 
-from . import db, efficiency, gym, load, parsers, states
+from . import catalogo, db, efficiency, gym, load, parsers, registro, states
 
 DEFAULT_HR_REST = 60.0
 HEVY_ONLY = "hevy"  # método de la carga: esfuerzo anotado en Hevy
@@ -129,7 +129,8 @@ class Analysis:
     warmup_until: date
     wellness: dict[str, Wellness] = field(default_factory=dict)  # fecha ISO -> registro
     gym: tuple[gym.GymWorkout, ...] = ()  # lo registrado en Hevy (vacío si no usa Hevy)
-    exercise_list: tuple[dict[str, Any], ...] = ()  # la lista de Hevy, para buscar cualquier ejercicio; solo con un plan de Pulsar en uso
+    exercise_list: tuple[dict[str, Any], ...] = ()  # todos los ejercicios: los de Hevy o, sin su llave, los de Pulsar
+    own_workouts: tuple[registro.Mine, ...] = ()  # los que hiciste en Pulsar
     program: dict[str, Any] | None = None  # las rutinas sugeridas y lo que elegiste (programa.py)
     same_gear: dict[str, dict[str, list[str]]] = field(default_factory=dict)  # ejercicio -> tu respuesta (iguales.py)
     week_plan: dict[int, str] = field(default_factory=dict)  # día (0 = lunes) -> la rutina que planificaste
@@ -432,8 +433,9 @@ def analyze(conn: sqlite3.Connection, today: date | None = None, now: datetime |
         gym=tuple(workouts),
         week_plan=_week_plan(conn),
         same_gear=same_answers(conn),
-        program=(program := saved_program(conn)),
-        exercise_list=exercise_rows(conn) if program and program.get("modo") == "pulsar" else (),
+        program=saved_program(conn),
+        exercise_list=exercise_rows(conn),
+        own_workouts=tuple(registro.mine(conn)),
         race_plan=race_plan,
         race_guess=_race_guess(conn),
         offers=_offers(conn),
@@ -501,10 +503,11 @@ def saved_program(conn: sqlite3.Connection) -> dict[str, Any] | None:
 
 
 def exercise_rows(conn: sqlite3.Connection) -> tuple[dict[str, Any], ...]:
-    """Los ejercicios de Hevy, los tuyos incluidos, con su imagen. Llegan con la llave."""
-    return tuple(dict(r) for r in conn.execute(
+    """Todos los ejercicios, los tuyos incluidos: la lista de Hevy, con sus imágenes, si está tu llave; si no, la de Pulsar (catalogo.py)."""
+    found = tuple(dict(r) for r in conn.execute(
         "SELECT t.template_id, t.title, t.kind, t.muscle, t.secondary, t.equipment, t.is_custom, i.url FROM hevy_templates t "
         "LEFT JOIN hevy_images i ON i.template_id = t.template_id ORDER BY t.is_custom, t.title"))
+    return found if any(not r["is_custom"] for r in found) else (*catalogo.rows(), *found)
 
 
 def _week_plan(conn: sqlite3.Connection) -> dict[int, str]:

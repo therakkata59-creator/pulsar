@@ -37,7 +37,7 @@ from garminconnect import (
     GarminConnectTooManyRequestsError,
 )
 
-from . import __version__, analysis, carrera, dashboard, db, entrenador, garmin, gym, hevy, iguales, lock, plan_semanal, programa, rutinas, sugerencias, ui
+from . import __version__, analysis, carrera, dashboard, db, entrenador, garmin, gym, hevy, iguales, lock, plan_semanal, programa, registro, rutinas, sugerencias, ui
 from .formats import fmt_short
 from .profiles import PLACEHOLDER_NAME, Profile, ProfileStore, masked_email, now_iso
 from .sync import run_sync
@@ -55,9 +55,9 @@ APP_RACES_HINT = "las que agregues con el botón <b>Carreras</b>"
 PROFILE_PAGE = re.compile(r"^/p/([a-z0-9-]{1,40})$")
 PROFILE_API = re.compile(
     r"^/api/perfiles/([a-z0-9-]{1,40})/(sync|nombre|eliminar|carreras|carreras/borrar|hevy/llave|hevy/archivo|"
-    r"hevy/desconectar|hevy/rutina|plan-semana|iguales|programa|plan-carrera)$")
+    r"hevy/desconectar|hevy/rutina|plan-semana|iguales|programa|plan-carrera|entreno)$")
 CSP = (
-    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+    "default-src 'self'; media-src 'self' blob: data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
     f"img-src 'self' data: {gym.IMAGE_CSP}; connect-src 'self'; object-src 'none'; base-uri 'none'; "
     "form-action 'self'; frame-ancestors 'none'"
 )
@@ -345,6 +345,7 @@ class App:
             return cached[1]
         conn = db.connect(path)
         try:
+            programa.upgrade(conn)
             result = analysis.analyze(conn)
         finally:
             conn.close()
@@ -492,6 +493,18 @@ class App:
 
         return self._with_db(profile_id, work)
 
+    def workout(self, profile_id: str, data: Any) -> dict[str, Any]:
+        """Un entrenamiento hecho en Pulsar: guardarlo, mandarlo a Hevy o borrarlo."""
+        token_dir = self.store.token_dir(profile_id)
+
+        def work(conn: Any) -> dict[str, Any]:
+            try:
+                return {"status": "ok", "message": registro.act(conn, token_dir, data, transport=self.hevy_transport, sleep=self.hevy_sleep)}
+            except (ValueError, hevy.HevyError) as exc:
+                return {"status": "error", "message": str(exc)}
+
+        return self._with_db(profile_id, work)
+
     def hevy_disconnect(self, profile_id: str, forget: bool) -> dict[str, Any]:
         token_dir = self.store.token_dir(profile_id)
 
@@ -512,7 +525,7 @@ class App:
                 sent = rutinas.send_from(conn, token_dir, key, sugerencias.keys(add), transport=self.hevy_transport, sleep=self.hevy_sleep)
             except hevy.HevyError as exc:
                 return {"status": "error", "message": str(exc)}
-            return {"status": "ok", "message": sent.message}
+            return {"status": "ok", "message": sent}
 
         return self._with_db(profile_id, work)
 
@@ -766,6 +779,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(app.save_same(profile_id, body.get("respuestas")))
         if action == "programa":
             return self._json(app.save_program(profile_id, body.get("programa")))
+        if action == "entreno":
+            return self._json(app.workout(profile_id, body))
         if action == "plan-carrera":
             return self._json(app.race_plan(profile_id, body))
         if action == "plan-semana":

@@ -35,7 +35,7 @@ La app está ordenada en pestañas (abajo en el teléfono, arriba en el PC). Cad
 | Pestaña | Qué tiene |
 |---|---|
 | **Hoy** | Qué te conviene hoy, tus números con su gráfico (Fitness, Fatiga, Frescura, Fuerza, Fase), cómo te fue, tu semana y los gráficos de tu forma física. |
-| **Gimnasio** | Tu próxima sesión, el mapa de tus músculos y tus series, con Hevy. Sin Hevy, tus sesiones de fuerza según el reloj. |
+| **Gimnasio** | Tu próxima sesión, entrenar anotando cada serie, tu progreso y tus ajustes. Con o sin Hevy. |
 | **Recuperación** | VFC, pulso en reposo, sueño, respiración y temperatura de la piel (si tu reloj las mide), el sueño que te falta, qué tan regulares son tus horarios y si algo cambió en tu cuerpo. |
 | **Correr** (o **Cardio**, si casi no corres) | Tu plan para una carrera, tu semana, la intensidad y cómo vas al correr. |
 | **Más** | La comparación con Garmin, cómo se calcula todo, los datos en tablas y el tema claro u oscuro. |
@@ -97,16 +97,19 @@ Otras cosas que conviene conocer:
 - **Gimnasio en tres partes** (con Hevy). «Entrenar» es solo lo de hoy: dónde estás y qué rutina toca. Al tocar una se abre en su propia
   vista, con cada ejercicio en una línea que se despliega. «Progreso» tiene el mapa, tus levantamientos y las series por semana.
   «Ajustes», lo que eliges tú.
-- **¿Quién arma tus rutinas?** (en Gimnasio, Ajustes, con Hevy). Lo decides tú y lo cambias cuando quieras: tu plan queda guardado y, al volver,
-  sigue donde lo dejaste, sin responder nada de nuevo. Solo se pierde si tocas «Borrar mi plan». «Las armo yo» es lo de
-  siempre: tus rutinas, ajustadas por dentro. «Que las sugiera Pulsar» te propone rutinas y ejercicios según tus días, tu tiempo,
-  tu meta, tu nivel, tu equipo y las zonas que quieres cuidar. Parte por los ejercicios que ya haces en ese gimnasio y reparte las
-  series para acercar cada músculo a su meta. Si el tiempo no alcanza, lo dice. Los ejercicios cambian cada 6 semanas, cada semana o
-  nunca, y puedes reemplazar cualquiera. Cada gimnasio tiene su propio set de rutinas, con su equipo y sus pesos, y el orden de la
-  semana es uno solo: arriba eliges dónde estás y ves la que sigue ahí. Un ejercicio se puede vetar en un gimnasio («no está») o en todos
-  («no me gusta»), y no vuelve a aparecer hasta que lo permitas. Al cambiar
-  uno ves la figura de cada opción, o buscas cualquier otro en la lista completa de Hevy, y eliges si el cambio vale solo ahí o también en tus otros gimnasios. Los nuevos van sin peso: lo pones tú la primera vez. Para proponer ejercicios que aún no
-  haces necesita la llave de Hevy, que trae la lista completa. Viene apagado.
+- **¿Quién arma tus rutinas?** (en Gimnasio, Ajustes, con o sin Hevy). Lo decides tú y lo cambias cuando quieras. «Las armo yo»: Pulsar solo
+  ajusta las tuyas. «Que las sugiera Pulsar»: dices tus días, tu tiempo, tu meta, tu nivel, tu equipo y las zonas que quieres cuidar, y propone las
+  rutinas: las mismas en todos tus gimnasios, con los pesos de cada uno. Cambias cualquier ejercicio por el que quieras de la lista completa.
+- **Tú mandas en el orden.** Omite un entrenamiento, elige otro o reordénalos; también los ejercicios dentro de una rutina.
+- **Ejercicios que me recomienda.** La lista completa, con una columna por gimnasio: desmarcas lo que no está o no te gusta.
+- **Qué músculos quiero trabajar.** «Más» va primero y lleva más series; «No» queda sin meta ni recomendaciones. Además, cada lunes las series de
+  cada músculo suben o bajan según cómo va su fuerza (`avance.py`).
+- **Semana de descarga.** La mitad de las series y menos peso: cuando la pides, cada 4, 6 u 8 semanas, o sugerida si bajan varios músculos a la vez.
+- **Entrenar en Pulsar** (no necesita Hevy). Cada serie con su peso, repeticiones, RPE y tipo; descanso con aviso, temporizador, cronómetro, superseries,
+  calentamiento, calculadora de discos y récords. Funciona sin internet y se sube solo al terminar. Con la llave de Hevy puedes mandar allá uno o todos
+  tus entrenamientos, en privado. En el iPhone, una página no puede avisar con la pantalla bloqueada si no está sonando: por eso ese aviso es
+  opcional y pausa tu música mientras descansas.
+- **Tu progreso** (en Gimnasio). La semana, la fuerza de cada músculo en 6 semanas y qué hace Pulsar con eso, y cada ejercicio.
 - **¿Es el mismo en tus gimnasios?** (en Gimnasio, con Hevy). El gimnasio sale del final del nombre de tus rutinas. Para cada
   ejercicio que haces en dos o más, también los de pesas libres, tú dices en cuáles es igual: ahí comparten historial, metas y
   récords. Si aparece un gimnasio nuevo, se vuelve a preguntar.
@@ -355,10 +358,11 @@ Código en `src/pulsar/`:
 | `dosis.py` | Cuántas series lleva hoy cada ejercicio y qué músculo conviene adelantar. |
 | `sugerencias.py` | Los ejercicios opcionales que se le podrían sumar a una rutina. |
 | `iguales.py` | Qué ejercicios son iguales en tus gimnasios. |
+| `programa.py`, `avance.py`, `catalogo.py` | Las rutinas que sugiere Pulsar, la meta de cada músculo según su fuerza y la lista propia de ejercicios. |
+| `registro.py`, `entrenar.py`, `web/entreno.js` | Entrenar en Pulsar: lo que se anota, lo que necesita la página y la pantalla. |
 | `hevy.py`, `rutinas.py` | Conexión con Hevy: leer tus entrenamientos y mandar tu próxima sesión. |
 | `musculos.py` | Qué grupos musculares conviene entrenar hoy, según tus series y tu descanso. |
 | `entreno.py` | Cómo te fue en cada entrenamiento: gimnasio, correr y otro cardio. |
-| `programa.py` | Las rutinas que sugiere Pulsar, si las pides: división, ejercicios, series y rotación. |
 | `plan_semanal.py` | Tu semana de gimnasio: las rutinas que elegiste para cada día y cómo vas. |
 | `charts.py`, `dashboard.py`, `web/graficos.js` | Los gráficos, la página que los ordena y cómo se recorren (día elegido, zoom). |
 | `cli.py`, `config.py`, `formats.py` | Comandos, rutas y formato de números y fechas. |

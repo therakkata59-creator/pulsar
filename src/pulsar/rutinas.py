@@ -27,7 +27,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from . import analysis, gym, hevy, insights, musculos, programa, progresion, senales, sugerencias
+from . import analysis, avance, catalogo, gym, hevy, insights, musculos, programa, progresion, senales, sugerencias
 from .analysis import Analysis
 from .formats import fmt_date, fmt_short
 
@@ -48,14 +48,19 @@ def readiness(a: Analysis) -> progresion.Readiness | None:
                                 a.today.fatigue)
 
 
+def from_hevy(template: str | None) -> bool:
+    """¿Es un ejercicio de Hevy? Los de la lista de Pulsar (catalogo.py) no se pueden mandar."""
+    return bool(template) and not template.startswith(catalogo.OWN)
+
+
 def templates(workouts: Sequence[gym.GymWorkout]) -> dict[str, str]:
     """Ejercicio -> su identificador en Hevy, el de la última vez que lo hiciste."""
     return {gym.plain(s.exercise) or s.exercise: s.template_id
-            for w in sorted(workouts, key=lambda w: w.start) for s in w.sets if s.template_id}
+            for w in sorted(workouts, key=lambda w: w.start) for s in w.sets if from_hevy(s.template_id)}
 
 
 def can_send(workouts: Sequence[gym.GymWorkout]) -> bool:
-    return any(s.template_id for w in workouts for s in w.sets)
+    return any(from_hevy(s.template_id) for w in workouts for s in w.sets)
 
 
 def _set(kind: str, weight: float | None, reps: tuple[int, int] | None = None, seconds: float | None = None,
@@ -226,7 +231,7 @@ def send(api: hevy.HevyApi, a: Analysis, key: str, add: Sequence[str] = ()) -> S
     mensaje para mostrar) si no se puede."""
     ready = readiness(a)
     suggested = next((x for x in programa.suggestions(a, ready) if x.plan.key == key), None)
-    plan = suggested.plan if suggested else next((p for p in progresion.plans(a.gym, a.today.date, ready, same=a.same_gear) if p.key == key), None)
+    plan = suggested.plan if suggested else next((p for p in avance.plans(a, ready) if p.key == key), None)
     if plan is None:
         raise hevy.HevyError(GONE)
     more = sugerencias.chosen(plan, progresion.context(a.gym, a.today.date, ready, a.same_gear), a, musculos.advice(a), add) if add and not suggested else []
@@ -258,13 +263,34 @@ def send(api: hevy.HevyApi, a: Analysis, key: str, add: Sequence[str] = ()) -> S
     return Sent(plan.title, len(exercises), updated, tuple(missing), tuple(x.exercise for x in more if x.exercise not in missing))
 
 
+ALL = "*"  # «*centro»: todas las sugeridas de ese gimnasio
+
+
+def send_all(api: hevy.HevyApi, a: Analysis, place: str) -> str:
+    """Deja en Hevy todas las rutinas de tu plan en ese gimnasio y devuelve qué decir."""
+    keys = [x.plan.key for x in programa.suggestions(a, readiness(a)) if x.place == place]
+    if not keys:
+        raise hevy.HevyError(GONE)
+    done: list[Sent] = []
+    for key in keys:
+        try:
+            done.append(send(api, a, key))
+        except hevy.HevyError as exc:
+            if not done:
+                raise
+            return f"Quedaron {len(done)} de {len(keys)} rutinas en Hevy. La siguiente falló: {exc}"
+    missing = list(dict.fromkeys(m for x in done for m in x.missing))
+    return (f"Quedaron {len(done)} rutinas en Hevy, en la carpeta «{FOLDER}»." + (f" No se pudo incluir: {', '.join(missing)}." if missing else ""))
+
+
 def send_from(conn: Any, token_dir: Path, key: str, add: Sequence[str] = (), *, transport: hevy.Transport = hevy.urllib_transport,
-              sleep: Callable[[float], None] = time.sleep) -> Sent:
-    """Lo mismo, desde la base del perfil y con su llave guardada."""
+              sleep: Callable[[float], None] = time.sleep) -> str:
+    """Lo mismo, desde la base del perfil y con su llave guardada. Devuelve qué decir."""
     secret = hevy.read_key(token_dir)
     if secret is None:
         raise hevy.HevyError(NO_KEY)
     a = analysis.analyze(conn)
     if a is None or not a.gym:
         raise hevy.HevyError(GONE)
-    return send(hevy.HevyApi(secret, transport=transport, sleep=sleep), a, key, add)
+    api = hevy.HevyApi(secret, transport=transport, sleep=sleep)
+    return send_all(api, a, key[len(ALL):]) if key.startswith(ALL) else send(api, a, key, add).message

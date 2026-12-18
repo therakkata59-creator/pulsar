@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from statistics import median
 
-from . import gym, progresion
+from . import avance, gym, progresion
 from .analysis import Analysis
 from .formats import join_words
 
@@ -131,8 +131,9 @@ def advice(a: Analysis) -> Advice | None:
     day = today + timedelta(days=1) if tomorrow else today
     week = gym.group_sets(workouts, day - timedelta(days=6), day)
     usual = gym.weekly_group_sets(workouts, today)
+    no = avance.skipped(a)  # los que dijiste que no te interesan no se te recomiendan
     found = []
-    for key in MAIN:
+    for key in (k for k in MAIN if k not in no):
         sets, (trained, ready) = week.get(key, 0.0), _last(workouts, key)
         if ready is not None and ready > day:
             state = "espera"

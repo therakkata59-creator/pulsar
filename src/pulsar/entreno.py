@@ -24,7 +24,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from statistics import mean, median
 
-from . import gym, insights, musculos, programa, progresion, semana
+from . import avance, gym, insights, musculos, programa, progresion, semana
 from .analysis import ActivityMetrics, Analysis, Split
 from .formats import fmt, fmt_short, join_words
 
@@ -265,7 +265,8 @@ def _gym(a: Analysis, x: ActivityMetrics, w: gym.GymWorkout, *, upcoming: dict[s
     coming = {gym.plain(e.exercise) or e.exercise: e for e in plan.exercises} if plan else {}
     earlier = [y for y in past if y is not w]
     # la meta de una rutina sugerida sale del programa, no del historial de la rutina: de esas no se dice «tocaba»
-    asked = None if programa.is_suggested(a, routine) else next(iter(progresion.plans(earlier, day, _readiness(a, day), only=routine, same=a.same_gear)), None)
+    light = insights.monday(day) in avance.deload_weeks(a.program, day)  # en una descarga tampoco: se hace menos a propósito
+    asked = None if light or programa.is_suggested(a, routine) else next(iter(progresion.plans(earlier, day, _readiness(a, day), only=routine, same=a.same_gear)), None)
     goals = {gym.plain(e.exercise) or e.exercise: e for e in asked.exercises} if asked else {}
     previous = h.workouts[routine][-2] if len(h.workouts[routine]) > 1 else None
 

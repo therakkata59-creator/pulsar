@@ -61,12 +61,18 @@ def totals(items: Sequence[Item]) -> tuple[dict[str, float], dict[str, float]]:
     return dict(groups), dict(muscles)
 
 
-def share(group: str, often: Mapping[str, float]) -> float:
+def goal_of(group: str, goals: Mapping[str, float] | None) -> float:
+    """La meta semanal de un músculo: la que le toca según cómo va (avance.py) o, sin eso, la de siempre. 0: no te interesa."""
+    return goals[group] if goals and group in goals else gym.target(group)
+
+
+def share(group: str, often: Mapping[str, float], goals: Mapping[str, float] | None = None) -> float:
     """Cuántas series de ese músculo conviene hacer en una sesión, según cada cuánto lo entrenas."""
-    return min(gym.target(group) / max(often.get(group, 0.0), 1.0), GOOD)
+    return min(goal_of(group, goals) / max(often.get(group, 0.0), 1.0), GOOD)
 
 
-def changes(items: Sequence[Item], weekly: Mapping[str, float], often: Mapping[str, float], *, rested: bool = True) -> dict[str, int]:
+def changes(items: Sequence[Item], weekly: Mapping[str, float], often: Mapping[str, float], *, rested: bool = True,
+            goals: Mapping[str, float] | None = None) -> dict[str, int]:
     """Ejercicio -> series que se le suman o se le quitan. ``rested``: amaneciste bien para hacer algo más."""
     change: dict[str, int] = defaultdict(int)
     groups, muscles = totals(items)
@@ -84,23 +90,23 @@ def changes(items: Sequence[Item], weekly: Mapping[str, float], often: Mapping[s
 
     if rested:
         short = [g for g in dict.fromkeys(x.group for x in items)
-                 if g in MAIN and weekly.get(g, 0.0) < gym.target(g) - 0.5]
-        for g in sorted(short, key=lambda g: weekly.get(g, 0.0) / gym.target(g)):
+                 if g in MAIN and weekly.get(g, 0.0) < goal_of(g, goals) - 0.5]
+        for g in sorted(short, key=lambda g: weekly.get(g, 0.0) / goal_of(g, goals)):
             for _ in range(PER_MUSCLE):
                 options = [x for x in items if x.group == g and room(x)]
-                if left <= 0 or not options or share(g, often) - groups[g] < 0.5:
+                if left <= 0 or not options or share(g, often, goals) - groups[g] < 0.5:
                     break
                 # primero el que está estancado; luego, el que menos series lleva
                 add(min(options, key=lambda x: (change[x.key], not x.stuck, x.sets)))
         for x in items:
             g = x.group
-            if x.stuck and g in MAIN and g not in short and not change[x.key] and left > 0 and room(x) \
+            if x.stuck and g in MAIN and goal_of(g, goals) > 0 and g not in short and not change[x.key] and left > 0 and room(x) \
                     and weekly.get(g, 0.0) < WEEK_MAX and not any(change[y.key] for y in items if y.group == g):
                 add(x)
 
     for muscle, value in sorted(muscles.items(), key=lambda mv: -mv[1]):
         group = gym.group_of(muscle)
-        if group not in MAIN or weekly.get(group, 0.0) < gym.target(group):
+        if group not in MAIN or weekly.get(group, 0.0) < goal_of(group, goals):
             continue
         options = [(x.sets, i, x) for i, x in enumerate(items) if x.muscle == muscle and x.sets >= 3 and change[x.key] == 0]
         for _, _, x in sorted(options, key=lambda o: (-o[0], -o[1])):

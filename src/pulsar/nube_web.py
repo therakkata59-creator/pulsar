@@ -126,7 +126,7 @@ def site_url(owner: str, repo: str) -> str:
 
 def csp(api: str) -> str:
     return (
-        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: "
+        "default-src 'self'; media-src 'self' blob: data:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: "
         f"{gym.IMAGE_CSP}; "
         f"connect-src 'self' {api}; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
     )

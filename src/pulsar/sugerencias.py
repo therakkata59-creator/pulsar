@@ -15,7 +15,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-from . import dosis, gym, musculos, programa, progresion
+from . import avance, dosis, gym, musculos, programa, progresion
 from .analysis import Analysis
 
 LOWER = frozenset({"cuadriceps", "isquios", "gluteos", "pantorrillas"})
@@ -58,7 +58,7 @@ def ideas(a: Analysis, plan: progresion.RoutinePlan, ctx: progresion.Context, fo
     there = [ex for ex in progresion.known(ctx, plan.key) if ex not in no]
     out: list[Idea] = []
     regions = _regions(plan)
-    for group in sorted(regions - waiting, key=lambda g: (ctx.weekly.get(g, 0.0) / gym.target(g), g)):
+    for group in sorted(regions - waiting - avance.skipped(a), key=lambda g: (ctx.weekly.get(g, 0.0) / gym.target(g), g)):
         weekly, goal = ctx.weekly.get(group, 0.0), gym.target(group)
         room = min(goal - weekly, dosis.share(group, ctx.often) - today.get(group, 0.0))
         if weekly >= SHARE * goal or room < SETS[0]:
