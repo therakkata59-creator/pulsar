@@ -36,7 +36,7 @@ La app está ordenada en pestañas (abajo en el teléfono, arriba en el PC). Cad
 |---|---|
 | **Hoy** | Qué te conviene hoy, tus números con su gráfico (Fitness, Fatiga, Frescura, Fuerza, Fase), cómo te fue, tu semana y los gráficos de tu forma física. |
 | **Gimnasio** | Tu próxima sesión, entrenar anotando cada serie, tu progreso y tus ajustes. Con o sin Hevy. |
-| **Recuperación** | VFC, pulso en reposo, sueño, respiración y temperatura de la piel (si tu reloj las mide), el sueño que te falta, qué tan regulares son tus horarios y si algo cambió en tu cuerpo. |
+| **Recuperación** | VFC, pulso en reposo (con su promedio de 4 semanas), sueño, respiración y temperatura de la piel (si tu reloj las mide), el sueño que te falta, qué tan regulares son tus horarios y si algo cambió en tu cuerpo. |
 | **Correr** (o **Cardio**, si casi no corres) | Tu plan para una carrera, tu semana, la intensidad y cómo vas al correr. |
 | **Más** | La comparación con Garmin, cómo se calcula todo, los datos en tablas y el tema claro u oscuro. |
 
@@ -360,6 +360,7 @@ Código en `src/pulsar/`:
 | `descanso.py` | Qué movió tu Frescura hoy, paso a paso. |
 | `coach.py`, `semana.py` | El resumen de hoy y el de cada semana: qué significan tus números y qué hacer con ellos. |
 | `vistazo.py` | Las curvas de las tarjetas de Hoy. |
+| `reposo.py` | El promedio de 4 semanas de tu pulso en reposo y el de hace 3 meses. |
 | `causas.py` | A qué se puede deber que algo se salga de lo normal. |
 | `insights.py`, `horarios.py`, `senales.py` | Recuperación, sueño que falta, regularidad de tus horarios y el aviso de «algo cambió en tu cuerpo». |
 | `gym.py`, `progresion.py`, `cuerpo.py` | El gimnasio: series, próxima sesión y mapa de los músculos. |

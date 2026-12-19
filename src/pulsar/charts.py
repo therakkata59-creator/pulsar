@@ -20,7 +20,7 @@ from datetime import date, datetime, timedelta
 from statistics import mean
 from typing import Any
 
-from . import analysis, gym, insights, load, senales, states
+from . import analysis, gym, insights, load, reposo, senales, states
 from .analysis import Analysis
 
 FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif'
@@ -442,13 +442,14 @@ def _resting(a: Analysis, xs: list[str]) -> Chart | None:
     band_x, band_y = _band(xs, [s.low if s else None for s in usual], [s.high if s else None for s in usual], 1)
     return Chart(
         "c-rhr", "Pulso en reposo", "Latidos por minuto, cada mañana. La franja es lo normal en ti",
-        "Tu pulso más bajo del día. Con buena forma aeróbica tiende a bajar de a poco. Si un día amanece 5 o más "
+        "Tu pulso más bajo del día. La línea gruesa es el promedio de 4 semanas, que muestra hacia dónde va. Con buena forma aeróbica tiende a bajar de a poco. Si un día amanece 5 o más "
         "latidos sobre lo habitual, suele ser cansancio, poco sueño, calor, alcohol o el comienzo de un resfrío: "
         "ese día conviene ir suave.",
         [{"type": "scatter", "x": band_x, "y": band_y, "name": "Lo normal en ti", "mode": "lines", "fill": "toself",
           "fillcolor": "@atl@0.14", "line": {"width": 0, "color": "@atl@0"}, "connectgaps": False},
-         _line(xs, values, "Pulso en reposo", "@atl")], _layout(170, y={"rangemode": "normal"}),
-        [item("Reposo", "rhr", "@atl", d=0, u=" lpm", trace=1)],
+         _line(xs, values, "Pulso en reposo", "@atl@0.55", width=1.25),
+         _line(xs, clean(reposo.averages(a, xs), 1), "Promedio 4 semanas", "@atl", width=2.5)], _layout(170, y={"rangemode": "normal"}),
+        [item("Reposo", "rhr", "@atl@0.55", d=0, u=" lpm", trace=1), item("4 semanas", "rhrm", "@atl", d=0, u=" lpm", trace=2)],
     )
 
 
@@ -738,6 +739,7 @@ def day_payload(a: Analysis) -> dict[str, Any]:
         "ef": clean((mean(runs_by_day[x]) if x in runs_by_day else None for x in xs), 3),
         "hrv": clean((v.hrv if v else None for v in w), 0), "hrvw": clean((v.hrv_week if v else None for v in w), 0),
         "hrvl": clean((v.hrv_low if v else None for v in w), 0), "hrvh": clean((v.hrv_high if v else None for v in w), 0),
+        "rhrm": clean(reposo.averages(a, xs), 1),
         "rhr": clean((v.resting_hr if v else None for v in w), 0), "sleep": clean((v.sleep_h if v else None for v in w), 2),
         "sleeps": clean((v.sleep_score if v else None for v in w), 0),
         "need": clean((v.sleep_need_h if v else None for v in w), 2),

@@ -50,6 +50,7 @@ from . import (
     plan_semanal,
     programa,
     progresion,
+    reposo,
     rutinas,
     semana,
     senales,
@@ -712,6 +713,9 @@ def _recovery(a: Analysis, cards: dict[str, str]) -> str:
         over = rec.rhr - rec.rhr_usual if rec.rhr is not None and rec.rhr_usual else 0.0
         rhr_high = f"<p class='sub down-bad'>{fmt(over, 0)} lpm sobre lo habitual</p>" if over >= insights.RHR_HIGH else ""
 
+        month, before = reposo.months(a)
+        slow = "" if month is None else (f"<p class='sub'>4 semanas: <b>{fmt(month, 0)}</b>" + (f" · hace 3 meses: {fmt(before, 0)}" if before is not None else "") + "</p>")
+
         def gauge(key: str, when: str = "anoche", more: str = "") -> str:
             """La barra con tu rango, si estuvo dentro y cómo van los últimos 7 días."""
             s = night.get(key)
@@ -732,7 +736,7 @@ def _recovery(a: Analysis, cards: dict[str, str]) -> str:
         when = "" if rec.day == a.today.date else f" Son datos del {fmt_short(rec.day, a.today.date)}."
         tiles = _night_verdict(a, rec, night) + f"<div class='kpis{'' if len(some) == 1 else ' three'}'>" + "".join([
             _tile("VFC", f"{fmt(rec.hrv, 0)} <small>ms</small>", gauge("hrv") + _hrv_week(rec), help_text="variabilidad del pulso"),
-            _tile("Pulso en reposo", f"{fmt(rec.rhr, 0)} <small>lpm</small>", gauge("resting_hr", "hoy", rhr_high), help_text="el más bajo del día"),
+            _tile("Pulso en reposo", f"{fmt(rec.rhr, 0)} <small>lpm</small>", gauge("resting_hr", "hoy", rhr_high) + slow, help_text="el más bajo del día"),
             _sleep_tile(a), *some,
         ]) + "</div>" + (f"<p class='fine rg-key'>El punto es tu última noche y la parte azul, lo normal en ti según tus {senales.BASE_DAYS} noches "
                          f"anteriores. «7 días» es el promedio de la última semana: si se sale de lo tuyo, "
@@ -2178,6 +2182,8 @@ def _studies() -> str:
          "https://pmc.ncbi.nlm.nih.gov/articles/PMC8443549/"),
         ("Leota y cols. (2025). Entrenar de noche: cuánto, a qué hora y cómo se duerme después. Nat Commun 16.",
          "https://pubmed.ncbi.nlm.nih.gov/40234380/"),
+        ("Quer y cols. (2020). El pulso en reposo de 92.457 adultos con reloj durante dos años. PLoS One 15:e0227709.",
+         "https://pmc.ncbi.nlm.nih.gov/articles/PMC7001906/"),
         ("Faust y cols. (2020). Acostarse a otra hora y el pulso en reposo. npj Digit Med 3:39.",
          "https://pmc.ncbi.nlm.nih.gov/articles/PMC7090013/"),
         ("Pietilä y cols. (2018). Alcohol y recuperación en las primeras horas de sueño, en 4.098 personas. JMIR Ment Health 5:e23.",
@@ -2257,6 +2263,8 @@ mala noche si dormiste menos de {insights.SHORT_SLEEP_H:.0f} horas y al menos {f
 mediana de 30 noches), o si el puntaje de Garmin fue menor que {insights.POOR_NIGHT}. Si tu VFC está baja, o hay dos señales a la
 vez, el resumen te sugiere ir suave aunque tu carga diga que puedes exigirte; con una sola, como una mala noche, te avisa. Y si dormiste poco
 pero lo de siempre, no es un aviso: solo se guarda el «día ideal» para cuando dormiste bien.</p>
+<p>El <b>pulso en reposo</b> lo mide Garmin. Pulsar muestra además el promedio de {reposo.MONTH} días y el de hace 3 meses, porque de un día a
+otro varía solo: unos 3 lpm dentro de la semana (Quer, 2020).</p>
 <p><b>Hoy</b> se calcula hora a hora: el cansancio baja de a poco mientras descansas, también de noche, y sube cuando entrenas. A medianoche no salta, al despertar
 ya se nota lo que descansaste y al final del día da lo mismo que las fórmulas de arriba.</p>
 <p>La <b>Frescura</b> no incluye el sueño: sale solo de lo que entrenas. Por eso puede estar alta después de varios días
