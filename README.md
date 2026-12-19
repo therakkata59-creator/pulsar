@@ -107,8 +107,8 @@ Otras cosas que conviene conocer:
 - **Semana de descarga.** La mitad de las series y menos peso: cuando la pides, cada 4, 6 u 8 semanas, o sugerida si bajan varios músculos a la vez.
 - **Entrenar en Pulsar** (no necesita Hevy). Cada serie con su peso, repeticiones, RPE y tipo; descanso con aviso, temporizador, cronómetro, superseries,
   calentamiento, calculadora de discos y récords. Funciona sin internet y se sube solo al terminar. Con la llave de Hevy puedes mandar allá uno o todos
-  tus entrenamientos, en privado. En el iPhone, una página no puede avisar con la pantalla bloqueada si no está sonando: por eso ese aviso es
-  opcional y pausa tu música mientras descansas.
+  tus entrenamientos, en privado. El aviso del descanso suena
+  encima de tu música, sin pausarla, con Pulsar a la vista; en un iPhone bloqueado o en silencio no suena.
 - **Tu progreso** (en Gimnasio). La semana, la fuerza de cada músculo en 6 semanas y qué hace Pulsar con eso, y cada ejercicio.
 - **¿Es el mismo en tus gimnasios?** (en Gimnasio, con Hevy). El gimnasio sale del final del nombre de tus rutinas. Para cada
   ejercicio que haces en dos o más, también los de pesas libres, tú dices en cuáles es igual: ahí comparten historial, metas y
