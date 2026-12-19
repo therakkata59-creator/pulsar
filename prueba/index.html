@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<!-- Escrito por Matías Hernán -->
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex">
+<title>Pulsar: prueba de rapidez</title>
+<style>
+:root{color-scheme:dark}body{margin:0;padding:20px 16px 60px;background:#0b0b0c;color:#f0f0f2;font:16px/1.45 -apple-system,"Segoe UI",sans-serif}main{max-width:560px;margin:auto}
+h1{font-size:24px;margin:0 0 6px}h2{font-size:18px;margin:24px 0 8px}p{color:#a3a7ae;margin:0 0 12px}.c{background:#191919;border:1px solid #2a2a2a;border-radius:18px;padding:14px 16px;margin:12px 0}
+.g{font-size:44px;font-weight:750;letter-spacing:-.03em;color:#f0f0f2}ul{list-style:none;margin:0;padding:0}li{display:flex;gap:10px;justify-content:space-between;padding:9px 0;border-top:1px solid #2a2a2a}li:first-child{border:0}
+li b{display:block;font-weight:600}li small{color:#a3a7ae}button,select{font:inherit;min-height:44px;border:0;border-radius:12px;background:#212123;color:#f0f0f2;padding:0 14px}button.p{background:#1b64be;font-weight:700;width:100%;min-height:50px}
+li button{flex:none;color:#4a9af0;font-weight:600}select{width:100%;margin:0 0 8px}.e{color:#f06a6b}.n{animation:n 1.2s}@keyframes n{from{background:#1b64be55}}
+</style></head><body><main>
+<h1>Prueba de rapidez</h1><p>Todo se calcula en este teléfono. Los ejercicios y los pesos son inventados: no es tu Pulsar.</p>
+<div class="c"><p id="que">Encendiendo el motor…</p><div class="g" id="num">0,0 s</div><ul id="partir"></ul></div>
+<section id="r" hidden><h2>Cambia un ejercicio</h2><p>Toca «Cambiar» en varios y mira cuánto demora.</p><select id="dia" aria-label="Rutina"></select><div class="c"><ul id="ex"></ul></div>
+<h2>Cada cambio</h2><div class="c"><ul id="log"><li><small>Todavía ninguno</small></li></ul></div><button class="p" id="copiar">Copiar resultados</button></section>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), s = ms => (ms / 1000).toFixed(ms < 1000 ? 2 : 1).replace(".", ",") + " s", began = performance.now();
+let view = [], day = 0, busy = false, ready = false;
+const times = [], report = {}, visits = +(localStorage.getItem("prueba-visitas") || 0) + 1;
+localStorage.setItem("prueba-visitas", visits);
+const clock = setInterval(() => { $("num").textContent = s(performance.now() - began); }, 100);
+const w = new Worker("motor.js", {type: "module"});
+const row = (a, b) => { const li = document.createElement("li"), x = document.createElement("span"), y = document.createElement("b"); x.textContent = a; y.textContent = b; li.append(x, y); return li; };
+function paint(changed) {
+  $("ex").replaceChildren(...view[day].ex.map(x => {
+    const li = document.createElement("li"), box = document.createElement("span"), name = document.createElement("b"), plan = document.createElement("small"), b = document.createElement("button");
+    name.textContent = x.n; plan.textContent = x.plan; b.textContent = "Cambiar"; b.disabled = busy || x.op.length < 2;
+    if (x.hueco === changed) li.className = "n";
+    b.onclick = () => {
+      const at = x.op.findIndex(o => o[0] === x.k), next = x.op[(at + 1) % x.op.length][0];
+      busy = true; paint();
+      w.postMessage({accion: "cambiar", inicio: performance.now(), hueco: x.hueco, orden: {editar: {cambios: {centro: {[x.hueco]: next}, norte: {[x.hueco]: next}}}}});
+      w.last = x.hueco;
+    };
+    box.append(name, plan); li.append(box, b); return li;
+  }));
+}
+w.onerror = e => { clearInterval(clock); $("que").textContent = "No partió: " + (e.message || "este navegador no lo permite"); $("que").className = "e"; };
+w.onmessage = ({data}) => {
+  if (data.paso) { $("que").textContent = data.paso; return; }
+  if (data.error) { clearInterval(clock); busy = false; $("que").textContent = data.error; $("que").className = "e"; if (ready) paint(); return; }
+  if (data.listo) {
+    clearInterval(clock); ready = true; view = data.listo;
+    const total = performance.now() - began;
+    Object.assign(report, {visita: visits, partir: total, ...data.tiempos});
+    $("num").textContent = s(total); $("que").textContent = visits === 1 ? "Primera vez en este teléfono: incluye la descarga" : "Ya descargado: así partiría cada día";
+    $("partir").replaceChildren(...Object.entries(data.tiempos).filter(([k]) => k !== "total").map(([k, v]) => row(k, s(v))));
+    $("dia").replaceChildren(...view.map((v, i) => new Option(v.n, i))); $("dia").onchange = e => { day = +e.target.value; paint(); };
+    $("r").hidden = false; paint(); return;
+  }
+  const took = performance.now() - data.inicio; busy = false; view = data.cambio; times.push(took); paint(w.last);
+  if (times.length === 1) $("log").replaceChildren();
+  $("log").prepend(row(`Cambio ${times.length}`, s(took)));
+};
+$("copiar").onclick = async () => {
+  const text = `Pulsar, prueba: visita ${visits}, partir ${s(report.partir)} (motor ${s(report["Encender el motor"])}, Pulsar ${s(report["Cargar Pulsar"])}, historial ${s(report["Leer tu historial"])}, rutinas ${s(report["Calcular tus rutinas"])}); cambios: ${times.map(s).join(", ") || "ninguno"}`;
+  try { await navigator.clipboard.writeText(text); $("copiar").textContent = "Copiado"; } catch (e) { prompt("Copia esto:", text); }
+};
+w.postMessage({accion: "partir"});
+</script></main></body></html>
