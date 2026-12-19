@@ -16,11 +16,13 @@ import json
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from datetime import date
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from . import carrera
 from .carrera import Plan, Session
-from .garmin import GarminApi
+
+if TYPE_CHECKING:  # en el teléfono (movil.py) no existe, ni hace falta
+    from .garmin import GarminApi
 
 SPORT = {"sportTypeId": 1, "sportTypeKey": "running", "displayOrder": 1}
 KINDS = {  # paso -> (número, nombre y orden que le da Garmin)

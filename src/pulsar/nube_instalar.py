@@ -20,6 +20,7 @@ imprime ni se guarda en otro lado.
 from __future__ import annotations
 
 import gzip
+import hashlib
 import json
 import os
 import secrets
@@ -196,11 +197,36 @@ def fetch_site(url: str, encoding: str) -> bytes | None:
         return None
 
 
+ENGINE_FILES = {  # los de Pyodide que usa el teléfono, con su huella: se revisan al bajarlos
+    "pyodide.mjs": "1bb8cc14f9405aaa7cd4e00c12edd0a8539de9cc026618d6ee5a9663f367dc70",
+    "pyodide.asm.mjs": "22514b8be6980e28a02c8b1d6387ce8dfe666fc4edf8d547cff5dce29ff4d972",
+    "pyodide.asm.wasm": "e14d49ceca9b4a0e274ea918f3a898de2d3880b6e5573a6cfe1a2267ecc70329",
+    "python_stdlib.zip": "2bd3394a145bfbbe5bbc9d9d6ab9136abbb986c6fef6c142b3a2962227aa5c28",
+    "pyodide-lock.json": "5dc2fc119108bc148c7457dc86e7675b5c87e1cafd420b9c34c1eaef7b36c010",
+}
+
+
+def engine_files(folder: Path, fetch: Fetch = fetch_site) -> dict[str, bytes]:
+    """Los archivos del intérprete, de esta carpeta o bajados una sola vez. Vacío si no se pudo: la página sale sin él."""
+    folder.mkdir(parents=True, exist_ok=True)
+    found = {}
+    for name, sha in ENGINE_FILES.items():
+        path = folder / name
+        data = path.read_bytes() if path.is_file() else b""
+        if hashlib.sha256(data).hexdigest() != sha:
+            data = fetch(f"https://cdn.jsdelivr.net/pyodide/v{nube_web.ENGINE_VERSION}/full/{name}", "gzip") or b""
+            if hashlib.sha256(data).hexdigest() != sha:
+                return {}
+            path.write_bytes(data)
+        found[name] = data
+    return found
+
+
 def broken_files(site: str, files: Mapping[str, bytes], fetch: Fetch) -> list[str]:
     """Los archivos que la página no está entregando completos, comprimidos o sin comprimir (los que pide el iPhone y
-    los demás navegadores salen de copias distintas, y pueden fallar por separado). Los dibujos de los ejercicios no se revisan: son más
-    de cien y, si uno falla, la app igual abre."""
-    return [name for name in sorted(files, key=lambda n: len(files[n])) if name not in SITE_HIDDEN and not name.startswith("figuras/")
+    los demás navegadores salen de copias distintas, y pueden fallar por separado). Los dibujos de los ejercicios y el
+    motor del gimnasio no se revisan: son muchos o pesados y, si uno falla, la app igual abre."""
+    return [name for name in sorted(files, key=lambda n: len(files[n])) if name not in SITE_HIDDEN and not name.startswith(("figuras/", "motor/"))
             and any(fetch(site.rstrip("/") + "/" + name, encoding) != files[name] for encoding in ("gzip", "identity"))]
 
 
@@ -287,6 +313,7 @@ def install(
     fetch: Fetch = fetch_site,
     root: Path = config.PROJECT_ROOT,
     state_dir: Path | None = None,
+    with_engine: bool = False,
 ) -> dict[str, Any]:
     state_dir = state_dir or nube_dir()
     out("Pulsar en la nube · Escrito por Matías Hernán\n")
@@ -378,8 +405,11 @@ def install(
     if code:  # el código va en su propia rama: la página (main) no cambia de forma
         public.commit_files(nube_web.CODE_BRANCH, public_code_files(root), message=f"Pulsar {__version__}: código",
                             author=author)
+    engine = engine_files(state_dir / "motor" / nube_web.ENGINE_VERSION) if with_engine else {}
+    if with_engine and not engine:
+        out("    Ojo: no se pudo bajar el motor del gimnasio; los cambios se harán en el servidor, como antes")
     page = nube_web.site_files(owner=login, repo=options.private, public_key=cifrado.public_b64(key),
-                               site_repo=options.public, code=code)
+                               site_repo=options.public, code=code, engine=engine)
     changed = not public.has_exactly("main", page)
     if changed:  # publicar dos veces seguidas lo mismo solo le da a GitHub otra ocasión de equivocarse
         public.commit_files("main", page, message=f"Pulsar {__version__}: página", author=author)

@@ -100,14 +100,16 @@ async function asset(event) {
   return await cache.match(event.request.url) || freshAsset(event.request.url);
 }
 
-// Los dibujos de los ejercicios: una vez vistos quedan guardados, para entrenar sin internet.
+// Los dibujos de los ejercicios y el motor del gimnasio: una vez bajados quedan guardados, para usarlos sin internet.
 async function figure(event) {
   const cache = await caches.open(CACHE);
   const kept = await cache.match(event.request.url);
   if (kept) return kept;
   const answer = await fetch(event.request);
-  if (answer.ok) later(event, cache.put(event.request.url, answer.clone()));
-  return answer;
+  if (!answer.ok) return answer;
+  const body = await answer.arrayBuffer(), copy = () => new Response(body, {headers: {"Content-Type": answer.headers.get("Content-Type") || ""}});
+  if (body.byteLength > 200) later(event, cache.put(event.request.url, copy()));  // GitHub a veces entrega archivos vacíos
+  return copy();
 }
 
 async function settings(event) {
@@ -181,6 +183,6 @@ self.addEventListener("fetch", event => {
   if (request.mode === "navigate") {
     if (where === PAGE || where === `${PAGE}index.html`) event.respondWith(page(event).catch(plain));
   } else if (where === CONFIG) event.respondWith(settings(event).catch(plain));
-  else if (where.startsWith(`${PAGE}figuras/`)) event.respondWith(figure(event).catch(plain));
+  else if (where.startsWith(`${PAGE}figuras/`) || where.startsWith(`${PAGE}motor/`)) event.respondWith(figure(event).catch(plain));
   else if (url.searchParams.has("v")) event.respondWith(asset(event).catch(plain));
 });

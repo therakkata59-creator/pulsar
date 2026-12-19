@@ -67,6 +67,11 @@ def b64(data: bytes) -> str:
     return base64.b64encode(data).decode("ascii")
 
 
+def git_sha(data: bytes) -> str:
+    """El nombre que GitHub le da a un archivo, según lo que tiene dentro."""
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
 class GitHub:
     def __init__(
         self,
@@ -210,7 +215,7 @@ class GitHub:
     def has_exactly(self, branch: str, files: Mapping[str, bytes]) -> bool:
         """Si la rama ya tiene justo esos archivos, iguales byte a byte."""
         there = self.files_of(branch)
-        return bool(there) and there == {path: hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest() for path, data in files.items()}
+        return bool(there) and there == {path: git_sha(data) for path, data in files.items()}
 
     def commit_files(
         self,
@@ -230,8 +235,10 @@ class GitHub:
         datos no crece con cada actualización).
         """
         entries = [{"path": path, "mode": "100644", "type": "blob", "sha": sha} for path, sha in sorted((kept or {}).items()) if path not in files]
+        there = self.files_of(branch) if len(files) > 20 else {}  # con muchos archivos, los que ya están iguales no se suben de nuevo
         for path, content in sorted(files.items()):
-            blob = self.call("POST", self._r("/git/blobs"), body={"content": b64(content), "encoding": "base64"})
+            same = there.get(path) == git_sha(content) if there else False
+            blob = {"sha": there[path]} if same else self.call("POST", self._r("/git/blobs"), body={"content": b64(content), "encoding": "base64"})
             entries.append({"path": path, "mode": "100755" if path in executable else "100644",
                             "type": "blob", "sha": blob["sha"]})
         tree = self.call("POST", self._r("/git/trees"), body={"tree": entries})["sha"]

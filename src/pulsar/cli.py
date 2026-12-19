@@ -597,7 +597,7 @@ def cmd_cloud(args: argparse.Namespace) -> int:
     options = Options(private=args.privado, public=args.publico, zone=args.zona, wait=not args.no_esperar,
                       upload=not args.sin_perfiles, share=True if args.compartir_codigo else None)
     try:
-        install(options, store=_store(), gh_cli=GhCli(), out=_out)
+        install(options, store=_store(), gh_cli=GhCli(), out=_out, with_engine=True)
     except SetupError as exc:
         _out(f"\n{exc}")
         return 1

@@ -1192,6 +1192,7 @@ class Suggested:
     last: date | None
 
 
+@gym.once
 def _aliases(workouts: Sequence[gym.GymWorkout]) -> dict[str, str]:
     """Identificador de Hevy -> el nombre con que lo anotas: Hevy puede traducirlo."""
     return {s.template_id: gym.plain(s.exercise) or s.exercise for w in workouts for s in w.sets if s.template_id}

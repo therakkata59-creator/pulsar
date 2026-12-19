@@ -28,10 +28,10 @@ import json
 import re
 import unicodedata
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from functools import lru_cache
+from functools import lru_cache, wraps
 from statistics import median
 from typing import Any
 from urllib.parse import urlsplit
@@ -121,6 +121,23 @@ _RULES = tuple((muscle, re.compile(r"\b(?:" + "|".join(re.escape(k) for k in wor
                for muscle, words in KEYWORDS)
 
 
+def once(work: Callable[[Any], Any]) -> Callable[[Any], Any]:
+    """Recuerda lo último que calculó para los mismos entrenamientos (la misma tupla, que no cambia): una página pregunta lo mismo muchas veces."""
+    kept: list[tuple[Any, Any]] = []
+
+    @wraps(work)
+    def ask(workouts: Any) -> Any:
+        if not isinstance(workouts, tuple):
+            return work(workouts)
+        found = next((result for known, result in kept if known is workouts), None)
+        if found is None:
+            found = work(workouts)
+            kept[:] = [(workouts, found), *kept[:2]]
+        return found
+    return ask
+
+
+@lru_cache(maxsize=16384)
 def plain(text: str) -> str:
     """El texto sin tildes, en minúsculas y con solo letras y números: para comparar nombres."""
     text = "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c)).lower()

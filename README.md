@@ -207,6 +207,12 @@ Llegan entre las 8:00 y las 22:00, junto con las actualizaciones automáticas: G
 salta varias. Se
 activan por perfil y por teléfono, y al tocarlos se abre justo lo que avisan.
 
+**El gimnasio responde al instante, también sin internet.** Cambiar o vetar ejercicios, elegir músculos, ordenar, armar o
+cambiar de plan, y guardar o borrar un entrenamiento se calcula en el propio teléfono, con el mismo código del servidor. GitHub
+guarda la copia después, por detrás: junta varios cambios en una sola vuelta y, si no hay internet, espera. La primera vez el
+teléfono baja unos 12 MB y los deja guardados. Si algo falla, todo sigue como antes: lo calcula el servidor. Necesitan internet
+traer lo nuevo de Garmin y Hevy y mandar cosas a Hevy.
+
 A tener en cuenta:
 
 - GitHub a veces atrasa la actualización automática por horas. Por eso Pulsar pide una al abrirse, si tus datos tienen más
@@ -362,6 +368,7 @@ Código en `src/pulsar/`:
 | `iguales.py` | Qué ejercicios son iguales en tus gimnasios. |
 | `programa.py`, `avance.py`, `catalogo.py` | Las rutinas que sugiere Pulsar, la meta de cada músculo según su fuerza y la lista propia de ejercicios. |
 | `registro.py`, `entrenar.py`, `web/entreno.js` | Entrenar en Pulsar: lo que se anota, lo que necesita la página y la pantalla. |
+| `movil.py`, `web/nube/motor.js` | El gimnasio calculado en el teléfono, con [Pyodide](https://pyodide.org) (licencia MPL 2.0). |
 | `hevy.py`, `rutinas.py` | Conexión con Hevy: leer tus entrenamientos y mandar tu próxima sesión. |
 | `musculos.py` | Qué grupos musculares conviene entrenar hoy, según tus series y tu descanso. |
 | `entreno.py` | Cómo te fue en cada entrenamiento: gimnasio, correr y otro cardio. |

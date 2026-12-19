@@ -46,7 +46,7 @@ from garminconnect import (
 )
 from plotly.utils import PlotlyJSONEncoder
 
-from . import analysis, avisos, carrera, cifrado, dashboard, db, entrenador, garmin, hevy, iguales, plan_semanal, programa, registro, rutinas, sugerencias
+from . import analysis, avisos, carrera, cifrado, dashboard, db, entrenador, garmin, hevy, iguales, movil, plan_semanal, programa, registro, rutinas, sugerencias
 from .app import APP_RACES_HINT, PHASES, import_message
 from .github import GitHub, GitHubError
 from .profiles import PLACEHOLDER_NAME, Profile, ProfileStore, masked_email, now_iso
@@ -63,10 +63,10 @@ STORE_ASSET = "pulsar.bin"
 STORE_ASSET_NEW = "pulsar-nuevo.bin"
 IMPORT_PREFIX = "importar-"
 ACTIONS = ("actualizar", "agregar", "carrera", "quitar-carrera", "renombrar", "quitar", "importar", "hevy",
-           "hevy-archivo", "hevy-rutina", "plan-semana", "iguales", "programa", "avisos", "plan-carrera", "entreno")
+           "hevy-archivo", "hevy-rutina", "plan-semana", "iguales", "programa", "avisos", "plan-carrera", "entreno", "lote")
 PROFILE_ACTIONS = ("carrera", "quitar-carrera", "renombrar", "quitar", "hevy", "hevy-archivo", "hevy-rutina",
-                   "plan-semana", "iguales", "programa", "avisos", "plan-carrera", "entreno")
-QUICK = frozenset({"programa", "entreno", "iguales", "plan-semana", "plan-carrera"})  # cambian un solo perfil
+                   "plan-semana", "iguales", "programa", "avisos", "plan-carrera", "entreno", "lote")
+QUICK = frozenset({"lote", "programa", "entreno", "iguales", "plan-semana", "plan-carrera"})  # cambian un solo perfil
 AUTHOR_NAME = "Matías Hernán"
 CODE_WAIT_S = 10 * 60
 CODE_TRIES = 3
@@ -855,6 +855,43 @@ def program_action(cloud: Cloud, request: Request) -> Outcome:
     return Outcome("listo", message, profile.id)
 
 
+MAX_STEPS = 100
+
+
+def batch_action(cloud: Cloud, mailbox: Mailbox, request: Request) -> Outcome:
+    """Varios cambios que el teléfono ya aplicó (movil.py), en orden y de una sola vez. Uno que no se puede no detiene a los demás."""
+    store = cloud.store
+    profile = store.get(request.profile)
+    if profile is None or not store.db_path(request.profile).exists():
+        return Outcome("error", "Ese perfil ya no existe.")
+    try:
+        data = _payload(cloud, request)
+    except cifrado.DecryptError:
+        return Outcome("error", "No se pudieron leer los datos. Cierra y vuelve a abrir Pulsar.", profile.id)
+    steps = data.get("pasos")
+    if not isinstance(steps, list) or not 0 < len(steps) <= MAX_STEPS:
+        return Outcome("error", "No se entendieron los cambios.", profile.id)
+    conn = db.connect(store.db_path(profile.id))
+    said, problems = [], []
+    try:
+        for step in steps:
+            action, inside = (step.get("accion"), step.get("datos")) if isinstance(step, Mapping) else (None, None)
+            try:
+                if action not in movil.ACTIONS or not isinstance(inside, Mapping):
+                    raise ValueError("No se entendió uno de los cambios.")
+                said.append(registro.act(conn, store.token_dir(profile.id), inside, transport=cloud.hevy_transport, sleep=cloud.sleep)
+                            if action == "entreno" else movil.act(conn, action, inside))
+            except (ValueError, hevy.HevyError) as exc:
+                problems.append(str(exc))
+    finally:
+        conn.close()
+    cloud.say(f"Cambios: {len(said)} de {len(steps)}")
+    text = said[-1] if len(said) == 1 else f"Listo: {len(said)} cambios guardados." if said else ""
+    if problems:
+        text = f"Se guardaron {len(said)} de {len(steps)} cambios."
+    return Outcome("listo", " ".join([*([text] if text else []), *dict.fromkeys(problems)]), profile.id)
+
+
 def workout_action(cloud: Cloud, mailbox: Mailbox, request: Request) -> Outcome:
     """Un entrenamiento hecho en Pulsar: guardarlo, mandarlo a Hevy o borrarlo."""
     store = cloud.store
@@ -1051,6 +1088,20 @@ def last_published(cloud: Cloud) -> tuple[dict[str, Any], dict[str, str]] | None
     return None
 
 
+def phone_pack(store: ProfileStore, profile: Profile, result: analysis.Analysis | None) -> bytes | None:
+    """Lo que el teléfono necesita para calcular el gimnasio (movil.py). Sin eso la página funciona igual, con el servidor."""
+    if result is None:
+        return None
+    conn = db.connect(store.db_path(profile.id))
+    try:
+        return movil.guardar(conn, result)
+    except Exception:
+        log.exception("No se pudo preparar el gimnasio para el teléfono")
+        return None
+    finally:
+        conn.close()
+
+
 def draw(cloud: Cloud, results: Mapping[str, analysis.Analysis | None], book: avisos.Book,
          last: tuple[dict[str, Any], dict[str, str]] | None = None) -> tuple[dict[str, bytes], dict[str, str]]:
     """(los archivos de la rama de datos, los que siguen igual). Con ``last`` solo se dibujan los perfiles que están en ``results``."""
@@ -1068,13 +1119,15 @@ def draw(cloud: Cloud, results: Mapping[str, analysis.Analysis | None], book: av
     for profile in store.list():
         path = f"perfiles/{profile.id}.json.gz"
         if last and profile.id not in results and path in last[1] and profile.id in before:
-            kept[path] = last[1][path]
+            kept.update({k: last[1][k] for k in (path, f"perfiles/{profile.id}.motor") if k in last[1]})
             index["perfiles"].append(before[profile.id])
             continue
         view = render_view(store, profile, results.get(profile.id))
         if view is not None:
             raw = json.dumps(view, cls=PlotlyJSONEncoder, ensure_ascii=False, separators=(",", ":"))
             files[path] = gzip.compress(raw.encode("utf-8"), 6, mtime=0)
+        if packed := phone_pack(store, profile, results.get(profile.id)):
+            files[f"perfiles/{profile.id}.motor"] = packed
         status = profile.last_status or ""
         session = store.has_session(profile.id)
         message = STATUS_MESSAGES.get(status, "") or ("" if session else NO_SESSION_MESSAGE)
@@ -1156,6 +1209,8 @@ def run(cloud: Cloud, request: Request) -> int:
             outcome = same_action(cloud, request)
         elif request.action == "programa":
             outcome = program_action(cloud, request)
+        elif request.action == "lote":
+            outcome = batch_action(cloud, mailbox, request)
         elif request.action == "entreno":
             outcome = workout_action(cloud, mailbox, request)
         elif request.action == "plan-carrera":

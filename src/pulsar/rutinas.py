@@ -53,6 +53,7 @@ def from_hevy(template: str | None) -> bool:
     return bool(template) and not template.startswith(catalogo.OWN)
 
 
+@gym.once
 def templates(workouts: Sequence[gym.GymWorkout]) -> dict[str, str]:
     """Ejercicio -> su identificador en Hevy, el de la última vez que lo hiciste."""
     return {gym.plain(s.exercise) or s.exercise: s.template_id

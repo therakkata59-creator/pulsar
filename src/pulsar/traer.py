@@ -22,13 +22,15 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from statistics import median
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from . import carrera, db, gym, insights, reloj
 from .analysis import OFFERS_KEY, Analysis
 from .carrera import Goal, Plan, Session
 from .formats import fmt, fmt_short
-from .garmin import GarminApi
+
+if TYPE_CHECKING:  # en el teléfono (movil.py) no existe, ni hace falta
+    from .garmin import GarminApi
 
 BACK_MONTHS, AHEAD_MONTHS, EMPTY_MONTHS = 2, 12, 3
 EVERY_H = 20

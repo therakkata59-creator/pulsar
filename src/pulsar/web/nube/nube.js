@@ -699,10 +699,13 @@
       return;
     }
     if (currentId !== id || !fresh || await outdated(fresh)) return;
+    if (viewData?.id === id && Motor.can() && window.PulsarEntreno?.waiting(id)) return Motor.wake();  // falta subir algo tuyo: lo que ves va más adelante que esto
     cachePut(`vista-${id}`, fresh);
-    if (shownVersion[id] === fresh.generado) return;
+    if (shownVersion[id] === fresh.generado) return Motor.wake();
+    if (Motor.on()) { Motor.id = ""; setTimeout(() => Motor.open(id), 50); }  // el motor sigue desde los datos nuevos
     if (sameView(fresh)) { shownVersion[id] = fresh.generado; viewData = fresh; }  // nada cambió: no se redibuja
     else showView(fresh);
+    Motor.wake();
   }
 
   // Los datos se dibujaron con otra hoja de estilos: si hay una versión nueva de la página, primero se trae (si no, los
@@ -828,6 +831,7 @@
   }
 
   // -------------------------------------------------- avisos y progreso
+  const endBanner = () => { const element = $("#banner"); if (element) element.hidden = true; };
   function banner({state = "running", label = "", detail = "", percent = null} = {}) {
     const element = $("#banner");
     if (!element) return;
@@ -910,6 +914,7 @@
       task = null;
       setBusy(false);
       if (e.status === 401) { tokenProblem(); return null; }
+      if (callado && !e.prepared && (!e.status || e.status >= 500)) { endBanner(); return null; }  // sin internet: se intenta de nuevo solo
       const message = e.prepared ? e.message : e.status === 403 || e.status === 404
         ? "La llave no tiene permiso para pedir actualizaciones (falta «Actions: Read and write»)."
         : e.message;
@@ -1710,18 +1715,18 @@
   }
 
   // ------------------------------------------------- tu semana de gimnasio
-  const editingPlan = () => Boolean($("[data-wp-form]:not([hidden]), .eq-save:not([hidden]), [data-pg-form] [data-pg-save]:not([hidden]), [data-pg-bar]:not([hidden])"));  // hay algo sin guardar
+  const editingPlan = () => Boolean($("[data-wp-form]:not([hidden]), .eq-save:not([hidden]), [data-pg-form]:not([data-sent]) [data-pg-save]:not([hidden]), [data-pg-bar]:not([hidden])"));  // hay algo sin guardar
 
   // «¿Es el mismo en tus gimnasios?»: guarda tus respuestas
   // En segundo plano: queda en la fila de entreno.js y puedes seguir usando la app. False si esta página no la trae.
-  function saveLater(accion, datos, label, unico) {
+  function saveLater(accion, datos, label) {
     if (!window.PulsarEntreno?.later) return false;
-    window.PulsarEntreno.later({accion, datos: JSON.parse(JSON.stringify(datos)), label, unico});
+    window.PulsarEntreno.later({accion, datos: JSON.parse(JSON.stringify(datos)), label});
     return true;
   }
 
   async function saveSame(form) {
-    if (saveLater("iguales", {respuestas: JSON.parse(form.dataset.eqAnswers || "{}")}, "Guardando tus respuestas…", "iguales")) {
+    if (saveLater("iguales", {respuestas: JSON.parse(form.dataset.eqAnswers || "{}")}, "Guardando tus respuestas…")) {
       form.querySelector(".eq-save").hidden = true;
       return;
     }
@@ -1738,9 +1743,23 @@
 
   // «¿Quién arma tus rutinas?» y los ejercicios que cambias en una sugerida
   async function saveProgram(form) {
-    if (form.matches("[data-pg-edits]") && saveLater("programa", {programa: window.PulsarPrograma.answer(form)}, "Guardando tus cambios…", "cambios")) {
+    if (form.matches("[data-pg-edits]") && saveLater("programa", {programa: window.PulsarPrograma.answer(form)}, "Guardando tus cambios…")) {
       form.hidden = true;
       return;
+    }
+    if (form.matches("[data-pg-form]") && Motor.on()) {  // un plan nuevo, o volver al tuyo: lo arma este teléfono
+      const error = $(".wp-error", form), submit = $("[data-pg-save]", form), datos = JSON.parse(JSON.stringify({programa: window.PulsarPrograma.answer(form)}));
+      showError(error, "");
+      busy(submit, true, "Armando…");
+      form.dataset.sent = "1";
+      const done = await Motor.run("programa", datos);
+      busy(submit, false);
+      delete form.dataset.sent;
+      if (done) {
+        if (!done.ok) return showError(error, done.mensaje);
+        window.PulsarEntreno.later({accion: "programa", datos, label: "Guardando tu plan…", hecho: true});
+        return;
+      }
     }
     const error = $(".wp-error", form), submit = $("[data-pg-save]", form);
     showError(error, "");
@@ -1756,6 +1775,10 @@
   async function saveWeekPlan(form) {
     const error = $(".wp-error", form), submit = $("button[type=submit]", form);
     const dias = Object.fromEntries($$("[data-wp-day]", form).map(s => [s.dataset.wpDay, s.value]));
+    if (saveLater("plan-semana", {dias}, "Guardando tu semana…")) {
+      form.hidden = true;
+      return;
+    }
     showError(error, "");
     busy(submit, true, "Guardando, tarda un minuto…");
     const result = await runTask("plan-semana", {perfil: currentId, datos: {dias}, label: "Guardando tu semana…"});
@@ -1765,9 +1788,108 @@
     else showError(error, result.mensaje || "No se pudo guardar.");
   }
 
+  // ------------------------------------------------- el gimnasio, calculado en este teléfono (motor.js)
+  // Se enciende por detrás la primera vez que miras Gimnasio. Si algo falla, todo sigue como antes: lo hace el servidor.
+  const Motor = {
+    worker: null, waits: new Map(), n: 0, id: "", broken: false, opening: null, warm: false, html: "", timer: 0,
+    links: () => ({motor: config.motor, codigo: $("link[data-motor=zip]", document)?.getAttribute("href"), js: $("link[data-motor=js]", document)?.getAttribute("href")}),
+    can() { return Boolean(!this.broken && config.motor && window.Worker); },
+    on() { return Boolean(this.id && this.id === currentId && !this.broken); },
+    fail(why) {
+      console.warn("Pulsar: el gimnasio lo calcula el servidor.", why);
+      this.broken = true;
+      this.worker?.terminate();
+      this.worker = null;
+      this.waits.forEach(done => done({roto: why}));
+      this.waits.clear();
+    },
+    ask(message, transfer = []) {
+      const {js, ...links} = this.links();
+      if (!this.worker) {
+        this.worker = new Worker(js, {type: "module"});
+        this.worker.onmessage = ({data}) => { this.waits.get(data.id)?.(data); this.waits.delete(data.id); };
+        this.worker.onerror = e => this.fail(e.message || "no partió");
+      }
+      const id = ++this.n;
+      return new Promise(done => { this.waits.set(id, done); this.worker.postMessage({id, ...links, ...message}, transfer); });
+    },
+    // Abre los datos de un perfil y les aplica lo que ya cambiaste y todavía no sube.
+    async open(id) {
+      const links = this.links();
+      if (this.broken || this.opening === id || !id || !links.motor || !links.js || !links.codigo || !window.Worker || !window.PulsarEntreno?.pasos) return;
+      this.opening = id;
+      try {
+        const bytes = await this.pack(id);
+        if (!bytes || currentId !== id || this.broken) return;
+        this.id = id;  // desde aquí, lo que cambies va a la fila de este motor
+        const answer = await this.ask({accion: "abrir", paquete: bytes, pasos: window.PulsarEntreno.pasos(id)}, [bytes]);
+        if (answer.roto) {
+          if (/\bversion\b/.test(answer.roto)) { this.id = ""; return; }  // la página y tus datos son de versiones distintas: se arregla en la próxima vuelta
+          return this.fail(answer.roto);
+        }
+        this.warm = true;
+        if (answer.html) this.show(id, answer.html);
+      } catch (e) {
+        this.id = "";
+      } finally {
+        this.opening = null;
+        if (this.id !== id) console.info("Pulsar: gimnasio en el servidor por ahora");
+      }
+    },
+    async pack(id) {
+      const key = `./__pulsar/motor-${id}`;
+      try {
+        const answer = await readFile(`perfiles/${encodeURIComponent(id)}.motor`, "datos");
+        if (!answer) return null;
+        const bytes = await answer.arrayBuffer();
+        try { await (await caches.open(CACHE)).put(key, new Response(bytes.slice(0))); } catch (e) { /* solo para usarlo sin internet */ }
+        return bytes;
+      } catch (e) {
+        if (e.status === 401) throw e;
+        return (await (await caches.open(CACHE)).match(key))?.arrayBuffer() || null;
+      }
+    },
+    async run(accion, datos) {  // null: no se pudo calcular aquí
+      const id = currentId, answer = await this.ask({accion: "aplicar", paso: {accion, datos}});
+      if (answer.roto) { this.fail(answer.roto); return null; }
+      if (answer.ok) this.show(id, answer.html);
+      return answer;
+    },
+    async apply(job) {
+      const answer = await this.run(job.accion, job.datos);
+      if (!answer) return refreshWhenFree();
+      if (answer.ok) { if (!job.callado && job.accion !== "entreno") window.PulsarEntreno.say(answer.mensaje, 4000); return; }
+      window.PulsarEntreno.drop(job.id);
+      window.PulsarEntreno.say(answer.mensaje, 7000);
+      if (viewData?.id === currentId) showView(viewData);  // la pantalla vuelve a lo que vale
+    },
+    // Cambia solo la pestaña Gimnasio, sin mover lo que miras. Si estás a medias de algo, espera.
+    show(id, html) { this.html = html; this.paint(id); },
+    paint(id) {
+      clearTimeout(this.timer);
+      if (!this.html || viewData?.id !== id || currentId !== id) return;
+      if (editingPlan() || document.querySelector("dialog[open]") || window.PulsarEntreno?.busy()) { this.timer = setTimeout(() => this.paint(id), 400); return; }
+      const [a, b] = ["<!--gimnasio-->", "<!--/gimnasio-->"], from = viewData.body.indexOf(a), to = viewData.body.indexOf(b);
+      if (from < 0 || to < 0) return;
+      const body = viewData.body.slice(0, from + a.length) + this.html + viewData.body.slice(to);
+      this.html = "";
+      const page = document.scrollingElement || document.documentElement, at = page.scrollTop;
+      const open = $$("#contenido details[open]").map(d => d.querySelector("summary")?.textContent.slice(0, 60)), slot = $("#contenido .plan:not([hidden]) .ex-d[open]")?.closest("[data-slot]")?.dataset.slot;
+      showView({...viewData, body});
+      $$("#contenido .gy-fold").forEach(d => { if (open.includes(d.querySelector("summary")?.textContent.slice(0, 60))) d.open = true; });
+      if (slot) { const d = $(`#contenido .plan:not([hidden]) [data-slot="${slot}"] .ex-d`); if (d) d.open = true; }
+      page.scrollTop = at;
+      cachePut(`vista-${id}`, viewData);
+    },
+    wake() { if (currentId && this.id !== currentId && document.documentElement.dataset.tab === "gimnasio") this.open(currentId); },
+  };
+  window.PulsarMotor = {on: () => Motor.on(), warm: () => Motor.on() && Motor.warm, apply: job => Motor.apply(job)};
+  new MutationObserver(() => Motor.wake()).observe(document.documentElement, {attributes: true, attributeFilter: ["data-tab"]});
+
   // ------------------------------------------------- entrenar en Pulsar (entreno.js)
   // Lo que se guarda solo: el entrenamiento que terminaste, el orden de la semana, los ejercicios que marcas. Null: ahora no se puede.
   window.PulsarPerfil = () => currentId || "";
+  window.PulsarLote = true;
   window.PulsarHevy = () => Boolean(profileById(currentId)?.hevy?.conectado);
   window.PulsarTarea = async (accion, datos, label, perfil) => {
     if (task || !token || !home) return null;

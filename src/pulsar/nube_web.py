@@ -9,7 +9,10 @@ escribe solo ahí, con una llave de GitHub que queda guardada en su dispositivo.
 from __future__ import annotations
 
 import hashlib
+import io
 import json
+import zipfile
+from collections.abc import Mapping
 from html import escape
 from pathlib import Path
 
@@ -81,6 +84,8 @@ INDEX = """<!DOCTYPE html>
 <body>
 <div class="viz-root app" id="app"><div class="boot"><div class="spinner" aria-hidden="true"></div><p class="tarda">Pulsar está tardando en abrir.<br><a href="index.html">Volver a intentar</a></p></div></div>
 <noscript>Pulsar necesita JavaScript.</noscript>
+<link rel="prefetch" href="{motor_js}" data-motor="js">
+<link rel="prefetch" href="{motor_zip}" data-motor="zip">
 <script src="{plotly}" defer></script>
 <script src="{graficos}" defer></script>
 <script src="{sello}" defer></script>
@@ -120,20 +125,35 @@ Escrito por Matías Hernán
 """
 
 
+ENGINE_VERSION = "314.0.8"  # de Pyodide (https://pyodide.org, licencia MPL 2.0)
+
+
+def phone_code() -> bytes:
+    """El código de Pulsar que corre en el teléfono, comprimido. Siempre igual si no cambió nada: así no se baja de nuevo."""
+    buffer = io.BytesIO()
+    here = Path(__file__).parent
+    files = [*sorted(here.glob("*.py")), *(WEB / name for name in ("pulsar.css", "graficos.js", "carrera.js", "entreno.js"))]
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as z:
+        for path in files:
+            z.writestr(zipfile.ZipInfo(f"pulsar/{path.relative_to(here).as_posix()}"), path.read_bytes(), zipfile.ZIP_DEFLATED)
+    return buffer.getvalue()
+
+
 def site_url(owner: str, repo: str) -> str:
     return f"https://{owner.lower()}.github.io/{repo}/"
 
 
 def csp(api: str) -> str:
+    # «wasm-unsafe-eval» solo deja correr el motor del gimnasio (motor.js): el código de otros sitios sigue prohibido
     return (
-        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: "
+        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: "
         f"{gym.IMAGE_CSP}; "
         f"connect-src 'self' {api}; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
     )
 
 
 def site_files(*, owner: str, repo: str, public_key: str, site_repo: str = "pulsar", api: str = API,
-               code: str | None = None) -> dict[str, bytes]:
+               code: str | None = None, engine: Mapping[str, bytes] | None = None) -> dict[str, bytes]:
     """Todos los archivos de la página, listos para subir a la rama main del repositorio público.
 
     ``owner``/``repo``/``public_key`` son los de quien la publica: sus dispositivos ya conectados los
@@ -149,6 +169,8 @@ def site_files(*, owner: str, repo: str, public_key: str, site_repo: str = "puls
         "sello.js": (NUBE / "sello.js").read_bytes(),
         "nube.js": (NUBE / "nube.js").read_bytes(),
         "plotly.min.js": get_plotlyjs().encode("utf-8"),
+        "motor.js": (NUBE / "motor.js").read_bytes(),
+        "motor.zip": phone_code(),
     }
 
     def versioned(name: str) -> str:  # cada cambio cambia el nombre, así el iPhone no usa una copia vieja
@@ -162,11 +184,14 @@ def site_files(*, owner: str, repo: str, public_key: str, site_repo: str = "puls
         build=build, csp=escape(csp(api.rstrip("/")), quote=True), tema=versioned("tema.js"),
         dashboard_css=versioned("dashboard.css"), app_css=versioned("app.css"), nube_css=versioned("nube.css"),
         plotly=versioned("plotly.min.js"), graficos=versioned("graficos.js"), sello=versioned("sello.js"),
-        nube=versioned("nube.js"),
+        nube=versioned("nube.js"), motor_js=versioned("motor.js"), motor_zip=versioned("motor.zip"),
     )
     config: dict[str, object] = {"owner": owner, "repo": repo, "clave": public_key, "api": api.rstrip("/"),
                                  "version": __version__, "privado": PRIVATE_REPO, "build": build}
+    if engine:  # el intérprete que corre el gimnasio en el teléfono (motor.js)
+        config["motor"] = f"motor/{ENGINE_VERSION}/"
     files = dict(assets)
+    files.update({f"motor/{ENGINE_VERSION}/{name}": data for name, data in (engine or {}).items()})
     if code:
         config["codigo"] = {"repo": code, "rama": CODE_BRANCH}
         files["flujo.yml"] = app_workflow(code)

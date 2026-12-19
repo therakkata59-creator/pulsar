@@ -1,0 +1,103 @@
+# Escrito por Matías Hernán
+"""El gimnasio de Pulsar, calculado en el teléfono.
+
+La página trae este mismo código y lo corre dentro del navegador (web/nube/motor.js). Así, cambiar un ejercicio, un veto, un músculo o el
+orden, y guardar un entrenamiento, se ve al momento y sin internet. El servidor aplica después los mismos cambios, con las mismas reglas, y
+queda como copia: lo que manda al final es siempre lo del servidor.
+
+``guardar`` corre en el servidor y arma lo que el teléfono necesita: lo ya analizado y las tablas del gimnasio. Nunca lleva tu llave de Hevy ni
+tu sesión de Garmin. ``abrir`` y ``aplicar`` corren en el teléfono. Si el código de uno y otro no es el mismo, no se abre: la página sigue
+funcionando como antes, con el servidor.
+"""
+
+from __future__ import annotations
+
+import gzip
+import hashlib
+import pickle
+import sqlite3
+from collections.abc import Mapping
+from dataclasses import replace
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+from . import analysis, dashboard, db, gym, iguales, plan_semanal, programa, registro
+from .analysis import Analysis
+
+TABLES = ("hevy_workouts", "hevy_sets", "hevy_templates", "hevy_images", "pulsar_workouts")
+META = (analysis.PROGRAM_KEY, analysis.SAME_KEY, analysis.PLAN_KEY)
+ACTIONS = ("programa", "iguales", "plan-semana", "entreno")  # lo que se puede hacer sin servidor
+START, END = "<!--gimnasio-->", "<!--/gimnasio-->"  # dónde va esa pestaña en la página (dashboard.render_parts)
+
+
+@lru_cache(maxsize=1)
+def version() -> str:
+    """La huella de este código: el teléfono y el servidor tienen que ser iguales para entenderse."""
+    parts = [f"{p.name}\n".encode() + p.read_bytes() for p in sorted(Path(__file__).parent.glob("*.py"))]
+    return hashlib.sha256(b"\0".join(parts)).hexdigest()[:16]
+
+
+def act(conn: sqlite3.Connection, action: str, data: Mapping[str, Any]) -> str:
+    """Aplica un cambio y devuelve qué decir. ValueError, con un mensaje para mostrar, si no se puede. Lo mismo aquí y en el servidor."""
+    if action == "programa":
+        return programa.save(conn, data.get("programa"))
+    if action == "iguales":
+        return iguales.message(iguales.save(conn, data.get("respuestas")))
+    if action == "plan-semana":
+        return plan_semanal.message(plan_semanal.save(conn, data.get("dias")))
+    if action == "entreno" and "guardar" in data:
+        return registro.save(conn, data["guardar"]).message
+    if action == "entreno" and "borrar" in data:
+        return registro.delete(conn, str(data["borrar"]))
+    raise ValueError("Eso necesita internet.")
+
+
+def guardar(conn: sqlite3.Connection, a: Analysis) -> bytes:
+    """Lo que el teléfono necesita para calcular el gimnasio de este perfil."""
+    small = sqlite3.connect(":memory:")
+    small.executescript(db.SCHEMA)
+    for table in TABLES:
+        rows = conn.execute(f"SELECT * FROM {table}").fetchall()
+        if rows:
+            names = rows[0].keys()
+            small.executemany(f"INSERT INTO {table} ({', '.join(names)}) VALUES ({', '.join('?' * len(names))})", [tuple(r) for r in rows])
+    small.executemany("INSERT INTO meta (key, value) VALUES (?, ?)", [(k, v) for k in META if (v := db.get_meta(conn, k))])
+    small.commit()
+    light = replace(a, tracks={}, offers=[], race_plan=None, activities=[replace(x, splits=()) for x in a.activities])
+    cards = {"c-sets": next((dashboard._chart_card(c) for c in dashboard.charts.charts(a) if c.id == "c-sets"), "")}
+    packed = pickle.dumps({"base": small.serialize(), "analisis": light, "tarjetas": cards}, protocol=5)
+    small.close()
+    return version().encode() + b"\n" + gzip.compress(packed, 6, mtime=0)
+
+
+class Movil:
+    """El gimnasio abierto en el teléfono."""
+
+    def __init__(self, packed: bytes, path: Path) -> None:
+        stamp, _, rest = packed.partition(b"\n")
+        if stamp.decode() != version():
+            raise RuntimeError("version")
+        saved = pickle.loads(gzip.decompress(rest))  # viene de tu propio repositorio privado
+        for old in (path, *(path.with_name(path.name + x) for x in ("-journal", "-wal", "-shm"))):
+            old.unlink(missing_ok=True)
+        path.write_bytes(saved["base"])
+        self.conn = db.connect(path)
+        self.a: Analysis = saved["analisis"]
+        self.cards: dict[str, str] = saved["tarjetas"]
+
+    def apply(self, action: str, data: Mapping[str, Any]) -> str:
+        said = act(self.conn, action, data)
+        changes: dict[str, Any] = {"program": analysis.saved_program(self.conn)}
+        if action == "iguales":
+            changes["same_gear"] = analysis.same_answers(self.conn)
+        elif action == "plan-semana":
+            changes["week_plan"] = analysis._week_plan(self.conn)
+        elif action == "entreno":
+            changes |= {"gym": tuple(gym.load_workouts(self.conn)), "own_workouts": tuple(registro.mine(self.conn)), "exercise_list": analysis.exercise_rows(self.conn),
+                        "same_gear": analysis.same_answers(self.conn)}
+        self.a = replace(self.a, **changes)
+        return said
+
+    def html(self) -> str:
+        return dashboard.gym_part(self.a, self.cards, in_app=True).html

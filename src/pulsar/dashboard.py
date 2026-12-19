@@ -20,8 +20,10 @@ from pathlib import Path
 from statistics import mean
 from typing import Any
 
-from plotly.offline import get_plotlyjs
-from plotly.utils import PlotlyJSONEncoder
+try:
+    from plotly.utils import PlotlyJSONEncoder
+except ImportError:  # en el teléfono (movil.py) solo se dibuja el gimnasio, que no lo necesita
+    PlotlyJSONEncoder = json.JSONEncoder
 
 from . import (
     ajustes,
@@ -2627,22 +2629,16 @@ class Parts:
 CLI_RACES_HINT = 'las que agregues con <code>.\\pulsar.cmd carrera AAAA-MM-DD "Nombre"</code>'
 
 
-def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool = False) -> Parts:
-    payload = charts.payload(a)
-    built = {c.id: _chart_card(c) for c in charts.charts(a)}
-    n_aerobic = sum(1 for x in a.activities if x.domain == load.AEROBIC)
-    races_text = (
-        f"{len(a.races)} carrera{'s' if len(a.races) != 1 else ''} marcada{'s' if len(a.races) != 1 else ''}"
-        if a.races else "sin carreras marcadas"
-    )
-    summary = (
-        f"Al {fmt_date(a.today.date)} · {len(a.activities)} actividades ({n_aerobic} aeróbicas) desde el "
-        f"{fmt_date(a.days[0].date)} · {races_text}"
-    )
-    reading = coach.read(a, races_hint="con el botón «Carreras»" if in_app else "con .\\pulsar.cmd carrera AAAA-MM-DD")
-    form = _group("Tu forma física", "Tu base, tu cansancio y cómo se combinan, día a día.",
-                  _periods(a) + built["c-ctl"] + built["c-tsb"] + built["c-states"] + built["c-load"], group_id="forma")
-    garmin = "".join(built.get(k, "") for k in ("c-cmp-ctl", "c-cmp-atl", "c-cmp-level", "c-scatter"))
+@dataclass(frozen=True)
+class GymPart:
+    html: str
+    suggested: Sequence[programa.Suggested]
+    now: programa.Now | None
+    plan: str
+
+
+def gym_part(a: Analysis, cards: dict[str, str], *, in_app: bool) -> GymPart:
+    """La pestaña Gimnasio entera. También se dibuja en el teléfono, después de cada cambio (movil.py)."""
     suggested = programa.suggestions(a, rutinas.readiness(a))
     made = {x.plan.key for x in suggested}
     routines = [p for p in avance.plans(a, rutinas.readiness(a)) if p.key not in made] if a.gym else []
@@ -2683,12 +2679,33 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
         bar = _gym_data(data)
     elif a.gym:
         more = _muscle_card(a)
+    return GymPart(_gym(a, cards, train, more, settings, waiting, bar) + ("" if a.gym else _gym_by_watch(a)), suggested, now, plan)
+
+
+def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool = False) -> Parts:
+    payload = charts.payload(a)
+    built = {c.id: _chart_card(c) for c in charts.charts(a)}
+    n_aerobic = sum(1 for x in a.activities if x.domain == load.AEROBIC)
+    races_text = (
+        f"{len(a.races)} carrera{'s' if len(a.races) != 1 else ''} marcada{'s' if len(a.races) != 1 else ''}"
+        if a.races else "sin carreras marcadas"
+    )
+    summary = (
+        f"Al {fmt_date(a.today.date)} · {len(a.activities)} actividades ({n_aerobic} aeróbicas) desde el "
+        f"{fmt_date(a.days[0].date)} · {races_text}"
+    )
+    reading = coach.read(a, races_hint="con el botón «Carreras»" if in_app else "con .\\pulsar.cmd carrera AAAA-MM-DD")
+    form = _group("Tu forma física", "Tu base, tu cansancio y cómo se combinan, día a día.",
+                  _periods(a) + built["c-ctl"] + built["c-tsb"] + built["c-states"] + built["c-load"], group_id="forma")
+    garmin = "".join(built.get(k, "") for k in ("c-cmp-ctl", "c-cmp-atl", "c-cmp-level", "c-scatter"))
+    part = gym_part(a, built, in_app=in_app)
+    suggested, now, plan = part.suggested, part.now, part.plan
     who = insights.focus(a)
     race = carrera_vista.view(a)
     race_card = carrera_vista.card(a, race, in_app=in_app)
     inside = {
         "hoy": form,
-        "gimnasio": _gym(a, built, train, more, settings, waiting, bar) + ("" if a.gym else _gym_by_watch(a)),
+        "gimnasio": part.html,
         "recuperacion": _recovery(a, built),
         "correr": race_card + _training(a, built) + _performance(a, built),
         "mas": f"""<details class="group garmin" data-lazy-group><summary><h2>¿Cuadra con Garmin?</h2>
@@ -2726,13 +2743,19 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
 <div class="explore-grid">
 {_day_panel(a)}
 <div class="explore-charts">
-{''.join(_in(key, inside[key]) for key in tabs)}
+{''.join(_in(key, f'<!--gimnasio-->{inside[key]}<!--/gimnasio-->' if key == 'gimnasio' and in_app else inside[key]) for key in tabs)}
 </div>
 </div>
 </section>
 {carrera_vista.dialog(a, race) + carrera_vista.bring_dialog(a, race) if in_app else ''}
 </div>"""
     return Parts(summary=summary, body=body, script=chart_script(payload), payload=payload)
+
+
+def _plotlyjs() -> str:
+    from plotly.offline import get_plotlyjs
+
+    return get_plotlyjs()
 
 
 def build_html(a: Analysis, *, generated: datetime | None = None) -> str:
@@ -2749,7 +2772,7 @@ def build_html(a: Analysis, *, generated: datetime | None = None) -> str:
 <title>Pulsar · Dashboard</title>
 <script>{THEME_BOOT}</script>
 <style>{CSS}</style>
-<script>{get_plotlyjs()}</script>
+<script>{_plotlyjs()}</script>
 </head>
 <body>
 <main class="viz-root"><div class="wrap">

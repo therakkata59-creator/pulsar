@@ -555,6 +555,8 @@ class Context:
     weekly: dict[str, float]
     often: dict[str, float]  # grupo -> días por semana
     ready: Readiness | None
+    at: dict[tuple[str, int], dict[str, str]] = field(default_factory=dict)  # lo que ya se buscó en ``known_at``
+    more: dict[tuple[str, str, int], Advice | None] = field(default_factory=dict)  # y en ``extra``
 
 
 def context(workouts: Sequence[gym.GymWorkout], today: date, ready: Readiness | None = None, same: Same | None = None) -> Context:
@@ -1054,20 +1056,29 @@ def known(ctx: Context, routine: str) -> dict[str, str]:
 
 def known_at(ctx: Context, place: str, days: int = ROUTINE_DAYS) -> dict[str, str]:
     """Lo mismo, por el nombre del gimnasio («» si tus rutinas no dicen ninguno)."""
-    h = ctx.history
+    h, place = ctx.history, gym.plain(place)
+    if (place, days) in ctx.at:
+        return ctx.at[place, days]
+    here = {r for r in h.workouts if gym.plain(h.gyms.get(r, "")) == place}
     found = {}
     for ex, per in h.exercises.items():
         there = [(x[-1].order, r) for r, x in per.items()
-                 if gym.plain(h.gyms.get(r, "")) == gym.plain(place) and (ctx.today - x[-1].day).days <= days]
+                 if x and r in here and (ctx.today - x[-1].day).days <= days]
         if there:
             found[ex] = max(there)[1]
+    ctx.at[place, days] = found
     return found
 
 
 def extra(ctx: Context, routine: str, ex: str, sets: int) -> Advice | None:
     """Un ejercicio que no es de esa rutina, pero que ya haces en ese gimnasio: con el peso que te toca y esas series."""
     source = known(ctx, routine).get(ex)
-    return _advise(ex, source, ctx, sets=sets) if source else None
+    if not source:
+        return None
+    key = (ex, source, sets)
+    if key not in ctx.more:
+        ctx.more[key] = _advise(ex, source, ctx, sets=sets)
+    return ctx.more[key]
 
 
 def _minutes(done: Sequence[gym.GymWorkout], advice: Sequence[Advice]) -> float:
