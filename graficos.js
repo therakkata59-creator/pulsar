@@ -2457,28 +2457,53 @@ window.PulsarCarrera = (() => {
   // ------------------------------------------------------------------ la fila: lo que falta subir
   let out = read(KEY.out, []), sending = false, waitTimer = 0;
   const pendingOf = kind => out.find(x => x.unico === kind);
+  const LOCAL = ["programa", "iguales", "plan-semana", "entreno"];
+  const localJob = x => LOCAL.includes(x.accion) && !x.datos.enviar;  // lo que el teléfono puede calcular solo (movil.py)
+  const pasosOf = id => out.filter(x => localJob(x) && !x.error && (!x.perfil || x.perfil === id)).map(x => ({accion: x.accion, datos: x.datos}));
   function queue(job) {
     if (job.unico) out = out.filter(x => x.unico !== job.unico || x.sending);  // solo importa lo último que pediste
-    out.push({id: uid(), perfil: window.PulsarPerfil?.() || "", at: Date.now(), tries: 0, ...job});
+    const fresh = {id: uid(), perfil: window.PulsarPerfil?.() || "", at: Date.now(), tries: 0, ...job}, here = window.PulsarMotor?.on() && localJob(fresh);
+    if (here) fresh.wait = Math.max(fresh.wait || 0, 5000);  // un rato, para subir varios cambios juntos
+    out.push(fresh);
     const kept = write(KEY.out, out);
+    if (here && !fresh.hecho) window.PulsarMotor.apply(fresh);  // se ve al momento; la fila es la copia
     paintPending();
-    later(job.wait || 300);
+    later(fresh.wait || 300);
     return kept;
   }
   const later = ms => { clearTimeout(waitTimer); waitTimer = setTimeout(flush, ms); };
   async function flush() {
     if (sending || !out.length) return;
-    const job = out.find(x => !x.error && (!x.wait || Date.now() - x.at >= x.wait - 50));
+    // Siempre en el orden en que los hiciste: cada cambio parte de cómo quedó el anterior. Los que van juntos esperan a que dejes de cambiar cosas.
+    const ready = x => !x.wait || Date.now() - x.at >= x.wait - 50, alive = out.filter(x => !x.error);
+    const job = alive.find((x, i) => LOCAL.includes(x.accion) ? alive.slice(i).every(y => !LOCAL.includes(y.accion) || y.perfil !== x.perfil || ready(y)) : ready(x));
     if (!job) { if (out.some(x => !x.error)) later(1500); return; }
     if (!window.PulsarTarea || navigator.onLine === false) return later(15000);
-    sending = job.sending = true;
+    // los cambios que el teléfono ya aplicó suben juntos: una sola vuelta del servidor para todos
+    const group = [job];
+    if (window.PulsarLote && LOCAL.includes(job.accion) && !job.solo) {
+      let size = JSON.stringify(job.datos).length;
+      for (const x of alive.slice(alive.indexOf(job) + 1).filter(y => LOCAL.includes(y.accion) && y.perfil === job.perfil)) {
+        if ((size += JSON.stringify(x.datos).length) > 24000 || group.length >= 60) break;
+        group.push(x);
+      }
+    }
+    group.forEach(x => { x.sending = true; });
+    sending = true;
     let result = null;
-    try { result = await window.PulsarTarea(job.accion, job.datos, job.label, job.perfil); } catch (e) { result = null; }
-    sending = job.sending = false;
+    try {
+      result = group.length > 1 ? await window.PulsarTarea("lote", {pasos: group.map(x => ({accion: x.accion, datos: x.datos}))}, "Guardando tus cambios…", job.perfil)
+        : await window.PulsarTarea(job.accion, job.datos, job.label, job.perfil);
+    } catch (e) { result = null; }
+    sending = false;
+    group.forEach(x => { x.sending = false; });
     if (!result) { later(7000); return paintPending(); }  // hay otra cosa en curso, o se cortó: se vuelve a intentar
     if (result.ok) {
-      out = out.filter(x => x.id !== job.id);
-      if (!job.callado) say(result.message || "Listo.", 5000);
+      out = out.filter(x => !group.includes(x));
+      const seen = localJob(job) && window.PulsarMotor?.on() && !/^Se guardaron/.test(result.message);  // si ya lo viste aplicado, no se repite
+      if (!job.callado && !seen) say(result.message || "Listo.", 5000);
+    } else if (group.length > 1) {
+      group.forEach(x => { x.solo = true; });  // juntos no se pudo: de a uno, para saber cuál es
     } else if (++job.tries >= 3 || job.accion !== "entreno") {
       job.error = result.message || "No se pudo.";
       say(job.error, 7000);
@@ -3128,8 +3153,12 @@ window.PulsarCarrera = (() => {
       later(1500);
     },
     busy: () => isOpen(),
+    pasos: id => pasosOf(id),
+    waiting: id => out.some(x => !x.error && localJob(x) && (!x.perfil || x.perfil === id)),
+    drop(id) { out = out.filter(x => x.id !== id); write(KEY.out, out); paintPending(); },  // el teléfono ya dijo que no se puede
+    say,
     later(job) {  // un cambio que se guarda solo mientras sigues (nube.js)
-      if (queue(job)) say("Guardado aquí. Se pone al día en unos segundos.", 4000);
+      if (queue(job) && !window.PulsarMotor?.warm()) say("Guardado aquí. Se pone al día en unos segundos.", 4000);
     },
   };
 })();
