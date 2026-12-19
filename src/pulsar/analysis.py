@@ -495,7 +495,7 @@ def saved_program(conn: sqlite3.Connection) -> dict[str, Any] | None:
     if not isinstance(saved, dict):
         return None
     try:  # las imágenes, las que Hevy entrega hoy: pueden cambiar de dirección después de armar el plan
-        images = {r["template_id"]: r["url"] for r in conn.execute("SELECT template_id, url FROM hevy_images")}
+        images = {**catalogo.pictures(), **{r["template_id"]: r["url"] for r in conn.execute("SELECT template_id, url FROM hevy_images")}}
         options = [x for g in saved.get("gimnasios") or [] for day in g["rutinas"] for slot in day["huecos"] for x in slot["opciones"]]
         for x in [*options, *(saved.get("vetados") or [])]:
             x["i"] = images.get(x["id"], x["i"])
@@ -528,7 +528,10 @@ def exercise_rows(conn: sqlite3.Connection) -> tuple[dict[str, Any], ...]:
     found = tuple(dict(r) for r in conn.execute(
         "SELECT t.template_id, t.title, t.kind, t.muscle, t.secondary, t.equipment, t.is_custom, i.url FROM hevy_templates t "
         "LEFT JOIN hevy_images i ON i.template_id = t.template_id ORDER BY t.is_custom, t.title"))
-    return found if any(not r["is_custom"] for r in found) else (*catalogo.rows(), *found)
+    if any(not r["is_custom"] for r in found):
+        return found
+    images = {r["template_id"]: r["url"] for r in conn.execute("SELECT template_id, url FROM hevy_images")}  # las de Hevy, si otro perfil tuyo las trajo
+    return (*({**r, "url": images.get(r["template_id"], r["url"])} for r in catalogo.rows()), *found)
 
 
 def _week_plan(conn: sqlite3.Connection) -> dict[int, str]:

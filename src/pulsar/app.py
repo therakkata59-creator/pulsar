@@ -53,6 +53,7 @@ MAX_BODY = 64 * 1024
 MAX_UPLOAD = 40 * 1024 * 1024  # el archivo de Hevy con años de entrenamientos
 APP_RACES_HINT = "las que agregues con el botón <b>Carreras</b>"
 PROFILE_PAGE = re.compile(r"^/p/([a-z0-9-]{1,40})$")
+FIGURE = re.compile(r"^(?:/p)?/figuras/([a-z0-9-]+\.png)$")  # la página pide sus dibujos con una dirección relativa
 PROFILE_API = re.compile(
     r"^/api/perfiles/([a-z0-9-]{1,40})/(sync|nombre|eliminar|carreras|carreras/borrar|hevy/llave|hevy/archivo|"
     r"hevy/desconectar|hevy/rutina|plan-semana|iguales|programa|plan-carrera|entreno)$")
@@ -726,6 +727,9 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/static/") and path[len("/static/"):] in STATIC:
             name = path[len("/static/"):]
             return self._send(200, (WEB_DIR / name).read_bytes(), f"{STATIC[name]}; charset=utf-8", cache="no-cache")
+        figure = FIGURE.match(path)
+        if figure and (WEB_DIR / "figuras" / figure[1]).is_file():
+            return self._send(200, (WEB_DIR / "figuras" / figure[1]).read_bytes(), "image/png", cache="max-age=604800")
         if path == "/ping":
             return self._json({"app": "pulsar", "version": __version__})
         return self._text("No existe esa página.", 404)

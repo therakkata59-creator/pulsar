@@ -31,7 +31,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
-from . import db
+from . import catalogo, db, gym
 
 API = "https://api.hevyapp.com"
 KEY_FILE = "hevy.json"
@@ -480,6 +480,20 @@ def store_templates(conn: Any, templates: Iterable[Mapping[str, Any]]) -> int:
         count += 1
     db.set_meta(conn, META_TEMPLATES, date.today().isoformat())
     return count
+
+
+def figures(conn: Any) -> dict[str, str]:
+    """Las figuras de Hevy que trajo la llave de este perfil, para los ejercicios de la lista de Pulsar (catalogo.py)."""
+    found = {gym.plain(r["title"] or ""): r["url"] for r in conn.execute(
+        "SELECT t.title, i.url FROM hevy_templates t JOIN hevy_images i ON i.template_id = t.template_id WHERE t.is_custom = 0") if gym.safe_image(r["url"])}
+    return {own: next(found[n] for n in names if n in found) for own, names in catalogo.in_hevy().items() if any(n in found for n in names)}
+
+
+def use_figures(conn: Any, found: Mapping[str, str]) -> None:
+    """Deja esas figuras en otro perfil tuyo que no usa Hevy. Son solo direcciones de imágenes: ni la llave ni tus entrenamientos."""
+    with conn:
+        for own, url in found.items():
+            db.upsert(conn, "hevy_images", {"template_id": own, "url": url}, "template_id")
 
 
 def old_templates(conn: Any) -> bool:

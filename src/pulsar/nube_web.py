@@ -181,6 +181,7 @@ def site_files(*, owner: str, repo: str, public_key: str, site_repo: str = "puls
         "icono-192.png": (NUBE / "icono-192.png").read_bytes(),
         "icono-512.png": (NUBE / "icono-512.png").read_bytes(),
         ".nojekyll": b"",
+        **{f"figuras/{p.name}": p.read_bytes() for p in sorted((WEB / "figuras").iterdir())},
         "README.md": README.format(owner=owner, repo=repo, site=site_url(owner, site_repo)).encode("utf-8"),
     })
     return files

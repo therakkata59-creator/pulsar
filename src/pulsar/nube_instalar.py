@@ -198,8 +198,9 @@ def fetch_site(url: str, encoding: str) -> bytes | None:
 
 def broken_files(site: str, files: Mapping[str, bytes], fetch: Fetch) -> list[str]:
     """Los archivos que la página no está entregando completos, comprimidos o sin comprimir (los que pide el iPhone y
-    los demás navegadores salen de copias distintas, y pueden fallar por separado)."""
-    return [name for name in sorted(files, key=lambda n: len(files[n])) if name not in SITE_HIDDEN
+    los demás navegadores salen de copias distintas, y pueden fallar por separado). Los dibujos de los ejercicios no se revisan: son más
+    de cien y, si uno falla, la app igual abre."""
+    return [name for name in sorted(files, key=lambda n: len(files[n])) if name not in SITE_HIDDEN and not name.startswith("figuras/")
             and any(fetch(site.rstrip("/") + "/" + name, encoding) != files[name] for encoding in ("gzip", "identity"))]
 
 

@@ -113,6 +113,8 @@ Otras cosas que conviene conocer:
 - **¿Es el mismo en tus gimnasios?** (en Gimnasio, con Hevy). El gimnasio sale del final del nombre de tus rutinas. Para cada
   ejercicio que haces en dos o más, también los de pesas libres, tú dices en cuáles es igual: ahí comparten historial, metas y
   récords. Si aparece un gimnasio nuevo, se vuelve a preguntar.
+- **Dibujos sin Hevy.** Cada ejercicio de la lista de Pulsar tiene el suyo: son de Everkinetic (CC BY-SA 4.0, adaptados) y algunos hechos para
+  Pulsar. El detalle está en `src/pulsar/web/figuras/LICENCIA.md`.
 - **Imágenes de los ejercicios** (con la llave de Hevy). Son las miniaturas que entrega la API de Hevy: se cargan desde sus
   servidores y no se copian.
 - **Tu semana de gimnasio** (en Gimnasio, con Hevy). Tú eliges qué rutina va cada día; Pulsar no propone ninguna. El plan

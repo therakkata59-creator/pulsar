@@ -244,8 +244,13 @@ IMAGE_HOSTS = ("pump-app.s3.eu-west-2.amazonaws.com", "d2l9nsnmtah87f.cloudfront
 IMAGE_CSP = " ".join(f"https://{host} https://*.{host}" for host in IMAGE_HOSTS)
 
 
+_FIGURE = re.compile(r"^figuras/[a-z0-9-]+\.png$")
+
+
 def safe_image(url: str | None) -> str:
-    """La misma dirección, si es de Hevy; si no, nada."""
+    """La misma dirección, si es de Hevy o un dibujo de Pulsar; si no, nada."""
+    if url and _FIGURE.match(url):
+        return url
     host = (urlsplit(url).hostname or "") if url else ""
     return url if url and any(host == known or host.endswith("." + known) for known in IMAGE_HOSTS) else ""
 
@@ -283,7 +288,7 @@ def load_workouts(conn: Any) -> list[GymWorkout]:
             secondary = ()
         templates[r["template_id"]] = (r["muscle"], secondary, r["equipment"], r["kind"])
     own = {k: (r["muscle"], tuple(json.loads(r["secondary"])), r["equipment"], r["kind"]) for k, r in catalogo.by_id().items()}
-    images = {r["template_id"]: r["url"] for r in conn.execute("SELECT template_id, url FROM hevy_images")}
+    images = {**catalogo.pictures(), **{r["template_id"]: r["url"] for r in conn.execute("SELECT template_id, url FROM hevy_images")}}
     called = names(conn)
     sets: dict[str, list[GymSet]] = defaultdict(list)
     for r in conn.execute(

@@ -986,6 +986,26 @@ def analyze(store: ProfileStore, profile: Profile) -> analysis.Analysis | None:
         conn.close()
 
 
+def share_figures(store: ProfileStore) -> int:
+    """Los perfiles sin llave de Hevy usan las figuras que trajo la de otro perfil de este mismo Pulsar. Devuelve cuántas."""
+    found: dict[str, str] = {}
+    for profile in store.list():
+        if store.db_path(profile.id).exists() and hevy.has_key(store.token_dir(profile.id)):
+            conn = db.connect(store.db_path(profile.id))
+            try:
+                found = {**hevy.figures(conn), **found}
+            finally:
+                conn.close()
+    for profile in store.list() if found else ():
+        if store.db_path(profile.id).exists() and not hevy.has_key(store.token_dir(profile.id)):
+            conn = db.connect(store.db_path(profile.id))
+            try:
+                hevy.use_figures(conn, found)
+            finally:
+                conn.close()
+    return len(found)
+
+
 NEWS_DAYS = 14
 
 
@@ -1133,6 +1153,10 @@ def run(cloud: Cloud, request: Request) -> int:
     mailbox.post("trabajando", force=True, etapa="Guardando", perfil=outcome.profile)
     results: dict[str, analysis.Analysis | None] = {}
     problem: Exception | None = None
+    try:
+        share_figures(store)
+    except Exception as exc:  # sin ellas se ven los dibujos de Pulsar
+        log.warning("No se pudieron compartir las figuras: %s", exc)
     try:
         results = {p.id: analyze(store, p) for p in store.list()}
     except Exception as exc:  # primero se guarda lo que llegó de Garmin; recién después se reclama

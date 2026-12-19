@@ -2560,6 +2560,7 @@ brazos abajo [[maeo23]] y pantorrillas de pie antes que sentado [[kinoshita23]].
     return f"""<section class='topics'><h3>Gimnasio</h3>
 <p>Toca un tema para ver qué hace Pulsar y en qué estudios se apoya. Los números abren cada estudio.</p>
 {load_}{who}{which}{weight}{volume}{effort}{rest}{order}{choice}
+<p class='fine'>Sin Hevy, los dibujos son de <a href='https://github.com/everkinetic/data' target='_blank' rel='noopener noreferrer'>Everkinetic</a> (licencia <a href='https://creativecommons.org/licenses/by-sa/4.0/deed.es' target='_blank' rel='noopener noreferrer'>CC BY-SA 4.0</a>, adaptados) y algunos de Pulsar.</p>
 <p class='fine'>Casi todos estos estudios duran de 6 a 12 semanas y muchos son con principiantes: son promedios, no reglas para cada persona. De algunos
 solo se revisó el resumen, entre ellos Helms (2015) y Costa (2022).</p></section>"""
 
