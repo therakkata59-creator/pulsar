@@ -31,6 +31,7 @@ import tarfile
 import time
 from collections import Counter
 from collections.abc import Callable, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -65,6 +66,7 @@ ACTIONS = ("actualizar", "agregar", "carrera", "quitar-carrera", "renombrar", "q
            "hevy-archivo", "hevy-rutina", "plan-semana", "iguales", "programa", "avisos", "plan-carrera", "entreno")
 PROFILE_ACTIONS = ("carrera", "quitar-carrera", "renombrar", "quitar", "hevy", "hevy-archivo", "hevy-rutina",
                    "plan-semana", "iguales", "programa", "avisos", "plan-carrera", "entreno")
+QUICK = frozenset({"programa", "entreno", "iguales", "plan-semana", "plan-carrera"})  # cambian un solo perfil
 AUTHOR_NAME = "Matías Hernán"
 CODE_WAIT_S = 10 * 60
 CODE_TRIES = 3
@@ -264,7 +266,7 @@ def clean_mailbox(cloud: Cloud) -> None:
 def pack(root: Path) -> bytes:
     """Empaqueta la carpeta (bases y sesiones) en un .tar.gz en memoria."""
     buffer = io.BytesIO()
-    with tarfile.open(fileobj=buffer, mode="w:gz", compresslevel=6) as tar:
+    with tarfile.open(fileobj=buffer, mode="w:gz", compresslevel=1) as tar:
         for path in sorted(root.rglob("*")):
             if path.is_file() and not path.name.endswith((".lock", "-journal", "-wal", "-shm", ".tmp")):
                 tar.add(path, arcname=path.relative_to(root).as_posix(), recursive=False)
@@ -315,8 +317,11 @@ class Vault:
         return True
 
     def save(self) -> None:
+        self.upload(pack(self.cloud.workdir))
+
+    def upload(self, packed: bytes) -> None:
         gh = self.cloud.gh
-        blob = cifrado.seal_blob(self.cloud.key, pack(self.cloud.workdir))
+        blob = cifrado.seal_blob(self.cloud.key, packed)
         release = self.release(create=True)
         assert release is not None
         old = gh.assets(release["id"])
@@ -928,7 +933,7 @@ def due_notices(cloud: Cloud, results: Mapping[str, analysis.Analysis | None]) -
     due: list[avisos.Pending] = []
     if book.devices:
         try:
-            found = {p.id: profile_notices(cloud, p, results.get(p.id)) for p in cloud.store.list() if book.wanted(p.id)}
+            found = {p.id: profile_notices(cloud, p, results.get(p.id)) for p in cloud.store.list() if p.id in results and book.wanted(p.id)}
             due = avisos.pending(book, found, cloud.now())
             avisos.mark(due)
         except Exception:  # un aviso nunca puede impedir que se guarden y publiquen tus datos
@@ -1035,22 +1040,41 @@ def render_view(store: ProfileStore, profile: Profile, result: analysis.Analysis
     return view
 
 
-def publish(cloud: Cloud, results: Mapping[str, analysis.Analysis | None], book: avisos.Book) -> None:
-    """Dibuja el dashboard de cada perfil y deja la rama de datos con la foto de hoy."""
+def last_published(cloud: Cloud) -> tuple[dict[str, Any], dict[str, str]] | None:
+    """(el índice publicado, ruta -> sha) si se puede reutilizar: de hoy y con la misma versión de la página. Si no, None."""
+    try:
+        index = json.loads(cloud.gh.read_file("perfiles.json", DATA_BRANCH) or b"{}")
+        if index.get("estilo") == dashboard.STYLE and index.get("dia") == date.today().isoformat():
+            return index, cloud.gh.files_of(DATA_BRANCH)
+    except (GitHubError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        log.warning("Se dibujan todos los perfiles: %s", exc)
+    return None
+
+
+def draw(cloud: Cloud, results: Mapping[str, analysis.Analysis | None], book: avisos.Book,
+         last: tuple[dict[str, Any], dict[str, str]] | None = None) -> tuple[dict[str, bytes], dict[str, str]]:
+    """(los archivos de la rama de datos, los que siguen igual). Con ``last`` solo se dibujan los perfiles que están en ``results``."""
     store = cloud.store
     active = store.active()
-    index: dict[str, Any] = {"version": FORMAT_VERSION, "generado": aware(),
+    index: dict[str, Any] = {"version": FORMAT_VERSION, "generado": aware(), "estilo": dashboard.STYLE, "dia": date.today().isoformat(),
                              "activo": active.id if active else None, "perfiles": [],
                              # la llave pública: con ella cada dispositivo cifra tu contraseña de Garmin
                              "clave": cifrado.public_b64(cloud.key),
                              # y la de los avisos: el teléfono la pide para saber quién se los va a mandar
                              "avisos": avisos.public_key(cloud.key)}
     files: dict[str, bytes] = {"LEEME.md": DATA_README.encode("utf-8")}
+    before = {x["id"]: x for x in last[0]["perfiles"]} if last else {}
+    kept: dict[str, str] = {}
     for profile in store.list():
+        path = f"perfiles/{profile.id}.json.gz"
+        if last and profile.id not in results and path in last[1] and profile.id in before:
+            kept[path] = last[1][path]
+            index["perfiles"].append(before[profile.id])
+            continue
         view = render_view(store, profile, results.get(profile.id))
         if view is not None:
             raw = json.dumps(view, cls=PlotlyJSONEncoder, ensure_ascii=False, separators=(",", ":"))
-            files[f"perfiles/{profile.id}.json.gz"] = gzip.compress(raw.encode("utf-8"), 6, mtime=0)
+            files[path] = gzip.compress(raw.encode("utf-8"), 6, mtime=0)
         status = profile.last_status or ""
         session = store.has_session(profile.id)
         message = STATUS_MESSAGES.get(status, "") or ("" if session else NO_SESSION_MESSAGE)
@@ -1066,8 +1090,13 @@ def publish(cloud: Cloud, results: Mapping[str, analysis.Analysis | None], book:
             "avisos": book.for_profile(profile.id),
         })
     files["perfiles.json"] = json.dumps(index, ensure_ascii=False, indent=1).encode("utf-8")
+    return files, kept
+
+
+def publish(cloud: Cloud, files: Mapping[str, bytes], kept: Mapping[str, str]) -> None:
+    """Deja la rama de datos con la foto de hoy."""
     cloud.gh.commit_files(DATA_BRANCH, files, message=f"Pulsar: datos al {date.today().isoformat()}",
-                          author=cloud.author, keep_history=False)
+                          author=cloud.author, keep_history=False, kept=kept)
 
 
 # ---------------------------------------------------------------- servidor
@@ -1083,10 +1112,6 @@ def run(cloud: Cloud, request: Request) -> int:
         ensure_branch(cloud, MAILBOX_BRANCH, MAILBOX_README)
         mailbox.post("trabajando", force=True, etapa="Preparando tus datos", accion=request.action,
                      perfil=request.profile)
-        try:
-            clean_mailbox(cloud)
-        except GitHubError as exc:
-            log.warning("No se pudo limpiar el buzón: %s", exc)
 
     vault = Vault(cloud)
     try:
@@ -1150,27 +1175,41 @@ def run(cloud: Cloud, request: Request) -> int:
         failure = exc
         outcome = Outcome("error", f"Algo falló en el servidor ({type(exc).__name__}). Vuelve a intentar.")
 
-    mailbox.post("trabajando", force=True, etapa="Guardando", perfil=outcome.profile)
+    if request.action == "hevy-rutina" and not failure and not imported_ids:  # solo se mandó a Hevy: aquí no cambió nada
+        return finish(cloud, mailbox, request, outcome)
+    # Un cambio tuyo en un solo perfil: se rehace ese, y los demás quedan como estaban. Así demora menos.
+    last = last_published(cloud) if request.action in QUICK and not failure and not imported_ids else None
+    if last is None:
+        mailbox.post("trabajando", force=True, etapa="Guardando", perfil=outcome.profile)
     results: dict[str, analysis.Analysis | None] = {}
     problem: Exception | None = None
     try:
-        share_figures(store)
+        if last is None:
+            share_figures(store)
     except Exception as exc:  # sin ellas se ven los dibujos de Pulsar
         log.warning("No se pudieron compartir las figuras: %s", exc)
     try:
-        results = {p.id: analyze(store, p) for p in store.list()}
+        results = {p.id: analyze(store, p) for p in store.list() if last is None or p.id == request.profile}
     except Exception as exc:  # primero se guarda lo que llegó de Garmin; recién después se reclama
         problem = exc
     book, due = due_notices(cloud, results)
-    if restored or store.list() or imported_assets:
-        vault.save()
-        for asset_id in imported_assets:
-            cloud.gh.delete_asset(asset_id)
-    if problem:
-        raise problem
-    mailbox.post("trabajando", force=True, etapa="Preparando tus gráficos", perfil=outcome.profile)
+    with ThreadPoolExecutor(1) as pool:
+        # tus datos suben mientras se dibuja la página; nada se publica hasta que estén guardados
+        saving = pool.submit(vault.upload, pack(cloud.workdir)) if restored or store.list() or imported_assets else None
+        files, kept = {}, {}
+        try:
+            if not problem:
+                files, kept = draw(cloud, results, book, last)
+        except Exception as exc:
+            problem = exc
+        if saving:
+            saving.result()
+    for asset_id in imported_assets:
+        cloud.gh.delete_asset(asset_id)
     try:
-        publish(cloud, results, book)
+        if problem:
+            raise problem
+        publish(cloud, files, kept)
     except Exception:
         if due:  # nada se mandó todavía: quedan pendientes para la próxima vuelta
             avisos.unmark(due)
@@ -1180,8 +1219,21 @@ def run(cloud: Cloud, request: Request) -> int:
     mailbox.post(outcome.state, force=True, mensaje=outcome.message, perfil=outcome.profile,
                  nuevas=outcome.new_activities, hevy=outcome.hevy_problem)
     send_notices(cloud, vault, book, due)
-    cloud.say(f"Resultado: {outcome.state}" + (f" · {outcome.message}" if outcome.message else ""))
+    finish(cloud, mailbox, request, outcome, posted=True)
     return 1 if failure else 0
+
+
+def finish(cloud: Cloud, mailbox: Mailbox, request: Request, outcome: Outcome, *, posted: bool = False) -> int:
+    """La respuesta a la página y, ya sin nadie esperando, la limpieza del buzón."""
+    if not posted:
+        mailbox.post(outcome.state, force=True, mensaje=outcome.message, perfil=outcome.profile)
+    cloud.say(f"Resultado: {outcome.state}" + (f" · {outcome.message}" if outcome.message else ""))
+    if request.request_id:
+        try:
+            clean_mailbox(cloud)
+        except GitHubError as exc:
+            log.warning("No se pudo limpiar el buzón: %s", exc)
+    return 0
 
 
 def main_from_env(env: Mapping[str, str] = os.environ) -> int:

@@ -200,13 +200,17 @@ class GitHub:
         ref = self.maybe("GET", self._r(f"/git/ref/heads/{quote(branch)}"))
         return ref["object"]["sha"] if ref else None
 
-    def has_exactly(self, branch: str, files: Mapping[str, bytes]) -> bool:
-        """Si la rama ya tiene justo esos archivos, iguales byte a byte."""
+    def files_of(self, branch: str) -> dict[str, str]:
+        """Ruta -> sha de cada archivo de la rama. Vacío si no existe o GitHub no la entrega completa."""
         tree = self.maybe("GET", self._r(f"/git/trees/{quote(branch)}"), query={"recursive": 1})
         if not tree or tree.get("truncated"):
-            return False
-        there = {item["path"]: item["sha"] for item in tree.get("tree", []) if item.get("type") == "blob"}
-        return there == {path: hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest() for path, data in files.items()}
+            return {}
+        return {item["path"]: item["sha"] for item in tree.get("tree", []) if item.get("type") == "blob"}
+
+    def has_exactly(self, branch: str, files: Mapping[str, bytes]) -> bool:
+        """Si la rama ya tiene justo esos archivos, iguales byte a byte."""
+        there = self.files_of(branch)
+        return bool(there) and there == {path: hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest() for path, data in files.items()}
 
     def commit_files(
         self,
@@ -217,13 +221,15 @@ class GitHub:
         author: Mapping[str, str],
         keep_history: bool = True,
         executable: frozenset[str] = frozenset(),
+        kept: Mapping[str, str] | None = None,
     ) -> str:
-        """Deja la rama con exactamente estos archivos, en un solo commit.
+        """Deja la rama con exactamente estos archivos, en un solo commit. ``kept``: los que no cambiaron (ruta -> su sha), que
+        ya están en GitHub y no se suben de nuevo.
 
         Con ``keep_history=False`` la rama queda con un único commit sin historia (así la rama de
         datos no crece con cada actualización).
         """
-        entries = []
+        entries = [{"path": path, "mode": "100644", "type": "blob", "sha": sha} for path, sha in sorted((kept or {}).items()) if path not in files]
         for path, content in sorted(files.items()):
             blob = self.call("POST", self._r("/git/blobs"), body={"content": b64(content), "encoding": "base64"})
             entries.append({"path": path, "mode": "100755" if path in executable else "100644",

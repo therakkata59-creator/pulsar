@@ -20,7 +20,7 @@
   const KEY_NOTICES = "pulsar-avisos";       // {perfil: teléfono}: lo que este dispositivo activó
   const CACHE = "pulsar-datos-v1";
   const WORKFLOW = "pulsar.yml";
-  const POLL_MS = 3000;
+  const POLL_MS = 1500;
   const FIRST_RUN_POLL_MS = 15000;
   const TASK_TIMEOUT_MS = 45 * 60 * 1000;
   const NO_RUN_TIMEOUT_MS = 2 * 60 * 1000;
@@ -892,14 +892,14 @@
   }
 
   // Pide una acción al servidor y la sigue hasta el final. Devuelve {estado, mensaje, perfil, nuevas}.
-  async function runTask(accion, {perfil = "", datos = null, label = "", onNote = null, prepare = null} = {}) {
+  async function runTask(accion, {perfil = "", datos = null, label = "", onNote = null, prepare = null, callado = false} = {}) {
     if (task) {
       toast("Espera a que termine lo que está en curso.");
       return null;
     }
     const id = requestId();
     const inputs = {accion, perfil, solicitud: id};
-    task = {id, accion, perfil, label, started: Date.now(), runId: null};
+    task = {id, accion, perfil, label, callado, started: Date.now(), runId: null};
     setBusy(true);
     banner({label: label || "Pidiendo al servidor…", detail: "", percent: 2});
     try {
@@ -971,13 +971,24 @@
     }
   }
 
+  // Lo que se guardó en segundo plano no te borra lo que estás cambiando ahora: la pantalla se pone al día cuando terminas.
+  let catchUp = 0;
+  function refreshWhenFree() {
+    clearTimeout(catchUp);
+    if (task) return;
+    if (editingPlan() || document.querySelector("dialog[open]") || window.PulsarEntreno?.busy()) catchUp = setTimeout(refreshWhenFree, 2000);
+    else refreshIndex();
+  }
+
   async function endTask(note) {
+    const quietly = task?.callado;
     task = null;
     local.del(KEY_TASK);
     setBusy(false);
     if (!note) return null;
     hideBanner();
-    await refreshIndex();
+    if (quietly) refreshWhenFree();
+    else await refreshIndex();
     return {estado: note.estado, mensaje: note.mensaje || "", perfil: note.perfil || "", nuevas: note.nuevas || 0,
       hevy: note.hevy || ""};
   }
@@ -1025,7 +1036,7 @@
         body: {ref: home.branch || "main", inputs: {accion: mine.accion, perfil: mine.perfil, solicitud: mine.id}}});
     } catch (e) { sent = false; }  // sin conexión o sin permiso: queda el botón «Actualizar», que sí lo explica
     while (sent && quiet === mine && Date.now() - mine.started < QUIET_TIMEOUT_MS) {
-      await sleep(POLL_MS + 1000);
+      await sleep(4000);
       const note = await readJson(`buzon/${mine.id}.json`, "buzon").catch(() => null);
       if (note && FINAL.has(note.estado)) break;
     }
@@ -1702,7 +1713,18 @@
   const editingPlan = () => Boolean($("[data-wp-form]:not([hidden]), .eq-save:not([hidden]), [data-pg-form] [data-pg-save]:not([hidden]), [data-pg-bar]:not([hidden])"));  // hay algo sin guardar
 
   // «¿Es el mismo en tus gimnasios?»: guarda tus respuestas
+  // En segundo plano: queda en la fila de entreno.js y puedes seguir usando la app. False si esta página no la trae.
+  function saveLater(accion, datos, label, unico) {
+    if (!window.PulsarEntreno?.later) return false;
+    window.PulsarEntreno.later({accion, datos: JSON.parse(JSON.stringify(datos)), label, unico});
+    return true;
+  }
+
   async function saveSame(form) {
+    if (saveLater("iguales", {respuestas: JSON.parse(form.dataset.eqAnswers || "{}")}, "Guardando tus respuestas…", "iguales")) {
+      form.querySelector(".eq-save").hidden = true;
+      return;
+    }
     const error = $(".wp-error", form), submit = $("button[type=submit]", form);
     showError(error, "");
     busy(submit, true, "Guardando, tarda un minuto…");
@@ -1716,6 +1738,10 @@
 
   // «¿Quién arma tus rutinas?» y los ejercicios que cambias en una sugerida
   async function saveProgram(form) {
+    if (form.matches("[data-pg-edits]") && saveLater("programa", {programa: window.PulsarPrograma.answer(form)}, "Guardando tus cambios…", "cambios")) {
+      form.hidden = true;
+      return;
+    }
     const error = $(".wp-error", form), submit = $("[data-pg-save]", form);
     showError(error, "");
     busy(submit, true, "Guardando, tarda un minuto…");
@@ -1745,7 +1771,7 @@
   window.PulsarHevy = () => Boolean(profileById(currentId)?.hevy?.conectado);
   window.PulsarTarea = async (accion, datos, label, perfil) => {
     if (task || !token || !home) return null;
-    const result = await runTask(accion, {perfil: perfil || currentId, datos, label});
+    const result = await runTask(accion, {perfil: perfil || currentId, datos, label, callado: true});
     return result && {ok: result.estado === "listo", message: result.mensaje};
   };
 
