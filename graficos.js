@@ -3005,7 +3005,7 @@ window.PulsarCarrera = (() => {
       for (const [k, g] of gyms) g.v = [...off.get(k)];
       queue({accion: "programa", datos: {programa: {editar: {tabla: table}}}, label: "Guardando tus ejercicios…"});
       dialog.close();
-      say("Guardado aquí. Tus rutinas se ponen al día en un minuto.", 5000);
+      say("Guardado aquí. Tus rutinas se ponen al día en unos segundos.", 5000);
     };
     const dialog = el("dialog", {class: "finder tb", "aria-label": "Ejercicios que me recomienda"}, el("header", {},
       button("Volver", () => dialog.close(), "plan-back"), el("h3", {}, "Ejercicios que me recomienda"),
@@ -3029,7 +3029,7 @@ window.PulsarCarrera = (() => {
   }
   const program = (programa, label, message) => {
     queue({accion: "programa", datos: {programa}, label});
-    say(message || "Guardado aquí. Se pone al día en un minuto.", 4500);
+    say(message || "Guardado aquí. Se pone al día en unos segundos.", 4500);
   };
 
   document.addEventListener("click", event => {
@@ -3069,7 +3069,7 @@ window.PulsarCarrera = (() => {
     }
     if (has("deload")) {
       b.disabled = true;
-      return program({editar: {descarga: d.deload}}, "Guardando…", d.deload === "ya" ? "Esta es tu semana de descarga. Los pesos cambian en un minuto." : "Esta semana entrenas normal. Los pesos cambian en un minuto.");
+      return program({editar: {descarga: d.deload}}, "Guardando…", d.deload === "ya" ? "Esta es tu semana de descarga. Los pesos cambian en unos segundos." : "Esta semana entrenas normal. Los pesos cambian en unos segundos.");
     }
     if (has("trainSend")) {
       b.disabled = true;
@@ -3098,7 +3098,7 @@ window.PulsarCarrera = (() => {
       if (!has("muSave")) return;
       rows.forEach(r => { r.dataset.muNow = of(r); });
       save.hidden = true;
-      return program({musculos: Object.fromEntries(["mas", "no"].map(k => [k, rows.filter(r => of(r) === k).map(r => r.dataset.mu)]))}, "Guardando tus músculos…", "Guardado aquí. Tus rutinas cambian en un minuto.");
+      return program({musculos: Object.fromEntries(["mas", "no"].map(k => [k, rows.filter(r => of(r) === k).map(r => r.dataset.mu)]))}, "Guardando tus músculos…", "Guardado aquí. Tus rutinas cambian en unos segundos.");
     }
     if (has("gyMake")) {
       document.querySelector("[data-gy-to=ajustes]")?.click();
@@ -3128,5 +3128,8 @@ window.PulsarCarrera = (() => {
       later(1500);
     },
     busy: () => isOpen(),
+    later(job) {  // un cambio que se guarda solo mientras sigues (nube.js)
+      if (queue(job)) say("Guardado aquí. Se pone al día en unos segundos.", 4000);
+    },
   };
 })();
