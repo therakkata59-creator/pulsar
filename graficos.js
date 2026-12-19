@@ -2308,11 +2308,12 @@ window.PulsarCarrera = (() => {
 
   // ------------------------------------------------------------------ lo que eliges para entrenar
   const SOUNDS = {campana: "Campana", digital: "Digital", gong: "Gong", silbato: "Silbato", suave: "Suave", nada: "Sin sonido"};
-  const S = {sonido: "campana", volumen: 80, vibrar: true, fondo: null, pantalla: true, auto: true, rpe: true, discos: {barra: 20}, descansos: {}, hevy: false, ...read(KEY.set, {})};
+  const S = {sonido: "campana", volumen: 80, vibrar: true, pantalla: true, auto: true, rpe: true, discos: {barra: 20}, descansos: {}, hevy: false, ...read(KEY.set, {})};
   const keepSettings = () => write(KEY.set, S);
 
   // ------------------------------------------------------------------ sonido
-  // Los sonidos se calculan aquí: no hay archivos que bajar. El volumen va dentro del sonido, porque el iPhone no deja cambiarlo desde una página.
+  // Los sonidos se calculan aquí: no hay archivos que bajar. El aviso se mezcla con lo que estés escuchando (Spotify, un pódcast) y nunca lo
+  // pausa. Por eso no se usa ningún <audio>: en el iPhone, hasta uno callado le quita el sonido a las demás apps.
   function tone(name, t) {
     const wave = (f, fade, from = 0) => t < from ? 0 : Math.sin(2 * Math.PI * f * (t - from)) * Math.exp(-(t - from) * fade);
     if (name === "campana") return [0, .45, .9].reduce((v, at) => v + .5 * wave(1320, 6, at) + .25 * wave(2640, 9, at), 0);
@@ -2323,60 +2324,43 @@ window.PulsarCarrera = (() => {
     return 0;
   }
   const RING_S = 1.8;
-  function wav(silence, name, rate) {  // un archivo de sonido: ``silence`` segundos callado y después el aviso
-    const ring = name === "nada" ? 0 : RING_S, total = Math.floor((silence + ring) * rate) || 1, from = Math.floor(silence * rate), loud = S.volumen / 100;
-    const bytes = new Uint8Array(44 + total).fill(128, 44), view = new DataView(bytes.buffer);
-    const text = (at, s) => [...s].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
-    text(0, "RIFF"); view.setUint32(4, 36 + total, true); text(8, "WAVEfmt "); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
-    view.setUint32(24, rate, true); view.setUint32(28, rate, true); view.setUint16(32, 1, true); view.setUint16(34, 8, true); text(36, "data"); view.setUint32(40, total, true);
-    for (let i = from; i < total; i++) bytes[44 + i] = 128 + Math.max(-127, Math.min(127, Math.round(tone(name, (i - from) / rate) * loud * 120)));
-    return URL.createObjectURL(new Blob([bytes], {type: "audio/wav"}));
+  try { if (navigator.audioSession) navigator.audioSession.type = "ambient"; } catch (e) { /* no lo trae: ya se mezcla solo */ }
+  let speaker = null;
+  function unlock() {  // el iPhone solo deja sonar después de un toque; si otra app lo cortó, se retoma
+    const Context = window.AudioContext || window.webkitAudioContext;
+    if (!Context) return null;
+    try {
+      speaker ||= new Context();
+      if (speaker.state !== "running") speaker.resume().catch(() => {});
+    } catch (e) { speaker = null; }
+    return speaker;
   }
-  const bell = new Audio(), track = new Audio();  // uno suena al momento; el otro corre por detrás con la pantalla bloqueada
-  const load = (audio, url) => {
-    if (audio.dataset.url) URL.revokeObjectURL(audio.dataset.url);
-    audio.dataset.url = url;
-    audio.src = url;
-    return audio.play().catch(() => {});
-  };
-  const session = type => { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch (e) { /* no lo trae */ } };
-  const unlock = () => load(bell, wav(.05, "nada", 8000));  // el iPhone solo deja sonar lo que partió con un toque
-  function ring(name = S.sonido) {
-    if (name !== "nada") {
-      session("transient");  // baja tu música un momento, sin cortarla
-      load(bell, wav(0, name, 22050));
-    }
+  async function ring(name = S.sonido) {
     if (S.vibrar && navigator.vibrate) navigator.vibrate([250, 120, 250]);
+    const out_ = name === "nada" ? null : unlock();
+    if (!out_) return;
+    try {
+      if (out_.state !== "running") await out_.resume();
+      const rate = out_.sampleRate, sound = out_.createBuffer(1, Math.floor(RING_S * rate), rate), data = sound.getChannelData(0), loud = S.volumen / 100 * 1.5;  // fuerte: tiene que oírse sobre la música
+      for (let i = 0; i < data.length; i++) data[i] = Math.max(-1, Math.min(1, tone(name, i / rate) * loud));
+      const source = out_.createBufferSource();
+      source.buffer = sound;
+      source.connect(out_.destination);
+      source.start();
+    } catch (e) { /* sin sonido en este aparato: queda el aviso en pantalla */ }
   }
 
   // ------------------------------------------------------------------ descanso y reloj
   // Un solo conteo a la vez, por hora de término: si el teléfono se duerme, al volver marca bien.
-  const T = {end: 0, total: 0, what: "", rang: true, background: false}, kept = read(KEY.rest, null);
+  const T = {end: 0, total: 0, what: "", rang: true}, kept = read(KEY.rest, null);
   if (kept && kept.end > Date.now()) Object.assign(T, kept, {rang: false});  // se cerró la app en pleno descanso
   const left = () => (T.end - Date.now()) / 1000;
   const resting = () => T.end > 0 && !T.rang;
-  function quietTrack() {
-    track.pause();
-    T.background = false;
-    if ("mediaSession" in navigator) navigator.mediaSession.metadata = null;
-  }
-  function background() {  // la pista callada que termina en el aviso: con la pantalla bloqueada también suena
-    if (!S.fondo || !resting()) return;
-    session("playback");
-    T.background = true;
-    load(track, wav(Math.max(left(), 0), S.sonido, 8000));
-    if ("mediaSession" in navigator && window.MediaMetadata) {
-      navigator.mediaSession.metadata = new MediaMetadata({title: `Descanso ${clock(left())}`, artist: T.what || "Pulsar"});
-      try { navigator.mediaSession.setActionHandler("pause", () => stopRest()); } catch (e) { /* no lo trae */ }
-    }
-  }
   function startRest(total, what = "") {
     if (!total) return;
     Object.assign(T, {end: Date.now() + total * 1000, total, what, rang: false});
     write(KEY.rest, {end: T.end, total, what});
     unlock();
-    if (S.fondo === null && matchMedia("(pointer: coarse)").matches) askBackground();
-    background();
     tick();
   }
   function moreRest(by) {
@@ -2384,14 +2368,12 @@ window.PulsarCarrera = (() => {
     T.end = Math.max(T.end + by * 1000, Date.now());
     T.total = Math.max(T.total + by, 1);
     write(KEY.rest, {end: T.end, total: T.total, what: T.what});
-    background();
     tick();
   }
   function stopRest() {
     write(KEY.rest, null);
     T.rang = true;
     T.end = 0;
-    quietTrack();
     tick();
   }
   async function restOver() {
@@ -2399,7 +2381,7 @@ window.PulsarCarrera = (() => {
     write(KEY.rest, null);
     T.rang = true;
     if (late < 4) {
-      if (T.background && !track.paused) { if (S.vibrar && navigator.vibrate) navigator.vibrate([250, 120, 250]); } else ring();
+      ring();
       if (document.hidden) {
         try {
           const worker = await navigator.serviceWorker?.getRegistration();
@@ -2408,22 +2390,9 @@ window.PulsarCarrera = (() => {
         } catch (e) { /* sin avisos en este aparato */ }
       }
     }
-    setTimeout(() => { if (T.rang) quietTrack(); }, 2500);
     T.end = 0;
     say("Se acabó el descanso. Vamos.", 5000);
     tick();
-  }
-  function askBackground() {
-    S.fondo = false;
-    keepSettings();
-    sheet("¿Te aviso con la pantalla bloqueada?", close => [
-      el("p", {}, "Para que suene con el teléfono bloqueado o en otra app, Pulsar tiene que quedar sonando en silencio mientras descansas. Eso pausa tu música o tu pódcast."),
-      el("p", {}, "Si dices que no, suena igual mientras Pulsar está a la vista, y la pantalla se queda encendida."),
-      button("Sí, avísame siempre", () => { S.fondo = true; keepSettings(); askNotice(); close(); background(); }, "tr-main"),
-      button("No, solo con Pulsar a la vista", close, "tr-second")]);
-  }
-  function askNotice() {
-    try { if (window.Notification && Notification.permission === "default") Notification.requestPermission().catch(() => {}); } catch (e) { /* sin avisos */ }
   }
   const W = {since: 0, kept: 0};  // el cronómetro
   const watch = () => (W.kept + (W.since ? Date.now() - W.since : 0)) / 1000;
@@ -2466,12 +2435,11 @@ window.PulsarCarrera = (() => {
       paint();
       return [el("h4", {}, "Sonido al terminar el descanso"), list,
         el("label", {class: "tr-range"}, el("span", {}, "Volumen"), el("input", {type: "range", min: 10, max: 100, step: 10, value: S.volumen, "aria-label": "Volumen", onchange: e => { S.volumen = +e.target.value; keepSettings(); ring(); }})),
-        flip("fondo", "Avisar con la pantalla bloqueada", "Mientras descansas, pausa tu música.", on => { if (on) askNotice(); else quietTrack(); }),
         navigator.vibrate ? flip("vibrar", "Vibrar", "Al terminar el descanso.") : null,
         flip("auto", "Partir el descanso solo", "Al marcar una serie."),
-        flip("pantalla", "Pantalla encendida", "Mientras entrenas con Pulsar a la vista.", () => awake()),
+        flip("pantalla", "Pantalla encendida", "Mientras entrenas con Pulsar a la vista. Así el aviso siempre suena.", () => awake()),
         flip("rpe", "Anotar el RPE", "Cuánto te costó cada serie. Con eso los pesos se ajustan mejor.", () => { if (now) render(); }),
-        el("p", {class: "tr-fine"}, "En el iPhone, el sonido respeta el interruptor de silencio si la pantalla está a la vista.")];
+        el("p", {class: "tr-fine"}, "Suena encima de tu música, sin pausarla, mientras Pulsar está a la vista. Con el iPhone en silencio o bloqueado no suena.")];
     });
   }
 
