@@ -30,6 +30,19 @@ PHASE_TEXT = {
 CHECKS = {"mejor": "Mejor", "cumplida": "Hecha", "costo": "Costó", "corta": "Corta", "fuerte": "Muy fuerte"}
 STATES = {"hecha": "Hecha", "otro-dia": "Hecha otro día", "hoy": "Hoy", "pendiente": "", "sin-hacer": "Sin hacer"}
 DAYS = ("L", "M", "X", "J", "V", "S", "D")
+# El ícono de cada tipo de sesión: trazos simples en un cuadro de 24 (el color lo pone la hoja de estilos)
+ICONS = {
+    "suave": "M3 14c3-4 6-4 9 0s6 4 9 0", "rectas": "M4 7h11m-4-4 4 4-4 4M4 17h11m-4-4 4 4-4 4", "largo": "M6 21 10 3M18 21 14 3M12 6v2m0 4v2m0 4v2",
+    "umbral": "M3 19h4l4-7h4l6-9", "series": "M5 19V12m5 7V8m5 11V12m5 7V5", "ritmo": "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 5a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z",
+    "cambios": "M3 17 8 9l4 6 4-8 5 10", "caminata": "M9 4a1.5 1.5 0 1 0 0 .1M8 21l2-7 3 2v5m-3-7 1-4 4 3h3", "activacion": "M13 2 5 14h6l-1 8 8-12h-6l1-8Z",
+    "carrera": "M5 21V4m0 0h11l-2 4 2 4H5", "descanso": "M20 14A8 8 0 1 1 10 4a7 7 0 0 0 10 10Z",
+}
+
+
+def icon(kind: str) -> str:
+    path = ICONS.get(kind, ICONS["suave"])
+    return (f"<span class='rc-ico' aria-hidden='true'><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.1' "
+            f"stroke-linecap='round' stroke-linejoin='round'><path d='{path}'/></svg></span>")
 
 
 def _esc(value: object) -> str:
@@ -270,13 +283,13 @@ def _week(v: View, number: int, here: int, in_app: bool) -> str:
         mark = (CHECKS[f.check.level] if f.check else "") or STATES[f.state] or {"listo": "En tu Garmin", "viejo": "Cambió"}.get(sent, "")
         size = "Tu cuerpo lo necesitaba" if s.kind == "descanso" else _size(s)
         items.append(f"<details class='rc-s is-{f.state} rc-k-{s.kind}{f' rc-is-{f.check.level}' if f.check else ''}'><summary><span class='rc-day'>{WEEKDAYS[s.date.weekday()][:3].capitalize()}<b>{s.date.day}</b></span>"
-                     f"<span class='rc-what'><b>{_esc(s.name)}</b><small>{_esc(size)}</small></span>{f'<em>{mark}</em>' if mark else ''}</summary>"
+                     f"{icon(s.kind)}<span class='rc-what'><b>{_esc(s.name)}</b><small>{_esc(size)}</small></span>{f'<em>{mark}</em>' if mark else ''}</summary>"
                      f"<div class='rc-in'>{_inside(plan, f, v.today, in_app)}</div></details>")
     end = start + timedelta(days=6)
     days = f"{start.day} al {fmt_short(end, v.today)}" if start.month == end.month else f"{fmt_short(start, v.today)} al {fmt_short(end, v.today)}"
     empty = "<p class='sub muted'>Sin sesiones esta semana.</p>"
     return (f"<div class='rc-week' data-rc-week='{number}'{'' if number == here else ' hidden'}><div class='rc-week-head'><h4>Semana {number}"
-            f" <small>{days}</small></h4><span>{PHASES[phase]} · {fmt(km, 0)} km</span></div><p class='sub muted'>{PHASE_TEXT[phase]}</p>"
+            f" <small>{days}</small></h4><span><i class='rc-phase rc-p-{phase}'>{PHASES[phase]}</i> {fmt(km, 0)} km</span></div><p class='sub muted'>{PHASE_TEXT[phase]}</p>"
             f"{''.join(items) or empty}</div>")
 
 
@@ -307,9 +320,11 @@ def _road(v: View, a: Analysis) -> str:
     tick = lambda t, y: f"<u style='top:{y:.0f}%'>{insights.clock(round(t / 30) * 30)}</u>"  # noqa: E731
     ticks = tick(now, y0) + (tick(end, y1) if abs(y1 - y0) > 13 else "") + (tick(slow, 88) if min(88 - y0, 88 - y1) > 13 else "")
     word = {True: "tu meta", False: "lo razonable"}[goal.target is not None]
+    area = f"{line} {at(today, now)[0]:.1f},100 {at(*points[0])[0]:.1f},100"
     return (f"<div class='rc-road'><h4>Tu camino a la meta</h4><p class='sub muted'>En cuánto habrías corrido tu carrera cada semana, según tus ritmos y tu pulso. Más arriba, más rápido.</p>"
             f"<div class='rc-road-plot'><svg viewBox='0 0 100 100' preserveAspectRatio='none' aria-hidden='true'>"
-            f"<polyline points='{line}' fill='none' stroke='{blue}' stroke-width='2.4' vector-effect='non-scaling-stroke' stroke-linejoin='round'/>"
+            f"<defs><linearGradient id='rc-fill' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='{blue}' stop-opacity='.35'/><stop offset='1' stop-color='{blue}' stop-opacity='0'/></linearGradient></defs>"
+            f"<polygon points='{area}' fill='url(#rc-fill)'/><polyline points='{line}' fill='none' stroke='{blue}' stroke-width='2.4' vector-effect='non-scaling-stroke' stroke-linejoin='round'/>"
             f"<line x1='{x0:.1f}' y1='{y0:.1f}' x2='{x1:.1f}' y2='{y1:.1f}' stroke='{orange}' stroke-width='2' stroke-dasharray='5 5' vector-effect='non-scaling-stroke'/></svg>"
             f"<i style='left:{x0:.1f}%;top:{y0:.1f}%;background:{blue}'></i><i class='rc-flag' style='left:{x1:.1f}%;top:{y1:.1f}%;background:{orange}'></i>{ticks}</div>"
             f"<p class='rc-ends'><span>{fmt_short(first, today)}</span><span>{fmt_short(goal.date, today)}</span></p>"
@@ -410,9 +425,14 @@ def card(a: Analysis, v: View | None, *, in_app: bool) -> str:
            "<button type='button' class='pill' data-rc-step='1' aria-label='Semana siguiente'>›</button></span>")
     weeks = "".join(_week(v, n, here, in_app) for n in range(1, plan.weeks + 1))
     change = change_box(v, in_app) if v.change is not None else ""
-    return (f"<section class='card race-card' id='plan-carrera' data-race data-rc-here='{here}'><div class='rc-head'><div><h3>{_esc(goal.name)}</h3>"
+    counted = [f for f in v.seen if f.session.kind not in ("descanso", "carrera")]
+    done = sum(1 for f in counted if f.done)
+    share = (here - 1 + min((v.today - plan.start).days % 7, 6) / 7) / plan.weeks if v.today >= plan.start else 0.0
+    progress = (f"<div class='rc-progress'><p><span>Semana {here} de {plan.weeks}</span><span>{done} de {len(counted)} sesiones hechas</span></p>"
+                f"<i role='progressbar' aria-label='Avance del plan' aria-valuenow='{share * 100:.0f}' aria-valuemin='0' aria-valuemax='100'><b style='width:{share * 100:.1f}%'></b></i></div>")
+    return (f"<section class='card race-card' id='plan-carrera' data-race data-rc-here='{here}'><div class='rc-hero'><div class='rc-head'><div><p class='rc-eyebrow'>Tu plan de carrera</p><h3>{_esc(goal.name)}</h3>"
             f"<p class='sub muted'>{fmt_long(goal.date)} · {km} km{' · traído de tu Garmin' if brought else ''}</p></div><p class='rc-left'><b>{left}</b> {'día' if left == 1 else 'días'}</p></div>"
-            f"{facts}{said}{change}{_opinions(v, a)}{_tip(v)}{_road(v, a)}{_basis(v, a)}<div class='rc-top'><h4>Kilómetros por semana</h4>{nav}</div>{_columns(v)}{weeks}{foot}</section>")
+            f"{facts}{progress}</div>{said}{change}{_opinions(v, a)}{_tip(v)}{_road(v, a)}{_basis(v, a)}<div class='rc-top'><h4>Kilómetros por semana</h4>{nav}</div>{_columns(v)}{weeks}{foot}</section>")
 
 
 def _opinions(v: View, a: Analysis) -> str:

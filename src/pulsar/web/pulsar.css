@@ -1713,3 +1713,121 @@ dialog.tr-sheet::backdrop { background: rgba(0, 0, 0, .5); }
 .tr-plates { min-height: 130px; text-align: center; } .tr-plates ul { list-style: none; display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 100px; margin: 10px 0; padding: 0; }
 .tr-plates li { display: grid; place-items: center; width: 40px; height: var(--p); border-radius: 8px; background: var(--blue); color: #fff; font-size: 13.5px; font-weight: 700; }
 .tr-records { margin: 0 0 10px; padding: 0 0 0 18px; font-size: 14.5px; line-height: 1.6; }
+
+/* ------------------------------------------------------------------ Correr, con más color (Escrito por Matías Hernán)
+   Cada tipo de sesión tiene su color (--k) y su ícono; el plan parte con una portada en degradado. */
+.viz-root { --k-suave: #3b82f6; --k-rectas: #14b8a6; --k-largo: #8b5cf6; --k-umbral: #f59e0b; --k-series: #ef4444; --k-ritmo: #ec4899;
+  --k-cambios: #f97316; --k-caminata: #22c55e; --k-activacion: #eab308; --k-carrera: #f5b301; --k-descanso: #8b9199; }
+.rc-s { --k: var(--k-suave); }
+.rc-k-rectas { --k: var(--k-rectas); } .rc-k-largo { --k: var(--k-largo); } .rc-k-umbral { --k: var(--k-umbral); } .rc-k-series { --k: var(--k-series); }
+.rc-k-ritmo { --k: var(--k-ritmo); } .rc-k-cambios { --k: var(--k-cambios); } .rc-k-caminata { --k: var(--k-caminata); }
+.rc-k-activacion { --k: var(--k-activacion); } .rc-k-carrera { --k: var(--k-carrera); } .rc-k-descanso { --k: var(--k-descanso); }
+
+/* la portada */
+.race-card { overflow: hidden; }
+.rc-hero { position: relative; margin: -16px -18px 16px; padding: 18px 18px 16px; color: #fff; isolation: isolate;
+  background: linear-gradient(135deg, #1d4ed8 0%, #6d28d9 58%, #db2777 100%); }
+.rc-hero::before { content: ""; position: absolute; inset: 0; z-index: -1; opacity: .5; pointer-events: none;
+  background: radial-gradient(120% 90% at 100% 0%, rgba(255, 255, 255, .28), transparent 55%),
+              radial-gradient(80% 70% at 0% 100%, rgba(255, 170, 60, .35), transparent 60%); }
+.rc-hero .rc-head { margin-bottom: 14px; }
+.rc-eyebrow { margin: 0 0 2px; font-size: 11.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; opacity: .8; }
+.rc-hero .rc-head h3 { font-size: 24px; font-weight: 800; letter-spacing: -.02em; line-height: 1.15; }
+.rc-hero .sub.muted, .rc-hero .rc-left { color: rgba(255, 255, 255, .82); }
+.rc-hero .rc-left { font-weight: 600; }
+.rc-hero .rc-left b { color: #fff; font-size: 44px; font-weight: 800; line-height: 1; }
+.rc-hero .rc-facts { margin: 0 0 14px; gap: 8px; }
+.rc-hero .rc-facts div { background: rgba(255, 255, 255, .14); border: 1px solid rgba(255, 255, 255, .18); }
+.rc-hero .rc-facts dt { color: rgba(255, 255, 255, .78); }
+.rc-hero .rc-facts dd { font-size: 20px; font-weight: 750; }
+.rc-hero .rc-facts dd small { color: rgba(255, 255, 255, .78); }
+.rc-progress p { display: flex; justify-content: space-between; gap: 10px; margin: 0 0 6px; font-size: 12.5px; font-weight: 600; color: rgba(255, 255, 255, .88); }
+.rc-progress > i { display: block; height: 8px; border-radius: 999px; background: rgba(255, 255, 255, .22); overflow: hidden; }
+.rc-progress > i b { display: block; height: 100%; min-width: 8px; border-radius: inherit; background: linear-gradient(90deg, #fde68a, #fff); }
+
+/* lo que dice el plan y los cuadros de texto */
+.race-card > .rc-said { padding: 12px 14px; border-radius: 14px; background: var(--surface2); color: var(--ink); }
+.rc-change { border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
+.rc-basis { border: 1px solid var(--border); }
+.rc-basis dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; padding: 0 12px 4px; }
+.rc-basis dl div { border: 0; padding: 10px 12px; border-radius: 12px; background: var(--surface); }
+
+/* el camino a la meta y los kilómetros */
+.rc-road { padding: 14px 14px 10px; border-radius: 16px; background: var(--surface2); }
+.rc-road-plot { border-bottom-color: transparent; }
+.rc-road-plot i { box-shadow: 0 0 0 3px var(--surface2), 0 0 0 7px color-mix(in srgb, var(--ctl) 25%, transparent); }
+.rc-top h4, .rc-road h4 { font-size: 15px; font-weight: 700; }
+.rc-col span { border: 0 !important; border-radius: 7px 7px 2px 2px; background: color-mix(in srgb, var(--ctl) 22%, transparent) !important; opacity: 1; }
+.rc-col i { border-radius: 7px 7px 2px 2px; background: linear-gradient(180deg, #60a5fa, #2563eb) !important; }
+.rc-col.is-on { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.rc-col.is-on span { background: color-mix(in srgb, var(--ctl) 40%, transparent) !important; }
+.rc-col.is-now::after { width: 7px; height: 7px; margin-left: -3.5px; background: var(--accent); }
+.rc-col.rc-carrera span { background: color-mix(in srgb, var(--k-carrera) 45%, transparent) !important; }
+.rc-key i { border: 0; border-radius: 4px; background: color-mix(in srgb, var(--ctl) 22%, transparent); }
+.rc-key i.on { background: linear-gradient(180deg, #60a5fa, #2563eb); }
+
+/* las semanas y sus sesiones */
+.rc-week { margin-top: 6px; }
+.rc-week-head { padding: 4px 2px 0; }
+.rc-week-head h4 { font-size: 19px; font-weight: 800; }
+.rc-week-head > span { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: var(--ink); }
+.rc-phase { font-style: normal; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; color: var(--ph, var(--accent));
+  background: color-mix(in srgb, var(--ph, var(--accent)) 15%, transparent); }
+.rc-p-base { --ph: #3b82f6; } .rc-p-especifica { --ph: #ec4899; } .rc-p-suave { --ph: #22c55e; } .rc-p-puesta { --ph: #8b5cf6; } .rc-p-carrera { --ph: #d99a00; }
+.rc-week > .sub { margin: 4px 2px 12px; }
+.rc-s { border: 1px solid var(--border); border-radius: 16px; background: var(--surface2); margin: 0 0 8px; transition: border-color .15s, box-shadow .15s; }
+.rc-s > summary { padding: 10px 12px; gap: 11px; min-height: 64px; }
+.rc-s[open] { background: var(--surface); border-color: color-mix(in srgb, var(--k) 45%, var(--border)); }
+.rc-day { width: 34px; }
+.rc-day b { font-size: 19px; font-weight: 750; }
+.rc-ico { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; color: var(--k);
+  background: color-mix(in srgb, var(--k) 16%, transparent); }
+.rc-ico svg { width: 22px; height: 22px; }
+.rc-what { padding-left: 0; border-left: 0; }
+.rc-what b { font-size: 15.5px; font-weight: 700; }
+.rc-s em { padding: 3px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); }
+:is(.is-hecha, .is-otro-dia).rc-s em { color: var(--good); border-color: transparent; background: color-mix(in srgb, var(--good) 14%, transparent); }
+:is(.rc-is-costo, .rc-is-corta, .rc-is-fuerte).rc-s em { color: var(--atl); border-color: transparent; background: color-mix(in srgb, var(--atl) 14%, transparent); }
+.is-hoy.rc-s { border: 1.5px solid var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent); background: var(--surface); }
+.is-hoy.rc-s em { background: linear-gradient(135deg, #1d4ed8, #6d28d9); border: 0; }
+.is-sin-hacer.rc-s .rc-ico { filter: grayscale(1); opacity: .6; }
+.is-sin-hacer.rc-s .rc-what b { text-decoration: line-through; text-decoration-color: var(--ink3); }
+.rc-k-descanso.rc-s { background: transparent; border-style: dashed; }
+.rc-k-carrera.rc-s { background: linear-gradient(135deg, color-mix(in srgb, var(--k-carrera) 16%, var(--surface2)), var(--surface2)); }
+.rc-in { padding: 0 14px 14px 14px; }
+.rc-in .rc-shape { padding: 10px 10px 0; border-radius: 12px; background: var(--surface2); }
+.rc-shape .rc-easy { background: color-mix(in srgb, var(--k, var(--ctl)) 55%, transparent) !important; opacity: 1; }
+.rc-shape .rc-hard { background: linear-gradient(180deg, #fb923c, #e11d48) !important; }
+.rc-steps > li { padding: 8px 0; }
+.rc-rep > span { color: var(--k, var(--ink)); background: color-mix(in srgb, var(--k, var(--accent)) 15%, transparent); }
+
+/* el pie y los botones */
+.rc-foot { border-top: 0; padding: 16px; margin: 16px -18px -16px; background: var(--surface2); }
+.viz-root .race-card .rc-foot .cta, .viz-root .rc-choose .cta { border: 0; color: #fff; background: linear-gradient(135deg, #1d4ed8, #6d28d9); box-shadow: 0 6px 18px rgba(79, 70, 229, .28); }
+.viz-root .rc-send { border-radius: 999px; }
+
+/* la sesión de hoy en Hoy */
+.rc-today { background: linear-gradient(90deg, #1d4ed8, #6d28d9, #db2777) top / 100% 4px no-repeat, var(--surface); }
+
+@media (max-width: 720px) {  /* ahí la tarjeta tiene 14 px de borde */
+  .rc-hero { padding: 16px 14px 14px; margin: -14px -14px 14px; }
+  .rc-foot { margin: 16px -14px -14px; padding: 16px 14px; }
+  .rc-hero .rc-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .rc-hero .rc-facts div { padding: 8px 9px; }
+  .rc-hero .rc-facts dd { font-size: 17px; }
+  .rc-hero .rc-left b { font-size: 38px; }
+  .rc-basis dl { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { .rc-s { transition: none; } }
+
+/* el resto de Correr: los mismos colores que el plan */
+[data-in="correr"] > .group .group-head h2 { display: flex; align-items: center; gap: 10px; font-size: 21px; font-weight: 800; }
+[data-in="correr"] > .group .group-head h2::before { content: ""; flex: none; width: 6px; height: 22px; border-radius: 999px;
+  background: linear-gradient(180deg, #3b82f6, #8b5cf6, #ec4899); }
+[data-in="correr"] .tile { position: relative; overflow: hidden; border-radius: 16px; }
+[data-in="correr"] .tile::before { content: ""; position: absolute; inset: 0 0 auto; height: 3px; background: var(--tile-c, linear-gradient(90deg, #3b82f6, #8b5cf6)); }
+[data-in="correr"] .kpis > .tile:nth-child(4n + 2) { --tile-c: linear-gradient(90deg, #8b5cf6, #ec4899); }
+[data-in="correr"] .kpis > .tile:nth-child(4n + 3) { --tile-c: linear-gradient(90deg, #f59e0b, #f97316); }
+[data-in="correr"] .kpis > .tile:nth-child(4n + 4) { --tile-c: linear-gradient(90deg, #14b8a6, #22c55e); }
+[data-in="correr"] .tile .value { font-weight: 750; letter-spacing: -.02em; }
+[data-in="correr"] .card.chart { border-radius: 18px; }
