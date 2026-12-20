@@ -1894,3 +1894,63 @@ dialog.tr-sheet::backdrop { background: rgba(0, 0, 0, .5); }
 .rc-pace-log li span { grid-row: span 2; color: var(--ink2); }
 .rc-pace-log li small { color: var(--ink2); }
 .viz-root .rc-pace-log .link { font: inherit; font-size: 14px; padding: 6px 0; border: 0; background: none; color: var(--accent); cursor: pointer; }
+
+/* carrera de preparación y recuperación (Escrito por Matías Hernán) */
+.viz-root { --k-preparacion: #f59e0b; }
+.rc-k-preparacion { --k: var(--k-preparacion); }
+.rc-recover { margin: 12px 0 0; padding: 14px 16px; border-radius: 14px; background: color-mix(in srgb, #22c55e 12%, var(--surface2));
+  border: 1px solid color-mix(in srgb, #22c55e 35%, transparent); }
+.rc-recover b { display: block; font-size: 16px; }
+.rc-recover p { margin: 4px 0 0; font-size: 14px; color: var(--ink2); }
+
+/* el formulario: tipo de plan y carrera de preparación (Escrito por Matías Hernán) */
+.race-dialog [data-race-modes] .rc-chips button[aria-pressed="true"] { background: linear-gradient(135deg, #1d4ed8, #6d28d9); color: #fff; border-color: transparent; }
+.rc-tune { margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface2); }
+.rc-tune > summary { cursor: pointer; font-weight: 600; color: var(--accent); }
+.rc-tune label { display: block; margin-top: 8px; }
+[data-race-only][hidden], [data-race-weeks][hidden], .race-dialog fieldset[hidden] { display: none; }
+
+/* ------------------------------------------------------------------ toda la app con los colores de Correr (Escrito por Matías Hernán)
+   Manchas de color difuminadas arriba, títulos con su barra, casillas con su línea y los botones principales en degradado. */
+.viz-root { --grad: linear-gradient(135deg, #1d4ed8 0%, #6d28d9 58%, #db2777 100%); --grad-bar: linear-gradient(180deg, #3b82f6, #8b5cf6, #ec4899);
+  --glow-a: rgba(59, 130, 246, .16); --glow-b: rgba(236, 72, 153, .11); --glow-c: rgba(139, 92, 246, .10);
+  background: radial-gradient(70% 420px at 0% 0%, var(--glow-a), transparent 70%), radial-gradient(60% 380px at 100% 0%, var(--glow-b), transparent 70%),
+              radial-gradient(50% 300px at 50% 0%, var(--glow-c), transparent 75%), var(--page);
+  background-repeat: no-repeat; }
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root { --glow-a: rgba(59, 130, 246, .22); --glow-b: rgba(236, 72, 153, .15); --glow-c: rgba(139, 92, 246, .16); }
+}
+:root[data-theme="dark"] .viz-root { --glow-a: rgba(59, 130, 246, .22); --glow-b: rgba(236, 72, 153, .15); --glow-c: rgba(139, 92, 246, .16); }
+.tabs { background: color-mix(in srgb, var(--page) 88%, transparent); -webkit-backdrop-filter: saturate(1.4) blur(12px); backdrop-filter: saturate(1.4) blur(12px); }
+.viz-root .tabs button[aria-current] { color: #fff; background: var(--grad); }
+@media (max-width: 860px) {
+  .viz-root .tabs button[aria-current] { background: none; color: transparent; -webkit-background-clip: text; background-clip: text;
+    background-image: var(--grad); }
+  .viz-root .tabs button[aria-current] svg { stroke: #8b5cf6; }
+}
+
+/* títulos de cada parte, con su barra de color */
+.viz-root .group .group-head h2, .viz-root details.group > summary h2, .viz-root .gym-group .group-head h2 { display: flex; align-items: center; gap: 10px; font-weight: 800; }
+.viz-root .group .group-head h2::before, .viz-root details.group > summary h2::before { content: ""; flex: none; width: 6px; height: 22px; border-radius: 999px; background: var(--grad-bar); }
+
+/* casillas con su línea de color, como en Correr */
+.viz-root .kpis > .tile { position: relative; overflow: hidden; }
+.viz-root .kpis > .tile::before { content: ""; position: absolute; inset: 0 0 auto; height: 3px; background: var(--tile-c, linear-gradient(90deg, #3b82f6, #8b5cf6)); }
+.viz-root .kpis > .tile:nth-child(4n + 2) { --tile-c: linear-gradient(90deg, #8b5cf6, #ec4899); }
+.viz-root .kpis > .tile:nth-child(4n + 3) { --tile-c: linear-gradient(90deg, #f59e0b, #f97316); }
+.viz-root .kpis > .tile:nth-child(4n + 4) { --tile-c: linear-gradient(90deg, #14b8a6, #22c55e); }
+
+/* lo primero de Hoy y la próxima sesión del gimnasio: con un degradado suave */
+.viz-root .today { position: relative; overflow: hidden; border-color: color-mix(in srgb, #8b5cf6 30%, var(--border));
+  background: radial-gradient(90% 120% at 100% 0%, color-mix(in srgb, #ec4899 14%, transparent), transparent 60%),
+              radial-gradient(80% 120% at 0% 0%, color-mix(in srgb, #3b82f6 16%, transparent), transparent 60%), var(--surface); }
+.viz-root .rt-lead { background: radial-gradient(90% 140% at 100% 0%, color-mix(in srgb, #ec4899 20%, transparent), transparent 60%),
+              linear-gradient(135deg, color-mix(in srgb, #3b82f6 26%, var(--surface)), color-mix(in srgb, #8b5cf6 22%, var(--surface))); }
+.viz-root .rt-lead strong { background: var(--grad); }
+.viz-root .rc-today { background: linear-gradient(90deg, #1d4ed8, #6d28d9, #db2777) top / 100% 4px no-repeat,
+              radial-gradient(80% 120% at 0% 0%, color-mix(in srgb, #3b82f6 16%, transparent), transparent 60%), var(--surface); }
+
+/* los botones principales */
+.viz-root .cta:not(.calm) { background: var(--grad); border-color: transparent; box-shadow: 0 6px 18px rgba(79, 70, 229, .25); }
+.viz-root .cta:not(.calm):hover { filter: brightness(1.08); }
+@media (prefers-reduced-transparency: reduce) { .tabs { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--page); } }

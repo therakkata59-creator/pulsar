@@ -79,6 +79,13 @@ Otras cosas que conviene conocer:
 - **No me siento bien.** Dices qué tienes (cansancio, resfrío, fiebre o una molestia), por cuántos días (3 a 14), cuánto bajar y cómo volver
   (en dos semanas, en una o al tiro). Pulsar baja esos días, prepara la vuelta y, mientras tanto, no te propone otros cambios. Con «Ya me siento
   bien» empiezas la vuelta desde hoy. Trae una guía práctica para saber cuándo correr y cuándo no; no es un diagnóstico.
+- **Planes sin carrera.** Al armar el plan eliges qué quieres: una carrera, bajar tu tiempo en 5 o 10 km (termina en una prueba contra el reloj),
+  mantenerte (los mismos kilómetros cada semana) o volver a correr (trote y caminata, todo suave, subiendo de a poco). Sin carrera eliges las
+  semanas y el plan termina el domingo de la última.
+- **Carrera de preparación.** En un plan de carrera puedes agregar una más corta, desde una semana desde hoy y hasta dos antes de la tuya: los dos
+  días de antes y de después quedan suaves.
+- **Después de la carrera.** Te dice hasta cuándo ir solo suave según la distancia (3 días en 5 km, 5 en 10 km, 10 en media maratón y 21 en
+  maratón; es una regla práctica). Al quitar un plan antes de su carrera, la carrera deja de estar marcada.
 - **Tus ritmos.** Tus últimas 5 sesiones rápidas contra lo pedido, con un estado (en tu ritmo, vas por delante, te están costando, variable o
   juntando datos), los 10 km con que se calculan tus ritmos y botones para hacerlos 20 segundos más rápidos o más lentos. Cada cambio, tuyo o
   propuesto por Pulsar, queda en un historial y el último se puede deshacer.

@@ -81,12 +81,14 @@ class Coach:
         before = self.plan
         if before is not None:
             plan = replace(plan, drop=reloj.forget(before, today).drop)
-            if before.goal.date != goal.date:
+            if before.goal.date != goal.date and before.goal.mode == "carrera":
                 db.remove_race(self.conn, before.goal.date.isoformat())
         self.save(plan)
-        db.add_race(self.conn, goal.date.isoformat(), goal.name)
+        if goal.mode == "carrera":  # una prueba o un bloque para mantenerte no son una carrera en tus gráficos
+            db.add_race(self.conn, goal.date.isoformat(), goal.name)
         runs = sum(1 for s in plan.sessions if s.kind != "carrera")
-        text = f"Tu plan está listo: {_many(plan.weeks, 'semana', 'semanas')} y {_many(runs, 'sesión', 'sesiones')} hasta la carrera."
+        until = {"carrera": "hasta la carrera", "rapido": "hasta tu prueba"}.get(goal.mode, "")
+        text = f"Tu plan está listo: {_many(plan.weeks, 'semana', 'semanas')} y {_many(runs, 'sesión', 'sesiones')}{' ' + until if until else ''}."
         if plan.drop:
             try:
                 self.watch(lambda api: reloj.clean(api, plan, self.save))
@@ -205,9 +207,14 @@ class Coach:
         if ahead.drop or ahead.parked or ahead.lift:
             self.watch(lambda api: reloj.remove(api, plan, self.a.today.date, self.save))  # si falla, el plan queda para reintentar
         self.save(None)
+        # una carrera que todavía no corres deja de estar marcada: si no, vuelve a aparecer al armar otro plan. Una que ya pasó queda en tus gráficos.
+        unmarked = plan.goal.mode == "carrera" and plan.goal.date >= self.a.today.date
+        if unmarked:
+            db.remove_race(self.conn, plan.goal.date.isoformat())
+        said = " La carrera dejó de estar marcada: si la vas a correr igual, márcala en «Carreras»." if unmarked else ""
         if plan.origin == "garmin":
-            return "Plan quitado. Los entrenamientos que trajiste siguen en tu calendario de Garmin."
-        return "Plan quitado" + (", también de tu Garmin." if ahead.drop else ".") + " La carrera sigue marcada en tus gráficos."
+            return "Plan quitado. Los entrenamientos que trajiste siguen en tu calendario de Garmin." + said
+        return "Plan quitado" + (", también de tu Garmin." if ahead.drop else ".") + said
 
     def _need(self) -> Plan:
         if self.plan is None:

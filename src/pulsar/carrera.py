@@ -57,10 +57,10 @@ CALM_DAYS = 5  # los últimos días antes de la carrera
 CAN_RUN_KM = 5.0  # quien corrió esto de una vez en el último año no parte de cero
 
 LEGS = ("cuadriceps", "isquios", "gluteos", "pantorrillas")
-HARD = ("largo", "umbral", "series", "ritmo", "cambios")
+HARD = ("largo", "umbral", "series", "ritmo", "cambios", "preparacion")
 NAMES = {"suave": "Rodaje suave", "rectas": "Rodaje con rectas", "largo": "Salida larga", "umbral": "Umbral", "series": "Series",
          "ritmo": "Ritmo de carrera", "cambios": "Cambios de ritmo", "caminata": "Trote y caminata", "activacion": "Activación",
-         "carrera": "Tu carrera"}
+         "carrera": "Tu carrera", "preparacion": "Carrera de preparación"}
 WHY = {
     "suave": "La mayoría de tus kilómetros van así: construyen tu base sin cansarte para las sesiones que importan.",
     "rectas": "Suave, con unas rectas cortas al final para mantener las piernas ágiles. No son a fondo: termina cada una con ganas de más.",
@@ -72,7 +72,11 @@ WHY = {
     "caminata": "Alternar trote y caminata te deja sumar minutos sin sobrecargar las piernas. Caminar es parte del entrenamiento.",
     "activacion": "Corta a propósito: no mejora tu forma, solo te deja las piernas despiertas para la carrera.",
     "carrera": "Parte a tu ritmo, no al de los demás: los primeros kilómetros tienen que sentirse fáciles.",
+    "preparacion": "Una carrera más corta antes de la tuya: prueba tu ritmo, tu calentamiento y tus nervios. Córrela fuerte, pero no a morir.",
 }
+MODES = {"carrera": "Una carrera", "rapido": "Bajar mi tiempo", "mantener": "Mantenerme", "volver": "Volver a correr"}
+MODE_WEEKS = {"rapido": (6, 8, 10, 12), "mantener": (4, 8, 12), "volver": (6, 8, 10)}  # semanas que se ofrecen en cada uno
+TUNE_BEFORE, TUNE_GAP = 7, 14  # la carrera de preparación: desde una semana desde hoy y hasta dos antes de la tuya
 
 
 # ------------------------------------------------------------------ tiempos y distancias
@@ -323,7 +327,21 @@ def volumes(weeks: int, start: float, km: float, days: int, known: float = 0.0) 
     return out
 
 
+def steady(weeks: int, start: float, grow: float) -> list[Week]:
+    """Semanas sin carrera: parten de lo que corres y suben ``grow`` por semana (0 para mantenerte), con una más suave cada cuatro."""
+    out, volume = [], start
+    for i in range(weeks):
+        if i % 4 == 3:
+            out.append(Week(volume * 0.8, "suave"))
+            continue
+        if i:
+            volume *= 1 + grow
+        out.append(Week(volume, "base" if grow else "especifica" if i >= weeks * 0.5 else "base"))
+    return out
+
+
 LONG_SHARE = {2: 0.62, 3: 0.52, 4: 0.44, 5: 0.38, 6: 0.34}
+BACK_START_KM, BACK_GROW = 8.0, 0.1  # volver a correr: desde unos 8 km por semana, un 10% más cada semana
 
 
 def long_cap(km: float, easy: float) -> float:
@@ -436,14 +454,27 @@ class Goal:
     days: tuple[int, ...]  # 0 = lunes
     long_day: int
     asked: int | None = None  # el tiempo que escribiste, si elegiste otro
+    mode: str = "carrera"  # carrera | rapido (termina en una prueba) | mantener | volver (MODES)
+    tune: tuple[date, float] | None = None  # una carrera de preparación: (día, km)
+
+    @property
+    def race(self) -> bool:
+        """¿Termina en una carrera o una prueba? Mantenerte y volver a correr terminan en una semana como las demás."""
+        return self.mode in ("carrera", "rapido")
 
     def to_dict(self) -> dict[str, Any]:
-        return {"fecha": self.date.isoformat(), "nombre": self.name, "km": self.km, "tiempo": self.target, "dias": list(self.days),
-                "largo": self.long_day}
+        d = {"fecha": self.date.isoformat(), "nombre": self.name, "km": self.km, "tiempo": self.target, "dias": list(self.days), "largo": self.long_day}
+        if self.mode != "carrera":
+            d["modo"] = self.mode
+        if self.tune:
+            d["preparacion"] = {"fecha": self.tune[0].isoformat(), "km": self.tune[1]}
+        return d
 
     @classmethod
     def from_dict(cls, d: Mapping[str, Any]) -> Goal:
-        return cls(date.fromisoformat(d["fecha"]), d["nombre"], float(d["km"]), d.get("tiempo"), tuple(d["dias"]), int(d["largo"]))
+        tune = d.get("preparacion")
+        return cls(date.fromisoformat(d["fecha"]), d["nombre"], float(d["km"]), d.get("tiempo"), tuple(d["dias"]), int(d["largo"]),
+                   mode=d.get("modo") or "carrera", tune=(date.fromisoformat(tune["fecha"]), float(tune["km"])) if tune else None)
 
 
 @dataclass(frozen=True)
@@ -656,19 +687,25 @@ def build(goal: Goal, fit: Fitness, hr: tuple[int, int], today: date, *, legs: I
     monday, last = insights.monday(today), insights.monday(goal.date)
     count = (last - monday).days // 7 + 1
     first = _start_km(fit, len(goal.days))
-    if goal.date.weekday() <= 2 and count >= 3:  # de lunes a miércoles: la última semana de verdad es la anterior
+    if goal.mode == "volver":
+        weeks = steady(count, BACK_START_KM, BACK_GROW)  # se vuelve desde poco, aunque antes corrieras más
+    elif goal.mode == "mantener":
+        weeks = steady(count, first, 0.0)
+    elif goal.date.weekday() <= 2 and count >= 3:  # de lunes a miércoles: la última semana de verdad es la anterior
         weeks = volumes(count - 1, first, goal.km, len(goal.days), known_km(fit))
         weeks = [*weeks[:-1], Week(weeks[-1].km, "puesta"), weeks[-1]]
     else:
         weeks = volumes(count, first, goal.km, len(goal.days), known_km(fit))
     grown = max(w.km for w in weeks)
     if ten_goal is None:
-        ten_goal = min(ten_for(goal.target, goal.km, grown), fit.ten_s) if goal.target else fit.ten_s * 0.97
+        ten_goal = (fit.ten_s if not goal.race else min(ten_for(goal.target, goal.km, grown), fit.ten_s) if goal.target else fit.ten_s * 0.97)
     easy = fit.easy_speed
     race = goal.km * 1000 / goal.target if goal.target else goal.km * 1000 / time_for(ten_goal, goal.km, grown)
     coach = _Coach(goal, hr, easy, race)
     long_kms = longs(weeks, len(goal.days), goal.km, fit.longest_km, easy)
     walking = (2 if fit.best_year_km >= CAN_RUN_KM else 5) if fit.new else 0  # semanas de trote y caminata
+    if goal.mode == "volver":  # se vuelve siempre caminando un poco
+        walking = min(max(walking, 2 if fit.best_year_km >= CAN_RUN_KM else 4), max(count - 2, 1))
     rotation = ROTATION[min((5, 10, 21, 42), key=lambda k: abs(math.log(goal.km / k)))]
     sessions: list[Session] = []
     turn = {"base": 0, "especifica": 0}
@@ -681,14 +718,14 @@ def build(goal: Goal, fit: Fitness, hr: tuple[int, int], today: date, *, legs: I
         if week.phase == "carrera":
             sessions += _race_week(coach, start, days, today, number, week)
             continue
-        open_days = [d for d in days if today <= d < goal.date - timedelta(days=1)]
+        open_days = [d for d in days if today <= d < goal.date - timedelta(days=1) or (not goal.race and today <= d <= goal.date)]
         if not open_days:
             continue
         if i < walking:
             sessions += _walk_week(coach, open_days, number, i, walking)
             continue
-        hard = hard_days(goal, 0 if fit.new and i < walking + 1 else 2 if len(goal.days) >= 4 and week.km >= 35 else 1, legs)
-        calm = goal.date - timedelta(days=CALM_DAYS)  # desde aquí, solo suave
+        hard = hard_days(goal, 0 if goal.mode == "volver" or (fit.new and i < walking + 1) else 2 if len(goal.days) >= 4 and week.km >= 35 else 1, legs)
+        calm = goal.date - timedelta(days=CALM_DAYS) if goal.race else goal.date + timedelta(days=1)  # desde aquí, solo suave
         long = next((d for d in open_days if d.weekday() == goal.long_day and d < calm), None)
         left = max(week.km - (done_km if i == 0 else 0.0), 0.0)
         if i == 0:  # la primera semana suele partir a medias: solo lo que cabe en los días que quedan
@@ -716,13 +753,35 @@ def build(goal: Goal, fit: Fitness, hr: tuple[int, int], today: date, *, legs: I
             most = max(_half(long_kms[i] * 0.8), 3.0)
             each = _half(_clip(spare / len(rest), 3.0, most))
             for n, day in enumerate(rest):
-                if n == 0 and phase == "base" and not fit.new and week.km >= 12 and week.phase != "suave":
+                if n == 0 and phase == "base" and not fit.new and goal.mode != "volver" and week.km >= 12 and week.phase != "suave":
                     steps = [easy_step(hr, km=max(each - 1, 2)), repeat(5, {"k": "recta", "s": 20}, rest_step(60))]
                     made[day] = replace(coach.make("rectas", day, number, steps, f"{fmt(each, 0 if each % 1 == 0 else 1)} km"), km=each)
                 else:
                     made[day] = coach.make("suave", day, number, [easy_step(hr, km=each)], f"{fmt(each, 0 if each % 1 == 0 else 1)} km")
         sessions += [made[d] for d in sorted(made)]
+    if goal.mode == "rapido":  # termina en una prueba contra el reloj, no en una carrera
+        sessions = [replace(s, name=f"Prueba de {race_name(goal.km)}") if s.kind == "carrera" else s for s in sessions]
+    if goal.tune and today <= goal.tune[0] < goal.date:
+        sessions = _tune(sessions, coach, goal, fit, ten_goal, count, monday, first_week)
     return sessions, [w.phase for w in weeks], ten_goal
+
+
+def _tune(sessions: list[Session], coach: _Coach, goal: Goal, fit: Fitness, ten_goal: float, count: int, monday: date, first_week: int) -> list[Session]:
+    """La carrera de preparación en su día, con dos días suaves antes y después: nada exigente pegado a ella."""
+    day, km = goal.tune or (goal.date, 0.0)
+    i = (insights.monday(day) - monday).days // 7
+    ten = fit.ten_s + (ten_goal - fit.ten_s) * (i / max(count - 1, 1))
+    steps = [easy_step(coach.hr, s=900, kind="calentamiento"), fast_step(speed(ten, km), km=km, spread=0.02), easy_step(coach.hr, s=600, kind="vuelta")]
+    race = coach.make("preparacion", day, first_week + i, steps, f"{fmt(km, 0 if km % 1 == 0 else 1)} km")
+    out = [race]
+    for s in sessions:
+        if s.date == day:
+            continue
+        if s.hard and 1 <= abs((s.date - day).days) <= 2:
+            size = _half(_clip(s.km * 0.6, 3, 8))
+            s = coach.make("suave", s.date, s.week, [easy_step(coach.hr, km=size)], f"{fmt(size, 0 if size % 1 == 0 else 1)} km")
+        out.append(s)
+    return sorted(out, key=lambda s: s.date)
 
 
 def _long_block(goal: Goal, week: Week, i: int, count: int, long_km: float) -> float:
@@ -834,8 +893,34 @@ def read_goal(value: Any, today: date) -> Goal:
     long_day = value.get("largo")
     if long_day not in days:
         long_day = days[-1]
-    name = " ".join(str(value.get("nombre") or "").split())[:80] or race_name(km)
-    return Goal(day, name, km, target, tuple(days), long_day)
+    mode = value.get("modo") if value.get("modo") in MODES else "carrera"
+    if mode != "carrera":
+        weeks = (day - today).days / 7
+        if not 3 <= weeks <= 17:
+            raise BadGoal("Elige cuántas semanas quieres entrenar.")
+        target = target if mode == "rapido" else None
+        km = 5.0 if mode == "volver" else km
+        if mode != "rapido":  # sin carrera, el bloque termina el domingo de su última semana
+            day = insights.monday(today) + timedelta(days=round((day - today).days / 7) * 7 - 1)
+    tune = _read_tune(value.get("preparacion"), today, day, km) if mode == "carrera" else None
+    name = " ".join(str(value.get("nombre") or "").split())[:80] or {"rapido": f"Bajar mi tiempo en {race_name(km)}", "mantener": "Mantenerme",
+                                                                       "volver": "Volver a correr"}.get(mode, race_name(km))
+    return Goal(day, name, km, target, tuple(days), long_day, mode=mode, tune=tune)
+
+
+def _read_tune(value: Any, today: date, race: date, km: float) -> tuple[date, float] | None:
+    """La carrera de preparación, si la pusiste: desde una semana desde hoy, hasta dos antes de la tuya y no más larga que ella."""
+    if not isinstance(value, Mapping) or not value.get("fecha"):
+        return None
+    try:
+        day, size = date.fromisoformat(str(value["fecha"])), float(value.get("km") or 0)
+    except (TypeError, ValueError):
+        raise BadGoal("Revisa la fecha de tu carrera de preparación.") from None
+    if not today + timedelta(days=TUNE_BEFORE) <= day <= race - timedelta(days=TUNE_GAP):
+        raise BadGoal("La carrera de preparación tiene que ser desde una semana desde hoy y hasta dos semanas antes de tu carrera.")
+    if not MIN_KM <= size <= km:
+        raise BadGoal("La carrera de preparación tiene que ser más corta que la tuya.")
+    return day, size
 
 
 def race_name(km: float) -> str:

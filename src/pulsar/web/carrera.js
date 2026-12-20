@@ -271,9 +271,29 @@ window.PulsarCarrera = (() => {
   }
 
   function form(dialog, ask) {
-    const f = dialog.querySelector("form"), {datos: data, meta} = JSON.parse(f.dataset.raceForm);
+    const f = dialog.querySelector("form"), {datos: data, meta, semanas: modeWeeks = {}} = JSON.parse(f.dataset.raceForm);
     const $ = s => dialog.querySelector(s), $$ = s => Array.from(dialog.querySelectorAll(s));
-    const state = {step: 1, km: null, other: false, days: new Set(data ? data.dias : [1, 3, 6]), long: data ? data.largo : 6};
+    const state = {step: 1, km: null, other: false, days: new Set(data ? data.dias : [1, 3, 6]), long: data ? data.largo : 6, mode: "carrera", weeks: 8};
+    const raceLike = () => state.mode === "carrera" || state.mode === "rapido";
+    // sin carrera, la fecha sale de las semanas que elegiste: así el resto del formulario funciona igual
+    function paintMode() {
+      $$("[data-mode]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === state.mode)));
+      const own = state.mode === "carrera", list = modeWeeks[state.mode] || [];
+      $$("[data-race-only]").forEach(x => { x.hidden = !own; });
+      $("[data-race-weeks]").hidden = own;
+      $$("[data-km]").forEach(b => { b.hidden = !own && (state.mode === "volver" || ![5, 10].includes(Number(b.dataset.km))); });
+      $("[data-race-km]").closest("fieldset").hidden = state.mode === "volver";
+      if (state.mode === "volver") state.km = 5;
+      if (!own && ![5, 10].includes(state.km)) { state.km = 10; state.other = false; }
+      if (!own) {
+        if (!list.includes(state.weeks)) state.weeks = list[Math.min(1, list.length - 1)] || 8;
+        $("[data-race-weeks-list]").innerHTML = list.map(w => `<button type="button" data-weeks="${w}" aria-pressed="${w === state.weeks}">${w} semanas</button>`).join("");
+        $$("[data-weeks]").forEach(b => b.addEventListener("click", () => { state.weeks = Number(b.dataset.weeks); paintMode(); }));
+        const end = new Date(Date.parse(`${data.hoy}T12:00:00`) + state.weeks * 7 * DAY);
+        f.fecha.value = end.toISOString().slice(0, 10);
+      }
+      paintKm();
+    }
     const error = text => { const e = $("[data-race-error]"); e.textContent = text || ""; e.hidden = !text; };
     const press = (buttons, test) => buttons.forEach(b => b.setAttribute("aria-pressed", String(test(b))));
     const typed = value => Number(String(value).trim().replace(",", "."));
@@ -318,6 +338,19 @@ window.PulsarCarrera = (() => {
     };
 
     function opinion() {  // qué tan razonable es, al momento
+      if (!raceLike()) {  // mantenerte o volver: sin tiempo meta, un solo botón
+        $("[data-race-now]").innerHTML = state.mode === "volver"
+          ? `Partes con trote y caminata y subes de a poco, todo suave, durante <b>${state.weeks} semanas</b>.`
+          : `Los mismos kilómetros cada semana, con una más suave cada cuatro, durante <b>${state.weeks} semanas</b>.`;
+        $("[data-race-verdict]").innerHTML = "";
+        $(".rc-time")?.closest("fieldset")?.setAttribute("hidden", "");
+        const b = document.createElement("button"), span = document.createElement("span");
+        b.type = "button"; b.className = "cta"; span.className = "label"; span.textContent = "Armar mi plan"; b.append(span);
+        b.addEventListener("click", () => make(b, null));
+        $("[data-race-go]").replaceChildren(b);
+        return;
+      }
+      $(".rc-time")?.closest("fieldset")?.removeAttribute("hidden");
       const o = look(), best = nice(o.likely, state.km), target = time(), w = weeks(), box = $("[data-race-verdict]"), go = $("[data-race-go]");
       const left = w < 2 ? `${Math.round(w * 7)} días` : `${Math.floor(w)} semanas`;
       $("[data-race-now]").innerHTML = `Hoy la correrías en cerca de <b>${clock(Math.round(o.now / 30) * 30)}</b>. Con ${left} de plan, lo razonable es llegar a ` +
@@ -365,7 +398,9 @@ window.PulsarCarrera = (() => {
     async function make(button, seconds) {
       error("");
       const result = await ask(button, {hacer: state.from ? "traer" : "crear", ...(state.from ? {entrenos: state.from.keys} : {}), fecha: f.fecha.value, nombre: f.nombre.value, km: state.km, tiempo: seconds,
-        dias: [...state.days].sort(), largo: state.long}, state.from ? "Trayendo tus entrenamientos…" : "Armando tu plan…", true);
+        dias: [...state.days].sort(), largo: state.long, modo: state.mode,
+        ...(state.mode === "carrera" && f.prep_fecha?.value ? {preparacion: {fecha: f.prep_fecha.value, km: typed(f.prep_km.value)}} : {})},
+        state.from ? "Trayendo tus entrenamientos…" : "Armando tu plan…", true);
       if (!result) return;
       if (result.ok) dialog.close();
       else error(result.message || "No se pudo. Vuelve a intentar.");
@@ -374,6 +409,7 @@ window.PulsarCarrera = (() => {
     function check() {
       if (state.step === 1) {
         if (state.other) state.km = typed(f.km.value);
+        if (state.mode === "carrera" && f.prep_fecha?.value && !(typed(f.prep_km.value) >= 3)) return "Escribe cuántos km tiene tu carrera de preparación.";
         if (!f.fecha.value) return "Falta elegir qué día es la carrera.";
         if (weeks() <= 0) return "Esa fecha ya pasó: elige el día en que vas a correr.";
         if (weeks() > 52) return "Esa carrera está a más de un año: arma el plan cuando falte menos.";
@@ -402,6 +438,7 @@ window.PulsarCarrera = (() => {
       error("");
       paintDate();
     }));
+    $$("[data-mode]").forEach(b => b.addEventListener("click", () => { state.mode = b.dataset.mode; if (state.mode === "carrera") f.fecha.value = ""; error(""); paintMode(); paintDate(); }));
     $$("[data-km]").forEach(b => b.addEventListener("click", () => {
       state.other = !b.dataset.km;
       state.km = state.other ? typed(f.km.value) || null : Number(b.dataset.km);
@@ -430,8 +467,11 @@ window.PulsarCarrera = (() => {
     };
     dialog.start = (day, name, from = null) => {
       state.from = from;
+      state.mode = meta?.modo || "carrera";
+      $("[data-race-modes]").hidden = Boolean(from);  // un plan traído de Garmin es siempre para una carrera
       if (meta) {
         f.fecha.value = meta.fecha;
+        if (meta.preparacion && f.prep_fecha) { f.prep_fecha.value = meta.preparacion.fecha; f.prep_km.value = number(meta.preparacion.km); }
         f.nombre.value = meta.nombre;
         state.days = new Set(meta.dias);
         state.long = meta.largo;
@@ -461,6 +501,7 @@ window.PulsarCarrera = (() => {
       }
       paintDate();
       paintKm();
+      paintMode();
       show(1);
       if (!data) {
         $$("[data-race-step]").forEach(x => { x.hidden = true; });
