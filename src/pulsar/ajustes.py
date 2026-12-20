@@ -141,6 +141,8 @@ class Proposal:
     reason: str
     changes: tuple[Change, ...]
     plan: Plan  # cómo quedaría
+    alt: Plan | None = None  # otra forma de resolverlo, si la hay
+    alt_label: str = ""
 
 
 def carry(old: Plan, sessions: Sequence[Session], today: date, **changes: Any) -> Plan:
@@ -290,7 +292,24 @@ def _pause(plan: Plan, a: Analysis, seen: Sequence[Followed]) -> Proposal | None
     if week and before > week * 1.1:
         reason += f" Te propongo {fmt(week, 0)} km la próxima semana en vez de {fmt(before, 0)}, y volver a subir desde ahí."
     new = carry(plan, [*kept, *sessions], today, phases=(*plan.phases[:number - 1], *phases), ten_start=fit.ten_s, ten_goal=ten_goal, paced=today)
-    return Proposal(f"pausa-{_fortnight(today)}", "pausa", title, reason + _goal_note(plan, a, fit), _changed(old, sessions), new)
+    gentle = _gentle(plan, a, fit, start)
+    reason += (" También puedes volver con dos semanas más livianas, todo suave, y seguir el plan como estaba." if gentle else "")
+    return Proposal(f"pausa-{_fortnight(today)}", "pausa", title, reason + _goal_note(plan, a, fit), _changed(old, sessions), new,
+                    gentle, "Volver suave y seguir el plan" if gentle else "")
+
+
+def _gentle(plan: Plan, a: Analysis, fit: carrera.Fitness, start: date) -> Plan | None:
+    """La otra salida después de una pausa: el plan como estaba, con dos semanas para volver (60% y 80%, todo suave)."""
+    coming = [s for s in plan.sessions if s.date >= a.today.date]
+
+    def lighter(s: Session) -> Session:
+        share = next((x for days, x in BACK if 0 <= (s.date - start).days < days), None)
+        if share is None or s.kind in ("carrera", "activacion", "descanso", "caminata"):
+            return s
+        return _easy(s, a, s.km * share, "Vuelves de unos días con menos kilómetros.", "largo" if s.kind == "largo" else "suave")
+
+    fresh = [lighter(s) for s in coming]
+    return carry(plan, fresh, a.today.date, paced=a.today.date, ten_start=fit.ten_s) if _changed(coming, fresh) else None
 
 
 BACK = ((7, 0.6), (14, 0.8))  # al retomar un plan que trajiste: la primera semana al 60%, la segunda al 80%
@@ -518,12 +537,84 @@ def proposal(plan: Plan | None, a: Analysis) -> Proposal | None:
 GONE = "Ese cambio ya no hace falta: tus datos se actualizaron. Vuelve a mirar tu plan."
 
 
-def answer(plan: Plan, a: Analysis, proposal_id: str, accept: bool) -> Plan:
-    """Aplica el cambio o lo descarta. BadGoal si ya no corresponde."""
+def answer(plan: Plan, a: Analysis, proposal_id: str, accept: bool | str) -> Plan:
+    """Aplica el cambio, su otra forma («suave») o lo descarta. BadGoal si ya no corresponde."""
     found = proposal(plan, a)
-    if found is None or found.id != proposal_id:
+    if found is None or found.id != proposal_id or (accept == "suave" and found.alt is None):
         raise carrera.BadGoal(GONE)
-    return replace(found.plan if accept else plan, answers={**plan.answers, found.id: "si" if accept else "no"})
+    chosen = found.alt if accept == "suave" else found.plan if accept else plan
+    return replace(chosen, answers={**plan.answers, found.id: "suave" if accept == "suave" else "si" if accept else "no"})
+
+
+# ------------------------------------------------------------------ lo que cambias tú
+
+MOVE_REACH = 7  # una sesión se puede mover hasta una semana antes o después
+
+
+def _open(plan: Plan, a: Analysis, session_id: str) -> Session:
+    s = next((x for x in plan.sessions if x.id == session_id), None)
+    done = {f.session.id for f in follow(plan, a) if f.done}
+    if s is None or s.id in done or s.date < a.today.date or s.kind == "descanso":
+        raise carrera.BadGoal("Esa sesión ya cambió o ya pasó. Vuelve a mirar tu plan.")
+    if s.kind == "carrera":
+        raise carrera.BadGoal("La carrera no se mueve: si cambió la fecha, arma el plan de nuevo con «Cambiar mi plan».")
+    return s
+
+
+def move_days(plan: Plan, a: Analysis, s: Session) -> list[date]:
+    """Los días a los que se puede mover: desde hoy (o mañana, si ya corriste), hasta una semana antes o después, sin otra salida
+    ese día, antes de la carrera y, si es exigente, fuera de los últimos días."""
+    start, taken = _start(a), {x.date for x in plan.sessions if x.kind != "descanso" and x.id != s.id}
+    last = plan.goal.date - timedelta(days=carrera.CALM_DAYS + 1 if s.hard else 1)
+    days = (s.date + timedelta(days=k) for k in range(-MOVE_REACH, MOVE_REACH + 1))
+    return [d for d in days if start <= d <= last and d != s.date and d not in taken]
+
+
+def move(plan: Plan, a: Analysis, session_id: str, day: date) -> tuple[Plan, str]:
+    """Tu sesión, en otro día. Lo que no conviene se dice, pero se hace: tú decides."""
+    s = _open(plan, a, session_id)
+    if day not in move_days(plan, a, s):
+        raise carrera.BadGoal("Ese día no se puede: ya tiene otra salida, ya pasó, está muy lejos o es muy cerca de la carrera.")
+    moved = replace(s, id=f"{day.isoformat()}-{s.kind}", date=day, week=plan.week_of(day))
+    sessions = tuple(sorted([moved if x is s else x for x in plan.sessions if not (x.date == day and x.kind == "descanso")], key=lambda x: x.date))
+    warn = []
+    if s.hard:
+        near = next((x for x in sessions if x.hard and x is not moved and abs((x.date - day).days) == 1), None)
+        if near is not None:
+            warn.append(f"Queda pegada a {near.name.lower()} del {fmt_short(near.date, a.today.date)}: dos días exigentes seguidos cansan más de lo que suman.")
+        if (day - timedelta(days=1)).weekday() in carrera.leg_days(a):
+            warn.append("Es el día después de tu pierna en el gimnasio: puede costarte más.")
+    said = f"Listo: {s.name} quedó para el {fmt_short(day, a.today.date)}."
+    return replace(plan, sessions=sessions), " ".join([said, *warn])
+
+
+def skip(plan: Plan, a: Analysis, session_id: str) -> tuple[Plan, str]:
+    """«No puedo hacerla»: si es clave, pasa a un día suave cercano; si no cabe o es suave, se saca."""
+    s, today = _open(plan, a, session_id), a.today.date
+    coming = [x for x in plan.sessions if x.date >= today]
+    done = {f.session.id for f in follow(plan, a) if f.done}
+    spot = None
+    if s.hard:
+        hard = [x.date for x in coming if x.hard and x is not s and x.id not in done]
+        spot = next((x for x in coming if x.id not in done and x.kind in EASY and _start(a) <= x.date and 1 <= (x.date - s.date).days <= MOVE_DAYS
+                     and x.date < plan.goal.date - timedelta(days=6) and all(abs((x.date - d).days) >= 2 for d in hard)), None)
+    note = "La sacaste del plan."
+    fresh = []
+    for x in coming:
+        if x is s:
+            fresh.append(_rest(x, note))
+        elif spot is not None and x is spot:
+            fresh.append(replace(s, id=f"{x.date.isoformat()}-{s.kind}", date=x.date, week=x.week, garmin=None,
+                                 note=f"Viene del {fmt_short(s.date, today)}: ese día no podías."))
+        else:
+            fresh.append(x)
+    if spot is not None:
+        said = f"La pasé al {fmt_short(spot.date, today)}, en vez de {spot.name.lower()}."
+    elif s.hard:
+        said = "No cabe en los próximos días sin quedar pegada a otra exigente, así que la saqué. Una sesión menos no cambia tu carrera."
+    else:
+        said = "La saqué: no hace falta recuperarla."
+    return carry(plan, fresh, today), said
 
 
 # ------------------------------------------------------------------ después de la carrera

@@ -117,8 +117,21 @@ window.PulsarCarrera = (() => {
       ask(b, {hacer: "enviar", sesiones: id === "todas" ? null : [id]}, "Mandando a tu Garmin…");
     }));
     $$("[data-race-answer]").forEach(b => b.addEventListener("click", () => {
-      const yes = b.dataset.raceAccept === "1";
-      ask(b, {hacer: "responder", cambio: b.dataset.raceAnswer, acepta: yes}, yes ? "Ajustando tu plan…" : "Guardando…");
+      const how = b.dataset.raceAccept, yes = how === "1" || how === "suave";
+      ask(b, {hacer: "responder", cambio: b.dataset.raceAnswer, acepta: how === "suave" ? "suave" : yes}, yes ? "Ajustando tu plan…" : "Guardando…");
+    }));
+    $$("[data-race-move]").forEach(b => b.addEventListener("click", () => {
+      ask(b, {hacer: "mover", sesion: b.dataset.raceMove, dia: b.dataset.raceDay}, "Cambiando…");
+    }));
+    $$("[data-race-skip]").forEach(b => b.addEventListener("click", () => {
+      if (b.dataset.armed !== "1") {  // pide un segundo toque, como quitar el plan
+        const label = b.querySelector(".label"), idle = label.textContent;
+        b.dataset.armed = "1";
+        label.textContent = "Toca de nuevo para confirmar";
+        setTimeout(() => { b.dataset.armed = "0"; if (!b.disabled) label.textContent = idle; }, 4000);
+        return;
+      }
+      ask(b, {hacer: "saltar", sesion: b.dataset.raceSkip}, "Ajustando tu plan…");
     }));
     const remove = $("[data-race-remove]");
     if (remove) remove.addEventListener("click", () => {

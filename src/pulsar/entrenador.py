@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import sqlite3
 import time
+from datetime import date
 from collections.abc import Callable, Mapping
 from dataclasses import replace
 from pathlib import Path
@@ -159,19 +160,39 @@ class Coach:
         where = f"{_many(sent.total, 'sesión quedó', 'sesiones quedaron')} en tu calendario de Garmin"
         return f"Listo: {where}. {SYNC.replace('verlas', 'verla') if one else SYNC}"
 
-    def answer(self, proposal_id: str, accept: bool) -> str:
+    def answer(self, proposal_id: str, accept: bool | str) -> str:
         plan = ajustes.answer(self._need(), self.a, proposal_id, accept)
         self.save(plan)
         if not accept:
             return "Tu plan sigue como estaba."
+        return self._update(plan, "Plan ajustado.")
+
+    def move(self, session_id: str, day: Any) -> str:
+        try:
+            when = date.fromisoformat(str(day))
+        except ValueError:
+            raise BadGoal("Elige un día.") from None
+        plan, said = ajustes.move(self._need(), self.a, session_id, when)
+        self.save(plan)
+        return self._update(plan, said)
+
+    def skip(self, session_id: str) -> str:
+        plan, said = ajustes.skip(self._need(), self.a, session_id)
+        self.save(plan)
+        return self._update(plan, said)
+
+    def _update(self, plan: Plan, said: str) -> str:
+        """Lo que cambió y ya estaba en tu Garmin, también allá."""
         old = [s for s in plan.sessions if s.date >= self.a.today.date and reloj.state(plan, s) == "viejo"]
         if not old and not plan.drop and not plan.lift:
-            return "Plan ajustado."
+            return said
+        short = said.rstrip(".")  # «Plan ajustado» se dice igual que siempre
         try:
             self.watch(lambda api: reloj.send(api, plan, old, self.save, progress=self.progress))
         except WatchError as exc:
-            return f"Plan ajustado, pero tu reloj todavía tiene lo anterior. {exc}"
-        return "Plan ajustado, también en tu Garmin. Sincroniza tu reloj para que le llegue."
+            return f"{short}, pero tu reloj todavía tiene lo anterior. {exc}" if said == "Plan ajustado." else f"{said} Tu reloj todavía tiene lo anterior. {exc}"
+        return ("Plan ajustado, también en tu Garmin. Sincroniza tu reloj para que le llegue." if said == "Plan ajustado."
+                else f"{said} También en tu Garmin: sincroniza tu reloj para que le llegue.")
 
     def remove(self) -> str:
         plan = self._need()
@@ -204,13 +225,19 @@ def act(conn: sqlite3.Connection, token_dir: Path, data: Any, **options: Any) ->
     if what == "enviar":
         return coach.send(data.get("sesiones"))
     if what == "responder":
-        return coach.answer(str(data.get("cambio") or ""), bool(data.get("acepta")))
+        accept = data.get("acepta")
+        return coach.answer(str(data.get("cambio") or ""), "suave" if accept == "suave" else bool(accept))
+    if what == "mover":
+        return coach.move(str(data.get("sesion") or ""), data.get("dia"))
+    if what == "saltar":
+        return coach.skip(str(data.get("sesion") or ""))
     if what == "quitar":
         return coach.remove()
     raise BadGoal("No se entendió el pedido. Vuelve a intentar.")
 
 
-STAGES = {"buscar": "Buscando en tu Garmin", "traer": "Trayendo tus entrenamientos", "crear": "Armando tu plan", "enviar": "Mandando a tu Garmin", "responder": "Ajustando tu plan", "quitar": "Quitando el plan"}
+STAGES = {"buscar": "Buscando en tu Garmin", "traer": "Trayendo tus entrenamientos", "crear": "Armando tu plan", "enviar": "Mandando a tu Garmin", "responder": "Ajustando tu plan", "quitar": "Quitando el plan",
+          "mover": "Cambiando de día", "saltar": "Ajustando tu plan"}
 
 
 def stage(data: Any) -> str:

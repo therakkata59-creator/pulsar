@@ -71,7 +71,11 @@ Otras cosas que conviene conocer:
 - **Cambios en tu plan.** Solo cuando hace falta: amaneciste sin recuperarte y hoy toca algo exigente, llevas días sin correr o acumulas mucha carga. También
   si te saltaste una sesión clave hace uno o dos días, la propone en un día suave de los próximos;
   si mejoras: una carrera o un tramo mejor que lo previsto, o dos sesiones rápidas que te quedaron cortas, suben los ritmos; si te cuestan, bajan. Te
-  explica por qué y tú decides; si la sesión ya estaba en el reloj, se actualiza la misma.
+  explica por qué y tú decides; si la sesión ya estaba en el reloj, se actualiza la misma. Después de una pausa eliges: rehacer el plan desde
+  hoy, volver con dos semanas más suaves y seguir el plan, o dejarlo como está.
+- **Tú mueves tus sesiones.** En cada sesión que falta: «Cambiar de día» (hasta una semana antes o después, en un día sin otra salida; avisa si
+  queda pegada a otra exigente o al día después de pierna) y «No puedo hacerla» (si es clave, pasa a un día suave cercano; si no, se saca).
+  Lo que ya estaba en tu reloj cambia también allá.
 
 - **Cómo te fue** (en Hoy). Tus últimos 12 entrenamientos: en qué mejoraste, qué corregir y la próxima vez. En el gimnasio,
   cada ejercicio contra la vez anterior en la misma rutina; corriendo, tu eficiencia, tus zonas y la distancia. Si era una sesión de tu plan
