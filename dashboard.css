@@ -1844,3 +1844,27 @@ dialog.tr-sheet::backdrop { background: rgba(0, 0, 0, .5); }
 .rc-move .fine { margin: 6px 0 0; }
 .viz-root .rc-skip { font: inherit; font-size: 14px; padding: 6px 0; border: 0; background: none; color: var(--bad); cursor: pointer; }
 .viz-root .rc-skip[data-armed="1"] { font-weight: 700; }
+
+/* «No me siento bien» (Escrito por Matías Hernán) */
+.rc-unwell { margin-top: 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); }
+.rc-unwell > summary { cursor: pointer; padding: 12px 14px; font-weight: 700; color: var(--ink); list-style: none; display: flex; align-items: center; gap: 8px; }
+.rc-unwell > summary::-webkit-details-marker { display: none; }
+.rc-unwell > summary::before { content: "♡"; color: #ec4899; font-size: 17px; }
+.rc-unwell form { padding: 0 14px 14px; }
+.rc-q { margin: 12px 0 6px; font-size: 13.5px; font-weight: 700; color: var(--ink); }
+.rc-opts { display: grid; gap: 6px; }
+.rc-opts-row { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+.rc-opt { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface2); cursor: pointer; }
+.rc-opt input { margin: 3px 0 0; accent-color: #6d28d9; flex: none; }
+.rc-opt span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rc-opt b { font-size: 14px; }
+.rc-opt small { color: var(--ink2); font-size: 12.5px; line-height: 1.4; }
+.rc-opt:has(input:checked) { border-color: #8b5cf6; background: color-mix(in srgb, #8b5cf6 12%, var(--surface2)); }
+.rc-field { display: block; }
+.rc-field select { display: block; margin-top: 2px; min-height: 40px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface2); color: var(--ink); font: inherit; }
+.viz-root .rc-unwell .cta { margin-top: 14px; }
+.rc-unwell-on { margin: 0 0 14px; padding: 14px 16px; border-radius: 14px; border: 1px solid color-mix(in srgb, #ec4899 40%, transparent);
+  background: color-mix(in srgb, #ec4899 10%, var(--surface2)); }
+.rc-unwell-on b { display: block; font-size: 16px; }
+.rc-unwell-on p { margin: 2px 0 10px; font-size: 14px; color: var(--ink2); }
+.rc-unwell-on p:last-child { margin-bottom: 0; }
