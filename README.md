@@ -76,6 +76,9 @@ Otras cosas que conviene conocer:
 - **Tú mueves tus sesiones.** En cada sesión que falta: «Cambiar de día» (hasta una semana antes o después, en un día sin otra salida; avisa si
   queda pegada a otra exigente o al día después de pierna) y «No puedo hacerla» (si es clave, pasa a un día suave cercano; si no, se saca).
   Lo que ya estaba en tu reloj cambia también allá.
+- **No me siento bien.** Dices qué tienes (cansancio, resfrío, fiebre o una molestia), por cuántos días (3 a 14), cuánto bajar y cómo volver
+  (en dos semanas, en una o al tiro). Pulsar baja esos días, prepara la vuelta y, mientras tanto, no te propone otros cambios. Con «Ya me siento
+  bien» empiezas la vuelta desde hoy. Trae una guía práctica para saber cuándo correr y cuándo no; no es un diagnóstico.
 
 - **Cómo te fue** (en Hoy). Tus últimos 12 entrenamientos: en qué mejoraste, qué corregir y la próxima vez. En el gimnasio,
   cada ejercicio contra la vez anterior en la misma rutina; corriendo, tu eficiencia, tus zonas y la distancia. Si era una sesión de tu plan

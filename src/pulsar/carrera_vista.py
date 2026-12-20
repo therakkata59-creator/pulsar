@@ -393,6 +393,53 @@ def _basis(v: View, a: Analysis) -> str:
             "tramo mejor que lo previsto, o dos sesiones rápidas te quedan cortas, Pulsar te propone subir los ritmos; si te cuestan, bajarlos.</p></details>")
 
 
+REASON_FORM = (  # motivo, título y qué hacer: guía práctica, no un diagnóstico
+    ("cansancio", "Cansancio o estrés", "Duermes mal, tienes mucho trabajo o vienes cargado: baja unos días y vuelve."),
+    ("resfrio", "Resfrío de cuello para arriba", "Nariz o garganta, sin fiebre: puedes trotar suave si te sientes bien."),
+    ("enfermo", "Fiebre o algo de cuello para abajo", "Tos con el pecho apretado, dolor de cuerpo o de estómago: no corras hasta estar un día sin fiebre y sin remedios para bajarla."),
+    ("molestia", "Una molestia al correr", "Puedes seguir si no duele más de 5 de 10 y a la mañana siguiente no estás peor. Si duele más, cojeas o se hincha, para y consulta."),
+)
+UNWELL_LEVELS = (("facil", "Sin sesiones rápidas"), ("suave", "Solo suave y más corto"), ("corto", "Solo trotes cortos"), ("nada", "No correr"))
+UNWELL_RETURNS = (("lenta", "Lenta", "dos semanas"), ("normal", "Normal", "una semana"), ("rapida", "Rápida", "sigue el plan"))
+
+
+def _radios(name: str, items: Sequence[tuple[str, str, str]], checked: str, extra: Mapping[str, str] | None = None) -> str:
+    return "".join(f"<label class='rc-opt'><input type='radio' name='{name}' value='{key}'{' checked' if key == checked else ''}"
+                   f"{extra.get(key, '') if extra else ''}><span><b>{_esc(title)}</b>{f'<small>{_esc(sub)}</small>' if sub else ''}</span></label>"
+                   for key, title, sub in items)
+
+
+def unwell_form(v: View, in_app: bool) -> str:
+    """«No me siento bien»: qué tienes, por cuántos días, cuánto bajar y cómo volver."""
+    if not in_app or v.over or ajustes.calming(v.plan, v.today):
+        return ""
+    hint = {key: f" data-nivel='{ajustes.REASONS[key][0]}' data-vuelta='{ajustes.REASONS[key][1]}'" for key in ajustes.REASONS}
+    days = "".join(f"<option value='{n}'{' selected' if n == 5 else ''}>{n} días</option>" for n in range(ajustes.UNWELL_DAYS[0], ajustes.UNWELL_DAYS[1] + 1))
+    return (f"<details class='rc-unwell'><summary>No me siento bien</summary><form data-race-unwell>"
+            f"<p class='rc-q'>¿Qué tienes?</p><div class='rc-opts'>{_radios('motivo', REASON_FORM, 'cansancio', hint)}</div>"
+            f"<label class='rc-field'><span class='rc-q'>¿Por cuántos días?</span><select name='dias'>{days}</select></label>"
+            f"<p class='rc-q'>¿Cuánto bajo?</p><div class='rc-opts rc-opts-row'>{_radios('nivel', [(k, t, '') for k, t in UNWELL_LEVELS], 'suave')}</div>"
+            f"<p class='rc-q'>¿Cómo vuelves después?</p><div class='rc-opts rc-opts-row'>{_radios('vuelta', UNWELL_RETURNS, 'normal')}</div>"
+            "<button type='submit' class='cta'><span class='label'>Ajustar mi plan</span></button>"
+            "<p class='fine'>Es una guía práctica, no un diagnóstico. Si te duele el pecho, te falta el aire o te sientes muy mal, consulta a un médico. "
+            "Mientras dura, y en la vuelta, Pulsar no te propone otros cambios.</p></form></details>")
+
+
+def unwell_box(v: View, in_app: bool) -> str:
+    """Mientras dura el ajuste: hasta cuándo, qué incluye y el botón para volver antes."""
+    info = v.plan.unwell
+    if not ajustes.calming(v.plan, v.today):
+        return ""
+    end, calm = date.fromisoformat(info["hasta"]), date.fromisoformat(info["calma"])
+    if v.today <= end:
+        text = (f"Hasta el {fmt_short(end, v.today)}: {ajustes.LEVEL_WORDS[info['nivel']]}. Después, {ajustes.RETURN_WORDS[info['vuelta']]}.")
+        button = ("<button type='button' class='pill' data-race-well><span class='label'>Ya me siento bien</span></button>" if in_app else "")
+        head = f"Plan ajustado por {ajustes.REASON_WORDS[info['motivo']]}"
+    else:
+        text, button, head = f"Vuelves de a poco, todo suave, hasta el {fmt_short(calm, v.today)}. Después sigue tu plan.", "", "Estás volviendo"
+    return f"<div class='rc-unwell-on'><b>{head}</b><p>{_esc(text)}</p>{button}</div>"
+
+
 def _tip(v: View) -> str:
     """Si tus salidas suaves se te van de fuertes, se dice una vez aquí."""
     easy = [f.check for f in v.seen if f.check and f.session.kind in ("suave", "rectas", "largo")][-4:]
@@ -444,7 +491,8 @@ def card(a: Analysis, v: View | None, *, in_app: bool) -> str:
             if brought else "Quedan en tu calendario de Garmin, cada una en su día, y llegan al reloj cuando lo sincronizas. Si una cambia, Pulsar actualiza la misma.")
     foot = (f"<div class='rc-foot'>{send}<p class='fine'>{kept}</p><div class='rc-links'>"
             f"<button type='button' class='link' {'data-bring-open' if brought else 'data-race-open'}>Cambiar mi plan</button>"
-            "<button type='button' class='link' data-race-remove><span class='label'>Quitar plan</span></button></div></div>" if in_app else "")
+            "<button type='button' class='link' data-race-remove><span class='label'>Quitar plan</span></button></div>"
+            f"{unwell_form(v, in_app)}</div>" if in_app else "")
     nav = ("<span class='wk-nav rc-nav' data-rc-nav hidden><button type='button' class='pill' data-rc-step='-1' aria-label='Semana anterior'>‹</button>"
            "<button type='button' class='pill' data-rc-step='1' aria-label='Semana siguiente'>›</button></span>")
     weeks = "".join(_week(v, n, here, in_app) for n in range(1, plan.weeks + 1))
@@ -456,7 +504,7 @@ def card(a: Analysis, v: View | None, *, in_app: bool) -> str:
                 f"<i role='progressbar' aria-label='Avance del plan' aria-valuenow='{share * 100:.0f}' aria-valuemin='0' aria-valuemax='100'><b style='width:{share * 100:.1f}%'></b></i></div>")
     return (f"<section class='card race-card' id='plan-carrera' data-race data-rc-here='{here}'><div class='rc-hero'><div class='rc-head'><div><p class='rc-eyebrow'>Tu plan de carrera</p><h3>{_esc(goal.name)}</h3>"
             f"<p class='sub muted'>{fmt_long(goal.date)} · {km} km{' · traído de tu Garmin' if brought else ''}</p></div><p class='rc-left'><b>{left}</b> {'día' if left == 1 else 'días'}</p></div>"
-            f"{facts}{progress}</div>{said}{change}{_opinions(v, a)}{_tip(v)}{_road(v, a)}{_basis(v, a)}<div class='rc-top'><h4>Kilómetros por semana</h4>{nav}</div>{_columns(v)}{weeks}{foot}</section>")
+            f"{facts}{progress}</div>{unwell_box(v, in_app)}{said}{change}{_opinions(v, a)}{_tip(v)}{_road(v, a)}{_basis(v, a)}<div class='rc-top'><h4>Kilómetros por semana</h4>{nav}</div>{_columns(v)}{weeks}{foot}</section>")
 
 
 def _opinions(v: View, a: Analysis) -> str:

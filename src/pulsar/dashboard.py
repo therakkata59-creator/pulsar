@@ -2190,6 +2190,8 @@ def _studies() -> str:
          "https://pubmed.ncbi.nlm.nih.gov/40234380/"),
         ("Quer y cols. (2020). El pulso en reposo de 92.457 adultos con reloj durante dos años. PLoS One 15:e0227709.",
          "https://pmc.ncbi.nlm.nih.gov/articles/PMC7001906/"),
+        ("Silbernagel y cols. (2007). Seguir corriendo, guiándose por el dolor, durante la recuperación del tendón de Aquiles. Am J Sports Med 35:897–906.",
+         "https://pubmed.ncbi.nlm.nih.gov/17307888/"),
         ("Faust y cols. (2020). Acostarse a otra hora y el pulso en reposo. npj Digit Med 3:39.",
          "https://pmc.ncbi.nlm.nih.gov/articles/PMC7090013/"),
         ("Pietilä y cols. (2018). Alcohol y recuperación en las primeras horas de sueño, en 4.098 personas. JMIR Ment Health 5:e23.",
@@ -2394,6 +2396,11 @@ también volver con dos semanas al {fmt(ajustes.BACK[0][1] * 100, 0)}% y al {fmt
 {ajustes.MOVE_REACH} días antes o después, a un día sin otra salida; las exigentes no van en los últimos {carrera.CALM_DAYS} días antes de la carrera. Los ritmos suben apenas corres una carrera o un tramo un {fmt(ajustes.RECORD * 100, 0)}% mejor que lo previsto, o si dos sesiones rápidas seguidas te quedan cortas; bajan si en dos de
 tres no llegas, y también se corrigen si en dos semanas tu forma se aleja de lo previsto. Si en dos semanas hiciste todo, corriste un {fmt((ajustes.PLENTY - 1) * 100, 0)}% más que lo pedido y tu cuerpo está bien, los kilómetros suaves suben un {fmt((ajustes.MORE - 1) * 100, 0)}%. En el estudio de Nuuttila,
 solo 1 de cada 10 decisiones fue bajar la carga: por eso Pulsar propone poco y tú decides.</p>
+<p><b>No me siento bien.</b> Eliges de {ajustes.UNWELL_DAYS[0]} a {ajustes.UNWELL_DAYS[1]} días y cuánto bajar: sin sesiones rápidas, solo suave y más corto, solo trotes de hasta {fmt(ajustes.SHORT_KM, 0)} km o
+no correr. La vuelta es de dos semanas (al 60% y al 80%), de una (al 80%) o ninguna, siempre suave; esos porcentajes son una regla mía. Mientras dura no se proponen otros cambios,
+y esos días no cuentan como pausa. Para un resfrío se usa la regla práctica de «cuello para arriba»: con nariz o garganta, sin fiebre, se puede trotar suave; con fiebre, tos de
+pecho, dolor de cuerpo o de estómago, no. Es una costumbre de los entrenadores, no un resultado de estudios. Con una molestia, en personas con dolor del tendón de Aquiles,
+seguir corriendo con dolor de hasta 5 de 10, y sin estar peor a la mañana siguiente, dio el mismo resultado que parar seis semanas (Silbernagel y cols., 2007).</p>
 <p><b>Un plan que ya tenías en Garmin.</b> Pulsar lee los entrenamientos de correr de tu calendario, una vez al día, y tú eliges cuáles son de tu carrera. Se usan tal como están: sus pasos, ritmos y zonas.
 Lo ya corrido se reconoce porque Garmin guarda qué entrenamiento seguiste; si no, por el día y los kilómetros. Se siguen con las mismas reglas de arriba, salvo después de una pausa: se vuelve con el
 {fmt(ajustes.BACK[0][1] * 100, 0)}% y el {fmt(ajustes.BACK[1][1] * 100, 0)}% de los kilómetros en las dos primeras semanas y luego sigue el plan original. Los entrenamientos originales nunca se cambian ni se borran: si aceptas un cambio, se sacan de ese

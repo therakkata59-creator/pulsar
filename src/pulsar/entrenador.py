@@ -181,6 +181,11 @@ class Coach:
         self.save(plan)
         return self._update(plan, said)
 
+    def change(self, work: Callable[[Plan], tuple[Plan, str]]) -> str:
+        plan, said = work(self._need())
+        self.save(plan)
+        return self._update(plan, said)
+
     def _update(self, plan: Plan, said: str) -> str:
         """Lo que cambió y ya estaba en tu Garmin, también allá."""
         old = [s for s in plan.sessions if s.date >= self.a.today.date and reloj.state(plan, s) == "viejo"]
@@ -231,13 +236,17 @@ def act(conn: sqlite3.Connection, token_dir: Path, data: Any, **options: Any) ->
         return coach.move(str(data.get("sesion") or ""), data.get("dia"))
     if what == "saltar":
         return coach.skip(str(data.get("sesion") or ""))
+    if what == "malestar":
+        return coach.change(lambda plan: ajustes.unwell(plan, coach.a, dict(data)))
+    if what == "recuperado":
+        return coach.change(lambda plan: ajustes.recovered(plan, coach.a))
     if what == "quitar":
         return coach.remove()
     raise BadGoal("No se entendió el pedido. Vuelve a intentar.")
 
 
 STAGES = {"buscar": "Buscando en tu Garmin", "traer": "Trayendo tus entrenamientos", "crear": "Armando tu plan", "enviar": "Mandando a tu Garmin", "responder": "Ajustando tu plan", "quitar": "Quitando el plan",
-          "mover": "Cambiando de día", "saltar": "Ajustando tu plan"}
+          "mover": "Cambiando de día", "saltar": "Ajustando tu plan", "malestar": "Ajustando tu plan", "recuperado": "Ajustando tu plan"}
 
 
 def stage(data: Any) -> str:

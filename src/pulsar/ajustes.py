@@ -263,6 +263,8 @@ def _pause(plan: Plan, a: Analysis, seen: Sequence[Followed]) -> Proposal | None
     if plan.paced > plan.created and not any(r.date >= plan.paced.isoformat() for r in runs) and (today - plan.paced).days < WAIT_DAYS:
         return None
     last = max([plan.paced, *(date.fromisoformat(r.date) for r in runs)])
+    if plan.unwell:  # los días en que no te sentías bien no cuentan como pausa: ya se ajustaron
+        last = max(last, date.fromisoformat(plan.unwell["hasta"]))
     gap = (today - last).days
     missed = [f for f in seen if f.state == "sin-hacer" and f.session.date > last and f.session.kind != "descanso"]
     since = today - timedelta(days=CHECK_DAYS)
@@ -523,7 +525,7 @@ def _longer(s: Session, km: float, speed: float) -> Session:
 
 def proposal(plan: Plan | None, a: Analysis) -> Proposal | None:
     """El cambio que conviene hoy, si de verdad hace falta y todavía no lo respondiste."""
-    if plan is None or a.today.date >= plan.goal.date:
+    if plan is None or a.today.date >= plan.goal.date or calming(plan, a.today.date):
         return None
     seen = follow(plan, a)
     for look in (lambda: _body(plan, a, seen), lambda: _pause(plan, a, seen), lambda: _heavy(plan, a), lambda: _missed(plan, a, seen), lambda: _paces(plan, a, seen),
@@ -544,6 +546,117 @@ def answer(plan: Plan, a: Analysis, proposal_id: str, accept: bool | str) -> Pla
         raise carrera.BadGoal(GONE)
     chosen = found.alt if accept == "suave" else found.plan if accept else plan
     return replace(chosen, answers={**plan.answers, found.id: "suave" if accept == "suave" else "si" if accept else "no"})
+
+
+# ------------------------------------------------------------------ «No me siento bien»
+# Tú dices qué tienes, por cuántos días, cuánto bajar y cómo volver. Mientras dura (y en la vuelta) Pulsar no propone otros cambios.
+
+UNWELL_DAYS = (3, 14)
+REASONS = {  # motivo -> (nivel, vuelta) que se sugieren
+    "cansancio": ("suave", "normal"), "resfrio": ("corto", "normal"), "enfermo": ("nada", "lenta"), "molestia": ("suave", "lenta")}
+REASON_WORDS = {"cansancio": "cansancio", "resfrio": "un resfrío", "enfermo": "estar enfermo", "molestia": "una molestia"}
+LEVEL_WORDS = {"facil": "sin sesiones rápidas", "suave": "solo suave y más corto", "corto": "solo trotes suaves y cortos", "nada": "sin correr"}
+RETURNS = {"lenta": ((7, 0.6), (14, 0.8)), "normal": ((7, 0.8),), "rapida": ()}  # después: días y parte de los kilómetros, todo suave
+RETURN_WORDS = {"lenta": "dos semanas de vuelta (60% y 80%)", "normal": "una semana de vuelta (80%)", "rapida": "sin vuelta: sigue el plan"}
+SHORT_KM = 6.0
+
+
+def calming(plan: Plan, today: date) -> bool:
+    """¿Estás en los días de malestar o en la vuelta?"""
+    return bool(plan.unwell) and today <= date.fromisoformat(plan.unwell["calma"])
+
+
+def _lower(s: Session, a: Analysis, level: str, ache: bool, note: str) -> Session:
+    if level == "nada":
+        return _rest(s, note)
+    if level == "corto":
+        return _easy(s, a, min(s.km * 0.6, SHORT_KM), note)
+    if level == "facil":
+        return _easy(s, a, s.km * 0.9, note, "largo" if s.kind == "largo" else "suave") if s.hard else s
+    share = (0.7 if ache else 0.85) if s.kind == "largo" else 0.8 if s.hard or ache else 0.9  # «suave»
+    return _easy(s, a, s.km * share, note, "largo" if s.kind == "largo" else "suave")
+
+
+def _back(s: Session, a: Analysis, start: date, steps: tuple[tuple[int, float], ...]) -> Session:
+    share = next((x for days, x in steps if 0 <= (s.date - start).days < days), None)
+    if share is None or s.kind in ("carrera", "activacion", "descanso", "caminata"):
+        return s
+    return _easy(s, a, s.km * share, BACK_NOTE, "largo" if s.kind == "largo" else "suave")
+
+
+def unwell(plan: Plan, a: Analysis, data: Any) -> tuple[Plan, str]:
+    """Baja el plan por unos días y prepara la vuelta. Las sesiones de antes quedan guardadas para volver a ellas."""
+    if not isinstance(data, dict):
+        raise carrera.BadGoal("No se entendió. Vuelve a intentar.")
+    reason = data.get("motivo") if data.get("motivo") in REASONS else "cansancio"
+    level = data.get("nivel") if data.get("nivel") in LEVEL_WORDS else REASONS[reason][0]
+    way = data.get("vuelta") if data.get("vuelta") in RETURNS else REASONS[reason][1]
+    try:
+        days = int(data.get("dias") or 0)
+    except (TypeError, ValueError):
+        days = 0
+    if not UNWELL_DAYS[0] <= days <= UNWELL_DAYS[1]:
+        raise carrera.BadGoal(f"Elige entre {UNWELL_DAYS[0]} y {UNWELL_DAYS[1]} días. Si es más, quita el plan y arma otro cuando vuelvas.")
+    today = a.today.date
+    if today >= plan.goal.date:
+        raise carrera.BadGoal("Tu plan ya terminó.")
+    base = _restored(plan, today)
+    end = today + timedelta(days=days - 1)
+    calm = end + timedelta(days=max((d for d, _ in RETURNS[way]), default=0))
+    done = {f.session.id for f in follow(base, a) if f.done}
+    note = f"Por {REASON_WORDS[reason]}: {LEVEL_WORDS[level]}."
+    coming = [s for s in base.sessions if s.date >= today]
+    fresh = []
+    for s in coming:
+        if s.id in done or s.kind in ("carrera", "activacion", "descanso"):
+            fresh.append(s)
+        elif s.date <= end:
+            fresh.append(_lower(s, a, level, reason == "molestia", note))
+        else:
+            fresh.append(_back(s, a, end + timedelta(days=1), RETURNS[way]))
+    held = tuple(s for s, new in zip(coming, fresh) if new is not s)
+    info = {"motivo": reason, "nivel": level, "vuelta": way, "desde": today.isoformat(), "hasta": end.isoformat(), "calma": calm.isoformat()}
+    new = carry(base, fresh, today, unwell=info, held=held)
+    said = f"Listo: hasta el {fmt_short(end, today)}, {LEVEL_WORDS[level]}; después, {RETURN_WORDS[way]}."
+    if plan.goal.date <= calm:
+        said += " Tu carrera cae en estos días: si no te sientes bien ese día, no la corras a fondo."
+    return new, said
+
+
+def _restored(plan: Plan, today: date) -> Plan:
+    """El plan con las sesiones de antes del último «No me siento bien», de hoy en adelante."""
+    if not plan.held:
+        return plan
+    now = {s.date: s for s in plan.sessions}
+    # lo que está en tu Garmin es la versión ajustada: la de antes toma su vínculo, para que el reloj se ponga al día
+    back = {s.date: replace(s, garmin=now[s.date].garmin) for s in plan.held
+            if s.date >= today and s.date in now and _by_unwell(now[s.date])}  # lo que moviste después a mano, queda como lo dejaste
+    sessions = [x for x in plan.sessions if x.date < today or x.date not in back] + list(back.values())
+    return replace(plan, sessions=tuple(sorted(sessions, key=lambda x: x.date)), held=(), unwell={})
+
+
+BACK_NOTE = "Vuelves de unos días sin sentirte bien."
+
+
+def _by_unwell(s: Session) -> bool:
+    return s.note.startswith("Por ") or s.note == BACK_NOTE
+
+
+def recovered(plan: Plan, a: Analysis) -> tuple[Plan, str]:
+    """«Ya me siento bien»: desde hoy, la vuelta que elegiste y después el plan de antes."""
+    today = a.today.date
+    if not plan.unwell or today > date.fromisoformat(plan.unwell["hasta"]):
+        raise carrera.BadGoal("Tu plan ya no está ajustado por malestar.")
+    way = plan.unwell["vuelta"]
+    base = _restored(plan, today)
+    done = {f.session.id for f in follow(base, a) if f.done}
+    coming = [s for s in base.sessions if s.date >= today]
+    fresh = [s if s.id in done else _back(s, a, today, RETURNS[way]) for s in coming]
+    held = tuple(s for s, new in zip(coming, fresh) if new is not s)
+    calm = today + timedelta(days=max((d for d, _ in RETURNS[way]), default=0) - 1)
+    info = {**plan.unwell, "hasta": (today - timedelta(days=1)).isoformat(), "calma": max(calm, today - timedelta(days=1)).isoformat()}
+    said = "Qué bueno. " + ("Vuelves de a poco: " + RETURN_WORDS[way] + "." if RETURNS[way] else "Sigue tu plan de antes.")
+    return carry(base, fresh, today, unwell=info, held=held), said
 
 
 # ------------------------------------------------------------------ lo que cambias tú

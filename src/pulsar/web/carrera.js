@@ -133,6 +133,25 @@ window.PulsarCarrera = (() => {
       }
       ask(b, {hacer: "saltar", sesion: b.dataset.raceSkip}, "Ajustando tu plan…");
     }));
+    // «No me siento bien»: el motivo sugiere cuánto bajar y cómo volver; lo puedes cambiar
+    const unwell = $("[data-race-unwell]");
+    if (unwell) {
+      unwell.addEventListener("change", event => {
+        const it = event.target;
+        if (it.name !== "motivo") return;
+        for (const field of ["nivel", "vuelta"]) {
+          const pick = unwell.querySelector(`input[name="${field}"][value="${it.dataset[field]}"]`);
+          if (pick) pick.checked = true;
+        }
+      });
+      unwell.addEventListener("submit", event => {
+        event.preventDefault();
+        const form = new FormData(unwell);
+        ask(unwell.querySelector("button[type=submit]"), {hacer: "malestar", motivo: form.get("motivo"), dias: Number(form.get("dias")),
+          nivel: form.get("nivel"), vuelta: form.get("vuelta")}, "Ajustando tu plan…");
+      });
+    }
+    $$("[data-race-well]").forEach(b => b.addEventListener("click", () => ask(b, {hacer: "recuperado"}, "Ajustando tu plan…")));
     const remove = $("[data-race-remove]");
     if (remove) remove.addEventListener("click", () => {
       if (remove.dataset.armed !== "1") {  // quitar pide un segundo toque
