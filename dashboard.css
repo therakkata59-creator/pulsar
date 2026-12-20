@@ -1832,3 +1832,15 @@ dialog.tr-sheet::backdrop { background: rgba(0, 0, 0, .5); }
 [data-in="correr"] .kpis > .tile:nth-child(4n + 4) { --tile-c: linear-gradient(90deg, #14b8a6, #22c55e); }
 [data-in="correr"] .tile .value { font-weight: 750; letter-spacing: -.02em; }
 [data-in="correr"] .card.chart { border-radius: 18px; }
+
+/* cambiar una sesión de día o decir que no puedes (Escrito por Matías Hernán) */
+.rc-mine { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 18px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--grid); }
+.rc-move { flex: 1 1 100%; }
+.rc-move > summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; color: var(--accent); font-weight: 600; font-size: 14px; padding: 6px 0; }
+.rc-move > summary::-webkit-details-marker { display: none; }
+.rc-move > summary::before { content: "↔"; }
+.rc-days { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; }
+.viz-root .rc-days .pill { min-height: 38px; padding: 6px 12px; border-radius: 999px; }
+.rc-move .fine { margin: 6px 0 0; }
+.viz-root .rc-skip { font: inherit; font-size: 14px; padding: 6px 0; border: 0; background: none; color: var(--bad); cursor: pointer; }
+.viz-root .rc-skip[data-armed="1"] { font-weight: 700; }
