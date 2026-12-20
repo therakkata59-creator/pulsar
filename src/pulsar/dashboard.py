@@ -2130,6 +2130,12 @@ GYM_REFS: dict[str, tuple[str, str]] = {
     "bell23": (
         "Bell y cols. (2023). Cómo integrar las semanas de descarga en deportes de fuerza y físico: un consenso internacional. Sports Med Open 9:87.",
         "https://pubmed.ncbi.nlm.nih.gov/37730925/"),
+    "llanos24": (
+        "Llanos-Lagos y cols. (2024). La fuerza y la economía de carrera en corredores de medio fondo y fondo, a distintas velocidades: 31 estudios. "
+        "Sports Med 54:895–932.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC11052887/"),
+    "lauersen18": (
+        "Lauersen y cols. (2018). Entrenar fuerza previene lesiones deportivas, y más con más volumen e intensidad. Br J Sports Med 52:1557–1563.",
+        "https://pubmed.ncbi.nlm.nih.gov/30131332/"),
     "coleman24": (
         "Coleman y cols. (2024). ¿Ganar más haciendo menos? Una semana sin entrenar en medio de un programa de fuerza. PeerJ 12:e16777.",
         "https://pubmed.ncbi.nlm.nih.gov/38274324/"),
@@ -2382,7 +2388,8 @@ se mantiene el ritmo (Bosquet y cols., 2007; Smyth y Lawlor, 2021). La salida la
 al día siguiente de hacer pierna.</p>
 <p><b>Cuándo propone un cambio.</b> Hoy toca algo exigente y tu VFC de 7 días está bajo tu rango, o varias señales cambiaron a la vez: se corre suave y lo exigente pasa a otro día, si cabe. Llevas
 {ajustes.PAUSE_DAYS} días sin correr, o hiciste menos del {fmt(ajustes.FEW * 100, 0)}% de los kilómetros de dos semanas: se rehace desde lo que corres hoy; una pausa de 7 días o más costó entre 5 y 8% en maratón (Feely y cols., 2023). Llevas
-{ajustes.HEAVY_DAYS} días con sobrecarga: la semana baja un 25%. Los ritmos suben apenas corres una carrera o un tramo un {fmt(ajustes.RECORD * 100, 0)}% mejor que lo previsto, o si dos sesiones rápidas seguidas te quedan cortas; bajan si en dos de
+{ajustes.HEAVY_DAYS} días con sobrecarga: la semana baja un 25%. Si hace uno o dos días no hiciste una sesión clave (larga o con ritmo), pasa a un día suave de los
+{ajustes.MOVE_DAYS} siguientes, siempre que no quede pegada a otra exigente ni en la última semana; si no cabe, se deja. Los ritmos suben apenas corres una carrera o un tramo un {fmt(ajustes.RECORD * 100, 0)}% mejor que lo previsto, o si dos sesiones rápidas seguidas te quedan cortas; bajan si en dos de
 tres no llegas, y también se corrigen si en dos semanas tu forma se aleja de lo previsto. Si en dos semanas hiciste todo, corriste un {fmt((ajustes.PLENTY - 1) * 100, 0)}% más que lo pedido y tu cuerpo está bien, los kilómetros suaves suben un {fmt((ajustes.MORE - 1) * 100, 0)}%. En el estudio de Nuuttila,
 solo 1 de cada 10 decisiones fue bajar la carga: por eso Pulsar propone poco y tú decides.</p>
 <p><b>Un plan que ya tenías en Garmin.</b> Pulsar lee los entrenamientos de correr de tu calendario, una vez al día, y tú eliges cuáles son de tu carrera. Se usan tal como están: sus pasos, ritmos y zonas.
@@ -2461,6 +2468,11 @@ por semana si recién empiezas, {gym.TARGET_SETS} con 1 a 3 años (12 en pantorr
 lo que más rinde son las primeras 5 a 10 [[pelland26]] y, en gente entrenada, 12 a 20 es lo más recomendado [[baz22]].</p>
 <p><b>Las repeticiones.</b> Para fuerza, 4–6 en los compuestos y 10–12 en los demás; para músculo o perder grasa, 8–12 y 12–15. Si buscas músculo y
 ya tienes tu propio rango entre {programa.OWN_RANGE[0]} y {programa.OWN_RANGE[1]}, se respeta: se crece con casi cualquiera [[lopez21 sch21]].</p>
+<p><b>Correr mejor.</b> Piernas con pesos altos: 4–6 repeticiones en los compuestos y 8–12 en los demás. En corredores, la fuerza con más del 80% de lo
+máximo que levantas mejoró un poco cuánta energía gastan a la misma velocidad, sobre todo en los más rápidos [[llanos24]]. Las pantorrillas llevan un
+{fmt((programa.RUNNER['pantorrillas'] - 1) * 100, 0)}% más de series y el torso un {fmt((1 - programa.RUNNER['pecho']) * 100, 0)}% menos, para mantenerlo sin cansarte para correr: esos
+porcentajes son una regla mía. Entrenar fuerza también se asoció a menos lesiones en distintos deportes, y más mientras más se entrenó [[lauersen18]]. Si tienes un
+plan de carrera, sus sesiones rápidas no caen el día después de pierna.</p>
 <p><b>Cuándo cambian.</b> Cada 6 semanas, nunca o cada semana, como prefieras. Cambiar seguido no da más fuerza [[costa22]].</p>
 <p><b>El calentamiento</b> es de 40 y 60% del peso de trabajo en el primer ejercicio grande y de 60% en el segundo. Es una costumbre práctica: no
 conozco un estudio que fije esos números. La meta de cada nivel también es una regla mía, dentro de lo que muestran esos estudios.</p>

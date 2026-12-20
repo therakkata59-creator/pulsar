@@ -24,7 +24,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from statistics import mean, median
 
-from . import avance, gym, insights, musculos, programa, progresion, semana
+from . import ajustes, avance, carrera, gym, insights, musculos, programa, progresion, semana
 from .analysis import ActivityMetrics, Analysis, Split
 from .formats import fmt, fmt_short, join_words
 
@@ -494,7 +494,22 @@ def _ceiling(a: Analysis, zone: int) -> str:
     return f" (bajo {fmt(floors[zone], 0)} lpm)" if floors and len(floors) > zone else ""
 
 
-def _run(a: Analysis, x: ActivityMetrics, spikes: dict[int, insights.Spike], *, newest: bool) -> Review:
+PLAN_HEAD = {"mejor": (0, "Mejor que lo que pedía tu plan"), "cumplida": (1, "Sesión del plan cumplida"), "costo": (3, "Te costó llegar a lo pedido"),
+             "corta": (2, "La sesión quedó corta"), "fuerte": (3, "Más fuerte de lo que pedía tu plan")}
+
+
+def plan_runs(a: Analysis) -> tuple[dict[int, ajustes.Followed], ajustes.Followed | None]:
+    """Las salidas que fueron sesiones de tu plan de carrera, medidas contra lo pedido (ejecucion.py), y la próxima que falta."""
+    plan = carrera.load(a)
+    if plan is None:
+        return {}, None
+    seen = ajustes.follow(plan, a)
+    coming = next((f for f in seen if not f.done and f.session.date > a.today.date and f.session.kind != "descanso"), None)
+    return {f.run.activity_id: f for f in seen if f.run is not None}, coming
+
+
+def _run(a: Analysis, x: ActivityMetrics, spikes: dict[int, insights.Spike], *, newest: bool,
+         planned: ajustes.Followed | None = None, coming: ajustes.Followed | None = None) -> Review:
     day, today = date.fromisoformat(x.date), a.today.date
     km = (x.distance_m or 0.0) / 1000
     speed = (x.distance_m or 0.0) / x.duration_s if x.duration_s else 0.0
@@ -533,6 +548,9 @@ def _run(a: Analysis, x: ActivityMetrics, spikes: dict[int, insights.Spike], *, 
         scale, headline, text = 1, "Una salida en tu nivel", "Corriste al ritmo que sueles, con el pulso que sueles."
     else:
         scale, headline, text = 1, "Salida hecha", "Todavía no hay con qué comparar tu pulso y tu ritmo de ese día."
+    check = planned.check if planned is not None and race is None else None
+    if check is not None:  # era una sesión de tu plan: se mide contra lo que pedía, no contra su nombre
+        (scale, headline), text, improve = PLAN_HEAD[check.level], check.text, ""
 
     # lo mejor
     best = ""
@@ -548,7 +566,7 @@ def _run(a: Analysis, x: ActivityMetrics, spikes: dict[int, insights.Spike], *, 
         best = f"Tu salida más larga del mes, sin pasarte: {fmt(km)} km."
 
     # qué mejorar: una sola cosa, primero lo que más riesgo trae
-    plan = planned_km(x.name) if aim != "fuerte" else None
+    plan = (planned.session.km if planned is not None and not planned.session.hard else None) if planned is not None else planned_km(x.name) if aim != "fuerte" else None
     over = plan is not None and km >= plan * PLAN_EXTRA
     if spike is not None and spike.level is not None:
         extra = f"un {fmt(spike.pct, 0)}% más que tu salida más larga del mes"
@@ -572,12 +590,15 @@ def _run(a: Analysis, x: ActivityMetrics, spikes: dict[int, insights.Spike], *, 
     following = ""
     if newest:
         limit = insights.run_limit(a)
-        if limit is not None:
+        if coming is not None:
+            following = f"Lo que sigue en tu plan: {coming.session.name}, {day_label(coming.session.date, today)}."
+        elif limit is not None:
             following = f"En tu próxima salida no pases de {fmt(limit.limit_km)} km: un 10% sobre tu más larga del mes."
 
     week_start = insights.monday(day).isoformat()
     week = [y for y in insights.runs(a) if week_start <= y.date <= x.date]
-    facts = [Fact("Distancia", f"{fmt(km, 2)} km", f"esa semana llevabas {fmt(sum(y.distance_m or 0 for y in week) / 1000)} km"),
+    facts = [Fact("Sesión del plan", planned.session.name, ajustes_state(planned))] if planned is not None else []
+    facts += [Fact("Distancia", f"{fmt(km, 2)} km", f"esa semana llevabas {fmt(sum(y.distance_m or 0 for y in week) / 1000)} km"),
              Fact("Tiempo", insights.clock(x.duration_s or 0))]
     if speed:
         note = ""
@@ -599,6 +620,10 @@ def _run(a: Analysis, x: ActivityMetrics, spikes: dict[int, insights.Spike], *, 
     return Review(key=str(x.activity_id), kind="correr", day=day, end=_end(x), title=clean_name(x.name) or "Correr",
                   numbers=" · ".join(numbers), scale=scale, headline=headline, text=text, best=best, improve=improve,
                   next=following, facts=tuple(facts), zones=x.zones_s, splits=x.splits)
+
+
+def ajustes_state(f: ajustes.Followed) -> str:
+    return "la hiciste otro día" if f.state == "otro-dia" else ""
 
 
 def clean_name(name: str) -> str:
@@ -712,13 +737,14 @@ def reviews(a: Analysis, count: int = SHOWN) -> list[Review]:
     spikes = insights.spikes(a)
     last_gym = max((w.start for w in a.gym if w.working_sets), default=None)
     last_run = next((x.activity_id for x in real if insights.is_run(x)), None)
+    planned, coming = plan_runs(a) if any(insights.is_run(x) for x in shown) else ({}, None)
     out = []
     for x in shown:
         w = by_id.get(x.gym.workout_id) if x.gym else None
         if w is not None and w.working_sets:
             out.append(_gym(a, x, w, upcoming=upcoming, newest=w.start == last_gym))
         elif insights.is_run(x) and x.distance_m:
-            out.append(_run(a, x, spikes, newest=x.activity_id == last_run))
+            out.append(_run(a, x, spikes, newest=x.activity_id == last_run, planned=planned.get(x.activity_id), coming=coming))
         elif insights.is_strength(x) and x.gym is None:
             out.append(_watch_strength(a, x))
         else:

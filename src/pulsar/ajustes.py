@@ -9,6 +9,8 @@ ajustado a la recuperación mejoró el doble que el fijo, y aun así solo 1 de c
   suave y lo exigente pasa a otro día, si cabe.
 * ``pausa``: llevas una semana o más sin correr, o hiciste bastante menos que lo planeado. Retomar donde iba el plan sería un salto:
   se vuelve a armar desde lo que corres hoy.
+* ``saltada``: ayer o anteayer no hiciste una sesión clave (larga o con ritmo). Pasa a un día suave de los próximos 4, si cabe sin quedar
+  al lado de otra exigente ni en la última semana; si no cabe, no se insiste: una sesión menos no cambia tu carrera.
 * ``carga``: tu fatiga lleva días muy por encima de tu forma. La semana que viene baja un 25% y queda sin sesiones fuertes.
 * ``ritmos``: corres mejor o peor que lo que suponía el plan. Basta una carrera o un tramo claramente mejor, dos sesiones rápidas
   seguidas que te quedaron cortas, o dos de tres en que no llegaste (ejecucion.py las mide). Cambian los ritmos, no los kilómetros.
@@ -39,6 +41,7 @@ SESSION_DAYS, DAMP, MOST_STEP = 7, 0.7, 0.06  # dos sesiones seguidas mejores (o
 PLENTY, MORE = 1.1, 1.08
 PATIENCE_DAYS, PATIENCE = 10, 2  # si tu VFC lleva semanas baja, no se repite en cada sesión
 WAIT_DAYS = 21  # con el plan recién rehecho y sin salidas nuevas, no se insiste
+MISSED_DAYS, MOVE_DAYS = 2, 4  # una sesión clave saltada hace hasta 2 días se pasa a un día suave de los 4 siguientes
 LAST_DAYS = 10  # ya no se rehace nada: en la recta final solo cuenta llegar descansado
 EASY = ("suave", "rectas", "caminata")
 
@@ -133,7 +136,7 @@ class Change:
 @dataclass(frozen=True)
 class Proposal:
     id: str
-    kind: str  # cuerpo | pausa | carga | ritmos | mas
+    kind: str  # cuerpo | pausa | saltada | carga | ritmos | mas
     title: str
     reason: str
     changes: tuple[Change, ...]
@@ -312,6 +315,30 @@ def _ease_back(plan: Plan, a: Analysis, fit: carrera.Fitness, start: date, title
                     carry(plan, fresh, a.today.date, paced=a.today.date, ten_start=fit.ten_s))
 
 
+def _missed(plan: Plan, a: Analysis, seen: Sequence[Followed]) -> Proposal | None:
+    """Ayer o anteayer no hiciste una sesión clave: se propone hacerla en un día suave de los próximos."""
+    today, start = a.today.date, _start(a)
+    lost = [f.session for f in seen if f.state == "sin-hacer" and f.session.hard and f.session.kind != "carrera"
+            and 1 <= (today - f.session.date).days <= MISSED_DAYS]
+    if not lost or (plan.goal.date - today).days <= LAST_DAYS or _heavy(plan, a) is not None:
+        return None
+    s = lost[-1]  # la más reciente: si hubo dos, la otra ya quedó atrás
+    done = {f.session.id for f in seen if f.done}
+    coming = [f.session for f in seen if f.session.date >= today]
+    hard = [x.date for x in coming if x.hard and x.id not in done]
+    spot = next((x for x in coming if x.id not in done and x.kind in EASY and start <= x.date and (x.date - s.date).days <= MOVE_DAYS
+                 and x.date < plan.goal.date - timedelta(days=6) and all(abs((x.date - d).days) >= 2 for d in hard)), None)
+    if spot is None:
+        return None
+    moved = replace(s, id=f"{spot.date.isoformat()}-{s.kind}", date=spot.date, garmin=None,
+                    note=f"Viene del {fmt_short(s.date, today)}: ese día no alcanzaste a hacerla.")
+    fresh = [moved if x is spot else x for x in coming]
+    reason = (f"El {fmt_short(s.date, today)} tocaba {s.name.lower()} y no la hiciste. Es de las sesiones que más te preparan, así que te propongo "
+              f"hacerla el {fmt_short(spot.date, today)} en vez del rodaje suave.")
+    return Proposal(f"saltada-{s.id}", "saltada", f"Recupera tu {carrera.NAMES[s.kind].lower()}", reason,
+                    (Change(spot.date, spot.name, moved.name),), carry(plan, fresh, today))
+
+
 def _heavy(plan: Plan, a: Analysis) -> Proposal | None:
     """Días seguidos con la fatiga muy por encima de tu forma: una semana más liviana."""
     today = a.today.date
@@ -480,7 +507,7 @@ def proposal(plan: Plan | None, a: Analysis) -> Proposal | None:
     if plan is None or a.today.date >= plan.goal.date:
         return None
     seen = follow(plan, a)
-    for look in (lambda: _body(plan, a, seen), lambda: _pause(plan, a, seen), lambda: _heavy(plan, a), lambda: _paces(plan, a, seen),
+    for look in (lambda: _body(plan, a, seen), lambda: _pause(plan, a, seen), lambda: _heavy(plan, a), lambda: _missed(plan, a, seen), lambda: _paces(plan, a, seen),
                  lambda: _more(plan, a, seen)):
         found = look()
         if found is not None and found.id not in plan.answers:

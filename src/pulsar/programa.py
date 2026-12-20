@@ -25,6 +25,8 @@ potenciar, porque lo que se hace primero se hace con más fuerza y más repetici
 * Series: de 2 a 4 por ejercicio, repartidas para que cada músculo se acerque a su meta semanal sin pasarse de tu tiempo. La meta sube o
   baja según cómo va la fuerza de ese músculo, y es cero en los que dijiste que no te interesan (avance.py).
 * Descarga: si la pides, o cada cierto tiempo, una semana con la mitad de las series y menos peso.
+* Correr mejor: piernas con pesos altos (4 a 6 repeticiones en los compuestos), más pantorrillas y el torso con menos series, para
+  mantenerlo. Tu plan de carrera ya evita las sesiones rápidas el día después de pierna.
 * Repeticiones: las de tu meta. Para ganar músculo se respeta tu rango si ya lo tienes: sirve casi cualquiera de 6 a 30.
 * Peso, esfuerzo y descanso: los mismos de progresion.py, con tu historial, tu RPE y cómo amaneciste.
 
@@ -49,7 +51,7 @@ from .formats import join_words
 BAD = "No se entendieron tus respuestas. Vuelve a intentar."
 NO_POOL = ("No encontré ejercicios con ese equipo. Marca más equipo o conecta tu llave de Hevy, que trae la lista completa de "
            "ejercicios.")
-GOALS = {"musculo": "Ganar músculo", "fuerza": "Ganar fuerza", "grasa": "Perder grasa"}
+GOALS = {"musculo": "Ganar músculo", "fuerza": "Ganar fuerza", "grasa": "Perder grasa", "correr": "Correr mejor"}
 LEVELS = {"principiante": "Principiante (menos de 1 año)", "intermedio": "Intermedio (1 a 3 años)", "avanzado": "Avanzado (más de 3 años)"}
 MINUTES = {40: "40 minutos", 60: "60 minutos", 80: "80 minutos"}
 SPLITS = {"completo": "Cuerpo completo", "torso-pierna": "Torso y pierna", "empuje-tiron-pierna": "Empuje, tirón y pierna",
@@ -79,7 +81,10 @@ CARE: dict[str, tuple[str, tuple[str, ...]]] = {
 PREFIX = "Pulsar"  # así parten los nombres de sus rutinas: no se confunden con las tuyas
 COMPOUND, SINGLE = "c", "i"
 REPS = {"musculo": {COMPOUND: (8, 12), SINGLE: (12, 15)}, "fuerza": {COMPOUND: (4, 6), SINGLE: (10, 12)},
-        "grasa": {COMPOUND: (8, 12), SINGLE: (12, 15)}}
+        "grasa": {COMPOUND: (8, 12), SINGLE: (12, 15)}, "correr": {COMPOUND: (4, 6), SINGLE: (8, 12)}}
+# «Correr mejor»: las piernas con pesos altos y el torso solo para mantenerlo, así el gimnasio no le quita frescura a tus salidas
+RUNNER = {"pantorrillas": 1.25, "pecho": 0.6, "espalda": 0.6, "hombros": 0.6, "biceps": 0.6, "triceps": 0.6}
+STRAIGHT = ("fuerza", "correr")  # las metas que usan siempre su rango de repeticiones, no el tuyo
 OWN_RANGE = (6, 20)  # para ganar músculo, tu rango de siempre vale si cae aquí (Lopez y cols., 2021)
 SLOTS = {40: 4, 60: 6, 80: 8}
 MIN_SETS, MAX_SETS = 2, 4
@@ -835,9 +840,10 @@ class Program:
         s = self.settings
         if group in s.skip:
             return 0.0
+        runner = RUNNER.get(group, 1.0) if s.goal == "correr" and group not in s.focus else 1.0
         if group in self.aims:
-            return self.aims[group].sets
-        return base_sets(group, s.level) * (avance.FOCUS_MORE if group in s.focus else 1)
+            return self.aims[group].sets * runner
+        return base_sets(group, s.level) * (avance.FOCUS_MORE if group in s.focus else 1) * runner
 
 
 def is_on(a: Analysis) -> bool:
@@ -1147,7 +1153,7 @@ def allocate(p: Program) -> list[list[int]]:
 def _reps(x: Slot, s: Settings, sessions: Sequence[progresion.Session]) -> tuple[int, int]:
     """El rango de tu meta. Si buscas músculo y ya tienes el tuyo, el tuyo: crecer, se crece con casi cualquiera."""
     aim = REPS[s.goal][x.work]
-    if s.goal != "fuerza" and len(sessions) >= 3:
+    if s.goal not in STRAIGHT and len(sessions) >= 3:
         low, high, _ = progresion.rep_range(sessions, x.chosen.kind)
         if OWN_RANGE[0] <= low and high <= OWN_RANGE[1]:
             return low, high

@@ -342,6 +342,8 @@ def _basis(v: View, a: Analysis) -> str:
     legs = carrera.leg_days(a)
     if legs:
         lines.append(("Tus días de pierna en el gimnasio", join_words([WEEKDAYS[d] for d in legs]) + ("" if brought else ": al día siguiente no van sesiones rápidas")))
+    else:
+        lines.append(("Fuerza", "Dos sesiones de piernas por semana te harían gastar menos energía al correr. En Gimnasio puedes elegir la meta «Correr mejor»."))
     checks = [f.check for f in v.seen if f.check]
     if checks:
         better, hard_ones = (sum(1 for c in checks if c.level in x) for x in (("mejor",), ("costo", "corta")))

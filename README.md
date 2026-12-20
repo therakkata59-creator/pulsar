@@ -69,11 +69,13 @@ Otras cosas que conviene conocer:
   real cuando corres suave y los días en que haces pierna en el gimnasio. El plan lo muestra con números y con un gráfico de tu camino a la meta.
 - **Cómo te salió cada sesión.** Después de correr, compara cada tramo rápido con lo que pedía el plan y cada salida suave con tu pulso.
 - **Cambios en tu plan.** Solo cuando hace falta: amaneciste sin recuperarte y hoy toca algo exigente, llevas días sin correr o acumulas mucha carga. También
+  si te saltaste una sesión clave hace uno o dos días, la propone en un día suave de los próximos;
   si mejoras: una carrera o un tramo mejor que lo previsto, o dos sesiones rápidas que te quedaron cortas, suben los ritmos; si te cuestan, bajan. Te
   explica por qué y tú decides; si la sesión ya estaba en el reloj, se actualiza la misma.
 
 - **Cómo te fue** (en Hoy). Tus últimos 12 entrenamientos: en qué mejoraste, qué corregir y la próxima vez. En el gimnasio,
-  cada ejercicio contra la vez anterior en la misma rutina; corriendo, tu eficiencia, tus zonas y la distancia. El detalle
+  cada ejercicio contra la vez anterior en la misma rutina; corriendo, tu eficiencia, tus zonas y la distancia. Si era una sesión de tu plan
+  de carrera, se mide contra lo que pedía y dice qué sigue. El detalle
   (series, kilómetro a kilómetro, zonas) se abre solo si lo quieres.
 - **Tu semana** (en Hoy). De lunes a domingo, contra tus 4 semanas anteriores: qué mejoró, qué faltó, tus récords y un
   solo consejo. Las flechas muestran las semanas anteriores. Aparece cuando la semana ya cerró y están todos sus datos.
@@ -98,7 +100,7 @@ Otras cosas que conviene conocer:
   vista, con cada ejercicio en una línea que se despliega. «Progreso» tiene el mapa, tus levantamientos y las series por semana.
   «Ajustes», lo que eliges tú.
 - **¿Quién arma tus rutinas?** (en Gimnasio, Ajustes, con o sin Hevy). Lo decides tú y lo cambias cuando quieras. «Las armo yo»: Pulsar solo
-  ajusta las tuyas. «Que las sugiera Pulsar»: dices tus días, tu tiempo, tu meta, tu nivel, tu equipo y las zonas que quieres cuidar, y propone las
+  ajusta las tuyas. «Que las sugiera Pulsar»: dices tus días, tu tiempo, tu meta (músculo, fuerza, perder grasa o correr mejor), tu nivel, tu equipo y las zonas que quieres cuidar, y propone las
   rutinas: las mismas en todos tus gimnasios, con los pesos de cada uno. Cambias cualquier ejercicio por el que quieras de la lista completa.
 - **Tú mandas en el orden.** Omite un entrenamiento, elige otro o reordénalos; también los ejercicios dentro de una rutina.
 - **Ejercicios que me recomienda.** La lista completa, con una columna por gimnasio: desmarcas lo que no está o no te gusta.
