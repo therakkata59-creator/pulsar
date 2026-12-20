@@ -2396,6 +2396,10 @@ también volver con dos semanas al {fmt(ajustes.BACK[0][1] * 100, 0)}% y al {fmt
 {ajustes.MOVE_REACH} días antes o después, a un día sin otra salida; las exigentes no van en los últimos {carrera.CALM_DAYS} días antes de la carrera. Los ritmos suben apenas corres una carrera o un tramo un {fmt(ajustes.RECORD * 100, 0)}% mejor que lo previsto, o si dos sesiones rápidas seguidas te quedan cortas; bajan si en dos de
 tres no llegas, y también se corrigen si en dos semanas tu forma se aleja de lo previsto. Si en dos semanas hiciste todo, corriste un {fmt((ajustes.PLENTY - 1) * 100, 0)}% más que lo pedido y tu cuerpo está bien, los kilómetros suaves suben un {fmt((ajustes.MORE - 1) * 100, 0)}%. En el estudio de Nuuttila,
 solo 1 de cada 10 decisiones fue bajar la carga: por eso Pulsar propone poco y tú decides.</p>
+<p><b>Tus ritmos.</b> Se miran tus últimas {ajustes.PACE_SHOWN} sesiones rápidas medidas: si en promedio fuiste un 2% o más rápido que lo pedido, o la mayoría te quedó
+corta, «vas por delante»; un 2% o más lento, o la mayoría te costó, «te están costando»; si unas van muy rápido y otras muy lento, «variable». Es solo para mirar: el cambio
+lo propone Pulsar con las reglas de arriba, o lo haces tú, de a 20 segundos en tus 10 km de referencia (hasta {ajustes.NUDGE_MOST} de una vez). Cada cambio queda anotado y
+se puede deshacer; solo cambian las sesiones rápidas que faltan.</p>
 <p><b>No me siento bien.</b> Eliges de {ajustes.UNWELL_DAYS[0]} a {ajustes.UNWELL_DAYS[1]} días y cuánto bajar: sin sesiones rápidas, solo suave y más corto, solo trotes de hasta {fmt(ajustes.SHORT_KM, 0)} km o
 no correr. La vuelta es de dos semanas (al 60% y al 80%), de una (al 80%) o ninguna, siempre suave; esos porcentajes son una regla mía. Mientras dura no se proponen otros cambios,
 y esos días no cuentan como pausa. Para un resfrío se usa la regla práctica de «cuello para arriba»: con nariz o garganta, sin fiebre, se puede trotar suave; con fiebre, tos de

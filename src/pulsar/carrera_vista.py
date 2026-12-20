@@ -440,6 +440,39 @@ def unwell_box(v: View, in_app: bool) -> str:
     return f"<div class='rc-unwell-on'><b>{head}</b><p>{_esc(text)}</p>{button}</div>"
 
 
+def pace_card(v: View, in_app: bool) -> str:
+    """«Tus ritmos»: cómo te vienen saliendo las sesiones rápidas, con qué 10 km se calculan y lo que ya cambió."""
+    plan, today = v.plan, v.today
+    if v.over or plan.origin == "garmin":  # un plan que trajiste usa sus propios ritmos
+        return ""
+    st = ajustes.pace_status(v.seen)
+    bars = ""
+    if st.items:
+        cols = []
+        for f in st.items:
+            ratio = f.check.ratio if f.check and f.check.ratio else 1.0
+            height = min(max(50 + (ratio - 1) * 600, 8), 96)
+            when = fmt_short(date.fromisoformat(f.run.date), today) if f.run else ""
+            label = f"{f.session.name}, {when}: {fmt((ratio - 1) * 100, 0, signed=True)}% contra lo pedido"
+            cols.append(f"<span class='rc-pb rc-is-{f.check.level if f.check else 'cumplida'}' role='img' aria-label='{_esc(label)}'>"
+                        f"<i style='height:{height:.0f}%'></i><small>{_esc(when)}</small></span>")
+        bars = (f"<div class='rc-pace-bars'><em aria-hidden='true'></em>{''.join(cols)}</div>"
+                "<p class='rc-pace-key'>Cada barra es una sesión rápida: sobre la línea, más rápido que lo pedido; bajo la línea, más lento.</p>")
+    ref = insights.clock(round(plan.ten_on(today)))
+    buttons = ("<div class='rc-pace-btns'><button type='button' class='pill' data-race-pace='-20'><span class='label'>Más rápidos · −20 s</span></button>"
+               "<button type='button' class='pill' data-race-pace='20'><span class='label'>Más lentos · +20 s</span></button></div>" if in_app and not v.over else "")
+    log = ""
+    if plan.pace_log:
+        rows = "".join(f"<li><span>{fmt_short(date.fromisoformat(x['fecha']), today)}</span><b>{insights.clock(x['antes'])} → {insights.clock(x['despues'])}</b>"
+                       f"<small>{_esc('Lo cambiaste tú' if x['quien'] == 'tú' else str(x['por'])[:1].upper() + str(x['por'])[1:])}</small></li>"
+                       for x in reversed(plan.pace_log))
+        undo = ("<button type='button' class='link' data-race-pace-undo><span class='label'>Deshacer el último cambio</span></button>" if in_app else "")
+        log = f"<details class='rc-pace-log'><summary>Cambios de ritmo ({len(plan.pace_log)})</summary><ul>{rows}</ul>{undo}</details>"
+    return (f"<div class='rc-pace'><div class='rc-pace-head'><h4>Tus ritmos</h4><span class='rc-ps rc-ps-{st.key}'>{st.word}</span></div>"
+            f"<p class='sub muted'>{_esc(st.text)}</p>{bars}<div class='rc-pace-ref'><p>Tus ritmos se calculan como si hoy corrieras 10 km en <b>{ref}</b>.</p>"
+            f"{buttons}</div>{log}</div>")
+
+
 def _tip(v: View) -> str:
     """Si tus salidas suaves se te van de fuertes, se dice una vez aquí."""
     easy = [f.check for f in v.seen if f.check and f.session.kind in ("suave", "rectas", "largo")][-4:]
@@ -504,7 +537,7 @@ def card(a: Analysis, v: View | None, *, in_app: bool) -> str:
                 f"<i role='progressbar' aria-label='Avance del plan' aria-valuenow='{share * 100:.0f}' aria-valuemin='0' aria-valuemax='100'><b style='width:{share * 100:.1f}%'></b></i></div>")
     return (f"<section class='card race-card' id='plan-carrera' data-race data-rc-here='{here}'><div class='rc-hero'><div class='rc-head'><div><p class='rc-eyebrow'>Tu plan de carrera</p><h3>{_esc(goal.name)}</h3>"
             f"<p class='sub muted'>{fmt_long(goal.date)} · {km} km{' · traído de tu Garmin' if brought else ''}</p></div><p class='rc-left'><b>{left}</b> {'día' if left == 1 else 'días'}</p></div>"
-            f"{facts}{progress}</div>{unwell_box(v, in_app)}{said}{change}{_opinions(v, a)}{_tip(v)}{_road(v, a)}{_basis(v, a)}<div class='rc-top'><h4>Kilómetros por semana</h4>{nav}</div>{_columns(v)}{weeks}{foot}</section>")
+            f"{facts}{progress}</div>{unwell_box(v, in_app)}{said}{change}{_opinions(v, a)}{_tip(v)}{_road(v, a)}{pace_card(v, in_app)}{_basis(v, a)}<div class='rc-top'><h4>Kilómetros por semana</h4>{nav}</div>{_columns(v)}{weeks}{foot}</section>")
 
 
 def _opinions(v: View, a: Analysis) -> str:

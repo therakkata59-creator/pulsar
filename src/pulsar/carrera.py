@@ -495,12 +495,14 @@ class Plan:
     parked: tuple[tuple[int, str], ...] = ()  # originales fuera del calendario: (número, su día), para devolverlos
     unwell: dict[str, str] = field(default_factory=dict)  # «No me siento bien»: motivo, nivel, vuelta, desde, hasta, calma (ajustes.py)
     held: tuple[Session, ...] = ()  # las sesiones como eran antes de ese ajuste, para volver a ellas
+    pace_log: tuple[dict[str, Any], ...] = ()  # cada cambio de ritmos: fecha, antes, después, quién y cómo estaban (para deshacer)
 
     def to_dict(self) -> dict[str, Any]:
         return {"version": 1, "meta": self.goal.to_dict(), "creado": self.created.isoformat(), "inicio": self.start.isoformat(),
                 "fases": list(self.phases), "sesiones": [s.to_dict() for s in self.sessions], "diez": [self.ten_start, self.ten_goal],
                 "ritmos": self.paced.isoformat(), "respuestas": self.answers, "sobran": list(self.drop), "origen": self.origin, "sacar": list(self.lift),
-                "guardados": [list(x) for x in self.parked], "malestar": self.unwell, "apartadas": [s.to_dict() for s in self.held]}
+                "guardados": [list(x) for x in self.parked], "malestar": self.unwell, "apartadas": [s.to_dict() for s in self.held],
+                "historial_ritmos": list(self.pace_log)}
 
     @classmethod
     def from_dict(cls, d: Mapping[str, Any]) -> Plan:
@@ -508,7 +510,8 @@ class Plan:
                    tuple(Session.from_dict(s) for s in d["sesiones"]), float(d["diez"][0]), float(d["diez"][1]),
                    date.fromisoformat(d["ritmos"]), dict(d.get("respuestas") or {}), tuple(d.get("sobran") or ()),
                    d.get("origen") or "pulsar", tuple(d.get("sacar") or ()), tuple((int(n), str(x)) for n, x in d.get("guardados") or ()),
-                   dict(d.get("malestar") or {}), tuple(Session.from_dict(s) for s in d.get("apartadas") or ()))
+                   dict(d.get("malestar") or {}), tuple(Session.from_dict(s) for s in d.get("apartadas") or ()),
+                   tuple(dict(x) for x in d.get("historial_ritmos") or ()))
 
     @property
     def weeks(self) -> int:

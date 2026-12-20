@@ -238,6 +238,10 @@ def act(conn: sqlite3.Connection, token_dir: Path, data: Any, **options: Any) ->
         return coach.skip(str(data.get("sesion") or ""))
     if what == "malestar":
         return coach.change(lambda plan: ajustes.unwell(plan, coach.a, dict(data)))
+    if what == "ritmo":
+        return coach.change(lambda plan: ajustes.nudge(plan, coach.a, data.get("segundos")))
+    if what == "ritmo-deshacer":
+        return coach.change(lambda plan: ajustes.undo_pace(plan, coach.a))
     if what == "recuperado":
         return coach.change(lambda plan: ajustes.recovered(plan, coach.a))
     if what == "quitar":
@@ -246,7 +250,8 @@ def act(conn: sqlite3.Connection, token_dir: Path, data: Any, **options: Any) ->
 
 
 STAGES = {"buscar": "Buscando en tu Garmin", "traer": "Trayendo tus entrenamientos", "crear": "Armando tu plan", "enviar": "Mandando a tu Garmin", "responder": "Ajustando tu plan", "quitar": "Quitando el plan",
-          "mover": "Cambiando de día", "saltar": "Ajustando tu plan", "malestar": "Ajustando tu plan", "recuperado": "Ajustando tu plan"}
+          "mover": "Cambiando de día", "saltar": "Ajustando tu plan", "malestar": "Ajustando tu plan", "recuperado": "Ajustando tu plan",
+          "ritmo": "Cambiando tus ritmos", "ritmo-deshacer": "Cambiando tus ritmos"}
 
 
 def stage(data: Any) -> str:

@@ -79,6 +79,9 @@ Otras cosas que conviene conocer:
 - **No me siento bien.** Dices qué tienes (cansancio, resfrío, fiebre o una molestia), por cuántos días (3 a 14), cuánto bajar y cómo volver
   (en dos semanas, en una o al tiro). Pulsar baja esos días, prepara la vuelta y, mientras tanto, no te propone otros cambios. Con «Ya me siento
   bien» empiezas la vuelta desde hoy. Trae una guía práctica para saber cuándo correr y cuándo no; no es un diagnóstico.
+- **Tus ritmos.** Tus últimas 5 sesiones rápidas contra lo pedido, con un estado (en tu ritmo, vas por delante, te están costando, variable o
+  juntando datos), los 10 km con que se calculan tus ritmos y botones para hacerlos 20 segundos más rápidos o más lentos. Cada cambio, tuyo o
+  propuesto por Pulsar, queda en un historial y el último se puede deshacer.
 
 - **Cómo te fue** (en Hoy). Tus últimos 12 entrenamientos: en qué mejoraste, qué corregir y la próxima vez. En el gimnasio,
   cada ejercicio contra la vez anterior en la misma rutina; corriendo, tu eficiencia, tus zonas y la distancia. Si era una sesión de tu plan
