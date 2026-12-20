@@ -1863,6 +1863,8 @@ window.PulsarCarrera = (() => {
           nivel: form.get("nivel"), vuelta: form.get("vuelta")}, "Ajustando tu plan…");
       });
     }
+    $$("[data-race-pace]").forEach(b => b.addEventListener("click", () => ask(b, {hacer: "ritmo", segundos: Number(b.dataset.racePace)}, "Cambiando tus ritmos…")));
+    $$("[data-race-pace-undo]").forEach(b => b.addEventListener("click", () => ask(b, {hacer: "ritmo-deshacer"}, "Deshaciendo…")));
     $$("[data-race-well]").forEach(b => b.addEventListener("click", () => ask(b, {hacer: "recuperado"}, "Ajustando tu plan…")));
     const remove = $("[data-race-remove]");
     if (remove) remove.addEventListener("click", () => {

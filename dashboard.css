@@ -1868,3 +1868,30 @@ dialog.tr-sheet::backdrop { background: rgba(0, 0, 0, .5); }
 .rc-unwell-on b { display: block; font-size: 16px; }
 .rc-unwell-on p { margin: 2px 0 10px; font-size: 14px; color: var(--ink2); }
 .rc-unwell-on p:last-child { margin-bottom: 0; }
+
+/* «Tus ritmos» (Escrito por Matías Hernán) */
+.rc-pace { margin: 0 0 16px; padding: 14px; border-radius: 16px; background: var(--surface2); }
+.rc-pace-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.rc-pace-head h4 { margin: 0; font-size: 15px; font-weight: 700; }
+.rc-ps { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; color: var(--ps); background: color-mix(in srgb, var(--ps) 15%, transparent); }
+.rc-ps-bien { --ps: var(--good); } .rc-ps-delante { --ps: #8b5cf6; } .rc-ps-cuesta { --ps: var(--atl); } .rc-ps-variable { --ps: #f59e0b; } .rc-ps-juntando { --ps: var(--ink2); }
+.rc-pace .sub { margin: 4px 0 0; font-size: 13.5px; }
+.rc-pace-bars { position: relative; display: flex; align-items: stretch; gap: 10px; height: 86px; margin: 12px 0 22px; }
+.rc-pace-bars > em { position: absolute; left: 0; right: 0; top: 50%; border-top: 1.5px dashed var(--ink3); }
+.rc-pb { position: relative; flex: 1 1 0; min-width: 0; }
+.rc-pb i { position: absolute; left: 20%; right: 20%; bottom: 0; border-radius: 6px 6px 2px 2px; background: linear-gradient(180deg, #60a5fa, #2563eb); }
+.rc-pb.rc-is-mejor i { background: linear-gradient(180deg, #a78bfa, #7c3aed); }
+.rc-pb:is(.rc-is-costo, .rc-is-corta, .rc-is-fuerte) i { background: linear-gradient(180deg, #fdba74, #ea580c); }
+.rc-pb small { position: absolute; top: calc(100% + 4px); left: -6px; right: -6px; text-align: center; font-size: 11px; color: var(--ink2); white-space: nowrap; }
+.rc-pace-key { margin: 0 0 10px; font-size: 12px; color: var(--ink2); }
+.rc-pace-ref p { margin: 10px 0 8px; font-size: 14px; }
+.rc-pace-ref b { font-size: 17px; font-variant-numeric: tabular-nums; }
+.rc-pace-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.viz-root .rc-pace-btns .pill { min-height: 40px; padding: 7px 14px; border-radius: 999px; }
+.rc-pace-log { margin-top: 12px; }
+.rc-pace-log > summary { cursor: pointer; font-size: 13.5px; font-weight: 600; color: var(--accent); }
+.rc-pace-log ul { list-style: none; margin: 8px 0; padding: 0; }
+.rc-pace-log li { display: grid; grid-template-columns: 60px 1fr; gap: 0 10px; padding: 7px 0; border-top: 1px solid var(--grid); font-size: 13.5px; }
+.rc-pace-log li span { grid-row: span 2; color: var(--ink2); }
+.rc-pace-log li small { color: var(--ink2); }
+.viz-root .rc-pace-log .link { font: inherit; font-size: 14px; padding: 6px 0; border: 0; background: none; color: var(--accent); cursor: pointer; }
