@@ -1955,3 +1955,118 @@ dialog.tr-sheet::backdrop { background: rgba(0, 0, 0, .5); }
 .viz-root .cta:not(.calm) { background: var(--grad); border-color: transparent; box-shadow: 0 6px 18px rgba(79, 70, 229, .25); }
 .viz-root .cta:not(.calm):hover { filter: brightness(1.08); }
 @media (prefers-reduced-transparency: reduce) { .tabs { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--page); } }
+
+/* tu diario de hábitos (Escrito por Matías Hernán) */
+.diary details > summary { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; cursor: pointer; list-style: none; }
+.diary details > summary::-webkit-details-marker { display: none; }
+.diary details > summary::after { content: ""; width: 7px; height: 7px; margin-left: auto; border-right: 2px solid var(--ink2); border-bottom: 2px solid var(--ink2); transform: rotate(45deg); }
+.diary details[open] > summary::after { transform: rotate(225deg); }
+.dy-t { font-weight: 700; font-size: 15.5px; }
+.dy-opt { font-size: 12px; font-weight: 600; color: var(--ink2); padding: 2px 8px; border-radius: 999px; background: var(--surface2); }
+.dy-said { flex-basis: 100%; font-size: 13px; color: var(--ink2); }
+.dy-said:empty { display: none; }
+.dy-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 2px; }
+.viz-root .dy-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 7px 13px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--surface2); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.viz-root .dy-chip[aria-pressed="true"] { color: #fff; border-color: transparent; background: var(--grad, linear-gradient(135deg, #1d4ed8, #6d28d9)); }
+.viz-root .dy-none[aria-pressed="true"] { background: var(--good); }
+.dy-learn { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--grid); }
+.dy-learn h4 { margin: 0 0 8px; font-size: 15px; }
+.dy-learn ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.dy-learn li { display: grid; gap: 1px; padding: 9px 12px; border-radius: 12px; background: var(--surface2); border-left: 4px solid var(--good); font-size: 14px; }
+.dy-learn li.dy-bad { border-left-color: var(--atl); }
+.dy-learn li span { color: var(--ink2); font-size: 13.5px; }
+.dy-wait { margin-top: 10px; }
+
+/* tu salud a largo plazo (Escrito por Matías Hernán) */
+.health .kpis { margin-bottom: 10px; }
+.hl-tile { padding-bottom: 10px; }
+.hl-spark { display: block; width: 100%; height: 34px; margin-top: 8px; color: #8b5cf6; }
+.hl-vo2 .hl-spark { color: #3b82f6; } .hl-reposo .hl-spark { color: #ec4899; } .hl-sueno .hl-spark { color: #8b5cf6; } .hl-actividad .hl-spark { color: #14b8a6; }
+.hl-tile .sub.hl-good { color: var(--good); font-weight: 600; }
+.hl-tile .sub.hl-bad { color: var(--atl); font-weight: 600; }
+.hl-move { margin: 4px 2px 6px; font-size: 14.5px; }
+.viz-root .hl-doc { margin-top: 12px; min-height: 42px; padding: 8px 16px; border-radius: 999px; border-color: var(--accent); color: var(--accent); font-weight: 600; }
+
+/* el informe para tu médico: sobrio, en blanco y negro (Escrito por Matías Hernán) */
+.doc-report { max-width: 820px; }
+.doc-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.viz-root .doc-actions .cta { margin: 0; width: auto; flex: 1 1 220px; }
+.doc-tip { margin: 8px 0 12px; }
+.doc-sheet { background: #fff; color: #111; border-radius: 12px; padding: 22px 24px; font-size: 13.5px; line-height: 1.45; }
+.doc-sheet h1 { font-size: 21px; margin: 0 0 2px; color: #111; }
+.doc-sheet header p { margin: 0 0 14px; color: #444; }
+.doc-sheet h2 { font-size: 15px; margin: 18px 0 6px; color: #111; border-bottom: 1px solid #ccc; padding-bottom: 3px; }
+.doc-sheet table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.doc-sheet th, .doc-sheet td { text-align: left; padding: 5px 6px; border-bottom: 1px solid #e3e3e3; color: #111; }
+.doc-sheet thead th { font-size: 12px; color: #555; font-weight: 600; }
+.doc-wide { overflow-x: auto; }
+.doc-months td, .doc-months thead th { text-align: right; white-space: nowrap; font-size: 12px; }
+.doc-months th[scope=row] { white-space: nowrap; font-size: 12.5px; }
+.doc-months small { color: #666; font-weight: 400; }
+.doc-sheet footer { margin-top: 18px; padding-top: 10px; border-top: 1px solid #ccc; font-size: 11.5px; color: #555; }
+.doc-sheet footer p { margin: 2px 0; }
+@media print {
+  .printing-doc body * { visibility: hidden !important; }
+  .printing-doc .doc-sheet, .printing-doc .doc-sheet * { visibility: visible !important; }
+  .printing-doc .doc-report { position: absolute; inset: 0; margin: 0; padding: 0; border: 0; max-width: none; background: #fff; box-shadow: none; }
+  .printing-doc .doc-sheet { position: absolute; left: 0; top: 0; width: 100%; padding: 0; border-radius: 0; }
+  .printing-doc .doc-actions, .printing-doc .doc-tip { display: none !important; }
+}
+
+/* tu ciclo (Escrito por Matías Hernán) */
+.cycle { --cy: #ec4899; }
+.cy-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.cy-head h3 { margin: 0; font-size: 16px; }
+.cy-now { display: flex; gap: 14px; align-items: center; }
+.cy-ring { position: relative; flex: none; width: 84px; height: 84px; }
+.cy-ring svg { width: 100%; height: 100%; }
+.cy-track { fill: none; stroke: var(--surface2); stroke-width: 5; }
+.cy-fill { fill: none; stroke: var(--cyc, #ec4899); stroke-width: 5; stroke-linecap: round; }
+.cy-ring span { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; font-size: 11.5px; color: var(--ink2); line-height: 1.1; }
+.cy-ring b { font-size: 24px; color: var(--ink); }
+.cy-regla { --cyc: #e11d48; } .cy-folicular { --cyc: #22c55e; } .cy-ovulacion { --cyc: #f59e0b; } .cy-lutea { --cyc: #8b5cf6; }
+.cy-chip { display: inline-block; font-size: 12.5px; font-weight: 700; padding: 3px 10px; border-radius: 999px; color: var(--cyc); background: color-mix(in srgb, var(--cyc) 15%, transparent); }
+.cy-now p { margin: 6px 0 0; font-size: 14px; }
+.cy-actions { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-top: 12px; }
+.viz-root .cy-actions > .cta { margin: 0; width: auto; flex: 0 1 auto; padding-inline: 22px; }
+.cy-other > summary { cursor: pointer; color: var(--accent); font-weight: 600; font-size: 14px; }
+.cy-other label { display: block; margin: 8px 0; }
+.viz-root .cy-undo { font: inherit; font-size: 13.5px; padding: 6px 0; border: 0; background: none; color: var(--ink2); cursor: pointer; }
+.viz-root .doc-sheet th, .viz-root .doc-sheet td, .viz-root .doc-sheet thead th, .viz-root .doc-sheet th[scope=row] { background: #fff !important; color: #111 !important; }
+.viz-root .doc-sheet thead th { color: #555 !important; }
+.doc-report { width: min(820px, calc(100vw - 16px)); max-width: calc(100vw - 16px); box-sizing: border-box; }
+.doc-sheet { max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
+.doc-wide { max-width: 100%; }
+@media (max-width: 600px) {
+  .doc-sheet { padding: 16px 12px; font-size: 13px; }
+  .doc-sheet h1 { font-size: 19px; }
+  .doc-now th, .doc-now td { padding: 5px 4px; }
+}
+
+/* ------------------------------------------------------------------ más sobrio (Escrito por Matías Hernán)
+   Sin manchas difuminadas: fondo liso, el degradado solo de azul a violeta y solo donde importa (portada del plan y botones principales). */
+.viz-root { --grad: linear-gradient(135deg, #1d4ed8 0%, #4f46e5 100%); --grad-bar: linear-gradient(180deg, #3b82f6, #6366f1); background: var(--page); }
+.tabs { background: var(--page); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.viz-root .tabs button[aria-current] { color: var(--accent); background: var(--accent-soft); }
+@media (max-width: 860px) {
+  .viz-root .tabs button[aria-current] { background: none; color: var(--accent); -webkit-background-clip: border-box; background-clip: border-box; background-image: none; }
+  .viz-root .tabs button[aria-current] svg { stroke: currentColor; }
+}
+.viz-root .today { border-color: var(--border); background: linear-gradient(90deg, #3b82f6, #6366f1) top / 100% 3px no-repeat, var(--surface); }
+.viz-root .rt-lead { background: var(--accent-soft); }
+.viz-root .rc-today { background: linear-gradient(90deg, #3b82f6, #6366f1) top / 100% 3px no-repeat, var(--surface); }
+.viz-root .cta:not(.calm) { box-shadow: none; }
+.viz-root .kpis > .tile::before { height: 2px; opacity: .85; }
+.viz-root .kpis > .tile:nth-child(4n + 2) { --tile-c: linear-gradient(90deg, #6366f1, #8b5cf6); }
+.viz-root .kpis > .tile:nth-child(4n + 3) { --tile-c: linear-gradient(90deg, #0ea5e9, #3b82f6); }
+.viz-root .kpis > .tile:nth-child(4n + 4) { --tile-c: linear-gradient(90deg, #14b8a6, #0ea5e9); }
+.viz-root .group .group-head h2::before, .viz-root details.group > summary h2::before { width: 4px; height: 18px; }
+.rc-hero { background: linear-gradient(135deg, #1e40af 0%, #3730a3 100%); }
+.rc-hero::before { opacity: .25; }
+.rc-progress > i b { background: #fff; }
+.viz-root .race-card .rc-foot .cta, .viz-root .rc-choose .cta { background: var(--grad); box-shadow: none; }
+.is-hoy.rc-s em { background: var(--grad); }
+.race-dialog [data-race-modes] .rc-chips button[aria-pressed="true"] { background: var(--grad); }
+.viz-root .dy-chip[aria-pressed="true"] { background: var(--accent); }
+.viz-root .doc-actions .cta { background: var(--grad); }
