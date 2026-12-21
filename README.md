@@ -73,7 +73,9 @@ Otras cosas que conviene conocer:
   si mejoras: una carrera o un tramo mejor que lo previsto, o dos sesiones rápidas que te quedaron cortas, suben los ritmos; si te cuestan, bajan. Te
   explica por qué y tú decides; si la sesión ya estaba en el reloj, se actualiza la misma. Después de una pausa eliges: rehacer el plan desde
   hoy, volver con dos semanas más suaves y seguir el plan, o dejarlo como está.
-- **Mandar solas al reloj** (al pie del plan, apagado de partida). Encendido, las sesiones de las próximas 2 semanas quedan en tu Garmin y se ponen
+- **Correr, en ventanas.** Arriba, la portada de tu plan; debajo, *Semana* (tus sesiones y los kilómetros), *Avance* (tu camino a la meta, tus ritmos y
+  si corres mejor), *Datos* (cuánto y qué tan fuerte entrenas) y *Ajustes* (reloj, «No me siento bien», cambiar o quitar el plan).
+- **Mandar solas al reloj** (en Correr → Ajustes, apagado de partida). Encendido, las sesiones de las próximas 2 semanas quedan en tu Garmin y se ponen
   al día solas en cada actualización y cada vez que cambias algo del plan. Apagado, nada llega a tu Garmin sin que lo pidas.
 - **Tu gimnasio en el calendario de correr.** Cada semana del plan muestra también tus días de gimnasio: los que hiciste y, si planificaste tu semana
   de gimnasio, los que vienen.
@@ -93,10 +95,11 @@ Otras cosas que conviene conocer:
 - **¿Algo de ayer?** (en Recuperación, opcional). Marcas en un toque alcohol, cena tarde, café de tarde, mucho estrés, pantallas en la cama o
   viaje, o «Nada de esto». Si un día no marcas nada, no pasa nada: no hay avisos ni rachas. Con unas semanas, «Lo que te afecta» compara tus
   noches con y sin cada cosa, y «A qué se puede deber» usa lo que marcaste.
-- **Tu ciclo** (en Recuperación, solo en perfiles de mujer y opcional). Marcas cuándo te llega la regla y Pulsar muestra el día, la fase, una frase
-  sobre qué suele pasar y cuándo se espera la próxima. En la segunda mitad del ciclo explica que es normal que suban el pulso y la temperatura.
+- **Ciclo** (en Recuperación, en su propia ventana; solo en perfiles de mujer y opcional). Marcas cuándo te llega la regla y Pulsar muestra el día, la fase, una frase
+  sobre qué suele pasar, las fechas de cada fase, cuándo se espera la próxima y tus ciclos anteriores. En la segunda mitad del ciclo explica que es normal que suban el pulso y la temperatura.
 - **Tu salud a largo plazo** (en Más). VO2max, pulso en reposo, sueño y ejercicio del último año, mes a mes, contra hace un año y contra lo que
-  recomienda la OMS. Con «Informe para tu médico» se abre una hoja sobria para imprimir o guardar en PDF.
+  recomienda la OMS. Con «Informe para tu médico» se abre una hoja sobria. «Guardar o compartir PDF» arma el archivo en el mismo teléfono y abre la hoja de
+  Compartir del iPhone; en el PC se descarga.
 - **Tus ritmos.** Tus últimas 5 sesiones rápidas contra lo pedido, con un estado (en tu ritmo, vas por delante, te están costando, variable o
   juntando datos), los 10 km con que se calculan tus ritmos y botones para hacerlos 20 segundos más rápidos o más lentos. Cada cambio, tuyo o
   propuesto por Pulsar, queda en un historial y el último se puede deshacer.

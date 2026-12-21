@@ -106,7 +106,8 @@ def health(a: Analysis) -> Health | None:
     year_ago = today - timedelta(days=365)
     rhr_months = tuple(_avg(wellness("resting_hr", s, e)) for s, e in zip(starts, ends))
     sleep_months = tuple(_avg(wellness("sleep_h", s, e)) for s, e in zip(starts, ends))
-    move_months = tuple(per_week(_cardio_minutes(a, s, e), s, e) for s, e in zip(starts, ends))
+    since = a.days[0].date if a.days else today  # antes de tu primer dato no es «cero»: no se sabe
+    move_months = tuple(per_week(_cardio_minutes(a, max(s, since), e), max(s, since), e) if e >= since else None for s, e in zip(starts, ends))
     recent = today - timedelta(days=WEEKS_NOW * 7 - 1)
     series = (
         Series("vo2", "VO2max", "ml/kg/min", last_vo2(today), last_vo2(year_ago), tuple(vo2(s, e) for s, e in zip(starts, ends)), True),

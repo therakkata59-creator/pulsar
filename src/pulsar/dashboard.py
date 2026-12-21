@@ -745,40 +745,58 @@ def _health(a: Analysis, in_app: bool) -> str:
 def _doctor(a: Analysis) -> str:
     """El informe para tu médico, en su propio diálogo: al imprimir sale solo él."""
     return ("<dialog class='dlg wide doc-report' data-health-doc aria-label='Informe para tu médico'><div class='doc-actions'>"
-            "<button type='button' class='cta' data-doc-print><span class='label'>Imprimir o guardar PDF</span></button>"
-            "<button type='button' class='pill' data-doc-close>Cerrar</button></div>"
-            "<p class='fine doc-tip'>En el iPhone: toca «Imprimir o guardar PDF» y, en la hoja que se abre, «Compartir» para guardarlo o mandarlo.</p>"
+            "<button type='button' class='cta' data-doc-pdf><span class='label'>Guardar o compartir PDF</span></button>"
+            "<button type='button' class='pill' data-doc-print>Imprimir</button><button type='button' class='pill' data-doc-close>Cerrar</button></div>"
+            "<p class='fine doc-tip'>En el iPhone se abre la hoja de «Compartir»: elige «Guardar en Archivos» o mándalo por correo o WhatsApp. En el PC se descarga.</p>"
             f"{informe.report(a)}</dialog>")
 
 
 def _cycle(a: Analysis, in_app: bool) -> str:
-    """«Tu ciclo»: solo en perfiles de mujer y opcional. En qué día y fase estás, y qué suele pasar."""
+    """La ventana «Ciclo» de Recuperación: solo en perfiles de mujer y opcional. En qué día y fase estás, las fases con sus fechas y tus ciclos."""
     if not ciclo.for_woman(a.athlete.gender) or (not in_app and not a.cycle_starts):
         return ""
     today = a.today.date
     c = ciclo.cycle(a.cycle_starts, today)
     if c is not None:
         share = min(c.day / c.length, 1.0)
-        ring = (f"<div class='cy-ring' role='img' aria-label='Día {c.day} de unos {c.length}'><svg viewBox='0 0 44 44' aria-hidden='true'>"
-                f"<circle cx='22' cy='22' r='18' class='cy-track'/><circle cx='22' cy='22' r='18' class='cy-fill cy-{c.phase}' pathLength='100' "
-                f"stroke-dasharray='{share * 100:.1f} 100' transform='rotate(-90 22 22)'/></svg><span><b>{c.day}</b>día</span></div>")
-        when = ("Se atrasó unos días. Si te llegó, anótalo; si no, no pasa nada." if c.late else
-                f"Próxima regla: cerca del {fmt_short(c.next, today)}{'' if c.known else ' (con unos ciclos anotados lo calculo mejor)'}.")
+        ring = (f"<div class='cy-ring cy-{c.phase}' role='img' aria-label='Día {c.day} de unos {c.length}'><svg viewBox='0 0 44 44' aria-hidden='true'>"
+                f"<circle cx='22' cy='22' r='18' class='cy-track'/><circle cx='22' cy='22' r='18' class='cy-fill' pathLength='100' "
+                f"stroke-dasharray='{share * 100:.1f} 100' transform='rotate(-90 22 22)'/></svg><span>día<b>{c.day}</b>de {c.length}</span></div>")
+        when = ("Se atrasó unos días. Si te llegó, márcalo; si no, no pasa nada." if c.late else
+                f"Próxima regla: cerca del {fmt_short(c.next, today)}{'' if c.known else ' (con unos ciclos marcados lo calculo mejor)'}.")
         body = (f"<div class='cy-now'>{ring}<div><span class='cy-chip cy-{c.phase}'>{_esc(c.name)}</span><p>{_esc(c.text)}</p>"
-                f"<p class='fine'>{_esc(when)}</p></div></div>")
+                f"<p class='cy-next'>{_esc(when)}</p></div></div>")
     else:
         body = ("<p>Si quieres, marca cuándo te llega la regla. Así Pulsar sabe en qué fase estás y entiende mejor tu pulso y tu temperatura, "
                 "que cambian un poco durante el ciclo.</p>")
     actions = ""
     if in_app:
-        undo = (f"<button type='button' class='link cy-undo' data-cycle-undo='{a.cycle_starts[-1]}'><span class='label'>Borrar la del "
-                f"{fmt_short(date.fromisoformat(a.cycle_starts[-1]), today)}</span></button>" if a.cycle_starts else "")
         actions = (f"<div class='cy-actions'><button type='button' class='cta' data-cycle-start='{today.isoformat()}'><span class='label'>Me llegó hoy</span></button>"
                    f"<details class='cy-other'><summary>Me llegó otro día</summary><label>¿Qué día?<span class='date-pick'><input type='date' data-cycle-day "
                    f"min='{(today - timedelta(days=ciclo.BACK_DAYS)).isoformat()}' max='{today.isoformat()}'></span></label>"
-                   f"<button type='button' class='pill' data-cycle-start=''><span class='label'>Guardar</span></button></details>{undo}</div>")
-    return (f"<section class='card cycle' data-cycle><div class='cy-head'><h3>Tu ciclo</h3><span class='dy-opt'>opcional</span></div>{body}{actions}"
-            "<p class='fine'>Queda solo en tu GitHub, como el resto de tus datos. Puedes dejar de anotarlo cuando quieras.</p></section>")
+                   "<button type='button' class='pill' data-cycle-start=''><span class='label'>Guardar</span></button></details></div>")
+    phases = ""
+    if c is not None and not c.late:
+        rows = "".join(
+            f"<li class='cy-{key}{' is-now' if key == c.phase else ''}'><i aria-hidden='true'></i><b>{_esc(ciclo.PHASES[key][0])}</b>"
+            f"<span>{fmt_short(first, today)} al {fmt_short(last, today)}</span></li>" for key, first, last in ciclo.phases(c, today))
+        phases = f"<section class='card cycle'><h3>Este ciclo</h3><ul class='cy-phases'>{rows}</ul><p class='fine'>Las fechas son una estimación.</p></section>"
+    past = ""
+    if a.cycle_starts:
+        days = [date.fromisoformat(d) for d in a.cycle_starts][-7:]
+        rows = [f"<li><b>{fmt_short(days[-1], today)}</b><span>el de ahora</span></li>"]
+        rows += [f"<li><b>{fmt_short(x, today)}</b><span>{(y - x).days} días</span></li>" for x, y in reversed(list(zip(days, days[1:])))]
+        undo = (f"<button type='button' class='link cy-undo' data-cycle-undo='{a.cycle_starts[-1]}'><span class='label'>Borrar la del "
+                f"{fmt_short(date.fromisoformat(a.cycle_starts[-1]), today)}</span></button>" if in_app else "")
+        past = f"<section class='card cycle'><h3>Tus ciclos</h3><ul class='cy-past'>{''.join(rows)}</ul>{undo}</section>"
+    return (f"<section class='group cycle-group' id='ciclo'><div class='group-head'><h2>Tu ciclo</h2><p>Opcional: lo marcas solo si quieres.</p></div>"
+            f"<section class='card cycle' data-cycle>{body}{actions}</section>{phases}{past}"
+            "<p class='fine cy-fine'>Queda solo en tu GitHub, como el resto de tus datos. No sirve como método anticonceptivo ni es un diagnóstico.</p></section>")
+
+
+def _body_windows(body: str, cycle: str) -> str:
+    """Recuperación y, en su propia ventana, el ciclo. Sin ciclo, no hay ventanas: todo queda como siempre."""
+    return carrera_vista.windows("", {"cuerpo": body, "ciclo": cycle}, name="recuperacion", label="Recuperación") if cycle else body
 
 
 def _journal(a: Analysis, in_app: bool) -> str:
@@ -851,7 +869,7 @@ def _recovery(a: Analysis, cards: dict[str, str], in_app: bool = False) -> str:
                          f"aparece con su propia barra. Cómo ha ido en el tiempo, en los gráficos de más abajo. No es un diagnóstico.{when}</p>" if night else "")
     return _group("Recuperación", "Cómo amanece tu cuerpo: lo mide el reloj mientras duermes. Si tu VFC de los "
                   "últimos 7 días cae bajo su rango, hoy conviene ir suave aunque tu carga diga lo contrario.",
-                  tiles + _journal(a, in_app) + _cycle(a, in_app) + _sleep_card(a) + _regularity(a) + (_periods(a) if any(blocks) else "") + "".join(blocks),
+                  tiles + _journal(a, in_app) + _sleep_card(a) + _regularity(a) + (_periods(a) if any(blocks) else "") + "".join(blocks),
                   group_id="recuperacion")
 
 
@@ -2875,12 +2893,11 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
     suggested, now, plan = part.suggested, part.now, part.plan
     who = insights.focus(a)
     race = carrera_vista.view(a)
-    race_card = carrera_vista.card(a, race, in_app=in_app)
     inside = {
         "hoy": form,
         "gimnasio": part.html,
-        "recuperacion": _recovery(a, built, in_app),
-        "correr": race_card + _training(a, built) + _performance(a, built),
+        "recuperacion": _body_windows(_recovery(a, built, in_app), _cycle(a, in_app)),
+        "correr": carrera_vista.card(a, race, in_app=in_app, better=_performance(a, built), stats=_training(a, built)),
         "mas": f"""{_health(a, in_app)}<details class="group garmin" data-lazy-group><summary><h2>¿Cuadra con Garmin?</h2>
 <p>Garmin calcula su carga con otro método, así que importa que se muevan juntas, no que valgan lo mismo.</p></summary>
 {_periods(a)}{garmin}</details>

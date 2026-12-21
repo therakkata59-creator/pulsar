@@ -110,5 +110,12 @@ def cycle(starts: tuple[str, ...], day: date) -> Cycle | None:
     return Cycle(n, size, phase, last + timedelta(days=size), known, n > size + LATE)
 
 
+def phases(c: Cycle, today: date) -> list[tuple[str, date, date]]:
+    """Las fases de este ciclo con sus fechas estimadas: (fase, primer día, último día)."""
+    start, ovulation = today - timedelta(days=c.day - 1), c.length - LUTEAL
+    edges = (("regla", 1, PERIOD_DAYS), ("folicular", PERIOD_DAYS + 1, ovulation - 2), ("ovulacion", ovulation - 1, ovulation + 1), ("lutea", ovulation + 2, c.length))
+    return [(key, start + timedelta(days=first - 1), start + timedelta(days=last - 1)) for key, first, last in edges if last >= first]
+
+
 def for_woman(gender: str | None) -> bool:
     return (gender or "").upper() == "FEMALE"

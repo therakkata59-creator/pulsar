@@ -539,14 +539,27 @@ def _verdict(v: View, a: Analysis) -> tuple[str, str]:
     return facts, f"<p class='rc-said'>{said.strip()}</p>" if said else ""
 
 
-def card(a: Analysis, v: View | None, *, in_app: bool) -> str:
-    """Tu plan, en la pestaña Correr (o Cardio). Sin plan, la invitación a armarlo."""
+WINDOWS = {"plan": "Plan", "semana": "Semana", "avance": "Avance", "datos": "Datos", "ajustes": "Ajustes",  # las ventanas de Correr
+           "cuerpo": "Cuerpo", "ciclo": "Ciclo"}  # y las de Recuperación
+
+
+def windows(top: str, inside: Mapping[str, str], attrs: str = "", *, name: str = "correr", label: str = "Correr") -> str:
+    """Una pestaña en ventanas: ``top`` se ve siempre y, debajo, una parte a la vez (graficos.js). Sin JavaScript se ven todas."""
+    shown = {k: x for k, x in inside.items() if x}
+    nav = "".join(f"<button type='button' data-rn-to='{k}' aria-pressed='false'>{WINDOWS[k]}</button>" for k in shown)
+    return (f"<div class='run-group' data-rn-group='{name}'{attrs}>{top}<div class='seg gy-nav rn-nav' role='group' aria-label='Partes de {label}' data-rn-nav hidden>{nav}</div>"
+            + "".join(f"<div data-rn='{k}'>{x}</div>" for k, x in shown.items()) + "</div>")
+
+
+def card(a: Analysis, v: View | None, *, in_app: bool, better: str = "", stats: str = "") -> str:
+    """La pestaña Correr (o Cardio): tu plan en ventanas. ``better``: si corres mejor; ``stats``: cuánto y qué tan fuerte entrenas.
+    Sin plan, la invitación a armarlo."""
     if v is None:
-        return _invite(a, in_app)
+        return windows("", {"plan": _invite(a, in_app), "avance": better, "datos": stats})
     plan, goal = v.plan, v.plan.goal
     km = fmt(goal.km, 0 if goal.km % 1 == 0 else 1)
     if v.over:
-        return _after(a, v, km, in_app)
+        return windows("", {"plan": _after(a, v, km, in_app), "avance": better, "datos": stats})
     left = (goal.date - v.today).days
     here = min(max(plan.week_of(v.today), 1), plan.weeks)
     facts, said = _verdict(v, a)
@@ -560,10 +573,12 @@ def card(a: Analysis, v: View | None, *, in_app: bool) -> str:
     switch = (f"<div class='rc-auto'><div><b>Mandar solas al reloj</b><small>{'Las próximas 2 semanas quedan en tu Garmin y se ponen al día solas.' if plan.auto else 'Apagado: las mandas tú cuando quieras.'}</small></div>"
               f"<button type='button' class='rc-switch' role='switch' aria-checked='{str(plan.auto).lower()}' aria-label='Mandar solas al reloj' data-race-auto='{'0' if plan.auto else '1'}'>"
               f"<span class='label'>{'Encendido' if plan.auto else 'Apagado'}</span></button></div>")
-    foot = (f"<div class='rc-foot'>{send}{switch}<p class='fine'>{kept}</p><div class='rc-links'>"
-            f"<button type='button' class='link' {'data-bring-open' if brought else 'data-race-open'}>Cambiar mi plan</button>"
-            "<button type='button' class='link' data-race-remove><span class='label'>Quitar plan</span></button></div>"
-            f"{unwell_form(v, in_app)}</div>" if in_app else "")
+    unwell = unwell_form(v, in_app)
+    settings = (f"<section class='card race-card'><h3>Tu reloj</h3>{send}{switch}<p class='fine'>{kept}</p></section>"
+                + (f"<section class='card race-card rn-unwell'><h3>¿Cómo te sientes?</h3>{unwell}</section>" if unwell else "")
+                + "<section class='card race-card'><h3>Tu plan</h3><div class='rn-plan'>"
+                f"<button type='button' class='pill' {'data-bring-open' if brought else 'data-race-open'}>Cambiar mi plan</button>"
+                "<button type='button' class='pill rn-quit' data-race-remove><span class='label'>Quitar plan</span></button></div></section>" if in_app else "")
     nav = ("<span class='wk-nav rc-nav' data-rc-nav hidden><button type='button' class='pill' data-rc-step='-1' aria-label='Semana anterior'>‹</button>"
            "<button type='button' class='pill' data-rc-step='1' aria-label='Semana siguiente'>›</button></span>")
     weeks = "".join(_week(v, n, here, in_app) for n in range(1, plan.weeks + 1))
@@ -573,9 +588,15 @@ def card(a: Analysis, v: View | None, *, in_app: bool) -> str:
     share = (here - 1 + min((v.today - plan.start).days % 7, 6) / 7) / plan.weeks if v.today >= plan.start else 0.0
     progress = (f"<div class='rc-progress'><p><span>Semana {here} de {plan.weeks}</span><span>{done} de {len(counted)} sesiones hechas</span></p>"
                 f"<i role='progressbar' aria-label='Avance del plan' aria-valuenow='{share * 100:.0f}' aria-valuemin='0' aria-valuemax='100'><b style='width:{share * 100:.1f}%'></b></i></div>")
-    return (f"<section class='card race-card' id='plan-carrera' data-race data-rc-here='{here}'><div class='rc-hero'><div class='rc-head'><div><p class='rc-eyebrow'>{'Tu plan de carrera' if goal.race else 'Tu plan'}</p><h3>{_esc(goal.name)}</h3>"
+    notes = f"{unwell_box(v, in_app)}{change}{said}{_tip(v)}"
+    week = (f"{notes}<section class='card race-card'><div class='rc-top'><h4>Tus sesiones</h4>{nav}</div>{weeks}</section>"
+            f"<section class='card race-card'><h3>Kilómetros por semana</h3><p class='sub muted'>Toca una barra para ver esa semana.</p>{_columns(v)}</section>")
+    ahead = f"{_road(v, a)}{pace_card(v, in_app)}{_opinions(v, a)}{_basis(v, a)}"
+    top = (f"<section class='card race-card rc-cover'><div class='rc-hero'><div class='rc-head'><div><p class='rc-eyebrow'>{'Tu plan de carrera' if goal.race else 'Tu plan'}</p><h3>{_esc(goal.name)}</h3>"
             f"<p class='sub muted'>{_when(goal, km)}{' · traído de tu Garmin' if brought else ''}</p></div><p class='rc-left'><b>{left}</b> {'día' if left == 1 else 'días'}</p></div>"
-            f"{facts}{progress}</div>{unwell_box(v, in_app)}{said}{change}{_opinions(v, a)}{_tip(v)}{_road(v, a)}{pace_card(v, in_app)}{_basis(v, a)}<div class='rc-top'><h4>Kilómetros por semana</h4>{nav}</div>{_columns(v)}{weeks}{foot}</section>")
+            f"{facts}{progress}</div></section>")
+    return windows(top, {"semana": week, "avance": (f"<section class='card race-card'>{ahead}</section>" if ahead else "") + better, "datos": stats, "ajustes": settings},
+                   f" id='plan-carrera' data-race data-rc-here='{here}'")
 
 
 def _when(goal: carrera.Goal, km: str) -> str:

@@ -2110,3 +2110,39 @@ dialog.tr-sheet::backdrop { background: rgba(0, 0, 0, .5); }
 .rc-g .rc-what b { font-size: 14.5px; font-weight: 650; }
 .rc-g.is-done { border-style: solid; background: var(--surface2); }
 .rc-g.is-done small { color: var(--good); font-weight: 600; }
+
+/* Correr en ventanas (Escrito por Matías Hernán) */
+.run-group { scroll-margin-top: calc(env(safe-area-inset-top) + 76px); }
+.run-group[data-rn-now="plan"] > [data-rn]:not([data-rn="plan"]), .run-group[data-rn-now="semana"] > [data-rn]:not([data-rn="semana"]),
+.run-group[data-rn-now="avance"] > [data-rn]:not([data-rn="avance"]), .run-group[data-rn-now="datos"] > [data-rn]:not([data-rn="datos"]),
+.run-group[data-rn-now="ajustes"] > [data-rn]:not([data-rn="ajustes"]), .run-group[data-rn-now="cuerpo"] > [data-rn]:not([data-rn="cuerpo"]),
+.run-group[data-rn-now="ciclo"] > [data-rn]:not([data-rn="ciclo"]) { display: none; }
+.rc-cover { margin-bottom: 12px; }
+.rc-cover .rc-hero { margin-bottom: -16px; }
+.run-group .race-card > h3 { margin: 0 0 6px; font-size: 17px; }
+[data-rn="semana"] > .rc-said { margin: 0 0 12px; padding: 12px 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); color: var(--ink); }
+[data-rn="semana"] > .rc-change, [data-rn="semana"] > .rc-unwell-on { margin: 0 0 12px; }
+.rc-top { margin-bottom: 6px; }
+.rc-top h4 { font-size: 17px; }
+.rn-plan { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+.viz-root .rn-plan .pill { flex: 1 1 140px; min-height: 44px; justify-content: center; text-align: center; font-weight: 600; font-size: 14.5px; }
+.viz-root .rn-plan .rn-quit { color: var(--bad); }
+.rn-unwell .rc-unwell { margin-top: 8px; }
+.rc-road:last-child, .rc-pace:last-child, .rc-basis:last-child { margin-bottom: 0; }
+/* el ciclo, en su propia ventana de Recuperación */
+.cy-regla { --cyc: #e11d48; } .cy-folicular { --cyc: #16a34a; } .cy-ovulacion { --cyc: #d97706; } .cy-lutea { --cyc: #8b5cf6; }
+.cycle > h3 { margin: 0 0 8px; font-size: 16px; }
+.cy-ring { width: 104px; height: 104px; }
+.cy-ring b { font-size: 30px; line-height: 1.05; }
+.cy-next { font-weight: 600; }
+.cy-phases, .cy-past { list-style: none; margin: 0; padding: 0; }
+.cy-phases li { display: flex; align-items: center; gap: 10px; padding: 11px 12px; border-radius: 12px; font-size: 14.5px; }
+.cy-phases i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--cyc); }
+.cy-phases b { flex: 1; font-weight: 600; }
+.cy-phases span, .cy-past span { color: var(--ink2); font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.cy-phases .is-now { background: color-mix(in srgb, var(--cyc) 14%, transparent); }
+.cy-phases .is-now b { font-weight: 750; }
+.cy-past li { display: flex; justify-content: space-between; gap: 10px; padding: 9px 2px; border-top: 1px solid var(--grid); font-size: 14.5px; }
+.cy-past li:first-child { border: 0; }
+.cy-fine { margin: 0 4px; }
+@media (max-width: 720px) { .rc-cover .rc-hero { margin-bottom: -14px; } }
