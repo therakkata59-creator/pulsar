@@ -2069,3 +2069,31 @@ dialog.tr-sheet::backdrop { background: rgba(0, 0, 0, .5); }
 .race-dialog [data-race-modes] .rc-chips button[aria-pressed="true"] { background: var(--grad); }
 .viz-root .dy-chip[aria-pressed="true"] { background: var(--accent); }
 .viz-root .doc-actions .cta { background: var(--grad); }
+
+/* «Tu progreso» de un vistazo: números grandes, flechas y colores (Escrito por Matías Hernán) */
+.rp-facts li { position: relative; overflow: hidden; }
+.rp-facts li::before { content: ""; position: absolute; inset: 0 0 auto; height: 3px; background: var(--rp-c, #3b82f6); }
+.rp-facts .rp-f2 { --rp-c: #6366f1; } .rp-facts .rp-f3 { --rp-c: #14b8a6; }
+.rp-facts b { font-size: 28px; }
+.rp-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 16px 0 10px; }
+.rp-head h4 { margin: 0; }
+.rp-sums { display: flex; flex-wrap: wrap; gap: 6px; }
+.rp-sum { font-size: 12.5px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--rp-s) 15%, transparent); color: var(--rp-s); }
+.rp-sum.up { --rp-s: var(--good); } .rp-sum.flat { --rp-s: var(--ink2); } .rp-sum.down { --rp-s: var(--bad); }
+.rp-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.rp-mt { border-radius: 14px; background: var(--surface2); border-top: 3px solid var(--rp-t, var(--grid)); }
+.rp-mt.rp-up { --rp-t: var(--good); } .rp-mt.rp-down { --rp-t: var(--bad); } .rp-mt.rp-flat { --rp-t: var(--ink3); }
+.rp-mt > summary { display: grid; gap: 2px; padding: 10px 12px; cursor: pointer; list-style: none; }
+.rp-mt > summary::-webkit-details-marker { display: none; }
+.rp-name { font-size: 13.5px; font-weight: 650; }
+.rp-big { font-size: 24px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--rp-t, var(--ink)); }
+.rp-mt.rp-flat .rp-big { color: var(--ink2); } .rp-mt.rp-new .rp-big { color: var(--ink3); }
+.rp-chip { justify-self: start; font-style: normal; font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--surface); color: var(--ink2); }
+.rp-chip.add { color: var(--good); } .rp-chip.cut { color: var(--accent); }
+.rp-mt p { margin: 0; padding: 0 12px 10px; font-size: 12.5px; color: var(--ink2); line-height: 1.45; }
+.rp-mt .rp-sets { color: var(--ink); }
+.rp-lifts li { align-items: center; }
+.rp-bar { flex: 0 0 34%; height: 8px; border-radius: 999px; background: var(--surface); overflow: hidden; }
+.rp-bar em { display: block; height: 100%; border-radius: inherit; background: currentColor; }
+.rp-bar.up { color: var(--good); } .rp-bar.down { color: var(--bad); } .rp-bar.flat { color: var(--ink3); }
+.rp-lifts b { flex: none; width: 46px; text-align: right; }

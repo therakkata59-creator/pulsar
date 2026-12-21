@@ -1030,25 +1030,35 @@ def _report(a: Analysis, *, in_app: bool) -> str:
         at -= timedelta(days=7)
     done = f"{len(week)}<small> de {goal}</small>" if goal else str(len(week))
     hard = sum(w.hard_sets for w in week)
-    facts = (f"<li><b>{done}</b><span>entrenamientos esta semana</span></li><li><b>{hard}</b><span>series duras esta semana</span></li>"
-             f"<li><b>{streak}</b><span>semana{'s' if streak != 1 else ''} seguida{'s' if streak != 1 else ''}</span></li>")
+    facts = (f"<li class='rp-f1'><b>{done}</b><span>entrenamientos esta semana</span></li><li class='rp-f2'><b>{hard}</b><span>series duras esta semana</span></li>"
+             f"<li class='rp-f3'><b>{streak}</b><span>semana{'s' if streak != 1 else ''} seguida{'s' if streak != 1 else ''}</span></li>")
     trends, aims = avance.trends(a), plan[0].aims if plan else avance.aims(a)
-    rows = []
-    for x in sorted(trends, key=lambda x: (aims[x.key].sets == 0, x.change is None, x.change or 0)):
+    rows, count = [], {avance.MORE: 0, avance.FLAT: 0, avance.LESS: 0}
+    for x in sorted(trends, key=lambda x: (aims[x.key].sets == 0, x.change is None, -(x.change or 0))):
         if not x.usual and x.change is None:
             continue
         aim = aims[x.key]
-        change = f"{'▲' if x.state == avance.MORE else '▼' if x.state == avance.LESS else '='} {fmt(abs(x.change), 0)}%" if x.change is not None else "—"
-        next_ = aim.why or ("Sigue igual." if x.change is not None else "Faltan sesiones para ver su fuerza.")
+        count[x.state] = count.get(x.state, 0) + 1
+        arrow = "▲" if x.state == avance.MORE else "▼" if x.state == avance.LESS else "="
+        big = f"{arrow} {fmt(abs(x.change), 0)}%" if x.change is not None else "—"
+        chip = (f"<i class='rp-chip {'add' if aim.delta > 0 else 'cut'}'>{'+' if aim.delta > 0 else '−'}{_half(abs(aim.delta))} series</i>" if aim.delta
+                else "<i class='rp-chip off'>no te interesa</i>" if not aim.sets else "<i class='rp-chip'>faltan sesiones</i>" if x.change is None else "")
+        why = aim.why or ("Sigue igual." if x.change is not None else "Faltan sesiones para ver su fuerza.")
         if aim.delta:
-            next_ = f"{'Le sumo' if aim.delta > 0 else 'Le quito'} {_half(abs(aim.delta))} series por semana. {next_}"
-        rows.append(f"<li><b>{gym.GROUP_LABELS[x.key]}</b><em class='{STATE_CSS[x.state]}'>{change}</em>"
-                    f"<span>{_half(round(x.usual * 2) / 2)} series por semana <small>antes {_half(round(x.before * 2) / 2)}</small></span><p>{_esc(next_)}</p></li>")
+            why = f"{'Le sumo' if aim.delta > 0 else 'Le quito'} {_half(abs(aim.delta))} series por semana. {why}"
+        rows.append(f"<li><details class='rp-mt rp-{STATE_CSS[x.state] or 'new'}'><summary><span class='rp-name'>{gym.GROUP_LABELS[x.key]}</span>"
+                    f"<b class='rp-big'>{big}</b>{chip}</summary><p>{_esc(why)}</p><p class='rp-sets'>{_half(round(x.usual * 2) / 2)} series por semana "
+                    f"<small>(antes {_half(round(x.before * 2) / 2)})</small></p></details></li>")
+    summary = "".join(f"<span class='rp-sum {css}'>{arrow} {n} {word}</span>" for n, arrow, word, css in (
+        (count[avance.MORE], "▲", "suben" if count[avance.MORE] != 1 else "sube", "up"), (count[avance.FLAT], "=", "iguales" if count[avance.FLAT] != 1 else "igual", "flat"),
+        (count[avance.LESS], "▼", "bajan" if count[avance.LESS] != 1 else "baja", "down")) if n)
     lifts = sorted(progresion.lift_trends(avance.without_deloads(a), today, a.same_gear), key=lambda x: -(x.change or 0))
     up, down = [x for x in lifts if x.change >= progresion.STRENGTH_STEP], [x for x in lifts if x.change <= -progresion.STRENGTH_STEP]
     flat = [x for x in lifts if x not in up and x not in down]
+    top = max([abs(x.change) for x in lifts] + [1.0])
     each = "".join(f"<h5>{title} ({len(found)})</h5><ul class='rp-lifts'>" + "".join(
-        f"<li><span>{_esc(x.exercise)}</span><b class='{css}'>{fmt(x.change, 0, signed=True)}%</b></li>" for x in found) + "</ul>"
+        f"<li><span>{_esc(x.exercise)}</span><i class='rp-bar {css}'><em style='width:{max(abs(x.change) / top * 100, 4):.0f}%'></em></i>"
+        f"<b class='{css}'>{fmt(x.change, 0, signed=True)}%</b></li>" for x in found) + "</ul>"
         for title, found, css in (("Subiendo", up, "up"), ("Estables", flat, "flat"), ("Bajando", down, "down")) if found)
     resting = avance.resting(a)
     rest = ""
@@ -1058,7 +1068,8 @@ def _report(a: Analysis, *, in_app: bool) -> str:
     elif in_app and avance.tired(trends):
         rest = ("<div class='gy-note'><p><b>Te conviene una semana de descarga.</b> Bajan varios músculos a la vez, y eso suele ser cansancio.</p>"
                 "<button type='button' data-deload='ya'>Hacerla esta semana</button></div>")
-    strength = (f"<h4>Fuerza por músculo</h4><p class='sub muted'>Cuánto cambió en 6 semanas, hasta el domingo, y qué hago con eso</p><ul class='rp-m'>{''.join(rows)}</ul>" if rows else "")
+    strength = (f"<div class='rp-head'><h4>Tu fuerza en 6 semanas</h4><div class='rp-sums'>{summary}</div></div>"
+                f"<ul class='rp-grid'>{''.join(rows)}</ul><p class='fine'>Toca un músculo para ver por qué y qué hago con sus series.</p>" if rows else "")
     return (f"<section class='card rp' id='informe'><h3>Tu progreso</h3><ul class='rp-facts'>{facts}</ul>{rest}{strength}"
             f"{_gy_fold('Ejercicio por ejercicio', each, said=f'{len(up)} suben · {len(down)} bajan') if each else ''}</section>")
 
