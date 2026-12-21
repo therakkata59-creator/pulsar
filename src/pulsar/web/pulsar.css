@@ -2097,3 +2097,16 @@ dialog.tr-sheet::backdrop { background: rgba(0, 0, 0, .5); }
 .rp-bar em { display: block; height: 100%; border-radius: inherit; background: currentColor; }
 .rp-bar.up { color: var(--good); } .rp-bar.down { color: var(--bad); } .rp-bar.flat { color: var(--ink3); }
 .rp-lifts b { flex: none; width: 46px; text-align: right; }
+
+/* «Mandar solas al reloj» y el gimnasio en el calendario (Escrito por Matías Hernán) */
+.rc-auto { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 14px 0 0; padding: 12px 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); }
+.rc-auto b { display: block; font-size: 14.5px; }
+.rc-auto small { display: block; color: var(--ink2); font-size: 12.5px; line-height: 1.35; }
+.viz-root .rc-switch { flex: none; min-width: 96px; min-height: 36px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface2);
+  color: var(--ink2); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.viz-root .rc-switch[aria-checked="true"] { color: #fff; border-color: transparent; background: var(--grad, var(--accent)); }
+.rc-g { display: flex; align-items: center; gap: 11px; min-height: 56px; padding: 8px 12px; margin: 0 0 8px; border-radius: 16px; border: 1px dashed var(--border); }
+.rc-ico-gym { --k: #64748b; color: #64748b; background: color-mix(in srgb, #64748b 16%, transparent); }
+.rc-g .rc-what b { font-size: 14.5px; font-weight: 650; }
+.rc-g.is-done { border-style: solid; background: var(--surface2); }
+.rc-g.is-done small { color: var(--good); font-weight: 600; }

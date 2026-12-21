@@ -73,6 +73,10 @@ Otras cosas que conviene conocer:
   si mejoras: una carrera o un tramo mejor que lo previsto, o dos sesiones rápidas que te quedaron cortas, suben los ritmos; si te cuestan, bajan. Te
   explica por qué y tú decides; si la sesión ya estaba en el reloj, se actualiza la misma. Después de una pausa eliges: rehacer el plan desde
   hoy, volver con dos semanas más suaves y seguir el plan, o dejarlo como está.
+- **Mandar solas al reloj** (al pie del plan, apagado de partida). Encendido, las sesiones de las próximas 2 semanas quedan en tu Garmin y se ponen
+  al día solas en cada actualización y cada vez que cambias algo del plan. Apagado, nada llega a tu Garmin sin que lo pidas.
+- **Tu gimnasio en el calendario de correr.** Cada semana del plan muestra también tus días de gimnasio: los que hiciste y, si planificaste tu semana
+  de gimnasio, los que vienen.
 - **Tú mueves tus sesiones.** En cada sesión que falta: «Cambiar de día» (hasta una semana antes o después, en un día sin otra salida; avisa si
   queda pegada a otra exigente o al día después de pierna) y «No puedo hacerla» (si es clave, pasa a un día suave cercano; si no, se saca).
   Lo que ya estaba en tu reloj cambia también allá.

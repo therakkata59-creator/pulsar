@@ -188,9 +188,19 @@ class Coach:
         self.save(plan)
         return self._update(plan, said)
 
+    def auto(self, on: bool) -> str:
+        """«Mandar solas al reloj»: encendido, las próximas 2 semanas quedan en tu Garmin y se ponen al día solas."""
+        plan = replace(self._need(), auto=on)
+        self.save(plan)
+        if not on:
+            return "Listo: desde ahora las mandas tú. Lo que ya está en tu Garmin se queda ahí."
+        return self._update(plan, "Listo: las próximas 2 semanas van solas a tu reloj.")
+
     def _update(self, plan: Plan, said: str) -> str:
-        """Lo que cambió y ya estaba en tu Garmin, también allá."""
-        old = [s for s in plan.sessions if s.date >= self.a.today.date and reloj.state(plan, s) == "viejo"]
+        """Lo que cambió y ya estaba en tu Garmin, también allá; y, con «Mandar solas al reloj», lo de las próximas 2 semanas."""
+        done = [f.session.id for f in ajustes.follow(plan, self.a) if f.done] if plan.auto else []
+        old = list({s.id: s for s in [*(s for s in plan.sessions if s.date >= self.a.today.date and reloj.state(plan, s) == "viejo"),
+                                      *reloj.coming(plan, self.a.today.date, done)]}.values())
         if not old and not plan.drop and not plan.lift:
             return said
         short = said.rstrip(".")  # «Plan ajustado» se dice igual que siempre
@@ -243,6 +253,8 @@ def act(conn: sqlite3.Connection, token_dir: Path, data: Any, **options: Any) ->
         return coach.move(str(data.get("sesion") or ""), data.get("dia"))
     if what == "saltar":
         return coach.skip(str(data.get("sesion") or ""))
+    if what == "auto":
+        return coach.auto(bool(data.get("activo")))
     if what == "malestar":
         return coach.change(lambda plan: ajustes.unwell(plan, coach.a, dict(data)))
     if what == "ritmo":
@@ -258,7 +270,8 @@ def act(conn: sqlite3.Connection, token_dir: Path, data: Any, **options: Any) ->
 
 STAGES = {"buscar": "Buscando en tu Garmin", "traer": "Trayendo tus entrenamientos", "crear": "Armando tu plan", "enviar": "Mandando a tu Garmin", "responder": "Ajustando tu plan", "quitar": "Quitando el plan",
           "mover": "Cambiando de día", "saltar": "Ajustando tu plan", "malestar": "Ajustando tu plan", "recuperado": "Ajustando tu plan",
-          "ritmo": "Cambiando tus ritmos", "ritmo-deshacer": "Cambiando tus ritmos"}
+          "ritmo": "Cambiando tus ritmos", "ritmo-deshacer": "Cambiando tus ritmos",
+          "auto": "Mandando a tu Garmin"}
 
 
 def stage(data: Any) -> str:

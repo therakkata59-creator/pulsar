@@ -13,7 +13,7 @@ from datetime import date, timedelta
 from html import escape
 from typing import Any
 
-from . import ajustes, carrera, charts, insights, reloj, traer
+from . import ajustes, carrera, charts, insights, plan_semanal, reloj, traer
 from .ajustes import Followed, Proposal
 from .analysis import Analysis
 from .carrera import Plan, Session
@@ -58,6 +58,7 @@ class View:
     change: Proposal | None
     today: date
     moves: Mapping[str, tuple[date, ...]] = field(default_factory=dict)  # a qué días se puede pasar cada sesión que falta
+    gym: Mapping[date, tuple[str, bool]] = field(default_factory=dict)  # día -> (rutina de gimnasio, ya hecha)
 
     @property
     def now(self) -> Followed | None:
@@ -80,7 +81,29 @@ def view(a: Analysis) -> View | None:
     seen = tuple(ajustes.follow(plan, a))
     moves = {f.session.id: tuple(ajustes.move_days(plan, a, f.session)) for f in seen
              if not f.done and f.session.date >= a.today.date and f.session.kind not in ("carrera", "descanso")}
-    return View(plan, seen, ajustes.proposal(plan, a), a.today.date, moves)
+    return View(plan, seen, ajustes.proposal(plan, a), a.today.date, moves, gym_days(a, plan))
+
+
+def gym_days(a: Analysis, plan: Plan) -> dict[date, tuple[str, bool]]:
+    """Tu gimnasio en el calendario del plan: lo que hiciste y, de hoy en adelante, lo de tu semana de gimnasio planificada."""
+    first, last = plan.start, plan.goal.date
+    out: dict[date, tuple[str, bool]] = {}
+    for w in sorted(a.gym, key=lambda w: w.start):
+        day = date.fromisoformat(w.date)
+        if first <= day <= last:
+            out[day] = (w.title, True)
+    names = plan_semanal.titles(a.gym)
+    day = max(a.today.date, first)
+    while day <= last:
+        key = a.week_plan.get(day.weekday())
+        if day not in out and key in names:
+            out[day] = (names[key], False)
+        day += timedelta(days=1)
+    return out
+
+
+GYM_ICON = ("<span class='rc-ico rc-ico-gym' aria-hidden='true'><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.1' "
+            "stroke-linecap='round' stroke-linejoin='round'><path d='M6 7v10M3 9v6M18 7v10M21 9v6M6 12h12'/></svg></span>")
 
 
 # ------------------------------------------------------------------ una sesión
@@ -300,21 +323,25 @@ def _week(v: View, number: int, here: int, in_app: bool) -> str:
     rows = [f for f in v.seen if f.session.week == number]
     km = sum(f.session.km for f in rows if f.session.kind != "carrera")
     phase = plan.phases[number - 1]
-    items = []
+    items: list[tuple[date, int, str]] = []
+    for day, (title, done) in v.gym.items():
+        if start <= day < start + timedelta(days=7):
+            items.append((day, 1, f"<div class='rc-g{' is-done' if done else ''}'><span class='rc-day'>{WEEKDAYS[day.weekday()][:3].capitalize()}<b>{day.day}</b></span>{GYM_ICON}"
+                                  f"<span class='rc-what'><b>Gimnasio · {_esc(title)}</b><small>{'Hecho' if done else 'Tu semana de gimnasio'}</small></span></div>"))
     for f in rows:
         s = f.session
         sent = reloj.state(plan, s) if f.state in ("hoy", "pendiente") else ""
         mark = (CHECKS[f.check.level] if f.check else "") or STATES[f.state] or {"listo": "En tu Garmin", "viejo": "Cambió"}.get(sent, "")
         size = (("La sacaste tú" if s.note.startswith("La sacaste") else "Tu cuerpo lo necesitaba") if s.kind == "descanso" else _size(s))
-        items.append(f"<details class='rc-s is-{f.state} rc-k-{s.kind}{f' rc-is-{f.check.level}' if f.check else ''}'><summary><span class='rc-day'>{WEEKDAYS[s.date.weekday()][:3].capitalize()}<b>{s.date.day}</b></span>"
+        items.append((s.date, 0, f"<details class='rc-s is-{f.state} rc-k-{s.kind}{f' rc-is-{f.check.level}' if f.check else ''}'><summary><span class='rc-day'>{WEEKDAYS[s.date.weekday()][:3].capitalize()}<b>{s.date.day}</b></span>"
                      f"{icon(s.kind)}<span class='rc-what'><b>{_esc(s.name)}</b><small>{_esc(size)}</small></span>{f'<em>{mark}</em>' if mark else ''}</summary>"
-                     f"<div class='rc-in'>{_inside(v, f, in_app)}</div></details>")
+                     f"<div class='rc-in'>{_inside(v, f, in_app)}</div></details>"))
     end = start + timedelta(days=6)
     days = f"{start.day} al {fmt_short(end, v.today)}" if start.month == end.month else f"{fmt_short(start, v.today)} al {fmt_short(end, v.today)}"
     empty = "<p class='sub muted'>Sin sesiones esta semana.</p>"
     return (f"<div class='rc-week' data-rc-week='{number}'{'' if number == here else ' hidden'}><div class='rc-week-head'><h4>Semana {number}"
             f" <small>{days}</small></h4><span><i class='rc-phase rc-p-{phase}'>{PHASES[phase]}</i> {fmt(km, 0)} km</span></div><p class='sub muted'>{PHASE_TEXT[phase]}</p>"
-            f"{''.join(items) or empty}</div>")
+            f"{''.join(html for _, _, html in sorted(items, key=lambda x: x[:2])) or empty}</div>")
 
 
 def _road(v: View, a: Analysis) -> str:
@@ -530,7 +557,10 @@ def card(a: Analysis, v: View | None, *, in_app: bool) -> str:
     brought = plan.origin == "garmin"
     kept = ("Siguen en tu calendario de Garmin, cada una en su día. Si aceptas un cambio, ese día queda la versión nueva y la original no se borra: vuelve si quitas el plan."
             if brought else "Quedan en tu calendario de Garmin, cada una en su día, y llegan al reloj cuando lo sincronizas. Si una cambia, Pulsar actualiza la misma.")
-    foot = (f"<div class='rc-foot'>{send}<p class='fine'>{kept}</p><div class='rc-links'>"
+    switch = (f"<div class='rc-auto'><div><b>Mandar solas al reloj</b><small>{'Las próximas 2 semanas quedan en tu Garmin y se ponen al día solas.' if plan.auto else 'Apagado: las mandas tú cuando quieras.'}</small></div>"
+              f"<button type='button' class='rc-switch' role='switch' aria-checked='{str(plan.auto).lower()}' aria-label='Mandar solas al reloj' data-race-auto='{'0' if plan.auto else '1'}'>"
+              f"<span class='label'>{'Encendido' if plan.auto else 'Apagado'}</span></button></div>")
+    foot = (f"<div class='rc-foot'>{send}{switch}<p class='fine'>{kept}</p><div class='rc-links'>"
             f"<button type='button' class='link' {'data-bring-open' if brought else 'data-race-open'}>Cambiar mi plan</button>"
             "<button type='button' class='link' data-race-remove><span class='label'>Quitar plan</span></button></div>"
             f"{unwell_form(v, in_app)}</div>" if in_app else "")

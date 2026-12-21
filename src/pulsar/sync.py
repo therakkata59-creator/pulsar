@@ -359,6 +359,32 @@ def _sync_offers(conn: sqlite3.Connection, api: GarminApi, today: date, log: Log
         log(f"  Entrenamientos en tu calendario: {found}")
 
 
+def _auto_send(conn: sqlite3.Connection, api: GarminApi, today: date, log: Log) -> None:
+    """«Mandar solas al reloj»: lo de las próximas 2 semanas que no está al día en tu Garmin. Es un extra: si falla, lo demás sigue."""
+    from . import analysis, carrera, reloj  # usan lo que guarda este módulo
+
+    try:
+        raw = analysis._race_plan(conn)
+        plan = carrera.Plan.from_dict(raw) if raw else None
+    except (KeyError, TypeError, ValueError):
+        return
+    if plan is None or not plan.auto:
+        return
+    done = {r["date"] for r in conn.execute("SELECT date FROM activities WHERE type_key LIKE '%running%' AND date >= ?", (today.isoformat(),))}
+    waiting = [s for s in reloj.coming(plan, today) if s.date.isoformat() not in done]
+    if not waiting and not plan.drop and not plan.lift:
+        return
+    try:
+        sent = reloj.send(api, plan, waiting, lambda p: carrera.save(conn, p))
+    except STOP_ERRORS:
+        raise
+    except Exception as exc:
+        log(f"  No se pudo mandar tu plan al reloj: {_short(exc)}")
+        return
+    if sent.total:
+        log(f"  Plan en tu reloj: {sent.total} sesiones al día")
+
+
 def run_sync(
     conn: sqlite3.Connection,
     api: GarminApi,
@@ -387,6 +413,7 @@ def run_sync(
             start = since or default_daily_start(conn, today)
             _sync_daily(conn, api, report, log, start=start, today=today, full=full, progress=progress)
             _sync_offers(conn, api, today, log)
+            _auto_send(conn, api, today, log)
         progress("ordenando", 0, 1)
         rebuild(conn)
         progress("listo", 1, 1)

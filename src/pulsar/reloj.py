@@ -15,7 +15,7 @@ import hashlib
 import json
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import date, timedelta
 from typing import TYPE_CHECKING, Any
 
 from . import carrera
@@ -101,6 +101,16 @@ def state(plan: Plan, s: Session) -> str:
     if not s.garmin:
         return ""
     return "listo" if s.garmin.get("firma") == signature(plan, s) else "viejo"
+
+
+AUTO_DAYS = 14  # «Mandar solas al reloj»: lo que se manda por adelantado
+
+
+def coming(plan: Plan, today: date, done: Iterable[str] = ()) -> list[Session]:
+    """Con «Mandar solas al reloj» encendido: lo de las próximas 2 semanas que todavía no está al día en tu Garmin."""
+    if not plan.auto:
+        return []
+    return [s for s in sendable(plan, today, done) if s.date < today + timedelta(days=AUTO_DAYS) and state(plan, s) != "listo"]
 
 
 def sendable(plan: Plan, today: date, done: Iterable[str] = ()) -> list[Session]:
