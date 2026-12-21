@@ -176,6 +176,55 @@ window.PulsarGraficos = (() => {
     const figures = {};
     let viewer = null, sheet = null, sheetCard = null;
 
+    // el informe para tu médico: se abre en su diálogo y al imprimir sale solo él
+    $$("[data-health-report]").forEach(b => on(b, "click", () => {
+      const doc = document.querySelector("[data-health-doc]");
+      if (doc && !doc.open) doc.showModal();
+    }));
+    $$("[data-doc-close]").forEach(b => on(b, "click", () => b.closest("dialog")?.close()));
+    $$("[data-doc-print]").forEach(b => on(b, "click", () => {
+      document.documentElement.classList.add("printing-doc");
+      const done = () => { document.documentElement.classList.remove("printing-doc"); window.removeEventListener("afterprint", done); };
+      window.addEventListener("afterprint", done);
+      window.print();
+      setTimeout(done, 60000);  // por si el navegador no avisa que terminó
+    }));
+
+    // tu ciclo: anotar el día en que te llegó (o borrarlo); el resto lo calcula el servidor
+    $$("[data-cycle-start], [data-cycle-undo]").forEach(b => on(b, "click", () => {
+      const box = b.closest("[data-cycle]"), undo = b.dataset.cycleUndo;
+      const day = undo || b.dataset.cycleStart || box?.querySelector("[data-cycle-day]")?.value;
+      if (!day) { box?.querySelector("[data-cycle-day]")?.focus(); return; }
+      window.PulsarEntreno?.later({accion: "diario", datos: {ciclo: undo ? {borrar: day} : {inicio: day}}, label: undo ? "Borrando…" : "Anotando…"});
+      const label = b.querySelector(".label") || b;
+      label.textContent = undo ? "Borrado" : "Anotado ✓";
+      b.disabled = true;
+    }));
+
+    // tu diario de hábitos: marcar se ve al tiro y se guarda solo, sin mensajes; nada pide respuesta
+    $$("[data-diary]").forEach(box => {
+      const marks = Array.from(box.querySelectorAll("[data-diary-mark]")), said = box.querySelector("[data-diary-said]");
+      const name = b => (b.lastChild?.textContent || b.textContent).trim().toLowerCase();
+      let wait = 0;
+      const paint = () => {
+        const picked = marks.filter(b => b.getAttribute("aria-pressed") === "true").map(name);
+        if (said) said.textContent = picked.length > 1 ? `${picked.slice(0, -1).join(", ")} y ${picked.at(-1)}` : picked[0] || "";
+      };
+      const send = () => {
+        const picked = marks.filter(b => b.getAttribute("aria-pressed") === "true").map(b => b.dataset.diaryMark);
+        window.PulsarEntreno?.later({accion: "diario", datos: {habitos: {fecha: box.dataset.diaryDay, marcas: picked}}, label: "Guardando tu diario…",
+          callado: true, unico: `diario-${box.dataset.diaryDay}`});
+      };
+      marks.forEach(b => on(b, "click", () => {
+        const now = b.getAttribute("aria-pressed") !== "true", none = b.dataset.diaryMark === "nada";
+        b.setAttribute("aria-pressed", String(now));
+        if (now) marks.forEach(x => { if (x !== b && (none || x.dataset.diaryMark === "nada")) x.setAttribute("aria-pressed", "false"); });
+        paint();
+        clearTimeout(wait);
+        wait = setTimeout(send, 1200);  // varios toques seguidos se guardan juntos
+      }));
+    });
+
     const mode = () => S.theme === "auto" ? (dark.matches ? "dark" : "light") : S.theme;
     const shown = () => S.peek === null ? S.sel : S.peek;
     const dayMs = i => T0 + i * DAY;

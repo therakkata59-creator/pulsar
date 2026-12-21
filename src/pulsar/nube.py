@@ -46,7 +46,7 @@ from garminconnect import (
 )
 from plotly.utils import PlotlyJSONEncoder
 
-from . import analysis, avisos, carrera, cifrado, dashboard, db, entrenador, garmin, hevy, iguales, movil, plan_semanal, programa, registro, rutinas, sugerencias
+from . import analysis, avisos, carrera, cifrado, dashboard, db, diario, entrenador, garmin, hevy, iguales, movil, plan_semanal, programa, registro, rutinas, sugerencias
 from .app import APP_RACES_HINT, PHASES, import_message
 from .github import GitHub, GitHubError
 from .profiles import PLACEHOLDER_NAME, Profile, ProfileStore, masked_email, now_iso
@@ -63,10 +63,10 @@ STORE_ASSET = "pulsar.bin"
 STORE_ASSET_NEW = "pulsar-nuevo.bin"
 IMPORT_PREFIX = "importar-"
 ACTIONS = ("actualizar", "agregar", "carrera", "quitar-carrera", "renombrar", "quitar", "importar", "hevy",
-           "hevy-archivo", "hevy-rutina", "plan-semana", "iguales", "programa", "avisos", "plan-carrera", "entreno", "lote")
+           "hevy-archivo", "hevy-rutina", "plan-semana", "iguales", "programa", "avisos", "plan-carrera", "entreno", "lote", "diario")
 PROFILE_ACTIONS = ("carrera", "quitar-carrera", "renombrar", "quitar", "hevy", "hevy-archivo", "hevy-rutina",
-                   "plan-semana", "iguales", "programa", "avisos", "plan-carrera", "entreno", "lote")
-QUICK = frozenset({"lote", "programa", "entreno", "iguales", "plan-semana", "plan-carrera"})  # cambian un solo perfil
+                   "plan-semana", "iguales", "programa", "avisos", "plan-carrera", "entreno", "lote", "diario")
+QUICK = frozenset({"diario", "lote", "programa", "entreno", "iguales", "plan-semana", "plan-carrera"})  # cambian un solo perfil
 AUTHOR_NAME = "Matías Hernán"
 CODE_WAIT_S = 10 * 60
 CODE_TRIES = 3
@@ -790,6 +790,26 @@ def week_plan_action(cloud: Cloud, request: Request) -> Outcome:
     return Outcome("listo", plan_semanal.message(days), profile.id)
 
 
+def journal_action(cloud: Cloud, request: Request) -> Outcome:
+    """Tu diario de hábitos (y tu ciclo): un dato chico que se anota sin esperar nada."""
+    store = cloud.store
+    profile = store.get(request.profile)
+    if profile is None or not store.db_path(request.profile).exists():
+        return Outcome("error", "Ese perfil ya no existe.")
+    try:
+        data = _payload(cloud, request)
+    except cifrado.DecryptError:
+        return Outcome("error", "No se pudieron leer los datos. Cierra y vuelve a abrir Pulsar.", profile.id)
+    conn = db.connect(store.db_path(profile.id))
+    try:
+        said = diario.act(conn, data, date.today())
+    except ValueError as exc:
+        return Outcome("error", str(exc), profile.id)
+    finally:
+        conn.close()
+    return Outcome("listo", said, profile.id)
+
+
 def race_plan_action(cloud: Cloud, mailbox: Mailbox, request: Request) -> Outcome:
     """Tu plan de carrera: crearlo, responder a un cambio, mandarlo al reloj o quitarlo."""
     store = cloud.store
@@ -1217,6 +1237,8 @@ def run(cloud: Cloud, request: Request) -> int:
             outcome = race_plan_action(cloud, mailbox, request)
         elif request.action == "plan-semana":
             outcome = week_plan_action(cloud, request)
+        elif request.action == "diario":
+            outcome = journal_action(cloud, request)
         elif request.action == "avisos":
             outcome = notices_action(cloud, mailbox, request)
         elif request.action == "importar":

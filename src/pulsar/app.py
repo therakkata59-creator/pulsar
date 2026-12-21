@@ -37,7 +37,7 @@ from garminconnect import (
     GarminConnectTooManyRequestsError,
 )
 
-from . import __version__, analysis, carrera, dashboard, db, entrenador, garmin, gym, hevy, iguales, lock, plan_semanal, programa, registro, rutinas, sugerencias, ui
+from . import __version__, analysis, carrera, dashboard, db, diario, entrenador, garmin, gym, hevy, iguales, lock, plan_semanal, programa, registro, rutinas, sugerencias, ui
 from .formats import fmt_short
 from .profiles import PLACEHOLDER_NAME, Profile, ProfileStore, masked_email, now_iso
 from .sync import run_sync
@@ -56,7 +56,7 @@ PROFILE_PAGE = re.compile(r"^/p/([a-z0-9-]{1,40})$")
 FIGURE = re.compile(r"^(?:/p)?/figuras/([a-z0-9-]+\.png)$")  # la página pide sus dibujos con una dirección relativa
 PROFILE_API = re.compile(
     r"^/api/perfiles/([a-z0-9-]{1,40})/(sync|nombre|eliminar|carreras|carreras/borrar|hevy/llave|hevy/archivo|"
-    r"hevy/desconectar|hevy/rutina|plan-semana|iguales|programa|plan-carrera|entreno)$")
+    r"hevy/desconectar|hevy/rutina|plan-semana|iguales|programa|plan-carrera|entreno|diario)$")
 CSP = (
     "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
     f"img-src 'self' data: {gym.IMAGE_CSP}; connect-src 'self'; object-src 'none'; base-uri 'none'; "
@@ -540,6 +540,16 @@ class App:
 
         return self._with_db(profile_id, work)
 
+    def journal(self, profile_id: str, data: Any) -> dict[str, Any]:
+        """Tu diario de hábitos (y tu ciclo)."""
+        def work(conn: Any) -> dict[str, Any]:
+            try:
+                return {"status": "ok", "message": diario.act(conn, data, date.today())}
+            except ValueError as exc:
+                return {"status": "error", "message": str(exc)}
+
+        return self._with_db(profile_id, work)
+
     def race_plan(self, profile_id: str, data: Any) -> dict[str, Any]:
         """Tu plan de carrera: crearlo, responder a un cambio, mandarlo al reloj o quitarlo."""
         token_dir = self.store.token_dir(profile_id)
@@ -789,6 +799,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(app.race_plan(profile_id, body))
         if action == "plan-semana":
             return self._json(app.save_week_plan(profile_id, body.get("dias")))
+        if action == "diario":
+            return self._json(app.journal(profile_id, body))
         return self._json(app.remove_race(profile_id, str(body.get("date") or "")))
 
 

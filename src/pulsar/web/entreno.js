@@ -978,7 +978,7 @@
     drop(id) { out = out.filter(x => x.id !== id); write(KEY.out, out); paintPending(); },  // el teléfono ya dijo que no se puede
     say,
     later(job) {  // un cambio que se guarda solo mientras sigues (nube.js)
-      if (queue(job) && !window.PulsarMotor?.warm()) say("Guardado aquí. Se pone al día en unos segundos.", 4000);
+      if (queue(job) && !job.callado && !window.PulsarMotor?.warm()) say("Guardado aquí. Se pone al día en unos segundos.", 4000);
     },
   };
 })();

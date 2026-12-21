@@ -86,6 +86,13 @@ Otras cosas que conviene conocer:
   días de antes y de después quedan suaves.
 - **Después de la carrera.** Te dice hasta cuándo ir solo suave según la distancia (3 días en 5 km, 5 en 10 km, 10 en media maratón y 21 en
   maratón; es una regla práctica). Al quitar un plan antes de su carrera, la carrera deja de estar marcada.
+- **¿Algo de ayer?** (en Recuperación, opcional). Marcas en un toque alcohol, cena tarde, café de tarde, mucho estrés, pantallas en la cama o
+  viaje, o «Nada de esto». Si un día no marcas nada, no pasa nada: no hay avisos ni rachas. Con unas semanas, «Lo que te afecta» compara tus
+  noches con y sin cada cosa, y «A qué se puede deber» usa lo que marcaste.
+- **Tu ciclo** (en Recuperación, solo en perfiles de mujer y opcional). Marcas cuándo te llega la regla y Pulsar muestra el día, la fase, una frase
+  sobre qué suele pasar y cuándo se espera la próxima. En la segunda mitad del ciclo explica que es normal que suban el pulso y la temperatura.
+- **Tu salud a largo plazo** (en Más). VO2max, pulso en reposo, sueño y ejercicio del último año, mes a mes, contra hace un año y contra lo que
+  recomienda la OMS. Con «Informe para tu médico» se abre una hoja sobria para imprimir o guardar en PDF.
 - **Tus ritmos.** Tus últimas 5 sesiones rápidas contra lo pedido, con un estado (en tu ritmo, vas por delante, te están costando, variable o
   juntando datos), los 10 km con que se calculan tus ritmos y botones para hacerlos 20 segundos más rápidos o más lentos. Cada cambio, tuyo o
   propuesto por Pulsar, queda en un historial y el último se puede deshacer.
@@ -380,6 +387,9 @@ Código en `src/pulsar/`:
 | `coach.py`, `semana.py` | El resumen de hoy y el de cada semana: qué significan tus números y qué hacer con ellos. |
 | `vistazo.py` | Las curvas de las tarjetas de Hoy. |
 | `reposo.py` | El promedio de 4 semanas de tu pulso en reposo y el de hace 3 meses. |
+| `diario.py` | Tu diario de hábitos (opcional) y qué de eso te afecta, comparando tus noches. |
+| `ciclo.py` | Tu ciclo menstrual, si lo marcas: en qué día y fase estás (solo en perfiles de mujer). |
+| `salud.py`, `informe.py` | Tu salud a largo plazo, mes a mes, y el informe para tu médico. |
 | `causas.py` | A qué se puede deber que algo se salga de lo normal. |
 | `insights.py`, `horarios.py`, `senales.py` | Recuperación, sueño que falta, regularidad de tus horarios y el aviso de «algo cambió en tu cuerpo». |
 | `gym.py`, `progresion.py`, `cuerpo.py` | El gimnasio: series, próxima sesión y mapa de los músculos. |

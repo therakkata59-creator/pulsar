@@ -33,9 +33,11 @@ from . import (
     catalogo,
     causas,
     charts,
+    ciclo,
     coach,
     cuerpo,
     descanso,
+    diario,
     dosis,
     efficiency,
     ejecucion,
@@ -44,6 +46,7 @@ from . import (
     gym,
     horarios,
     iguales,
+    informe,
     insights,
     load,
     musculos,
@@ -52,6 +55,7 @@ from . import (
     progresion,
     reposo,
     rutinas,
+    salud,
     semana,
     senales,
     states,
@@ -60,7 +64,7 @@ from . import (
 )
 from .analysis import Analysis, Day, Split
 from .charts import comparison, pearson, split_by_sign  # noqa: F401  (se usan desde fuera)
-from .formats import fmt, fmt_date, fmt_long, fmt_short, join_words
+from .formats import WEEKDAYS, fmt, fmt_date, fmt_long, fmt_short, join_words
 
 WEB = Path(__file__).with_name("web")
 CSS = (WEB / "pulsar.css").read_text(encoding="utf-8")
@@ -702,7 +706,111 @@ def _usual_week(s: senales.Signal | None) -> str:
                  _range(f"{s.label}, últimos 7 días", s.value, s.low, s.high, text, bad=1 if s.up_is_bad else -1, out=s.out))
 
 
-def _recovery(a: Analysis, cards: dict[str, str]) -> str:
+def _spark(values: Sequence[float | None]) -> str:
+    """La curva chica de una casilla: un punto por mes."""
+    found = [(i, v) for i, v in enumerate(values) if v is not None]
+    if len(found) < 2:
+        return ""
+    low, high = min(v for _, v in found), max(v for _, v in found)
+    room = (high - low) or 1.0
+    step = 100 / max(len(values) - 1, 1)
+    points = " ".join(f"{i * step:.1f},{34 - (v - low) / room * 28:.1f}" for i, v in found)
+    return (f"<svg class='hl-spark' viewBox='0 0 100 38' preserveAspectRatio='none' aria-hidden='true'><polyline points='{points}' fill='none' "
+            "stroke='currentColor' stroke-width='2.2' vector-effect='non-scaling-stroke' stroke-linejoin='round' stroke-linecap='round'/></svg>")
+
+
+def _health(a: Analysis, in_app: bool) -> str:
+    """«Tu salud a largo plazo»: lo que cambia en meses, con su curva del último año."""
+    h = salud.health(a)
+    if h is None:
+        return ""
+    tiles = []
+    for s in h.series:
+        if s.now is None:
+            continue
+        said = salud.note(s)
+        tone = "hl-good" if "· bien" in said else "hl-bad" if "· ojo" in said else ""
+        value = f"{s.now:.{s.decimals}f}".replace(".", ",") if s.key != "actividad" else f"{round(s.now)}"
+        tiles.append(f"<div class='tile hl-tile hl-{s.key}'><p class='label'>{_esc(s.label)}</p><p class='value'>{value} <small>{_esc(s.unit)}</small></p>"
+                     f"<p class='sub {tone}'>{_esc(said.replace(' · bien', '').replace(' · ojo', ''))}</p>{_spark(s.months)}</div>")
+    first, last = h.months[0], h.months[-1]
+    doctor = ("<button type='button' class='pill hl-doc' data-health-report><span class='label'>Informe para tu médico</span></button>" if in_app else "")
+    return (f"<section class='group health' id='salud'><div class='group-head'><h2>Tu salud a largo plazo</h2>"
+            "<p>Lo que cambia en meses, no en días. Cada curva es el último año, mes a mes.</p></div>"
+            f"<div class='kpis'>{''.join(tiles)}</div><p class='hl-move'>{_esc(salud.activity_line(h))}</p>"
+            f"<p class='fine'>Desde {fmt_short(first, a.today.date)} hasta hoy, con los datos de tu reloj. Son tendencias, no un diagnóstico; de dónde sale cada "
+            f"referencia, en «Cómo se calcula».</p>{doctor}</section>{_doctor(a) if in_app else ''}")
+
+
+def _doctor(a: Analysis) -> str:
+    """El informe para tu médico, en su propio diálogo: al imprimir sale solo él."""
+    return ("<dialog class='dlg wide doc-report' data-health-doc aria-label='Informe para tu médico'><div class='doc-actions'>"
+            "<button type='button' class='cta' data-doc-print><span class='label'>Imprimir o guardar PDF</span></button>"
+            "<button type='button' class='pill' data-doc-close>Cerrar</button></div>"
+            "<p class='fine doc-tip'>En el iPhone: toca «Imprimir o guardar PDF» y, en la hoja que se abre, «Compartir» para guardarlo o mandarlo.</p>"
+            f"{informe.report(a)}</dialog>")
+
+
+def _cycle(a: Analysis, in_app: bool) -> str:
+    """«Tu ciclo»: solo en perfiles de mujer y opcional. En qué día y fase estás, y qué suele pasar."""
+    if not ciclo.for_woman(a.athlete.gender) or (not in_app and not a.cycle_starts):
+        return ""
+    today = a.today.date
+    c = ciclo.cycle(a.cycle_starts, today)
+    if c is not None:
+        share = min(c.day / c.length, 1.0)
+        ring = (f"<div class='cy-ring' role='img' aria-label='Día {c.day} de unos {c.length}'><svg viewBox='0 0 44 44' aria-hidden='true'>"
+                f"<circle cx='22' cy='22' r='18' class='cy-track'/><circle cx='22' cy='22' r='18' class='cy-fill cy-{c.phase}' pathLength='100' "
+                f"stroke-dasharray='{share * 100:.1f} 100' transform='rotate(-90 22 22)'/></svg><span><b>{c.day}</b>día</span></div>")
+        when = ("Se atrasó unos días. Si te llegó, anótalo; si no, no pasa nada." if c.late else
+                f"Próxima regla: cerca del {fmt_short(c.next, today)}{'' if c.known else ' (con unos ciclos anotados lo calculo mejor)'}.")
+        body = (f"<div class='cy-now'>{ring}<div><span class='cy-chip cy-{c.phase}'>{_esc(c.name)}</span><p>{_esc(c.text)}</p>"
+                f"<p class='fine'>{_esc(when)}</p></div></div>")
+    else:
+        body = ("<p>Si quieres, marca cuándo te llega la regla. Así Pulsar sabe en qué fase estás y entiende mejor tu pulso y tu temperatura, "
+                "que cambian un poco durante el ciclo.</p>")
+    actions = ""
+    if in_app:
+        undo = (f"<button type='button' class='link cy-undo' data-cycle-undo='{a.cycle_starts[-1]}'><span class='label'>Borrar la del "
+                f"{fmt_short(date.fromisoformat(a.cycle_starts[-1]), today)}</span></button>" if a.cycle_starts else "")
+        actions = (f"<div class='cy-actions'><button type='button' class='cta' data-cycle-start='{today.isoformat()}'><span class='label'>Me llegó hoy</span></button>"
+                   f"<details class='cy-other'><summary>Me llegó otro día</summary><label>¿Qué día?<span class='date-pick'><input type='date' data-cycle-day "
+                   f"min='{(today - timedelta(days=ciclo.BACK_DAYS)).isoformat()}' max='{today.isoformat()}'></span></label>"
+                   f"<button type='button' class='pill' data-cycle-start=''><span class='label'>Guardar</span></button></details>{undo}</div>")
+    return (f"<section class='card cycle' data-cycle><div class='cy-head'><h3>Tu ciclo</h3><span class='dy-opt'>opcional</span></div>{body}{actions}"
+            "<p class='fine'>Queda solo en tu GitHub, como el resto de tus datos. Puedes dejar de anotarlo cuando quieras.</p></section>")
+
+
+def _journal(a: Analysis, in_app: bool) -> str:
+    """«¿Algo de ayer?»: anotar es opcional y no pide nada; con unas semanas, dice qué te afecta."""
+    day = a.today.date - timedelta(days=1)
+    marked = a.journal.get(day.isoformat(), ())
+    found = diario.effects(a.journal, a.wellness, a.today.date)
+    clear = [e for e in found if e.clear]
+    rows = "".join(f"<li class='{'dy-bad' if e.bad else 'dy-ok'}'><b>{_esc(diario.NAMES[e.key])}</b><span>{_esc(e.text())}</span></li>" for e in clear[:4])
+    calm = [diario.NAMES[e.key].lower() for e in found if not e.clear]
+    learned = ""
+    if rows or calm:
+        learned = (f"<div class='dy-learn'><h4>Lo que te afecta</h4>{f'<ul>{rows}</ul>' if rows else ''}"
+                   + (f"<p class='fine'>Sin diferencia clara en ti: {_esc(join_words(calm))}.</p>" if calm else "")
+                   + "<p class='fine'>Compara tus noches anotadas entre sí: es una pista, no una prueba. Puede coincidir con otra cosa, como acostarte tarde.</p></div>")
+    elif a.journal:
+        count = diario.waiting(a.journal, a.today.date)
+        learned = (f"<p class='fine dy-wait'>Llevas {count} {'día anotado' if count == 1 else 'días anotados'}. Con unas noches más con y sin cada cosa, te digo qué "
+                   "te afecta a ti.</p>")
+    if not in_app:
+        return f"<section class='card diary'>{learned}</section>" if learned else ""
+    chips = "".join(f"<button type='button' class='dy-chip' data-diary-mark='{key}' aria-pressed='{str(key in marked).lower()}'><span aria-hidden='true'>{icon}</span>{_esc(name)}</button>"
+                    for key, name, icon in diario.HABITS)
+    chips += f"<button type='button' class='dy-chip dy-none' data-diary-mark='{diario.NONE}' aria-pressed='{str(diario.NONE in marked).lower()}'>Nada de esto</button>"
+    said = ("nada de esto" if diario.NONE in marked else join_words([diario.NAMES[m].lower() for m in marked])) if marked else ""
+    return (f"<section class='card diary' data-diary data-diary-day='{day.isoformat()}'><details><summary><span class='dy-t'>¿Algo de ayer?</span>"
+            f"<span class='dy-opt'>opcional</span><span class='dy-said' data-diary-said>{_esc(said)}</span></summary>"
+            f"<p class='fine'>Si quieres, marca lo del {WEEKDAYS[day.weekday()]}. Si un día no marcas nada, no pasa nada: solo sirve para saber qué te afecta.</p>"
+            f"<div class='dy-chips'>{chips}</div></details>{learned}</section>")
+
+
+def _recovery(a: Analysis, cards: dict[str, str], in_app: bool = False) -> str:
     rec = insights.recovery(a)
     blocks = [cards.get(name, "") for name in ("c-hrv", "c-rhr", "c-sleep", "c-resp", "c-temp")]
     if rec is None and not any(blocks):
@@ -743,7 +851,7 @@ def _recovery(a: Analysis, cards: dict[str, str]) -> str:
                          f"aparece con su propia barra. Cómo ha ido en el tiempo, en los gráficos de más abajo. No es un diagnóstico.{when}</p>" if night else "")
     return _group("Recuperación", "Cómo amanece tu cuerpo: lo mide el reloj mientras duermes. Si tu VFC de los "
                   "últimos 7 días cae bajo su rango, hoy conviene ir suave aunque tu carga diga lo contrario.",
-                  tiles + _sleep_card(a) + _regularity(a) + (_periods(a) if any(blocks) else "") + "".join(blocks),
+                  tiles + _journal(a, in_app) + _cycle(a, in_app) + _sleep_card(a) + _regularity(a) + (_periods(a) if any(blocks) else "") + "".join(blocks),
                   group_id="recuperacion")
 
 
@@ -2190,6 +2298,16 @@ def _studies() -> str:
          "https://pubmed.ncbi.nlm.nih.gov/40234380/"),
         ("Quer y cols. (2020). El pulso en reposo de 92.457 adultos con reloj durante dos años. PLoS One 15:e0227709.",
          "https://pmc.ncbi.nlm.nih.gov/articles/PMC7001906/"),
+        ("McNulty y cols. (2020). El ciclo menstrual y el rendimiento deportivo: revisión de 78 estudios. Sports Med 50:1813–1827.",
+         "https://pubmed.ncbi.nlm.nih.gov/32661839/"),
+        ("Kodama y cols. (2009). La capacidad aeróbica y la mortalidad: 33 estudios con 102.980 personas. JAMA 301:2024–2035.",
+         "https://pubmed.ncbi.nlm.nih.gov/19454641/"),
+        ("Zhang y cols. (2016). Pulso en reposo y mortalidad: 46 estudios con 1,2 millones de personas. CMAJ 188:E53–E63.",
+         "https://pubmed.ncbi.nlm.nih.gov/26598376/"),
+        ("Watson y cols. (2015). Cuánto deberían dormir los adultos: recomendación de la Academia Americana de Medicina del Sueño. Sleep 38:843–844.",
+         "https://pubmed.ncbi.nlm.nih.gov/26039963/"),
+        ("Bull y cols. (2020). Las recomendaciones de la OMS sobre actividad física y conducta sedentaria. Br J Sports Med 54:1451–1462.",
+         "https://pubmed.ncbi.nlm.nih.gov/33239350/"),
         ("Silbernagel y cols. (2007). Seguir corriendo, guiándose por el dolor, durante la recuperación del tendón de Aquiles. Am J Sports Med 35:897–906.",
          "https://pubmed.ncbi.nlm.nih.gov/17307888/"),
         ("Faust y cols. (2020). Acostarse a otra hora y el pulso en reposo. npj Digit Med 3:39.",
@@ -2264,6 +2382,17 @@ atenuada si hay pocas carreras recientes. Ojo: no está corregida por calor, que
 −4 a +4% mantenimiento, −10 a −4% descarga, &lt; −10% desentrenamiento.</p>
 <p><b>Fatiga</b>, según la Frescura en % del Fitness: &gt; +20% muy fresco, +5 a +20% fresco, −10 a +5% neutral,
 −30 a −10% cargado (carga productiva) y &lt; −30% sobrecarga.</p></section>
+<section><h3>Tu salud a largo plazo</h3>
+<p>Mes a mes, el último año. El <b>VO2max</b> es el que estima Garmin: más alto se asoció a menos mortalidad, un 13% menos por cada 3,5 ml/kg/min (Kodama y cols., 2009).
+El <b>pulso en reposo</b> es tu promedio de 4 semanas: más bajo suele ir con mejor forma, y más alto se asoció a más riesgo (Zhang y cols., 2016). En el <b>sueño</b>
+se recomiendan 7 horas o más en adultos (Watson y cols., 2015). En la <b>actividad</b>, la OMS recomienda de {salud.WHO_LOW} a {salud.WHO_HIGH} minutos por semana de
+actividad moderada (o la mitad, si es intensa) y fuerza al menos {salud.WHO_STRENGTH} días (Bull y cols., 2020). Aquí se suman todos tus minutos de ejercicio
+sin separar la intensidad, así que es una referencia. Son asociaciones entre muchas personas, no un pronóstico tuyo.</p></section>
+<section><h3>Tu ciclo</h3>
+<p>Solo en perfiles de mujer y si lo marcas. El largo de tu ciclo es la mediana de tus últimos ciclos (o 28 días, mientras no haya); la ovulación se estima unos 14 días
+antes de la próxima regla. En la segunda mitad es normal que suban el pulso en reposo, la temperatura y la respiración, y que baje la VFC (Goodale y cols., 2019;
+Alzueta y cols., 2022): Pulsar lo dice en vez de tratarlo como algo raro. El rendimiento casi no cambia entre fases, y lo poco que cambia depende de cada mujer
+(McNulty y cols., 2020): por eso el entrenamiento no cambia, y la recomendación es guiarte por cómo te sientes.</p></section>
 <section><h3>Recuperación</h3>
 <p>Se compara tu VFC promedio de 7 días con tu rango normal (el que calcula Garmin), tu pulso en reposo con la mediana
 de tus 30 días anteriores (alerta desde +{insights.RHR_HIGH:.0f} lpm) y tu sueño de anoche con el tuyo de siempre. Cuenta como
@@ -2739,9 +2868,9 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
     inside = {
         "hoy": form,
         "gimnasio": part.html,
-        "recuperacion": _recovery(a, built),
+        "recuperacion": _recovery(a, built, in_app),
         "correr": race_card + _training(a, built) + _performance(a, built),
-        "mas": f"""<details class="group garmin" data-lazy-group><summary><h2>¿Cuadra con Garmin?</h2>
+        "mas": f"""{_health(a, in_app)}<details class="group garmin" data-lazy-group><summary><h2>¿Cuadra con Garmin?</h2>
 <p>Garmin calcula su carga con otro método, así que importa que se muevan juntas, no que valgan lo mismo.</p></summary>
 {_periods(a)}{garmin}</details>
 <details class="group explain-group"><summary><h2>Cómo se calcula</h2>

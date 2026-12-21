@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from statistics import mean, median
 
-from . import insights, senales
+from . import ciclo, insights, senales
 from .analysis import ActivityMetrics, Analysis
 from .formats import fmt, fmt_short, join_words
 
@@ -178,6 +178,24 @@ def why(a: Analysis, rec: insights.Recovery | None) -> Why | None:
     return find(a, rec.day, today, lasting) if today or lasting else None
 
 
+ANSWERED = ("alcohol", "café")  # las dudas que responde tu diario (si anotaste ese día, ya se sabe)
+
+
+def _noted(a: Analysis, day: date, out: Collection[str]) -> list[str]:
+    """Lo que anotaste: tu diario del día anterior y la fase de tu ciclo, si explica lo que se salió."""
+    found = []
+    marks = a.journal.get((day - timedelta(days=1)).isoformat(), ())
+    words = {"alcohol": "tomaste alcohol", "cena": "cenaste tarde", "cafe": "tomaste café de tarde", "estres": "tuviste mucho estrés",
+             "pantallas": "usaste pantallas en la cama", "viaje": "viajaste"}
+    said = [words[m] for m in marks if m in words]
+    if said and out & (BODY | {"sleep_h", "breath", "skin_temp"}):
+        found.append("anotaste que el día anterior " + (said[0] if len(said) == 1 else ", ".join(said[:-1]) + " y " + said[-1]))
+    now = ciclo.cycle(a.cycle_starts, day) if ciclo.for_woman(a.athlete.gender) else None
+    if now is not None and now.phase == "lutea" and out & CYCLE[1]:
+        found.append(f"estás en la segunda mitad de tu ciclo (día {now.day}), cuando es normal que suban el pulso y la temperatura")
+    return found
+
+
 def find(a: Analysis, day: date, today: Collection[str], lasting: Collection[str]) -> Why:
     """Las posibles causas de lo que se salió: ``today`` en la última noche, ``lasting`` en los últimos 7 días."""
     out = {*today, *lasting}
@@ -188,6 +206,13 @@ def find(a: Analysis, day: date, today: Collection[str], lasting: Collection[str
         if {*lasting} & (BODY | {"sleep_h"}):
             seen += week(a, day, lasting)
     options = [*UNSEEN, *([CYCLE] if (a.athlete.gender or "").upper() == "FEMALE" else [])]
+    seen += _noted(a, day, out)
+    eve = (day - timedelta(days=1)).isoformat()
+    if eve in a.journal:  # lo que anotaste ese día ya no es una duda
+        options = [o for o in options if not any(word in o[0] for word in ANSWERED)]
+    now = ciclo.cycle(a.cycle_starts, day) if ciclo.for_woman(a.athlete.gender) else None
+    if now is not None:
+        options = [o for o in options if o is not CYCLE]
     # primero lo que explica más de lo que se salió; con muchas opciones la lista deja de servir
     unseen = [text for text, where in sorted(options, key=lambda o: -len(out & o[1])) if out & where][:MOST]
     w = a.wellness.get(day.isoformat())

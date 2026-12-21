@@ -12,7 +12,7 @@ from datetime import date, datetime, timedelta
 from statistics import median
 from typing import Any
 
-from . import catalogo, db, efficiency, gym, load, parsers, registro, states
+from . import catalogo, ciclo, db, diario, efficiency, gym, load, parsers, registro, states
 
 DEFAULT_HR_REST = 60.0
 HEVY_ONLY = "hevy"  # método de la carga: esfuerzo anotado en Hevy
@@ -139,6 +139,8 @@ class Analysis:
     elapsed: float | None = None  # qué parte de hoy ya pasó (None: no se sabe la hora)
     offers: list[dict[str, Any]] = field(default_factory=list)  # los entrenamientos que ya tienes en tu calendario de Garmin
     tracks: dict[int, list[efficiency.Sample]] = field(default_factory=dict)  # tus salidas desde que empezó el plan, segundo a segundo
+    journal: dict[str, tuple[str, ...]] = field(default_factory=dict)  # tu diario de hábitos: fecha -> lo que marcaste (diario.py)
+    cycle_starts: tuple[str, ...] = ()  # los días en que te llegó la regla, si los anotas (ciclo.py)
 
     @property
     def today(self) -> Day:
@@ -439,6 +441,8 @@ def analyze(conn: sqlite3.Connection, today: date | None = None, now: datetime |
         race_plan=race_plan,
         race_guess=_race_guess(conn),
         offers=_offers(conn),
+        journal=diario.load(conn),
+        cycle_starts=ciclo.load(conn),
         tracks={r["activity_id"]: samples[r["activity_id"]] for r in rows
                 if r["date"] >= since and "running" in (r["type_key"] or "") and r["activity_id"] in samples},
     )
