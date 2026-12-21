@@ -1914,6 +1914,10 @@ window.PulsarCarrera = (() => {
     }
     $$("[data-race-pace]").forEach(b => b.addEventListener("click", () => ask(b, {hacer: "ritmo", segundos: Number(b.dataset.racePace)}, "Cambiando tus ritmos…")));
     $$("[data-race-pace-undo]").forEach(b => b.addEventListener("click", () => ask(b, {hacer: "ritmo-deshacer"}, "Deshaciendo…")));
+    $$("[data-race-auto]").forEach(b => b.addEventListener("click", () => {
+      const on = b.dataset.raceAuto === "1";
+      ask(b, {hacer: "auto", activo: on}, on ? "Mandando a tu Garmin…" : "Apagando…");
+    }));
     $$("[data-race-well]").forEach(b => b.addEventListener("click", () => ask(b, {hacer: "recuperado"}, "Ajustando tu plan…")));
     const remove = $("[data-race-remove]");
     if (remove) remove.addEventListener("click", () => {
