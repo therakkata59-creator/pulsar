@@ -151,6 +151,79 @@ window.PulsarGraficos = (() => {
   }
 
   // ------------------------------------------------------------------ montaje
+  // Un PDF sencillo y sin dependencias: el texto del informe en hojas A4, con Helvetica (las letras con tilde caben en su codificación).
+  function reportPdf(sheet) {
+    const W = 595, H = 842, M = 42, pages = [];
+    let ops = [], y = H - M;
+    const odd = {"–": "\x96", "—": "\x97", "…": "\x85", "‘": "\x91", "’": "\x92", "“": "\x93", "”": "\x94", "•": "\x95", "€": "\x80", "▲": "+", "▼": "-", "−": "-"};
+    const enc = s => [...String(s)].map(c => odd[c] ?? (c.charCodeAt(0) < 256 ? c : "?")).join("").replace(/[\\()]/g, m => `\\${m}`);
+    const width = (s, size, bold) => s.length * size * (bold ? 0.57 : 0.51);
+    const turn = () => { pages.push(ops); ops = []; y = H - M; };
+    const need = h => { if (y - h < M) turn(); };
+    const text = (s, x, size, bold = false, gray = 0) => ops.push(`${gray} g BT /${bold ? "F2" : "F1"} ${size} Tf ${x.toFixed(1)} ${y.toFixed(1)} Td (${enc(s)}) Tj ET`);
+    const rule = gray => ops.push(`${gray} G 0.5 w ${M} ${(y - 3).toFixed(1)} m ${W - M} ${(y - 3).toFixed(1)} l S`);
+    const wrap = (s, size, bold, room) => {
+      const lines = [];
+      let now = "";
+      for (const word of s.split(/\s+/).filter(Boolean)) {
+        const next = now ? `${now} ${word}` : word;
+        if (now && width(next, size, bold) > room) { lines.push(now); now = word; } else now = next;
+      }
+      return now ? [...lines, now] : lines;
+    };
+    const para = (s, size, bold = false, gray = 0, after = 4) => {
+      for (const line of wrap(s, size, bold, W - 2 * M)) { need(size * 1.4); y -= size * 1.4; text(line, M, size, bold, gray); }
+      y -= after;
+    };
+    const table = el => {
+      const rows = [...el.querySelectorAll("tr")].map(tr => [...tr.children].map(td => td.textContent.replace(/\s+/g, " ").trim()));
+      const cols = Math.max(...rows.map(r => r.length)), wide = cols > 5;
+      const first = wide ? 150 : (W - 2 * M) * 0.45, rest = (W - 2 * M - first) / Math.max(cols - 1, 1), size = wide ? 7.5 : 9.5;
+      rows.forEach((row, i) => {
+        need(size * 2);
+        y -= size * 1.7;
+        row.forEach((cell, j) => {
+          const room = j ? rest - 3 : first - 4;
+          let shown = cell;
+          while (shown.length > 1 && width(shown, size, false) > room) shown = shown.slice(0, -1);
+          text(shown, j ? M + first + rest * (j - 1) : M, size, i === 0 || (wide && j === 0), i === 0 ? 0.35 : 0);
+        });
+        rule(0.85);
+      });
+      y -= 8;
+    };
+    for (const el of sheet.querySelectorAll("h1, header p, h2, table, :scope > p, li, footer p")) {
+      const said = el.textContent.replace(/\s+/g, " ").trim();
+      if (el.tagName === "H1") para(said, 18, true, 0, 2);
+      else if (el.tagName === "H2") { y -= 8; para(said, 12.5, true, 0, 0); rule(0.6); y -= 6; }
+      else if (el.tagName === "TABLE") table(el);
+      else if (el.tagName === "LI") para(`• ${said}`, 10);
+      else if (el.closest("footer")) para(said, 8.5, false, 0.35, 2);
+      else if (el.closest("header")) para(said, 10, false, 0.35, 8);
+      else para(said, 10);
+    }
+    pages.push(ops);
+    const objects = [];
+    const add = body => { objects.push(body); return objects.length; };
+    add("<< /Type /Catalog /Pages 2 0 R >>");
+    add("");  // las páginas: se completa abajo
+    const font = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
+    const bold = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
+    const kids = pages.map((page, i) => {
+      const stream = `${page.join("\n")}\n0 g BT /F1 8 Tf ${M} 24 Td (${enc(`Pulsar · página ${i + 1} de ${pages.length}`)}) Tj ET`;
+      const body = add(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+      return add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 ${font} 0 R /F2 ${bold} 0 R >> >> /Contents ${body} 0 R >>`);
+    });
+    objects[1] = `<< /Type /Pages /Kids [${kids.map(k => `${k} 0 R`).join(" ")}] /Count ${kids.length} >>`;
+    let out = "%PDF-1.4\n";
+    const at = [];
+    objects.forEach((body, i) => { at.push(out.length); out += `${i + 1} 0 obj\n${body}\nendobj\n`; });
+    const xref = out.length;
+    out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${at.map(n => `${String(n).padStart(10, "0")} 00000 n \n`).join("")}`;
+    out += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+    return Uint8Array.from(out, c => c.charCodeAt(0) & 255);
+  }
+
   function mount(P, root = document) {
     if (active) active.dispose();
     registerLocale();
@@ -182,6 +255,21 @@ window.PulsarGraficos = (() => {
       if (doc && !doc.open) doc.showModal();
     }));
     $$("[data-doc-close]").forEach(b => on(b, "click", () => b.closest("dialog")?.close()));
+    // guardar o compartir el informe: el PDF se arma aquí mismo, sin imprimir (en el iPhone, desde el ícono de inicio, no se puede imprimir)
+    $$("[data-doc-pdf]").forEach(b => on(b, "click", async () => {
+      const sheet = b.closest("dialog")?.querySelector(".doc-sheet");
+      if (!sheet) return;
+      const name = `informe-salud-${new Date().toISOString().slice(0, 10)}.pdf`;
+      const file = new File([reportPdf(sheet)], name, {type: "application/pdf"});
+      if (navigator.canShare?.({files: [file]})) {
+        try { await navigator.share({files: [file], title: "Informe de salud"}); return; } catch (e) { if (e?.name === "AbortError") return; }
+      }
+      const url = URL.createObjectURL(file), link = Object.assign(document.createElement("a"), {href: url, download: name});
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    }));
     $$("[data-doc-print]").forEach(b => on(b, "click", () => {
       document.documentElement.classList.add("printing-doc");
       const done = () => { document.documentElement.classList.remove("printing-doc"); window.removeEventListener("afterprint", done); };
@@ -1093,6 +1181,24 @@ window.PulsarGraficos = (() => {
       }));
       showPart(remember.get(KEYS.part));
     }
+    // Correr (Semana, Avance, Datos, Ajustes) y Recuperación (Cuerpo, Ciclo) en ventanas: igual que Gimnasio, una a la vez
+    const showRun = (group, key) => {
+      const parts = Array.from(group.querySelectorAll("[data-rn-to]"));
+      if (!parts.length) return;
+      if (!parts.some(b => b.dataset.rnTo === key)) key = parts[0].dataset.rnTo;
+      group.dataset.rnNow = key;
+      remember.set(`pulsar-ventana-${group.dataset.rnGroup}`, key);
+      parts.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.rnTo === key)));
+    };
+    $$("[data-rn-group]").forEach(group => {
+      const parts = Array.from(group.querySelectorAll("[data-rn-to]"));
+      group.querySelector("[data-rn-nav]").hidden = parts.length < 2;
+      parts.forEach(b => on(b, "click", () => {
+        showRun(group, b.dataset.rnTo);
+        showTab(html.dataset.tab, {move: false});  // los gráficos que estaban escondidos se dibujan al aparecer
+      }));
+      showRun(group, remember.get(`pulsar-ventana-${group.dataset.rnGroup}`));
+    });
     let openPlan = () => false;  // abre la rutina elegida en su propia vista
 
     // «¿Quién arma tus rutinas?»: las preguntas aparecen al pedir que las sugiera Pulsar. Guardar es de cada app.
@@ -1703,9 +1809,10 @@ window.PulsarGraficos = (() => {
       if (!target) return false;
       const holder = target.closest("[data-in]");
       const same = !holder || holder.dataset.in === html.dataset.tab;
-      const part = target.closest("[data-gy]");
+      const part = target.closest("[data-gy]"), run = target.closest("[data-rn]");
       if (part) showPart(part.dataset.gy);
-      if (!same || part) showTab(holder.dataset.in, {move: false});
+      if (run) showRun(run.closest("[data-rn-group]"), run.dataset.rn);
+      if (!same || part || run) showTab(holder.dataset.in, {move: false});
       const fold = target.closest("details");
       if (fold) fold.open = true;  // una tarjeta cerrada se abre al llegar a ella
       target.scrollIntoView({behavior: same ? "smooth" : "auto", block: "start"});
