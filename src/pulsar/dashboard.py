@@ -2165,7 +2165,11 @@ def _moving(a: Analysis, race: carrera_vista.View | None, built: dict[str, str],
         better = cardio.month_card(a) + _gy_fold("Tus datos al correr", better)
     elif running:
         better = corredor.progress_card(a) + _gy_fold("Más datos al correr", better)
-    return carrera_vista.card(a, race, in_app=in_app, better=better, stats=_training(a, built), cardio=week, running=running)
+    form = ""
+    if race and not race.over:  # con un plan: tu forma en Avance, y lo más técnico guardado
+        form = corredor.progress_card(a, race.plan.goal.km if race.plan.goal.race else None, paces=race.plan.origin == "garmin")
+        better = _gy_fold("Más datos al correr", better)
+    return carrera_vista.card(a, race, in_app=in_app, better=better, stats=_training(a, built), cardio=week, running=running, form=form)
 
 
 def _tabs_nav(tabs: dict[str, str]) -> str:

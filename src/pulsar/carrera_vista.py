@@ -24,7 +24,7 @@ PHASE_TEXT = {
     "base": "Kilómetros suaves y los primeros cambios de ritmo: el cimiento de todo lo que viene.",
     "especifica": "Las sesiones se parecen cada vez más a tu carrera.",
     "suave": "Menos kilómetros a propósito: en las semanas suaves tu cuerpo asimila lo entrenado.",
-    "puesta": "Bajan los kilómetros y se mantiene el ritmo, para que llegues descansado sin perder forma.",
+    "puesta": "Bajan los kilómetros y se mantiene el ritmo, para llegar con las piernas frescas sin perder forma.",
     "carrera": "Poco y suave. El trabajo ya está hecho: ahora toca llegar con ganas.",
 }
 CHECKS = {"mejor": "Mejor", "cumplida": "Hecha", "costo": "Costó", "corta": "Corta", "fuerte": "Muy fuerte"}
@@ -318,30 +318,55 @@ def _columns(v: View) -> str:
             "<p class='rc-key'><span><i></i>Planeado</span><span><i class='on'></i>Hecho</span></p>")
 
 
+def _pulse(s: Session) -> str:
+    """«pulso 137 a 169», si toda la sesión va a un solo pulso."""
+    step = s.steps[0] if len(s.steps) == 1 else {}
+    return f"pulso {step['fc'][0]} a {step['fc'][1]}" if "x" not in step and step.get("fc") else ""
+
+
+def _bar(rows: Sequence[Followed], asked: float, made: float) -> str:
+    """La semana en una barra: un tramo por salida, del largo de sus kilómetros y con el color de su tipo. Lleno, si ya la hiciste."""
+    parts = "".join(f"<i class='rc-k-{f.session.kind}{' is-done' if f.done else ''}' style='flex-grow:{max(f.session.km, 1):.1f}'></i>" for f in rows)
+    done = sum(1 for f in rows if f.done)
+    return f"<div class='rw-bar' role='img' aria-label='{fmt(made, 0)} de {fmt(asked, 0)} km, {done} de {len(rows)} salidas'>{parts}</div>" if rows else ""
+
+
 def _week(v: View, number: int, here: int, in_app: bool) -> str:
+    """Una semana del plan: cuánto llevas y cada salida en una línea, con la de hoy destacada."""
     plan, start = v.plan, v.plan.start + timedelta(weeks=number - 1)
     rows = [f for f in v.seen if f.session.week == number]
-    km = sum(f.session.km for f in rows if f.session.kind != "carrera")
+    runs = sorted((f for f in rows if f.session.kind != "descanso"), key=lambda f: f.session.date)
+    km = sum(f.session.km for f in runs if f.session.kind != "carrera")
+    made = sum(ajustes.km_of(f.run) for f in runs if f.run)
     phase = plan.phases[number - 1]
     items: list[tuple[date, int, str]] = []
     for day, (title, done) in v.gym.items():
         if start <= day < start + timedelta(days=7):
             items.append((day, 1, f"<div class='rc-g{' is-done' if done else ''}'><span class='rc-day'>{WEEKDAYS[day.weekday()][:3].capitalize()}<b>{day.day}</b></span>{GYM_ICON}"
                                   f"<span class='rc-what'><b>Gimnasio · {_esc(title)}</b><small>{'Hecho' if done else 'Tu semana de gimnasio'}</small></span></div>"))
+    sent = [reloj.state(plan, f.session) for f in runs if f.state in ("hoy", "pendiente")]
     for f in rows:
         s = f.session
-        sent = reloj.state(plan, s) if f.state in ("hoy", "pendiente") else ""
-        mark = (CHECKS[f.check.level] if f.check else "") or STATES[f.state] or {"listo": "En tu Garmin", "viejo": "Cambió"}.get(sent, "")
+        old = f.state in ("hoy", "pendiente") and reloj.state(plan, s) == "viejo"
+        mark = (CHECKS[f.check.level] if f.check else "") or STATES[f.state] or ("Cambió" if old else "")
         size = (("La sacaste tú" if s.note.startswith("La sacaste") else "Tu cuerpo lo necesitaba") if s.kind == "descanso" else _size(s))
+        if f.run is not None and f.run.distance_m and f.run.duration_s:  # ya corrida: lo que hiciste, no lo que tocaba
+            ran = round(ajustes.km_of(f.run), 1)
+            size = f"Corriste {fmt(ran, 0 if ran % 1 == 0 else 1)} km a {_pace(f.run.distance_m / f.run.duration_s)}"
+        elif f.state == "hoy" and (pulse := _pulse(s)):
+            size += f" · {pulse}"
         items.append((s.date, 0, f"<details class='rc-s is-{f.state} rc-k-{s.kind}{f' rc-is-{f.check.level}' if f.check else ''}'><summary><span class='rc-day'>{WEEKDAYS[s.date.weekday()][:3].capitalize()}<b>{s.date.day}</b></span>"
                      f"{icon(s.kind)}<span class='rc-what'><b>{_esc(s.name)}</b><small>{_esc(size)}</small></span>{f'<em>{mark}</em>' if mark else ''}</summary>"
                      f"<div class='rc-in'>{_inside(v, f, in_app)}</div></details>"))
     end = start + timedelta(days=6)
     days = f"{start.day} al {fmt_short(end, v.today)}" if start.month == end.month else f"{fmt_short(start, v.today)} al {fmt_short(end, v.today)}"
     empty = "<p class='sub muted'>Sin sesiones esta semana.</p>"
-    return (f"<div class='rc-week' data-rc-week='{number}'{'' if number == here else ' hidden'}><div class='rc-week-head'><h4>Semana {number}"
-            f" <small>{days}</small></h4><span><i class='rc-phase rc-p-{phase}'>{PHASES[phase]}</i> {fmt(km, 0)} km</span></div><p class='sub muted'>{PHASE_TEXT[phase]}</p>"
-            f"{''.join(html for _, _, html in sorted(items, key=lambda x: x[:2])) or empty}</div>")
+    said = f"<b>{fmt(made, 0)}</b> de {fmt(km, 0)} km" if number <= here else f"<b>{fmt(km, 0)}</b> km"
+    ready = "<span class='rc-sent'>En tu Garmin</span>" if in_app and sent and set(sent) == {"listo"} else ""  # se dice una vez, no en cada salida
+    return (f"<div class='rc-week' data-rc-week='{number}'{'' if number == here else ' hidden'}><div class='rc-week-head'><h4>Semana {number} <small>de {plan.weeks}</small></h4><small>{days}</small></div>"
+            f"<p class='rw-km'><span>{said}</span><i class='rc-phase rc-p-{phase}'>{PHASES[phase]}</i></p>{_bar(runs, km, made)}"
+            f"<div class='rw-list'>{''.join(html for _, _, html in sorted(items, key=lambda x: x[:2])) or empty}</div>"
+            f"<div class='rw-foot'>{ready}<p>{PHASE_TEXT[phase]}</p></div></div>")
 
 
 def _road(v: View, a: Analysis) -> str:
@@ -372,7 +397,7 @@ def _road(v: View, a: Analysis) -> str:
     ticks = tick(now, y0) + (tick(end, y1) if abs(y1 - y0) > 13 else "") + (tick(slow, 88) if min(88 - y0, 88 - y1) > 13 else "")
     word = {True: "tu meta", False: "lo razonable"}[goal.target is not None]
     area = f"{line} {at(today, now)[0]:.1f},100 {at(*points[0])[0]:.1f},100"
-    return (f"<div class='rc-road'><h4>Tu camino a la meta</h4><p class='sub muted'>En cuánto habrías corrido tu carrera cada semana, según tus ritmos y tu pulso. Más arriba, más rápido.</p>"
+    return (f"<div class='rc-road'><h4>Tu camino a la meta</h4><p class='sub muted'>En cuánto habrías corrido tu carrera cada semana. Más arriba, más rápido.</p>"
             f"<div class='rc-road-plot'><svg viewBox='0 0 100 100' preserveAspectRatio='none' aria-hidden='true'>"
             f"<defs><linearGradient id='rc-fill' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='{blue}' stop-opacity='.35'/><stop offset='1' stop-color='{blue}' stop-opacity='0'/></linearGradient></defs>"
             f"<polygon points='{area}' fill='url(#rc-fill)'/><polyline points='{line}' fill='none' stroke='{blue}' stroke-width='2.4' vector-effect='non-scaling-stroke' stroke-linejoin='round'/>"
@@ -421,7 +446,7 @@ def _basis(v: View, a: Analysis) -> str:
 
 
 REASON_FORM = (  # motivo, título y qué hacer: guía práctica, no un diagnóstico
-    ("cansancio", "Cansancio o estrés", "Duermes mal, tienes mucho trabajo o vienes cargado: baja unos días y vuelve."),
+    ("cansancio", "Cansancio o estrés", "Duermes mal, tienes mucho trabajo o las piernas pesadas: baja unos días y vuelve."),
     ("resfrio", "Resfrío de cuello para arriba", "Nariz o garganta, sin fiebre: puedes trotar suave si te sientes bien."),
     ("enfermo", "Fiebre o algo de cuello para abajo", "Tos con el pecho apretado, dolor de cuerpo o de estómago: no corras hasta estar un día sin fiebre y sin remedios para bajarla."),
     ("molestia", "Una molestia al correr", "Puedes seguir si no duele más de 5 de 10 y a la mañana siguiente no estás peor. Si duele más, cojeas o se hincha, para y consulta."),
@@ -459,12 +484,13 @@ def unwell_box(v: View, in_app: bool) -> str:
         return ""
     end, calm = date.fromisoformat(info["hasta"]), date.fromisoformat(info["calma"])
     if v.today <= end:
-        text = (f"Hasta el {fmt_short(end, v.today)}: {ajustes.LEVEL_WORDS[info['nivel']]}. Después, {ajustes.RETURN_WORDS[info['vuelta']]}.")
-        button = ("<button type='button' class='pill' data-race-well><span class='label'>Ya me siento bien</span></button>" if in_app else "")
+        after = f" Después, {ajustes.RETURN_WORDS[info['vuelta']]}." if ajustes.RETURNS[info["vuelta"]] else ""
+        text = f"Hasta el {fmt_short(end, v.today)}, {ajustes.LEVEL_WORDS[info['nivel']]}.{after}"
+        button = ("<button type='button' class='pill' data-race-well><span class='label'>Ya estoy bien</span></button>" if in_app else "")
         head = f"Plan ajustado por {ajustes.REASON_WORDS[info['motivo']]}"
     else:
         text, button, head = f"Vuelves de a poco, todo suave, hasta el {fmt_short(calm, v.today)}. Después sigue tu plan.", "", "Estás volviendo"
-    return f"<div class='rc-unwell-on'><b>{head}</b><p>{_esc(text)}</p>{button}</div>"
+    return f"<div class='rc-unwell-on'><div><b>{head}</b><p>{_esc(text)}</p></div>{button}</div>"
 
 
 def pace_card(v: View, in_app: bool) -> str:
@@ -551,8 +577,9 @@ def windows(top: str, inside: Mapping[str, str], attrs: str = "", *, name: str =
             + "".join(f"<div data-rn='{k}'>{x}</div>" for k, x in shown.items()) + "</div>")
 
 
-def card(a: Analysis, v: View | None, *, in_app: bool, better: str = "", stats: str = "", cardio: str = "", running: str = "") -> str:
-    """La pestaña Correr (o Cardio): tu plan en ventanas. ``better``: si corres mejor; ``stats``: cuánto y qué tan fuerte entrenas.
+def card(a: Analysis, v: View | None, *, in_app: bool, better: str = "", stats: str = "", cardio: str = "", running: str = "", form: str = "") -> str:
+    """La pestaña Correr (o Cardio): tu plan en ventanas. ``better``: si corres mejor; ``stats``: cuánto y qué tan fuerte entrenas; ``form``: tu
+    forma de hoy, tus ritmos y tus salidas largas, que con un plan van en Avance (corredor.py).
     ``cardio``: tu semana de cardio, si no corres seguido (cardio.py); ``running``: tu semana corriendo, si corres sin plan (corredor.py). Sin nada
     de eso, la invitación a armarlo."""
     if v is None and cardio:
@@ -583,7 +610,7 @@ def card(a: Analysis, v: View | None, *, in_app: bool, better: str = "", stats: 
     unwell = unwell_form(v, in_app)
     settings = (f"<section class='card race-card'><h3>Tu reloj</h3>{send}{switch}<p class='fine'>{kept}</p></section>"
                 + (f"<section class='card race-card rn-unwell'><h3>¿Cómo te sientes?</h3>{unwell}</section>" if unwell else "")
-                + "<section class='card race-card'><h3>Tu plan</h3><div class='rn-plan'>"
+                + f"<section class='card race-card'><h3>Tu plan</h3>{'<p class=fine>Son tus sesiones, traídas de tu Garmin.</p>' if brought else ''}<div class='rn-plan'>"
                 f"<button type='button' class='pill' {'data-bring-open' if brought else 'data-race-open'}>Cambiar mi plan</button>"
                 "<button type='button' class='pill rn-quit' data-race-remove><span class='label'>Quitar plan</span></button></div></section>" if in_app else "")
     nav = ("<span class='wk-nav rc-nav' data-rc-nav hidden><button type='button' class='pill' data-rc-step='-1' aria-label='Semana anterior'>‹</button>"
@@ -593,16 +620,17 @@ def card(a: Analysis, v: View | None, *, in_app: bool, better: str = "", stats: 
     counted = [f for f in v.seen if f.session.kind not in ("descanso", "carrera")]
     done = sum(1 for f in counted if f.done)
     share = (here - 1 + min((v.today - plan.start).days % 7, 6) / 7) / plan.weeks if v.today >= plan.start else 0.0
-    progress = (f"<div class='rc-progress'><p><span>Semana {here} de {plan.weeks}</span><span>{done} de {len(counted)} sesiones hechas</span></p>"
-                f"<i role='progressbar' aria-label='Avance del plan' aria-valuenow='{share * 100:.0f}' aria-valuemin='0' aria-valuemax='100'><b style='width:{share * 100:.1f}%'></b></i></div>")
-    notes = f"{unwell_box(v, in_app)}{change}{said}{_tip(v)}"
-    week = (f"{notes}<section class='card race-card'><div class='rc-top'><h4>Tus sesiones</h4>{nav}</div>{weeks}</section>"
-            f"<section class='card race-card'><h3>Kilómetros por semana</h3><p class='sub muted'>Toca una barra para ver esa semana.</p>{_columns(v)}</section>")
-    ahead = f"{_road(v, a)}{pace_card(v, in_app)}{_opinions(v, a)}{_basis(v, a)}"
-    top = (f"<section class='card race-card rc-cover'><div class='rc-hero'><div class='rc-head'><div><p class='rc-eyebrow'>{'Tu plan de carrera' if goal.race else 'Tu plan'}</p><h3>{_esc(goal.name)}</h3>"
-            f"<p class='sub muted'>{_when(goal, km)}{' · traído de tu Garmin' if brought else ''}</p></div><p class='rc-left'><b>{left}</b> {'día' if left == 1 else 'días'}</p></div>"
-            f"{facts}{progress}</div></section>")
-    return windows(top, {"semana": week, "avance": (f"<section class='card race-card'>{ahead}</section>" if ahead else "") + better, "datos": stats, "ajustes": settings},
+    progress = (f"<div class='rc-progress'><i role='progressbar' aria-label='Semana {here} de {plan.weeks}' aria-valuenow='{share * 100:.0f}' aria-valuemin='0' aria-valuemax='100'>"
+                f"<b style='width:{share * 100:.1f}%'></b></i></div>")
+    week = (f"{unwell_box(v, in_app)}{change}{_tip(v)}<section class='card race-card rw'>{nav}{weeks}</section>"
+            f"<section class='card race-card'><div class='cr-top'><h3>Tu plan, semana a semana</h3><p class='sub muted'>{done} de {len(counted)} hechas</p></div>{_columns(v)}</section>")
+    # Avance: primero la meta, después tu forma; en qué se basa y lo técnico, guardado
+    aim = f"{facts}{said}{_road(v, a)}"
+    rest = [f"<section class='card race-card'>{x}</section>" for x in (pace_card(v, in_app), _opinions(v, a), _basis(v, a)) if x]
+    ahead = (f"<section class='card race-card rw-aim'>{aim}</section>" if aim else "") + form + "".join(rest)
+    top = (f"<section class='card race-card rc-cover'><div class='rc-hero'><div class='rc-head'><div><h3>{_esc(goal.name)}</h3><p class='sub muted'>{_when(goal, km)}</p></div>"
+           f"<p class='rc-left'><b>{left}</b> {'día' if left == 1 else 'días'}</p></div>{progress}</div></section>")
+    return windows(top, {"semana": week, "avance": ahead + better, "datos": stats, "ajustes": settings},
                    f" id='plan-carrera' data-race data-rc-here='{here}'")
 
 

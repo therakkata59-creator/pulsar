@@ -131,21 +131,28 @@ def marks_card(a: Analysis) -> str:
     return f"<section class='card cr-marks'><h3>Tus mejores tiempos</h3><ul>{items}</ul></section>"
 
 
+def _best_at(a: Analysis, km: float | None) -> Mark | None:
+    """Tu mejor tiempo del último año en esa distancia."""
+    return next((m for m in marks(a) if km and any(abs(metres / 1000 - km) < 0.35 and m.label == label for metres, label in MARKS)), None)
+
+
 def race_line(a: Analysis, name: str) -> str:
     """Lo que ya hiciste en la distancia de tu carrera, si se sabe cuál es: un dato, no un pronóstico."""
-    km = distance_of(name)
-    mine = next((m for m in marks(a) if km and any(abs(metres / 1000 - km) < 0.35 and m.label == label for metres, label in MARKS)), None)
+    mine = _best_at(a, distance_of(name))
     if mine is None:
         return ""
     what = {"Media": "tu mejor media", "Maratón": "tu mejor maratón"}.get(mine.label, f"tus mejores {mine.label}")
     return f"{what[:1].upper()}{what[1:]}: <b>{insights.clock(mine.seconds)}</b>"
 
 
-def _facts(a: Analysis, fit: carrera.Fitness) -> str:
+def _facts(a: Analysis, fit: carrera.Fitness, race_km: float | None = None) -> str:
     rate = fit.rate
     trend = ("—", "faltan salidas") if rate is None else ("Mejor", f"{fmt(rate)}% por semana") if rate >= SAME else ("Más lento", "el calor también influye") if rate <= -SAME else ("Igual", "que hace dos meses")
     limit = insights.run_limit(a)
-    rows = [("Hoy harías 10 km en", insights.clock(round(fit.ten_s / 30) * 30), "estimado"), ("Vienes", *trend)]
+    mine = _best_at(a, race_km)
+    first = ((f"Tu mejor {mine.label.lower()}" if mine.label[:1] == "M" else f"Tus mejores {mine.label}", insights.clock(mine.seconds), f"el {fmt_short(mine.day, a.today.date)}") if mine
+             else ("Hoy harías 10 km en", insights.clock(round(fit.ten_s / 30) * 30), "estimado"))
+    rows = [first, ("Vienes", *trend)]
     if limit:
         rows.append(("Tu salida más larga", f"{fmt(limit.longest_km, 0)} km", f"la próxima, hasta {fmt(int(limit.limit_km), 0)}"))
     return "<dl class='wk-facts cr-facts'>" + "".join(f"<div><dt>{k}</dt><dd>{v}<small>{n}</small></dd></div>" for k, v, n in rows) + "</dl>"
@@ -170,10 +177,11 @@ def _longs(a: Analysis) -> str:
             "El calor y la falta de agua también lo suben.</p></section>")
 
 
-def progress_card(a: Analysis) -> str:
-    """Tu forma de hoy, tus ritmos y cómo terminas las salidas largas."""
+def progress_card(a: Analysis, race_km: float | None = None, *, paces: bool = True) -> str:
+    """Tu forma de hoy, tus ritmos y cómo terminas las salidas largas. ``race_km``: la distancia de tu plan, para ver tu mejor tiempo en ella.
+    ``paces``: False si el plan ya trae los suyos."""
     fit = carrera.fitness(a)
     if fit is None or not insights.runs(a):
         return ""
-    return _facts(a, fit) + _paces(a, fit) + _longs(a)
+    return _facts(a, fit, race_km) + (_paces(a, fit) if paces else "") + _longs(a)
 

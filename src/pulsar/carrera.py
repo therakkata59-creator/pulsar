@@ -64,7 +64,7 @@ NAMES = {"suave": "Rodaje suave", "rectas": "Rodaje con rectas", "largo": "Salid
 WHY = {
     "suave": "La mayoría de tus kilómetros van así: construyen tu base sin cansarte para las sesiones que importan.",
     "rectas": "Suave, con unas rectas cortas al final para mantener las piernas ágiles. No son a fondo: termina cada una con ganas de más.",
-    "largo": "Es la sesión que más prepara para la distancia. El ritmo da lo mismo: lo que cuenta es terminar entero.",
+    "largo": "Es la sesión que más prepara para la distancia. El ritmo da lo mismo: lo que cuenta es terminar con ganas de más.",
     "umbral": "Un ritmo exigente pero que controlas: sube la velocidad que puedes sostener mucho rato.",
     "series": "Tramos rápidos con descanso: suben tu techo, y tu ritmo de carrera se siente más fácil.",
     "ritmo": "El ritmo exacto de tu meta, para que el día de la carrera lo conozcas de memoria.",

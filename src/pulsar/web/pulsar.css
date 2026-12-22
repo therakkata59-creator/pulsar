@@ -1175,11 +1175,11 @@ section.yr { max-width: 760px; }
 .rc-road { margin: 4px 0 16px; }
 .rc-road h4 { margin: 0; font-size: 14px; }
 .rc-road .sub { margin: 2px 0 0; font-size: 13px; }
-.rc-road-plot { position: relative; height: 118px; margin: 10px 58px 0 0; border-bottom: 1px solid var(--grid); }
+.rc-road-plot { position: relative; height: 118px; margin: 10px 66px 0 0; border-bottom: 1px solid var(--grid); }
 .rc-road-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .rc-road-plot i { position: absolute; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border-radius: 50%; box-shadow: 0 0 0 3px var(--surface); }
-.rc-road-plot u { position: absolute; left: calc(100% + 10px); transform: translateY(-50%); text-decoration: none; font-size: 12px; color: var(--ink2); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.rc-road .rc-ends { margin-right: 58px; }
+.rc-road-plot u { position: absolute; left: calc(100% + 17px); transform: translateY(-50%); text-decoration: none; font-size: 12px; color: var(--ink2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rc-road .rc-ends { margin-right: 66px; }
 .rc-road .rc-key { margin-bottom: 4px; }
 .rc-key i.rc-dash { height: 0; width: 16px; border: 0; border-top: 2px dashed var(--atl); border-radius: 0; background: none; }
 .rc-basis { margin: 0 0 16px; border-radius: 14px; background: var(--surface2); }
@@ -2287,6 +2287,50 @@ dialog.tr-sheet::backdrop { background: rgba(0, 0, 0, .5); }
 .cy-past li:first-child { border: 0; }
 .cy-fine { margin: 0 4px; }
 @media (max-width: 720px) { .rc-cover .rc-hero { margin-bottom: -14px; } }
+
+/* la semana de tu plan, de un vistazo (Escrito por Matías Hernán) */
+.rc-cover .rc-hero { padding: 14px 18px 16px; }
+.rc-cover .rc-head { align-items: center; margin-bottom: 12px; }
+.rc-cover .rc-head h3 { font-size: 22px; }
+.rc-cover .rc-left b { font-size: 34px; }
+.rc-cover .rc-progress > i { height: 6px; }
+.rc-unwell-on { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 14px; border-color: var(--border); border-left: 4px solid #ec4899; background: var(--surface); }
+.rc-unwell-on b { font-size: 15px; line-height: 1.3; }
+.rc-unwell-on p { margin: 1px 0 0; font-size: 13.5px; line-height: 1.35; }
+.viz-root .rc-unwell-on .pill { flex: none; min-height: 40px; }
+.rw { position: relative; }
+.rw > .rc-nav { position: absolute; top: 10px; right: 12px; display: flex; gap: 6px; }
+.rw > .rc-nav[hidden] { display: none; }
+.viz-root .rw > .rc-nav .pill { width: 40px; min-width: 0; height: 40px; min-height: 0; padding: 0; justify-content: center; font-size: 19px; }
+.rw .rc-week { margin: 0; }
+.rw .rc-week-head { display: block; padding: 0 92px 0 0; }
+.rw .rc-week-head h4 { font-size: 18px; line-height: 1.25; }
+.rw .rc-week-head > small { color: var(--ink2); font-size: 13px; }
+.rw-km { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 5px 0 0; color: var(--ink2); font-size: 15px; }
+.rw-km b { color: var(--ink); font-size: 30px; font-weight: 800; line-height: 1.1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.rw-km .rc-phase { align-self: center; }
+.rw-bar { display: flex; gap: 4px; height: 10px; margin: 6px 0 8px; }
+.rw-bar i { flex: 1 1 0; min-width: 6px; border-radius: 5px; background: color-mix(in srgb, var(--k, var(--k-suave)) 30%, var(--surface2)); }
+.rw-bar .is-done { background: var(--k, var(--k-suave)); }
+.rw-list > :is(.rc-s, .rc-g) { margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.rw-list > :is(.rc-s, .rc-g) + :is(.rc-s, .rc-g) { border-top: 1px solid var(--grid); }
+.rw-list > .rc-s > summary, .rw-list > .rc-g { min-height: 52px; padding: 6px 0; }
+.rw-list > .rc-s .rc-ico, .rw-list > .rc-g .rc-ico { width: 36px; height: 36px; }
+.rw-list > .rc-s .rc-in { padding: 0 0 14px; }
+.rw-list > .is-hoy.rc-s { margin: 0 -8px 4px; padding: 0 8px; border: 0; border-radius: 14px; background: color-mix(in srgb, var(--k) 15%, var(--surface2)); }
+.rw-list > .is-hoy.rc-s + :is(.rc-s, .rc-g) { border-top: 0; }
+.rw-list > .is-hoy.rc-s > summary { min-height: 60px; }
+.rw-list > .is-hoy.rc-s .rc-ico { color: #fff; background: var(--k); }
+.rw-list > .is-hoy.rc-s .rc-what b { font-size: 16.5px; }
+.rw-foot { margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--grid); }
+.rw-foot .rc-sent { margin: 0 0 2px; font-size: 13.5px; } .rw-foot p { margin: 0; color: var(--ink2); font-size: 13.5px; line-height: 1.45; }
+.rw + .race-card .rc-chart { margin-top: 10px; } .rw + .race-card .rc-key { margin-bottom: 0; }
+.rw-aim .rc-road { margin: 0; padding: 0; background: none; } .rw-aim .rc-road-plot i { box-shadow: 0 0 0 3px var(--surface), 0 0 0 7px color-mix(in srgb, var(--ctl) 25%, transparent); }
+.viz-root .rw-aim .rc-facts { gap: 8px; margin-bottom: 12px; } .rw-aim .rc-facts div { padding: 9px 10px; } .rw-aim .rc-facts dd small { font-size: 11.5px; }
+[data-rn="avance"] > .race-card > :is(.rc-pace, .rc-basis) { margin: 0; padding: 0; border: 0; background: none; } [data-rn="avance"] > .race-card > .rc-opinions { margin: 0; }
+[data-rn="avance"] > .race-card > .rc-basis > summary { display: flex; align-items: center; padding: 0; list-style: none; } .rc-basis > summary::-webkit-details-marker { display: none; }
+[data-rn="avance"] .rc-basis > summary::after { content: ""; width: 7px; height: 7px; margin: 0 2px 0 auto; border: solid var(--ink3); border-width: 0 2px 2px 0; transform: rotate(-45deg); transition: transform .18s; } [data-rn="avance"] .rc-basis[open] > summary::after { transform: rotate(45deg); } [data-rn="avance"] > .race-card > .rc-basis > dl { margin-top: 12px; padding: 0; } [data-rn="avance"] > .race-card > .rc-basis > .fine { padding: 10px 0 0; }
+@media (max-width: 720px) { .rc-cover .rc-hero { padding: 13px 14px 15px; } }
 
 /* unilaterales y saltos de peso */
 .viz-root .ex-load { min-height: 40px; margin: 4px 0; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 14px; font-weight: 600; text-align: left; }

@@ -349,7 +349,7 @@ def review(plan: Plan, a: Analysis) -> list[Opinion]:
     jump = next(((n, before, weeks[n - 1]) for n in range(here + 1, plan.weeks + 1)
                  if (before := max([*weeks[max(n - 4, 0):n - 1], real])) and weeks[n - 1] > before * JUMP and weeks[n - 1] - before >= JUMP_KM), None)
     if jump:
-        out.append(Opinion(False, f"En la semana {jump[0]} los kilómetros saltan de {fmt(jump[1], 0)} a {fmt(jump[2], 0)}. Si llegas cansado, acorta las salidas suaves de esa semana."))
+        out.append(Opinion(False, f"En la semana {jump[0]} los kilómetros saltan de {fmt(jump[1], 0)} a {fmt(jump[2], 0)}. Si llegas con cansancio, acorta las salidas suaves de esa semana."))
     else:
         out.append(Opinion(True, "Los kilómetros suben de a poco, sin saltos grandes."))
     done = [(date.fromisoformat(r.date), (r.distance_m or 0.0) / 1000) for r in insights.runs(a) if (today - date.fromisoformat(r.date)).days <= insights.SPIKE_WINDOW]
@@ -362,7 +362,7 @@ def review(plan: Plan, a: Analysis) -> list[Opinion]:
     if plan.weeks >= 6:
         peak = max(weeks[:-1])
         last_full = weeks[-2]
-        out.append(Opinion(True, "Baja los kilómetros antes de la carrera, para que llegues descansado.") if last_full <= peak * 0.8 else
+        out.append(Opinion(True, "Baja los kilómetros antes de la carrera, para llegar con las piernas frescas.") if last_full <= peak * 0.8 else
                    Opinion(False, "La última semana antes de la carrera casi no baja los kilómetros: conviene llegar con una semana más liviana."))
     hard = [s for s in ahead if s.hard]
     close = next(((x, y) for x, y in zip(hard, hard[1:]) if (y.date - x.date).days == 1), None)
