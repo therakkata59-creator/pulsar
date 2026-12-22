@@ -382,12 +382,12 @@ window.PulsarGraficos = (() => {
 
     // tu diario de hábitos: marcar se ve al tiro y se guarda solo, sin mensajes; nada pide respuesta
     $$("[data-diary]").forEach(box => {
-      const marks = Array.from(box.querySelectorAll("[data-diary-mark]")), said = box.querySelector("[data-diary-said]");
+      const marks = Array.from(box.querySelectorAll("[data-diary-mark]")), said = $("[data-diary-said]");
       const name = b => (b.lastChild?.textContent || b.textContent).trim().toLowerCase();
       let wait = 0;
       const paint = () => {
         const picked = marks.filter(b => b.getAttribute("aria-pressed") === "true").map(name);
-        if (said) said.textContent = picked.length > 1 ? `${picked.slice(0, -1).join(", ")} y ${picked.at(-1)}` : picked[0] || "";
+        if (said) said.textContent = picked.length > 1 ? `${picked.slice(0, -1).join(", ")} y ${picked.at(-1)}` : picked[0] || said.dataset.idle || "";
       };
       const send = () => {
         const picked = marks.filter(b => b.getAttribute("aria-pressed") === "true").map(b => b.dataset.diaryMark);
@@ -956,7 +956,7 @@ window.PulsarGraficos = (() => {
       const close = () => { if (el.open) el.close(); };
       el.querySelector("[data-vclose]").addEventListener("click", close);
       el.addEventListener("close", () => {
-        html.classList.remove("pulsar-lock");
+        html.classList.toggle("pulsar-lock", Boolean(document.querySelector("dialog[data-vt][open]")));  // debajo puede quedar una hoja abierta
         if (window.Plotly) Plotly.purge(v.plot);
         v.view = null;
         v.plot.innerHTML = "";
@@ -1163,7 +1163,7 @@ window.PulsarGraficos = (() => {
       const open = bar.querySelector("[data-day-open]");
       if (open) on(open, "click", openSheet);
       // en el teléfono aparece solo cuando hay un gráfico con fechas a la vista (o «Tu día»)
-      const dated = $$("[data-chart]").filter(c => CHARTS[c.dataset.chart] && CHARTS[c.dataset.chart].time);
+      const dated = $$("[data-chart]").filter(c => CHARTS[c.dataset.chart] && CHARTS[c.dataset.chart].time && !c.closest("dialog"));
       if (card) dated.push(card);
       if (dated.length && "IntersectionObserver" in window) {
         const seen = new Set();
@@ -1919,10 +1919,14 @@ window.PulsarGraficos = (() => {
         if (b.dataset.tabTo === key) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
       });
       if (before !== key) {
+        $$("dialog[data-vt][open]").forEach(shutDetail);  // una hoja abierta no puede quedar atrás, escondida
         places[before] = y;
         if (move) scroller().scrollTop = key in places ? places[key] : Math.min(y, tabTop());
       }
-      for (const view of views.values()) {  // lo que cambió mientras no se veía: período, tema o el ancho de la pantalla
+      catchUp();
+    }
+    function catchUp() {  // lo que cambió mientras no se veía: período, tema o el ancho de la pantalla
+      for (const view of views.values()) {
         if (!view.drawn || !isShown(view.gd)) continue;
         if (view.dirty) render(view);
         else if (view.gd._fullLayout && Math.abs(view.gd._fullLayout.width - view.gd.clientWidth) > 1) Plotly.Plots.resize(view.gd);
@@ -1936,6 +1940,40 @@ window.PulsarGraficos = (() => {
       else window.scrollTo({top: tabTop(), behavior: "smooth"});  // la que ya miras: vuelve arriba
     }));
     $$("[data-go]").forEach(b => on(b, "click", () => showTab(b.dataset.go)));
+    // ---- Recuperación, de un vistazo: el detalle de cada dato sube en una hoja
+    const shutDetail = box => { box.close(); html.classList.remove("pulsar-lock"); };
+    const openDetail = box => {
+      if (!box || box.open) return;
+      html.classList.add("pulsar-lock");
+      box.showModal();
+      box.querySelector(".vt-in").scrollTop = 0;
+      catchUp();
+    };
+    $$("[data-sheet]").forEach(b => on(b, "click", () => openDetail(root.querySelector("#" + CSS.escape(b.dataset.sheet)))));
+    $$("dialog[data-vt]").forEach(box => {
+      const top = box.querySelector("[data-grab]");
+      let from = null, far = 0;
+      on(box.querySelector("[data-vt-close]"), "click", () => shutDetail(box));
+      on(box, "click", e => { if (e.target === box) shutDetail(box); });  // un toque afuera
+      on(box, "close", () => html.classList.remove("pulsar-lock"));  // con el teclado
+      on(top, "pointerdown", e => {  // o arrastrarla hacia abajo desde su título
+        if (e.target.closest("button")) return;
+        from = e.clientY;
+        far = 0;
+        top.setPointerCapture(e.pointerId);
+      });
+      on(top, "pointermove", e => {
+        if (from === null) return;
+        far = Math.max(0, e.clientY - from);
+        box.style.transform = `translateY(${far}px)`;
+      });
+      ["pointerup", "pointercancel"].forEach(type => on(top, type, () => {
+        if (from === null) return;
+        from = null;
+        box.style.transform = "";
+        if (far > 80 && type === "pointerup") shutDetail(box);
+      }));
+    });
     const goTo = target => {
       if (!target) return false;
       const holder = target.closest("[data-in]");
@@ -1946,6 +1984,7 @@ window.PulsarGraficos = (() => {
       if (!same || part || run) showTab(holder.dataset.in, {move: false});
       const fold = target.closest("details");
       if (fold) fold.open = true;  // una tarjeta cerrada se abre al llegar a ella
+      openDetail(target.closest("dialog[data-vt]"));
       target.scrollIntoView({behavior: same ? "smooth" : "auto", block: "start"});
       return true;
     };

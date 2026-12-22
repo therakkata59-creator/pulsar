@@ -36,7 +36,7 @@ La app está ordenada en pestañas (abajo en el teléfono, arriba en el PC). Cad
 |---|---|
 | **Hoy** | Qué te conviene hoy, tus números con su gráfico (Fitness, Fatiga, Frescura, Fuerza, Fase), cómo te fue, tu semana y los gráficos de tu forma física. |
 | **Gimnasio** | Tu próxima sesión, entrenar anotando cada serie, tu progreso y tus ajustes. Con o sin Hevy. |
-| **Recuperación** | VFC, pulso en reposo (con su promedio de 4 semanas), sueño, respiración y temperatura de la piel (si tu reloj las mide), el sueño que te falta, qué tan regulares son tus horarios y si algo cambió en tu cuerpo. |
+| **Recuperación** | De un vistazo, en una pantalla: si algo cambió en tu cuerpo, y tu sueño, VFC, pulso en reposo, respiración, temperatura de la piel (si tu reloj la mide) y estrés, cada uno con su rango. Al tocar uno se abre su detalle. Debajo, el sueño que te falta, qué tan regulares son tus horarios y tu diario. |
 | **Correr** (o **Cardio**, si casi no corres) | Tu plan para una carrera, tu semana, la intensidad y cómo vas al correr. En Cardio, los minutos que llevas de los 150 de la semana y cómo llegar. |
 | **Más** | Tu año, tu salud a largo plazo, la comparación con Garmin, cómo se calcula todo, los datos en tablas y el tema claro u oscuro. |
 
@@ -125,11 +125,14 @@ Otras cosas que conviene conocer:
   solo consejo. Las flechas muestran las semanas anteriores. Aparece cuando la semana ya cerró y están todos sus datos.
 - **Algo cambió en tu cuerpo** (en Hoy, solo cuando pasa). Avisa si 3 o más de estas señales se salen a la vez de lo tuyo:
   pulso en reposo, VFC, respiración, estrés y, si tu reloj la mide, la temperatura de tu piel. No es un diagnóstico; el detalle de cada día está en Recuperación.
-- **Dónde cayó anoche** (en Recuperación). VFC, pulso en reposo, sueño, respiración y temperatura van en una barra: la parte azul es lo normal en
-  ti y el punto, tu última noche. En el sueño, una raya marca lo que necesitabas según Garmin. La historia de cada uno está en los gráficos de abajo.
-  Cada tarjeta trae también el promedio de 7 días, con su propia barra si se sale de tus semanas anteriores. Arriba, una frase dice si todo está
-  dentro de lo normal en ti o qué se salió, y qué hacer.
-- **A qué se puede deber** (en Recuperación y en el aviso de Hoy). Cuando algo se sale hacia el lado que preocupa, busca pistas en tus datos (un
+- **Dónde cayó anoche** (en Recuperación). Sueño, VFC, pulso en reposo, respiración, temperatura y estrés tienen cada uno su tarjeta, con el
+  promedio de 7 días y una barra: la parte azul es lo normal en ti y el punto, tu última noche. En el sueño, una raya marca lo que necesitabas según
+  Garmin. Lo que se sale hacia el lado que preocupa queda con el borde rojo. Arriba, una frase dice si todo está dentro de lo normal en ti o qué se
+  salió, y qué hacer.
+- **El detalle de cada dato** (al tocar su tarjeta). Tus 30 noches anteriores como puntitos sobre la barra, los promedios de 7 días, 4 semanas y hace
+  3 meses, su gráfico con los períodos de siempre y, si la semana se salió de tus semanas anteriores, su propia barra. Se cierra con la ✕, tocando
+  afuera o arrastrando la hoja hacia abajo.
+- **A qué se puede deber** (en Recuperación, al tocar «¿Por qué?», y en el aviso de Hoy). Cuando algo se sale hacia el lado que preocupa, busca pistas en tus datos (un
   entrenamiento más fuerte o muy tarde, acostarte más tarde, dormir menos, más estrés) y nombra lo que el reloj no puede saber. No es un diagnóstico.
 - **Regularidad de tu sueño** (en Recuperación). Qué tan parecidas son tus horas de dormirte y de despertar, de 0 a 100.
 - **Qué músculos te conviene entrenar** (en Gimnasio y en Hoy, con Hevy). Ordena tus grupos musculares según las series que

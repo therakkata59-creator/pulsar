@@ -14,6 +14,7 @@ import html
 import json
 import math
 import re
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
@@ -73,7 +74,7 @@ from . import (
 )
 from .analysis import Analysis, Day, Split
 from .charts import comparison, pearson, split_by_sign  # noqa: F401  (se usan desde fuera)
-from .formats import WEEKDAYS, fmt, fmt_date, fmt_long, fmt_short, join_words
+from .formats import WEEKDAYS, clock, fmt, fmt_date, fmt_long, fmt_short, join_words
 
 WEB = Path(__file__).with_name("web")
 CSS = (WEB / "pulsar.css").read_text(encoding="utf-8")
@@ -143,8 +144,8 @@ PLAIN_AREA = "fill='#4a9af0' stroke='none' opacity='.14'"
 
 
 def _range(label: str, value: float, low: float, high: float, text: Callable[[float], str], *, bad: int, out: bool = False,
-           goal: float | None = None) -> str:
-    """Dónde cayó un valor dentro de lo normal en ti: la barra, tu rango al medio y un punto.
+           goal: float | None = None, middle: str = "") -> str:
+    """Dónde cayó un valor dentro de lo normal en ti: la barra, tu rango al medio y un punto. ``middle``: qué se escribe entre los dos límites.
 
     ``bad``: hacia qué lado preocupa salirse (1 hacia arriba, −1 hacia abajo); ese extremo va en rojo suave. ``goal``: una raya con
     otra referencia. Un valor muy lejano se queda en el borde, para que tu rango no se achique hasta no verse."""
@@ -161,7 +162,8 @@ def _range(label: str, value: float, low: float, high: float, text: Callable[[fl
             f"<i class='rg-mine' style='left:{left:.1f}%;width:{right - left:.1f}%'></i>"
             f"<i class='rg-side{' rg-bad' if bad > 0 else ''}' style='left:{right:.1f}%;width:{100 - right:.1f}%'></i>{tick}"
             f"<b class='rg-now{' rg-out' if out else ''}' style='left:{at(value):.1f}%'></b></div>"
-            f"<p class='rg-ends'><span style='left:{left:.1f}%'>{text(low)}</span><span style='left:{right:.1f}%'>{text(high)}</span></p></div>")
+            f"<p class='rg-ends'><span style='left:{left:.1f}%'>{text(low)}</span><span style='left:{right:.1f}%'>{text(high)}</span>"
+            f"{f'<em style=left:{(left + right) / 2:.1f}%>{middle}</em>' if middle and right - left > 45 else ''}</p></div>")
 
 
 def _axis(digits: int, signed: bool = False) -> Callable[[float], str]:
@@ -581,32 +583,14 @@ y con qué frescura llegarías.</li>{lifting}
 </section>"""
 
 
-def _sleep_tile(a: Analysis) -> str:
-    """Cómo dormiste anoche: las horas dentro de tu rango de siempre, la nota de Garmin y lo que necesitabas."""
-    rec = insights.recovery(a)
-    if rec is None or rec.sleep_h is None:
-        return ""
-    night = a.wellness[rec.day.isoformat()]
-    usual, need = insights.usual_sleep(a, rec.day), night.sleep_need_h
-    gauge = (_range("Sueño", rec.sleep_h, usual[0], usual[1], _hours, bad=-1, out=_short_sleep(a, rec), goal=need) if usual else "")
-    said = [f"<span class='chip{' rg-flag' if rec.bad_night else ''}'>{_swatch(SLEEP_SCALE[insights.night_label(rec.sleep_score)])}"
-            f"{insights.night_label(rec.sleep_score).capitalize()}</span> puntaje {fmt(rec.sleep_score, 0)}"] if rec.sleep_score is not None else []
-    if need:
-        said.append(f"{'la raya: ' if gauge else ''}lo que necesitabas, {_hours(need)}")
-    week = _usual_week(senales.week(a, rec.day).get("sleep_h"))
-    return _tile("Sueño", _hours(rec.sleep_h), gauge + "".join(f"<p class='sub'>{x}</p>" for x in said) + week,
-                 help_text="anoche" if rec.day == a.today.date else f"noche del {fmt_short(rec.day, a.today.date)}")
-
-
-def _sleep_card(a: Analysis) -> str:
-    """El sueño que te falta esta semana: información de fondo, que no cambia el consejo de hoy."""
+def _sleep_card(a: Analysis) -> tuple[str, str, str]:
+    """El sueño que te falta esta semana, en corto y explicado: información de fondo, que no cambia el consejo de hoy."""
     debt = insights.sleep_debt(a)
     if debt is None:
-        return ""
+        return "", "", ""
     x = coach.sleep(debt)
-    return (f"<section class='card list-card sleep-week'><h3>{_esc(x.question)}</h3><p class='big'>{_esc(x.verdict)}</p>"
-            f"<p>{_esc(x.text)}</p><p class='fine'>Es el promedio de tus últimas {debt.nights} noches y no cambia lo que "
-            "te digo en Hoy: eso depende de cómo dormiste anoche.</p></section>")
+    return x.question, x.verdict, (f"<div class='sleep-week'><p class='big'>{_esc(x.verdict)}</p><p>{_esc(x.text)}</p><p class='fine'>Es el promedio de tus últimas "
+                                   f"{debt.nights} noches y no cambia lo que te digo en Hoy: eso depende de cómo dormiste anoche.</p></div>")
 
 
 # ------------------------------------------------------------------ explorar los días
@@ -683,20 +667,16 @@ SLEEP_SCALE = {"excelente": 1, "buena": 1, "regular": 2, "mala": 4}  # la nota d
 
 
 def _week(text: str, unit: str, state: str, scale: int, bar: str) -> str:
-    """El promedio de los últimos 7 días. Si está en lo normal basta una línea; si no, va con su propia barra: su rango es más
-    angosto que el de una noche y, sin verlo, no se entiende qué está alto o bajo."""
-    if not bar:
-        return f"<p class='sub'>7 días: {text}{f' · {state}' if state else ''}</p>"
+    """El promedio de los últimos 7 días cuando se sale de lo normal, con su propia barra: su rango es más angosto que el de una noche y,
+    sin verlo, no se entiende qué está alto o bajo."""
     return (f"<div class='rg-week'><p>Últimos 7 días <b>{text}{f' <small>{unit}</small>' if unit else ''}</b></p>{bar}"
             f"<p class='sub'><span class='chip'>{_swatch(scale)}{_esc(state)}</span></p></div>")
 
 
 def _hrv_week(rec: insights.Recovery) -> str:
     """La VFC de los últimos 7 días, con el rango de Garmin. Es la que cambia el consejo del día."""
-    if rec.hrv_week is None:
+    if rec.hrv_week is None or rec.hrv_state in ("normal", None) or rec.hrv_low is None or rec.hrv_high is None:
         return ""
-    if rec.hrv_state in ("normal", None) or rec.hrv_low is None or rec.hrv_high is None:
-        return _week(f"{fmt(rec.hrv_week, 0)} ms", "", rec.hrv_state or "", 1, "")
     state, scale = HRV_STATES[rec.hrv_state]
     low = rec.hrv_state in ("baja", "muy baja")
     return _week(fmt(rec.hrv_week, 0), "ms", state, scale,
@@ -705,13 +685,10 @@ def _hrv_week(rec: insights.Recovery) -> str:
 
 def _usual_week(s: senales.Signal | None) -> str:
     """Lo mismo para los demás datos, contra tus propias semanas."""
-    if s is None:
+    if s is None or not s.beyond:
         return ""
     text = _hours if s.key == "sleep_h" else s.text
-    unit = {"resting_hr": "lpm", "skin_temp": "°C"}.get(s.key, "")
-    if not s.beyond:
-        return _week(f"{text(s.value)}{f' {unit}' if unit else ''}", "", "normal", 1, "")
-    return _week(text(s.value), unit, s.state, 4 if s.out else 2,
+    return _week(text(s.value), {"resting_hr": "lpm", "skin_temp": "°C"}.get(s.key, ""), s.state, 4 if s.out else 2,
                  _range(f"{s.label}, últimos 7 días", s.value, s.low, s.high, text, bad=1 if s.up_is_bad else -1, out=s.out))
 
 
@@ -809,7 +786,7 @@ def _body_windows(body: str, cycle: str) -> str:
 
 
 def _journal(a: Analysis, in_app: bool) -> str:
-    """«¿Algo de ayer?»: anotar es opcional y no pide nada; con unas semanas, dice qué te afecta."""
+    """«¿Algo de ayer?», por dentro: anotar es opcional y no pide nada; con unas semanas, dice qué te afecta."""
     day = a.today.date - timedelta(days=1)
     marked = a.journal.get(day.isoformat(), ())
     found = diario.effects(a.journal, a.wellness, a.today.date)
@@ -826,60 +803,170 @@ def _journal(a: Analysis, in_app: bool) -> str:
         learned = (f"<p class='fine dy-wait'>Llevas {count} {'día anotado' if count == 1 else 'días anotados'}. Con unas noches más con y sin cada cosa, te digo qué "
                    "te afecta a ti.</p>")
     if not in_app:
-        return f"<section class='card diary'>{learned}</section>" if learned else ""
+        return f"<div class='diary'>{learned}</div>" if learned else ""
     chips = "".join(f"<button type='button' class='dy-chip' data-diary-mark='{key}' aria-pressed='{str(key in marked).lower()}'><span aria-hidden='true'>{icon}</span>{_esc(name)}</button>"
                     for key, name, icon in diario.HABITS)
     chips += f"<button type='button' class='dy-chip dy-none' data-diary-mark='{diario.NONE}' aria-pressed='{str(diario.NONE in marked).lower()}'>Nada de esto</button>"
-    said = ("nada de esto" if diario.NONE in marked else join_words([diario.NAMES[m].lower() for m in marked])) if marked else ""
-    return (f"<section class='card diary' data-diary data-diary-day='{day.isoformat()}'><details><summary><span class='dy-t'>¿Algo de ayer?</span>"
-            f"<span class='dy-opt'>opcional</span><span class='dy-said' data-diary-said>{_esc(said)}</span></summary>"
+    return (f"<div class='diary' data-diary data-diary-day='{day.isoformat()}'>"
             f"<p class='fine'>Si quieres, marca lo del {WEEKDAYS[day.weekday()]}. Si un día no marcas nada, no pasa nada: solo sirve para saber qué te afecta.</p>"
-            f"<div class='dy-chips'>{chips}</div></details>{learned}</section>")
+            f"<div class='dy-chips'>{chips}</div>{learned}</div>")
+
+
+def _journal_said(a: Analysis) -> str:
+    """Lo que marcaste de ayer, en palabras."""
+    marked = a.journal.get((a.today.date - timedelta(days=1)).isoformat(), ())
+    return "" if not marked else "nada de esto" if diario.NONE in marked else join_words([diario.NAMES[m].lower() for m in marked])
+
+
+# ------------------------------------------------------------------ recuperación, de un vistazo
+
+
+# campo, nombre en la tarjeta, nombre completo, qué es, unidad y su gráfico
+VITALS = (
+    ("sleep_h", "Sueño", "Sueño", "", "", "c-sleep"),
+    ("hrv", "VFC", "VFC", "variabilidad del pulso, de noche", "ms", "c-hrv"),
+    ("resting_hr", "Pulso reposo", "Pulso en reposo", "el más bajo del día", "lpm", "c-rhr"),
+    ("breath", "Respiración", "Respiración de noche", "veces que respiras por minuto, durante el sueño", "/min", "c-resp"),
+    ("respiration", "Respiración", "Respiración", "promedio del día", "/min", ""),
+    ("skin_temp", "Piel", "Temperatura de la piel", "de noche, contra tu nivel de siempre", "°C", "c-temp"),
+    ("stress", "Estrés", "Estrés", "promedio del día, de 0 a 100", "/100", ""),
+)
+BY_DAY = frozenset({"resting_hr", "respiration", "stress"})  # lo que se mide en el día y no en la noche
+DOT = 2.6  # % del ancho de la barra que ocupa cada puntito
+DOTS_H = 64  # hasta dónde se apilan, en px
+WEEK_WORDS = {"Menos que siempre": "menos", "Más que siempre": "más"}
+
+
+def _sheet(key: str, title: str, about: str, body: str) -> str:
+    """El detalle de algo, en una hoja que sube al tocarlo (graficos.js)."""
+    return (f"<dialog class='day-sheet vt-sheet' id='vt-{key}' data-vt aria-label='{_esc(title)}'><header data-grab><div class='grab' aria-hidden='true'></div>"
+            f"<h3 tabindex='-1' autofocus>{_esc(title)}</h3>{f'<p>{_esc(about)}</p>' if about else ''}<button type='button' class='icon-btn' data-vt-close aria-label='Cerrar'>"
+            f"<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M6 6l12 12M18 6L6 18'/></svg></button></header><div class='vt-in'>{body}</div></dialog>")
+
+
+def _more_row(key: str, name: str, said: str) -> str:
+    """Lo de fondo, bajo las tarjetas: cada cosa en una línea, y entera al tocarla."""
+    return f"<button type='button' class='vt-row' data-sheet='vt-{key}'><b>{_esc(name)}</b>{said}</button>"
+
+
+def _dots(a: Analysis, key: str, day: date, value: float, low: float, high: float, *, bad: int, goal: float | None) -> str:
+    """Tus 30 noches anteriores, cada una en su lugar sobre la barra."""
+    start, end = vistazo.reach(value, low, high, goal)
+    places: list[tuple[int, str]] = []
+    for back in range(senales.BASE_DAYS, 0, -1):
+        w = a.wellness.get((day - timedelta(days=back)).isoformat())
+        v = getattr(w, key) if w else None
+        if v is not None:
+            css = " class='is-bad'" if (v <= low if bad < 0 else v >= high) else "" if low < v < high else " class='is-far'"
+            places.append((round(min(max((v - start) / (end - start) * 100, 3.0), 97.0) / DOT), css))
+    if not places:
+        return ""
+    tallest = max(Counter(slot for slot, _ in places).values())
+    step = min(8.0, DOTS_H / tallest)  # muchas noches iguales se juntan en vez de crecer hacia arriba
+    out, used = "", Counter[int]()
+    for slot, css in places:
+        out += f"<i{css} style='left:{slot * DOT:.1f}%;bottom:{used[slot] * step:.0f}px'></i>"
+        used[slot] += 1
+    return f"<div class='vt-dots' style='height:{tallest * step + 8:.0f}px' aria-hidden='true'>{out}</div>"
+
+
+def _vital(a: Analysis, rec: insights.Recovery, spec: tuple[str, str, str, str, str, str], night: Mapping[str, senales.Signal],
+           weeks: Mapping[str, senales.Signal], chart: str) -> tuple[str, str]:
+    """Un dato de tu noche: (su tarjeta, su hoja)."""
+    key, short, name, about, unit, _ = spec
+    wellness, s, week = a.wellness[rec.day.isoformat()], night.get(key), weeks.get(key)
+    value, goal, word, more = getattr(wellness, key), None, "", []
+    text: Callable[[float], str] = s.text if s else _axis(1 if key in ("breath", "skin_temp") else 0, key == "skin_temp")
+    low, high, bad, out, chip = (s.low, s.high, 1 if s.up_is_bad else -1, s.out, _state_chip(s)) if s else (None, None, 1, False, "")
+    if key == "sleep_h":
+        text, bad, goal, word, usual = _hours, -1, wellness.sleep_need_h, _sleep_word(a, rec), insights.usual_sleep(a, rec.day)
+        low, high = usual or (None, None)
+        out = _short_sleep(a, rec) if usual else False
+        label = insights.night_label(rec.sleep_score) if rec.sleep_score is not None else ""
+        if label or word:
+            said = f"{'Poco' if word == 'poco' else label.capitalize() or 'Mala'}{f', {fmt(rec.sleep_score, 0)}' if label else ''}"
+            chip = f"<span class='chip'>{_swatch(4 if word else SLEEP_SCALE[label])}{said}</span>"
+        about = "la noche pasada" if rec.day == a.today.date else f"noche del {fmt_short(rec.day, a.today.date)}"
+        if wellness.bed_h is not None and wellness.wake_h is not None:
+            about += f", de {clock(wellness.bed_h)} a {clock(wellness.wake_h)}"
+        if label:
+            more.append(f"Nota de Garmin: <b>{fmt(rec.sleep_score, 0)}</b>, {label}.")
+        if goal and value is not None:
+            more.append(f"Necesitabas <b>{_hours(goal)}</b>{': es la raya de la barra' if usual else ''}.")
+    if key == "resting_hr" and value is not None and rec.rhr_usual and (over := value - rec.rhr_usual) >= insights.RHR_HIGH:
+        more.append(f"<span class='down-bad'>{fmt(over, 0)} lpm sobre lo habitual.</span>")
+
+    # los últimos 7 días: en la VFC, con el rango que da Garmin; en lo demás, contra tus propias semanas
+    if key == "hrv":
+        seven, state = rec.hrv_week, HRV_STATES[rec.hrv_state][0].lower() if rec.hrv_state else ""
+        off, own = rec.hrv_state in ("baja", "muy baja"), _hrv_week(rec)
+    else:
+        seven, state = (week.value, WEEK_WORDS.get(week.state, week.state.lower())) if week else (None, "")
+        off, own = bool(week and week.out), _usual_week(week)
+    finer = week.text if week and key not in ("hrv", "sleep_h") else text  # un promedio puede ir con más decimales que un día
+    average = finer(seven) if seven is not None else ""
+    shown = text(value) if value is not None else "—"
+    big = f"{shown}{f' <small>{unit}</small>' if unit and value is not None else ''}"
+    side = (f"<span class='vt-w{' is-bad' if off else ''}'>7 días{f', {_esc(state)}' if state not in ('', 'normal') else ''}<b>{average}</b></span>" if average else "")
+    has = value is not None and low is not None and high is not None
+
+    def bar(middle: str = "") -> str:
+        return _range(name, value, low, high, text, bad=bad, out=out, goal=goal, middle=middle) if has else ""
+
+    tile = (f"<button type='button' class='vt{' is-out' if out or word or off else ''}' data-sheet='vt-{key}'><span class='vt-h'><b>{short}</b>{chip or ('' if value is not None else 'sin dato')}</span>"
+            f"<span class='vt-v'><span class='vt-n'>{big}</span>{side}</span>{bar()}</button>")
+
+    month, before = reposo.months(a, key)
+    cells = "".join(f"<li><small>{when}</small><b>{finer(v)}</b>{f'<em>{_esc(note)}</em>' if note else ''}</li>"
+                    for when, v, note in (("7 días", seven, state), ("4 semanas", month, ""), ("Hace 3 meses", before, "")) if v is not None)
+    days = "uno de tus 30 días anteriores" if key in BY_DAY else "una de tus 30 noches anteriores"
+    fine = (f"El punto grande es {'ese día' if key in BY_DAY else 'tu última noche'} y cada puntito, {days}. "
+            + ("La parte azul es donde caen 8 de cada 10 de tus noches" if key == "sleep_h" else "La parte azul es lo normal en ti") + "; la roja, el lado que preocupa. " if has else "")
+    if key == "hrv":
+        fine += "Una noche suelta varía mucho: lo que cuenta es el promedio de 7 días. Si cae bajo su rango, hoy conviene ir suave aunque tu carga diga lo contrario. "
+    dots = _dots(a, key, rec.day, value, low, high, bad=bad, goal=goal) if has else ""
+    sheet = _sheet(key, name, about, f"<p class='vt-big'><b>{big}</b>{chip or ('' if value is not None else "<span class='chip'>sin dato</span>")}</p>{dots}{bar('lo normal en ti')}"
+                   + (f"<p class='vt-more'>{' '.join(more)}</p>" if more else "") + (f"<ul class='vt-3'>{cells}</ul>" if cells else "") + own
+                   + (f"{_periods(a)}{chart}" if chart else "") + f"<p class='fine'>{fine}No es un diagnóstico.</p>")
+    return tile, sheet
 
 
 def _recovery(a: Analysis, cards: dict[str, str], in_app: bool = False) -> str:
+    """Cómo amaneció tu cuerpo, entero en una pantalla: si hay algo raro, cada dato con su rango y lo de fondo. El detalle de cada cosa se abre al tocarla."""
     rec = insights.recovery(a)
     blocks = [cards.get(name, "") for name in ("c-hrv", "c-rhr", "c-sleep", "c-resp", "c-temp")]
-    if rec is None and not any(blocks):
-        return ""
-    tiles = ""
-    if rec is not None:
-        night, weeks = senales.night(a, rec.day), senales.week(a, rec.day)
-        over = rec.rhr - rec.rhr_usual if rec.rhr is not None and rec.rhr_usual else 0.0
-        rhr_high = f"<p class='sub down-bad'>{fmt(over, 0)} lpm sobre lo habitual</p>" if over >= insights.RHR_HIGH else ""
-
-        month, before = reposo.months(a)
-        slow = "" if month is None else (f"<p class='sub'>4 semanas: <b>{fmt(month, 0)}</b>" + (f" · hace 3 meses: {fmt(before, 0)}" if before is not None else "") + "</p>")
-
-        def gauge(key: str, when: str = "anoche", more: str = "") -> str:
-            """La barra con tu rango, si estuvo dentro y cómo van los últimos 7 días."""
-            s = night.get(key)
-            return (_range(s.label, s.value, s.low, s.high, s.text, bad=1 if s.up_is_bad else -1, out=s.out)
-                    + f"<p class='sub'>{_state_chip(s)} {when}</p>" if s else "") + more + _usual_week(weeks.get(key))
-
-        wellness, some = a.wellness[rec.day.isoformat()], []  # lo que tu reloj no midió no aparece
-        for key, label, unit, about, signed in (
-                ("breath", "Respiración de noche", "por min", "veces que respiras, dormido", False),
-                ("skin_temp", "Temperatura de la piel", "°C", "anoche, contra tu nivel", True)):
-            value = getattr(wellness, key)
-            if value is not None and charts.records(a, key):
-                some.append(_tile(label, f"{fmt(value, 1, signed=signed)} <small>{unit}</small>", gauge(key), help_text=about))
-        if "respiration" in night:  # la del día, solo si el reloj no mide la de noche
-            some.append(_tile("Respiración", f"{fmt(wellness.respiration, 0)} <small>por min</small>", gauge("respiration", "hoy"), help_text="promedio del día"))
-        if "stress" in night:
-            some.append(_tile("Estrés", f"{fmt(wellness.stress, 0)} <small>de 100</small>", gauge("stress", "hoy"), help_text="promedio del día"))
-        when = "" if rec.day == a.today.date else f" Son datos del {fmt_short(rec.day, a.today.date)}."
-        tiles = _night_verdict(a, rec, night) + f"<div class='kpis{'' if len(some) == 1 else ' three'}'>" + "".join([
-            _tile("VFC", f"{fmt(rec.hrv, 0)} <small>ms</small>", gauge("hrv") + _hrv_week(rec), help_text="variabilidad del pulso"),
-            _tile("Pulso en reposo", f"{fmt(rec.rhr, 0)} <small>lpm</small>", gauge("resting_hr", "hoy", rhr_high) + slow, help_text="el más bajo del día"),
-            _sleep_tile(a), *some,
-        ]) + "</div>" + (f"<p class='fine rg-key'>El punto es tu última noche y la parte azul, lo normal en ti según tus {senales.BASE_DAYS} noches "
-                         f"anteriores. «7 días» es el promedio de la última semana: si se sale de lo tuyo, "
-                         f"aparece con su propia barra. Cómo ha ido en el tiempo, en los gráficos de más abajo. No es un diagnóstico.{when}</p>" if night else "")
-    return _group("Recuperación", "Cómo amanece tu cuerpo: lo mide el reloj mientras duermes. Si tu VFC de los "
-                  "últimos 7 días cae bajo su rango, hoy conviene ir suave aunque tu carga diga lo contrario.",
-                  tiles + _journal(a, in_app) + _sleep_card(a) + _regularity(a) + (_periods(a) if any(blocks) else "") + "".join(blocks),
-                  group_id="recuperacion")
+    if rec is None:  # sin noches recientes quedan los gráficos
+        return _group("Recuperación", "Tu reloj no tiene noches recientes: esto es lo que midió antes.", _periods(a) + "".join(blocks), group_id="recuperacion") if any(blocks) else ""
+    night, weeks, wellness = senales.night(a, rec.day), senales.week(a, rec.day), a.wellness[rec.day.isoformat()]
+    tiles = sheets = ""
+    for spec in VITALS:  # lo que tu reloj no mide no aparece
+        key, chart = spec[0], cards.get(spec[5], "")
+        if key in ("respiration", "stress"):  # la respiración del día, solo si falta la de noche
+            there = key in night
+        elif key in ("breath", "skin_temp"):
+            there = bool(chart) and charts.records(a, key)
+        else:
+            there = bool(chart) or getattr(wellness, key) is not None
+        if there and not (key == "breath" and "respiration" in night):
+            tile, sheet = _vital(a, rec, spec, night, weeks, chart)
+            tiles, sheets = tiles + tile, sheets + sheet
+    rows = ""
+    asked, missing, text = _sleep_card(a)
+    if text:
+        rows, sheets = rows + _more_row("falta", "Sueño que te falta", f"<span>{_esc(missing)}</span>"), sheets + _sheet("falta", asked, "", text)
+    regular = horarios.regularity(a)
+    if regular is not None:
+        rows += _more_row("regular", "Regularidad del sueño", f"<span>{_swatch(regular.scale)}{fmt(regular.index, 0)} de 100</span>")
+        sheets += _sheet("regular", "Regularidad de tu sueño", "", _regularity(a))
+    if journal := _journal(a, in_app):
+        rows += _more_row("ayer", "¿Algo de ayer?" if in_app else "Lo que te afecta", f"<span data-diary-said data-idle='opcional'>{_esc(_journal_said(a) or 'opcional')}</span>" if in_app else "")
+        sheets += _sheet("ayer", "¿Algo de ayer?" if in_app else "Lo que te afecta", "", journal)
+    verdict, why = _night_verdict(a, rec, night)
+    if why:
+        sheets += _sheet("causas", "A qué se puede deber", "", why)
+    old = "" if rec.day == a.today.date else f"<p class='vt-old'>Son datos del {fmt_short(rec.day, a.today.date)}.</p>"
+    return (f"<section class='group vt-all{'' if verdict else ' is-bare'}' id='recuperacion'><header class='group-head'><h2>Recuperación</h2></header>{verdict}{old}"
+            f"<div class='vt-g'>{tiles}</div>{f'<div class=vt-rows>{rows}</div>' if rows else ''}{sheets}</section>")
 
 
 def _state_chip(s: senales.Signal) -> str:
@@ -904,10 +991,10 @@ def _sleep_word(a: Analysis, rec: insights.Recovery) -> str:
     return "malo" if rec.bad_night else ""
 
 
-def _night_verdict(a: Analysis, rec: insights.Recovery, night: dict[str, senales.Signal]) -> str:
-    """Lo primero de Recuperación: si hay algo fuera de lo normal en ti, qué es y qué hacer. El detalle está en cada barra."""
+def _night_verdict(a: Analysis, rec: insights.Recovery, night: dict[str, senales.Signal]) -> tuple[str, str]:
+    """Lo primero de Recuperación: si hay algo fuera de lo normal en ti, qué es y qué hacer; y, aparte, a qué se puede deber."""
     if not night:
-        return ""
+        return "", ""
 
     def named(items: Iterable[senales.Signal]) -> list[str]:
         return [f"{NIGHT_WORDS[s.key]} ({s.state.lower()})" for s in items]
@@ -943,8 +1030,9 @@ def _night_verdict(a: Analysis, rec: insights.Recovery, night: dict[str, senales
     else:
         scale, head, more = 1, "Todo dentro de lo normal en ti", ""
     why = _why(causas.why(a, rec)) if scale >= 3 else ""
+    ask = "<button type='button' class='rg-ask' data-sheet='vt-causas'>¿Por qué?</button>" if why else ""
     return (f"<div class='rg-said'><p>{_swatch(scale)}<b>{_esc(head)}</b></p>{''.join(lines)}"
-            f"{f'<p class=rg-do>{_esc(more)}</p>' if more else ''}{why}</div>")
+            f"{f'<p class=rg-do>{_esc(more)}</p>' if more else ''}{ask}</div>"), why
 
 
 def _good_sign(a: Analysis, keys: set[str]) -> str:
@@ -965,13 +1053,12 @@ def _regularity(a: Analysis) -> str:
     r = horarios.regularity(a)
     if r is None:
         return ""
-    return (f"<section class='card regular'><h3>Regularidad de tu sueño</h3>"
-            f"<p class='reg-score'><b>{fmt(r.index, 0)}</b><span>de 100</span><span class='chip'>{_swatch(r.scale)}"
+    return (f"<div class='regular'><p class='reg-score'><b>{fmt(r.index, 0)}</b><span>de 100</span><span class='chip'>{_swatch(r.scale)}"
             f"{_esc(r.level)}</span></p><p>{_esc(horarios.habits(r))}</p>"
             f"<p><b>Qué probar:</b> {_esc(horarios.advice(r))}</p>{horarios.svg(r, a.today.date)}"
             "<p class='reg-detail' data-night-detail data-idle='Toca una noche para ver sus horas.' aria-live='polite' hidden>"
             "</p><p class='fine'>Cada barra es una noche: arriba te duermes, abajo despiertas. Las líneas punteadas son tus "
-            "horas de siempre.</p></section>")
+            "horas de siempre.</p></div>")
 
 
 def _intensity_bar(split: tuple[float, float, float]) -> str:
@@ -2545,7 +2632,7 @@ el press (Knowles y cols., 2018).</p></section>
 <p>La parte azul de cada barra es lo normal en ti: la mediana de tus {senales.BASE_DAYS} noches anteriores y {fmt(senales.OUT, 0)} veces lo que sueles
 variar, hacia cada lado. El rojo suave marca el lado que preocupa. En el sueño, que cambia mucho más, es el tramo donde caen 8 de cada 10 de tus noches:
 dice si dormiste como siempre, no si te alcanzó; eso lo dice la raya, que es lo que Garmin estima que necesitabas.</p>
-<p>En la VFC hay dos rangos. El de Garmin es para tu promedio de 7 días: está en su gráfico y, si el promedio se sale, también en la tarjeta. El de una noche es el de la barra y es más ancho, porque
+<p>En la VFC hay dos rangos. El de Garmin es para tu promedio de 7 días: está en su gráfico y, si el promedio se sale, también al tocar la tarjeta. El de una noche es el de la barra y es más ancho, porque
 una noche suelta varía más. En los demás datos, el rango de 7 días sale de tus promedios de los {senales.WEEK_BASE} días anteriores; muestra lo que
 se mantiene, pero no cambia el consejo del día. Una VFC alta suele ser descanso; pero en atletas con
 semanas de mucha carga también subió cuando ya estaban sobrecargados (Le Meur y cols., 2013), y por eso con carga alta no se
