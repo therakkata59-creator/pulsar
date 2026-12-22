@@ -34,6 +34,7 @@ NEW_WEIGHT = 0.01  # kg: diferencia con la que ya es otro peso
 E1RM_UP, E1RM_DOWN = 1.0, -2.5  # % de cambio de tu 1RM estimado que cuenta como mejor o como menos
 LONG_GAP = 21  # días sin la rutina desde los que es normal volver con menos
 FAILURE_MANY, FAILURE_SHARE = 6, 0.6
+SIDES_KG, SIDES_REPS = 0.06, (0.4, 0.65)  # el doble de peso con cerca de la mitad de repeticiones: es otra forma de anotar los dos lados
 COPIED_EXERCISES, COPIED_SETS = 3, 8  # desde aquí, que todo quede idéntico a la vez anterior no es casualidad
 RPE_FAR, RPE_LOGGED = 7.0, 0.5
 EF_GOOD, EF_BAD = 2.0, -4.0  # % de eficiencia contra tu nivel
@@ -71,6 +72,7 @@ class Exercise:
     before: str = ""
     before_day: date | None = None
     before_at: str = ""  # el gimnasio de esa vez, si fue en otro donde es igual
+    before_in: str = ""  # la rutina de esa vez, si fue otra
     goal: str = ""  # lo que tocaba, según tu historial de antes
     reached: bool = False
     next: str = ""  # solo si es tu última vez en esa rutina
@@ -160,8 +162,27 @@ def _count(diff: float, one: str, many: str) -> str:
     return f"{_plural(n, one, many)} {'más' if diff > 0 else 'menos'}"
 
 
+def _as_now(before: progresion.Session, now: progresion.Session) -> progresion.Session:
+    """La vez anterior, contada como esta. Si una vez anotaste el peso de un lado con las repeticiones de los dos (14 kg × 28) y la otra los
+    dos lados juntos (28 kg × 14), es lo mismo: no es el doble de fuerza."""
+    w0, w1 = progresion.main_weight(before.sets), progresion.main_weight(now.sets)
+    if not w0 or not w1:
+        return before
+    old, new = (median(_reps(progresion.at_weight(x.sets, w)) or [0]) for x, w in ((before, w0), (now, w1)))
+    if not old or not new:
+        return before
+    for double, half in ((w1 / w0, new / old), (w0 / w1, old / new)):
+        if abs(double - 2) <= SIDES_KG and SIDES_REPS[0] <= half <= SIDES_REPS[1]:
+            part = 2 if w1 > w0 else 0.5
+            return replace(before, sets=tuple(replace(s, weight_kg=round(s.weight_kg * part, 2) if s.weight_kg else s.weight_kg,
+                                                       reps=int(s.reps / part) if s.reps else s.reps) for s in before.sets))
+    return before
+
+
 def compare(now: progresion.Session, before: progresion.Session, kind: str, usual: float) -> tuple[str, str, float]:
     """(mejor, igual o menos; el cambio en palabras; cuánto, en %) de un ejercicio contra la vez anterior."""
+    if kind == "peso":
+        before = _as_now(before, now)
     if kind in ("peso", "asistido"):
         assisted = kind == "asistido"
         w0, w1 = (progresion.main_weight(x.sets, assisted=assisted) for x in (before, now))
@@ -253,6 +274,16 @@ def _until(day: date, today: date) -> str:
     return "mañana" if (day - today).days == 1 else f"el {DAYS[day.weekday()]}"
 
 
+def _comparable(h: progresion.History, key: str, routine: str) -> list[progresion.Session]:
+    """Las sesiones con que se compara un ejercicio: las de esa rutina y las de los gimnasios donde dijiste que es igual. Si es nuevo en la
+    rutina (la armaste recién, o cambió de nombre), las de tus otras rutinas del mismo gimnasio. Los kilos de otro gimnasio nunca."""
+    found = h.sessions(key, routine)
+    if len(found) > 1 or routine not in h.gyms:  # si el nombre no dice el gimnasio, no se sabe si esas máquinas son las mismas
+        return found
+    here = gym.plain(h.gyms[routine])
+    return sorted((x for r, sessions in h.exercises[key].items() if gym.plain(h.gyms.get(r, "")) == here for x in sessions), key=lambda x: x.order)
+
+
 def _gym(a: Analysis, x: ActivityMetrics, w: gym.GymWorkout, *, upcoming: dict[str, progresion.RoutinePlan],
          newest: bool) -> Review:
     day, today = date.fromisoformat(w.date), a.today.date
@@ -273,7 +304,7 @@ def _gym(a: Analysis, x: ActivityMetrics, w: gym.GymWorkout, *, upcoming: dict[s
     rows: list[Exercise] = []
     same: list[int] = []  # series idénticas a las de la vez anterior, por ejercicio
     for key in h.order[routine][-1]:
-        sessions = h.sessions(key, routine)  # con los gimnasios donde dijiste que es igual
+        sessions = _comparable(h, key, routine)
         now, before = sessions[-1], sessions[-2] if len(sessions) > 1 else None
         kind = progresion._kind([s for y in sessions[-3:] for s in y.sets], h.names[key]) or "peso"
         done = gym.sets_text(now.sets)
@@ -281,20 +312,21 @@ def _gym(a: Analysis, x: ActivityMetrics, w: gym.GymWorkout, *, upcoming: dict[s
         extra = {"goal": goal.plan if goal and before else "", "reached": bool(goal and before and _reached(goal, now)),
                  "next": after.plan if after else ""}
         if before is None:
-            rows.append(Exercise(h.names[key], "nuevo", "Primera vez en esta rutina", done, **extra))
+            rows.append(Exercise(h.names[key], "nuevo", "Primera vez en este gimnasio" if routine in h.gyms else "Primera vez en esta rutina", done, **extra))
             continue
         same.append(len(now.sets) if _same_sets(now, before) else 0)
         tag, change, gain = compare(now, before, kind, usual)
         if tag == "menos" and goal and goal.action in ("baja", "retoma", "mas_ayuda") and extra["reached"]:
             tag, change = "igual", "Más liviano, como tocaba"
         rows.append(Exercise(h.names[key], tag, change, done, gym.sets_text(before.sets), before.day, gain=gain,
-                             before_at=h.gyms.get(before.routine, "") if before.routine != routine else "", **extra))
+                             before_at=there if (there := h.gyms.get(before.routine, "")) != h.gyms.get(routine, "") else "",
+                             before_in=h.titles[before.routine] if before.routine != routine else "", **extra))
 
     count = {tag: sum(1 for r in rows if r.tag == tag) for tag in TAGS}
     compared = len(rows) - count["nuevo"]
     gap = (day - date.fromisoformat(previous.date)).days if previous else 0
     summary = x.gym or gym.summarize(w)
-    scale, headline, text = _gym_verdict(a, day, count, compared, gap, previous, today)
+    scale, headline, text = _gym_verdict(a, day, count, compared, gap, previous, today, h.gyms.get(routine, ""))
 
     # lo mejor: un récord o, si no, lo que más subió
     names = {r.name for r in rows}
@@ -379,11 +411,12 @@ def _readiness(a: Analysis, day: date) -> progresion.Readiness | None:
 
 
 def _gym_verdict(a: Analysis, day: date, count: dict[str, int], compared: int, gap: int,
-                 previous: gym.GymWorkout | None, today: date) -> tuple[int, str, str]:
-    if not compared or previous is None:
+                 previous: gym.GymWorkout | None, today: date, place: str = "") -> tuple[int, str, str]:
+    if not compared:
         return 2, "Primera vez con esta rutina", ("Quedó como punto de partida: la próxima vez verás en qué mejoraste.")
     up, same, down = count["mejor"], count["igual"], count["menos"]
-    against = f"que el {fmt_short(date.fromisoformat(previous.date), today)}, tu vez anterior"
+    against = (f"que el {fmt_short(date.fromisoformat(previous.date), today)}, tu vez anterior" if previous
+               else f"que la última vez que {'lo hiciste' if compared == 1 else 'los hiciste'}{f' en {place}' if place else ''}")
     if up:
         text = f"Hiciste más en {up} de {_plural(compared, 'ejercicio', 'ejercicios')} {against}"
         rest = ([f"{same} {'quedó igual' if same == 1 else 'quedaron igual'}"] if same else []) + (

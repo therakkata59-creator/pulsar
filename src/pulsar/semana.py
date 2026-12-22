@@ -12,7 +12,7 @@ from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from statistics import mean
 
-from . import gym, horarios, insights, progresion, senales
+from . import avance, gym, horarios, insights, progresion, senales
 from .analysis import Analysis, Wellness
 from .formats import clock_words, duration, fmt, join_words
 
@@ -209,14 +209,15 @@ def _review(a: Analysis, h: progresion.History, start: date) -> Week:
             better.insert(0, f"Estás más fuerte: {fmt(trend.change, 1, signed=True)}% en 6 semanas.")
         elif trend is not None and trend.change <= -progresion.STRENGTH_STEP:
             missing.append(f"Tu fuerza bajó un {fmt(-trend.change, 1)}% en 6 semanas.")
-        reached = [k for k in BIG if groups.get(k, 0) >= gym.target(k) and before.get(k, 99) < gym.target(k)]
+        goals = {k: goal for k, goal in avance.goals(a).items() if k in BIG and goal}  # los que no te interesan no cuentan
+        reached = [k for k, goal in goals.items() if groups.get(k, 0) >= goal - 0.5 and before.get(k, 99) < goal - 0.5]
         if reached:
             better.append(f"{join_words([gym.GROUP_LABELS[reached[0]], *map(_muscle, reached[1:])])} "
                           f"{'llegó' if len(reached) == 1 and reached[0] not in gym.PLURAL else 'llegaron'} a "
                           "su meta de series.")
         if hard or hard_usual:
-            short = sorted(((k, groups.get(k, 0.0)) for k in BIG if groups.get(k, 0.0) < gym.target(k)),
-                           key=lambda p: p[1] / gym.target(p[0]))
+            short = sorted(((k, groups.get(k, 0.0)) for k, goal in goals.items() if groups.get(k, 0.0) < goal - 0.5),
+                           key=lambda p: p[1] / goals[p[0]])
         if short:
             names = [f"{_muscle(k)} ({_number(v)})" for k, v in short[:3]]
             rest = len(short) - len(names)

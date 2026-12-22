@@ -551,9 +551,11 @@ def windows(top: str, inside: Mapping[str, str], attrs: str = "", *, name: str =
             + "".join(f"<div data-rn='{k}'>{x}</div>" for k, x in shown.items()) + "</div>")
 
 
-def card(a: Analysis, v: View | None, *, in_app: bool, better: str = "", stats: str = "") -> str:
+def card(a: Analysis, v: View | None, *, in_app: bool, better: str = "", stats: str = "", cardio: str = "") -> str:
     """La pestaña Correr (o Cardio): tu plan en ventanas. ``better``: si corres mejor; ``stats``: cuánto y qué tan fuerte entrenas.
-    Sin plan, la invitación a armarlo."""
+    ``cardio``: tu semana de cardio, si no corres seguido (cardio.py). Sin plan, la invitación a armarlo."""
+    if v is None and cardio:
+        return windows("", {"semana": cardio + _invite(a, in_app), "avance": better, "datos": stats}, label="Cardio")
     if v is None:
         return windows("", {"plan": _invite(a, in_app), "avance": better, "datos": stats})
     plan, goal = v.plan, v.plan.goal
@@ -656,16 +658,19 @@ def _invite(a: Analysis, in_app: bool) -> str:
     coming = sorted((day, name) for day, name, _ in a.races if day > a.today.date.isoformat())
     if coming:
         day, name = coming[0]
-        left = (date.fromisoformat(day) - a.today.date).days
-        title, text = f"{name}: faltan {left} días", "Dime la distancia y qué días puedes correr, y te armo el plan hasta ese día."
+        when = date.fromisoformat(day)
+        left = (when - a.today.date).days
+        title, text = name, "Aún no tienes plan. Dime la distancia y qué días puedes correr, y te lo armo hasta ese día."
         start = f" data-race-date='{_esc(day)}' data-race-name='{_esc(name)}'"
+        lead, count = f"<p class='rc-eyebrow'>{fmt_long(when)}</p>", f"<p class='rc-left'><b>{left}</b> {'día' if left == 1 else 'días'}</p>"
     else:
         title, text, start = "¿Tienes una carrera?", "Te armo un plan hasta ese día, a tu medida: según lo que corres hoy, los días que puedes y el tiempo que buscas.", ""
+        lead = count = ""
     found = _bring_card(a)
     ready = found.startswith("<section")  # ya hay un plan empezado: eso va primero
     anchor = "" if ready else " id='plan-carrera'"
-    own = (f"<section class='card race-card rc-invite'{anchor}><div><h3>{_esc(title)}</h3><p class='sub muted'>{text} Cada sesión la puedes mandar a tu "
-            f"reloj.</p></div><button type='button' class='cta' data-race-open{start}>Armar mi plan</button></section>")
+    own = (f"<section class='card race-card rc-invite'{anchor}><div class='rc-head'><div>{lead}<h3>{_esc(title)}</h3></div>{count}</div><p class='sub muted'>{text} Cada sesión la puedes mandar a tu "
+            f"reloj.</p><button type='button' class='cta' data-race-open{start}>Armar mi plan</button></section>")
     return found + own if ready else own + found
 
 

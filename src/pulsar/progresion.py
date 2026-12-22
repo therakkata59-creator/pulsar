@@ -57,6 +57,7 @@ ELSEWHERE_UP, ELSEWHERE_DOWN = 1.025, 0.95  # cambios en tus otras rutinas que m
 ROUTINE_DAYS = 180  # rutinas hechas en los últimos 6 meses
 MAX_ROUTINES = 16
 MAX_SETS = 5
+TIDY = 0.35  # a cuántos kilos de un peso que ya hiciste se usa ese
 VOLUME_HIGH = 20.0  # series duras por semana y músculo (Hevy; Pelland y cols., 2026); la meta, en gym.target
 GROWTH_REPS = 6  # en los de una articulación, con menos repeticiones cada serie hace crecer menos (Baz-Valle y cols., 2021)
 REPS_CAP = 30  # con más repeticiones ya no se estima bien el 1RM (y para crecer no hace falta)
@@ -149,18 +150,42 @@ class Grid(float):
         return made
 
 
+class Learned(float):
+    """Un salto aprendido de lo que has hecho. ``seen``: los pesos que has usado ahí, tal como los anotaste."""
+
+    seen: tuple[float, ...] = ()
+
+    @classmethod
+    def of(cls, step: float, seen: Iterable[float]) -> Learned:
+        made = cls(step)
+        made.seen = tuple(sorted(set(seen)))
+        return made
+
+
+def _tidy(weight: float, anchor: float, step: float) -> float:
+    """Un peso que se pueda poner. En las máquinas en libras el salto aprendido sale con decimales (2,27 kg) y al sumarlo varias veces
+    da pesos que no hay: se usa uno que ya hayas hecho o, si no, el medio kilo más cercano."""
+    if abs(weight - anchor) < 0.01:
+        return weight
+    near = min((w for w in getattr(step, "seen", ()) if abs(w - weight) <= TIDY), key=lambda w: abs(w - weight), default=None)
+    if near is not None:
+        return near
+    even = any(abs(step / part - round(step / part)) < 0.01 for part in (0.5, 1.25))
+    return weight if even else round(weight * 2) / 2
+
+
 def above(weight: float, step: float) -> float:
     """El peso que sigue. El mismo, si ya es el más alto que hay."""
     if weights := getattr(step, "weights", ()):
         return next((w for w in weights if w > weight + 0.01), weight)
-    return round(weight + step, 2)
+    return _tidy(round(weight + step, 2), weight, step)
 
 
 def under(weight: float, step: float) -> float:
     """El peso anterior. El mismo, si ya es el más bajo que hay."""
     if weights := getattr(step, "weights", ()):
         return next((w for w in reversed(weights) if w < weight - 0.01), weight)
-    return round(weight - step, 2) if weight - step > 0 else weight
+    return _tidy(round(weight - step, 2), weight, step) if weight - step > 0 else weight
 
 
 def snap(target: float, anchor: float, step: float, mode: str = "nearest") -> float:
@@ -173,7 +198,7 @@ def snap(target: float, anchor: float, step: float, mode: str = "nearest") -> fl
         return min(weights, key=lambda w: (abs(w - target), w))
     k = (target - anchor) / step
     k = math.floor(k + 1e-9) if mode == "down" else math.ceil(k - 1e-9) if mode == "up" else round(k)
-    return round(anchor + k * step, 2)
+    return _tidy(round(anchor + k * step, 2), anchor, step)
 
 
 def straight(sets: Iterable[gym.GymSet]) -> list[gym.GymSet]:
@@ -329,7 +354,8 @@ def steps(sessions: Sequence[Session], equip: str, *, assisted: bool = False, si
         if w0 is not None and w1 is not None and (change := (w0 - w1) if assisted else (w1 - w0)) > 0.01:
             jumps.append(change)
     usual = median(jumps) if len(jumps) >= 2 else grid
-    return grid, max(usual, grid)
+    seen = {s.weight_kg or 0.0 for x in sessions for s in straight(x.sets)}
+    return Learned.of(grid, seen), Learned.of(max(usual, grid), seen)
 
 
 def trend(*routines: Sequence[tuple[date, float]]) -> float | None:
@@ -601,12 +627,13 @@ class Context:
     at: dict[tuple[str, int], dict[str, str]] = field(default_factory=dict)  # lo que ya se buscó en ``known_at``
     more: dict[tuple[str, str, int], Advice | None] = field(default_factory=dict)  # y en ``extra``
     loads: Any = None  # cómo anotas cada peso y cuánto salta (pesos.Loads)
+    goals: Mapping[str, float] | None = None  # la meta semanal de cada músculo (avance.goals)
 
 
 def context(workouts: Sequence[gym.GymWorkout], today: date, ready: Readiness | None = None, same: Same | None = None,
-            loads: Any = None) -> Context:
+            loads: Any = None, goals: Mapping[str, float] | None = None) -> Context:
     return Context(today, history(workouts, same), gym.typical_rpe(workouts), gym.weekly_group_sets(workouts, today),
-                    gym.often(workouts, today), ready, loads=loads)
+                    gym.often(workouts, today), ready, loads=loads, goals=goals)
 
 
 def _kind(sets: Sequence[gym.GymSet], name: str) -> str | None:
@@ -667,11 +694,11 @@ def _plan_text(kind: str, weight: float | None, targets: Sequence[tuple[int, int
     return text + (" + drop set" if dropset else "")
 
 
-def week_text(group: str, weekly: float) -> str:
+def week_text(group: str, weekly: float, goals: Mapping[str, float] | None = None) -> str:
     """«tu pecho va en 7 de 10 por semana»."""
     label = gym.GROUP_LABELS.get(group, "ese músculo").lower()
     many = group in gym.PLURAL
-    return f"{'tus' if many else 'tu'} {label} {'van' if many else 'va'} en {round(weekly)} de {gym.target(group)} por semana"
+    return f"{'tus' if many else 'tu'} {label} {'van' if many else 'va'} en {round(weekly)} de {round(dosis.goal_of(group, goals))} por semana"
 
 
 def _weeks(days: int) -> str:
@@ -791,7 +818,7 @@ def _advise(ex: str, routine: str, ctx: Context, *, skipped: bool = False, chang
         def harder(by: float) -> float:
             if own:
                 return (prv if prv < w else 0.0) if assisted else nxt
-            return max(w - by, 0.0) if assisted else w + by
+            return max(under(w, by), 0.0) if assisted and w > by else 0.0 if assisted else above(w, by)
 
         if away >= BREAK_DAYS:
             factor = 0.95 if away < 42 else 0.90 if away < 90 else 0.85
@@ -1003,7 +1030,7 @@ def _advise(ex: str, routine: str, ctx: Context, *, skipped: bool = False, chang
                     "agrégale algo de peso o prueba unas semanas con una variante más difícil." if kind == "reps" else
                     f"prueba unas semanas con otro rango ({alt}) o con una variante del ejercicio."))
         elif change > 0:
-            notes.append(f"{more}." if told else f"{more}: {week_text(group, weekly)}.")
+            notes.append(f"{more}." if told else f"{more}: {week_text(group, weekly, ctx.goals)}.")
 
     if kind == "tiempo":
         plan = _clock_targets(clocks[:len(targets)])
@@ -1098,12 +1125,12 @@ def item(x: Advice) -> dosis.Item:
 
 def _first(advice: Sequence[Advice], weekly: Mapping[str, float], goals: Mapping[str, float] | None = None) -> list[Advice]:
     """Adelanta el músculo que va muy bajo en su semana, si iba después de uno que ya llegó a su meta."""
-    found = dosis.ahead([x.group for x in advice if not x.skipped], weekly)
+    found = dosis.ahead([x.group for x in advice if not x.skipped], weekly, goals)
     if not found or not dosis.goal_of(found[0], goals):  # un músculo que no te interesa no se adelanta
         return list(advice)
     late, done = found
     moved = [x for x in advice if x.group == late and not x.skipped]
-    moved[0] = replace(moved[0], notes=(f"Va antes: {week_text(late, weekly.get(late, 0.0))}.", *moved[0].notes))
+    moved[0] = replace(moved[0], notes=(f"Va antes: {week_text(late, weekly.get(late, 0.0), goals)}.", *moved[0].notes))
     keys = {x.exercise for x in moved}
     rest_ = [x for x in advice if x.exercise not in keys]
     at = next(i for i, x in enumerate(rest_) if x.group == done)
@@ -1160,7 +1187,7 @@ def plans(workouts: Sequence[gym.GymWorkout], today: date, ready: Readiness | No
     """Tu próxima sesión de cada rutina que hiciste en los últimos 6 meses, de la más reciente a la más antigua.
 
     ``only``: solo esa rutina. ``goals``: la meta semanal de cada músculo según cómo va (avance.py)."""
-    ctx = context(workouts, today, ready, same, loads)
+    ctx = context(workouts, today, ready, same, loads, goals)
     h = ctx.history
     out = []
     for routine, done in h.workouts.items():

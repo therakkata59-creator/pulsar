@@ -3,7 +3,7 @@
 
 La rutina la eliges tú; aquí solo se ajusta por dentro. Las reglas salen de los estudios que explica «Cómo se calcula»:
 
-* Cada músculo tiene una meta semanal (gym.target). Se reparte entre las veces que lo entrenas, así que su parte de una sesión
+* Cada músculo tiene una meta semanal (avance.goals; sin eso, gym.target). Se reparte entre las veces que lo entrenas, así que su parte de una sesión
   es meta ÷ veces por semana, con tope de GOOD: con descansos largos, pasadas 6 a 8 series duras por sesión cada una suma
   menos (Krieger, Weightology) y cerca de 11 ya casi nada (Remmert y cols., 2026).
 * Se llega de a poco: hasta PER_MUSCLE series más por músculo y PER_SESSION en toda la sesión, en ejercicios que no pasen de
@@ -117,7 +117,7 @@ def changes(items: Sequence[Item], weekly: Mapping[str, float], often: Mapping[s
     return {key: n for key, n in change.items() if n}
 
 
-def ahead(groups: Sequence[str], weekly: Mapping[str, float]) -> tuple[str, str] | None:
+def ahead(groups: Sequence[str], weekly: Mapping[str, float], goals: Mapping[str, float] | None = None) -> tuple[str, str] | None:
     """(el músculo que conviene adelantar, el que va antes y ya llega a su meta), mirando el orden de una sesión.
 
     ``groups``: el músculo de cada ejercicio, en orden. El que va antes tiene que llevar 2 ejercicios o más: unas lumbares en
@@ -125,7 +125,7 @@ def ahead(groups: Sequence[str], weekly: Mapping[str, float]) -> tuple[str, str]
     done: str | None = None
     found: list[tuple[float, str, str]] = []
     for key in (g for g in dict.fromkeys(groups) if g in MAIN):
-        part = weekly.get(key, 0.0) / gym.target(key)
+        part = weekly.get(key, 0.0) / (goal_of(key, goals) or gym.target(key))
         if part >= 1:
             done = done or (key if list(groups).count(key) >= 2 else None)
         elif done and part < LATE and key != "abdomen":

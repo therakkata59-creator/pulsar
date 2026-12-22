@@ -82,6 +82,13 @@ def _avg(values: Sequence[float | None], least: int = 7) -> float | None:
     return mean(found) if len(found) >= least else None
 
 
+def _first(a: Analysis) -> date | None:
+    """Desde cuándo hay datos de tu reloj. Lo que traes de Hevy puede ser de mucho antes y no dice si hacías cardio."""
+    found = [min(a.wellness)] if a.wellness else []
+    found += [min(days)] if (days := [x.date for x in a.activities if not _strength(a, x)]) else []
+    return date.fromisoformat(str(min(found))) if found else None
+
+
 def health(a: Analysis) -> Health | None:
     today = a.today.date
     starts = _month_starts(today)
@@ -106,7 +113,7 @@ def health(a: Analysis) -> Health | None:
     year_ago = today - timedelta(days=365)
     rhr_months = tuple(_avg(wellness("resting_hr", s, e)) for s, e in zip(starts, ends))
     sleep_months = tuple(_avg(wellness("sleep_h", s, e)) for s, e in zip(starts, ends))
-    since = a.days[0].date if a.days else today  # antes de tu primer dato no es «cero»: no se sabe
+    since = _first(a) or today  # antes de tu primer dato no es «cero»: no se sabe
     move_months = tuple(per_week(_cardio_minutes(a, max(s, since), e), max(s, since), e) if e >= since else None for s, e in zip(starts, ends))
     recent = today - timedelta(days=WEEKS_NOW * 7 - 1)
     series = (
@@ -116,7 +123,7 @@ def health(a: Analysis) -> Health | None:
                sleep_months, True, 1),
         Series("actividad", "Ejercicio", "min por semana", per_week(_cardio_minutes(a, recent, today), recent, today),
                per_week(_cardio_minutes(a, year_ago - timedelta(days=27), year_ago), year_ago - timedelta(days=27), year_ago)
-               if a.days and a.days[0].date <= year_ago - timedelta(days=27) else None, move_months, True),
+               if since <= year_ago - timedelta(days=27) else None, move_months, True),
     )
     if not any(s.now is not None for s in series):
         return None

@@ -172,5 +172,8 @@ def plans(a: Analysis, ready: progresion.Readiness | None = None) -> list[progre
 
 
 def goals(a: Analysis) -> dict[str, float]:
-    """Músculo -> series por semana, para tus propias rutinas (progresion.plans)."""
-    return {k: x.sets for k, x in aims(a).items()}
+    """Músculo -> series por semana. Es la única meta que se muestra y se usa en toda la app: la de tu plan, si las rutinas las arma
+    Pulsar, o la común ajustada a cómo va tu fuerza. 0: no te interesa."""
+    from . import programa  # programa usa este módulo: arriba se importarían en círculo
+    plan = programa.programs(a)
+    return {k: plan[0].goal(k) if plan else x.sets for k, x in (plan[0].aims if plan else aims(a)).items()}

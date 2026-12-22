@@ -57,10 +57,10 @@ def ideas(a: Analysis, plan: progresion.RoutinePlan, ctx: progresion.Context, fo
     no = programa.refused(a, ctx.history.gyms.get(plan.key, ""))  # los que vetaste no se proponen tampoco aquí
     there = [ex for ex in progresion.known(ctx, plan.key) if ex not in no]
     out: list[Idea] = []
-    regions = _regions(plan)
-    for group in sorted(regions - waiting - avance.skipped(a), key=lambda g: (ctx.weekly.get(g, 0.0) / gym.target(g), g)):
-        weekly, goal = ctx.weekly.get(group, 0.0), gym.target(group)
-        room = min(goal - weekly, dosis.share(group, ctx.often) - today.get(group, 0.0))
+    regions, goals = _regions(plan), avance.goals(a)
+    for group in sorted(regions - waiting - avance.skipped(a), key=lambda g: (ctx.weekly.get(g, 0.0) / dosis.goal_of(g, goals), g)):
+        weekly, goal = ctx.weekly.get(group, 0.0), dosis.goal_of(group, goals)
+        room = min(goal - weekly, dosis.share(group, ctx.often, goals) - today.get(group, 0.0))
         if weekly >= SHARE * goal or room < SETS[0]:
             continue
         options = []
@@ -72,7 +72,7 @@ def ideas(a: Analysis, plan: progresion.RoutinePlan, ctx: progresion.Context, fo
                 options.append((progresion.compound(x.exercise, x.muscle), -x.sessions, ex, x))
         if options:
             _, _, ex, x = min(options, key=lambda o: o[:3])
-            out.append(Idea(ex, x, f"{gym.GROUP_LABELS[group]}: {round(weekly)} de {goal} series por semana",
+            out.append(Idea(ex, x, f"{gym.GROUP_LABELS[group]}: {round(weekly)} de {round(goal)} series por semana",
                             max(round(x.sets * (x.rest + SET_SECONDS) / 60), 1)))
         if len(out) == MOST:
             break

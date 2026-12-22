@@ -25,7 +25,7 @@ from .analysis import PLAN_KEY, Analysis
 DAYS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 SHORT = ("Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom")
 MAX_KEY = 200
-SCALE = 20  # series que llenan la barra de un músculo: el doble de la meta
+SCALE = 24  # series que llenan la barra de un músculo: algo más que la meta más alta
 
 
 def save(conn: sqlite3.Connection, value: Any) -> dict[int, str]:

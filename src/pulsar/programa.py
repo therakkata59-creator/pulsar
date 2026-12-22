@@ -1290,7 +1290,7 @@ def suggestions(a: Analysis, ready: progresion.Readiness | None = None) -> list[
     found = programs(a)
     if not found:
         return []
-    ctx = progresion.context(avance.without_deloads(a), a.today.date, ready, a.same_gear, a.loads)
+    ctx = progresion.context(avance.without_deloads(a), a.today.date, ready, a.same_gear, a.loads, avance.goals(a))
     return [x for p in found for x in _suggest(a, p, ctx)]
 
 

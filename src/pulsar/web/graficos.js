@@ -152,6 +152,83 @@ window.PulsarGraficos = (() => {
 
   // ------------------------------------------------------------------ montaje
   // Un PDF sencillo y sin dependencias: el texto del informe en hojas A4, con Helvetica (las letras con tilde caben en su codificación).
+  // Tu año en una imagen alta, del porte de una historia. ``body``: la figura chica, de donde salen los músculos y sus colores.
+  function yearImage(y, body) {
+    const W = 1080, H = 1920, X = 84, canvas = Object.assign(document.createElement("canvas"), {width: W, height: H}), c = canvas.getContext("2d");
+    const color = y.cardio ? "#1fb598" : "#e3a21a", INK = "#f4f4f5", SOFT = "#a6a7ad", BOX = "#1b1b1d";
+    const text = (said, x, at, size, {weight = 500, fill = INK, align = "left", wide = 0} = {}) => {
+      c.textAlign = align;
+      c.fillStyle = fill;
+      do { c.font = `${weight} ${size}px -apple-system, "SF Pro Display", "Segoe UI", system-ui, sans-serif`; } while (wide && c.measureText(said).width > wide && (size -= 2) > 20);
+      c.fillText(said, x, at);
+    };
+    const box = (x, at, w, h, fill = BOX, r = 40) => { c.fillStyle = fill; c.beginPath(); c.roundRect(x, at, w, h, r); c.fill(); };
+    c.fillStyle = "#0b0b0c";
+    c.fillRect(0, 0, W, H);
+    text(`Mi ${y.year}`, X, 170, 76, {weight: 800});
+    text("Pulsar", W - X, 166, 38, {fill: SOFT, align: "right"});
+    text(y.value, X - 12, 470, 330, {weight: 800, fill: color, wide: W - 2 * X});
+    text(y.label, X, 545, 48, {weight: 600});
+    let at = 600;
+    const top = Math.max(...y.bars, 0);
+    if (top && y.bars.length > 1) {
+      const step = (W - 2 * X) / y.bars.length;
+      y.bars.forEach((v, n) => {
+        const h = v / top * 170, best = v === top, x = X + n * step;
+        c.globalAlpha = best ? 1 : .4;
+        if (h > 0) box(x + 6, at + 230 - h, step - 12, h, color, Math.min(14, h / 2));
+        c.globalAlpha = 1;
+        if (v) text(String(v), x + step / 2, at + 214 - h, 28, {weight: 600, fill: best ? color : SOFT, align: "center"});
+        text(MONTHS[n][0].toUpperCase(), x + step / 2, at + 272, 28, {fill: SOFT, align: "center"});
+      });
+      at += 330;
+    }
+    const w = (W - 2 * X - 24 * (y.tiles.length - 1)) / y.tiles.length;
+    y.tiles.forEach(([value, label], n) => {
+      const x = X + n * (w + 24);
+      box(x, at, w, 176);
+      text(value, x + w / 2, at + 86, 64, {weight: 750, align: "center", wide: w - 30});
+      text(label, x + w / 2, at + 138, 31, {fill: SOFT, align: "center", wide: w - 30});
+    });
+    at += 200;
+    const row = y.rows.length ? Math.min(124, (H - at - 24 - (y.muscle ? 330 : 0) - 150) / y.rows.length) : 0;
+    if (y.muscle && body) {
+      box(X, at, W - 2 * X, 306);
+      const look = getComputedStyle(body), scale = .63;
+      ["bm-f", "bm-b"].forEach((id, side) => {
+        const drawn = document.querySelector(`#${id} > g`);  // la mitad del cuerpo, que se repite en espejo
+        for (const flip of [1, -1]) {
+          c.save();
+          c.translate(X + 100 + side * 125, at + 24);
+          c.scale(flip * scale, scale);
+          c.fillStyle = "#2d2e32";
+          c.beginPath(); c.ellipse(0, 27, 15, 20, 0, 0, 7); c.fill();
+          drawn?.querySelectorAll("path").forEach(p => {
+            const key = /--g-([a-z]+)/.exec(p.getAttribute("style") || "")?.[1];
+            c.fillStyle = !key ? "#2d2e32" : look.getPropertyValue(`--g-${key}`).trim() || "#46484d";
+            c.fill(new Path2D(p.getAttribute("d")));
+          });
+          c.restore();
+        }
+      });
+      text("Mi músculo del año", X + 350, at + 112, 36, {fill: SOFT});
+      text(y.muscle[0], X + 348, at + 186, 74, {weight: 800, wide: 500});
+      text(y.muscle[1], X + 350, at + 238, 36, {fill: SOFT});
+      at += 330;
+    }
+    if (y.rows.length) {
+      box(X, at, W - 2 * X, row * y.rows.length + 24);
+      y.rows.forEach(([name, before, after], n) => {
+        const base = at + 12 + row * n;
+        if (n) { c.fillStyle = "#2c2c30"; c.fillRect(X + 40, base, W - 2 * X - 80, 2); }
+        text(name, X + 40, base + row / 2 + 13, 38, {weight: 600, wide: 560});
+        if (before) text(before, W - X - 40, base + row / 2 - 14, 30, {fill: SOFT, align: "right"});
+        text(after, W - X - 40, base + row / 2 + (before ? 30 : 15), 44, {weight: 750, align: "right"});
+      });
+    }
+    return new Promise(done => canvas.toBlob(done, "image/png"));
+  }
+
   function reportPdf(sheet) {
     const W = 595, H = 842, M = 42, pages = [];
     let ops = [], y = H - M;
@@ -265,6 +342,20 @@ window.PulsarGraficos = (() => {
         try { await navigator.share({files: [file], title: "Informe de salud"}); return; } catch (e) { if (e?.name === "AbortError") return; }
       }
       const url = URL.createObjectURL(file), link = Object.assign(document.createElement("a"), {href: url, download: name});
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    }));
+    // tu año como imagen: se dibuja aquí mismo, sin nada de afuera, y sale por «Compartir» o se descarga
+    $$("[data-year-share]").forEach(b => on(b, "click", async () => {
+      const y = JSON.parse(b.dataset.yearShare), blob = await yearImage(y, b.closest(".yr")?.querySelector(".bm-mini"));
+      if (!blob) return;
+      const file = new File([blob], `mi-${y.year}.png`, {type: "image/png"});
+      if (navigator.canShare?.({files: [file]})) {
+        try { await navigator.share({files: [file]}); return; } catch (e) { if (e?.name === "AbortError") return; }
+      }
+      const url = URL.createObjectURL(file), link = Object.assign(document.createElement("a"), {href: url, download: file.name});
       document.body.append(link);
       link.click();
       link.remove();
@@ -1402,9 +1493,22 @@ window.PulsarGraficos = (() => {
       const rows = gymData.x.map(row => ({row, key: row[0], name: row[1], group: row[2], tool: row[3], image: row[4], text: plain(`${row[1]} ${gymData.m[row[2]]} ${row[3]}`),
         part: row[10] || "", parts: row[11] || []}));
       const PARTS = gymData.pt || {}, low = s => s ? s[0].toLowerCase() + s.slice(1) : "";
-      // «biceps» es el músculo entero; «biceps:larga», solo una de sus partes
-      const choices = Object.entries(gymData.m).filter(([k]) => rows.some(r => r.group === k)).flatMap(([k, label]) => [[k, label],
-        ...(PARTS[k] || []).filter(([id]) => rows.some(r => r.group === k && r.parts.includes(id))).map(([id, name]) => [`${k}:${id}`, `${label} · ${name.replace(/^(pecho|espalda|hombro) /, "")}`])]);
+      const groups = Object.entries(gymData.m).filter(([k]) => rows.some(r => r.group === k));
+      // el desplegable de las partes: sale solo si el músculo elegido tiene
+      const zoneSelect = (muscle, change) => {
+        const select = document.createElement("select");
+        select.setAttribute("aria-label", "Parte del músculo");
+        select.addEventListener("change", change);
+        const fill = () => {
+          const found = (PARTS[muscle.value] || []).filter(([id]) => rows.some(r => r.group === muscle.value && r.parts.includes(id)));
+          select.replaceChildren(new Option("Todas sus partes", ""), ...found.map(([id, name]) => new Option(name[0].toUpperCase() + name.slice(1), id)));
+          select.hidden = !found.length;
+          select.parentElement?.classList.toggle("has-zone", !select.hidden);
+        };
+        muscle.addEventListener("change", fill);  // antes que quien pinta la lista
+        // «biceps» es el músculo entero; «biceps:larga», solo una de sus partes
+        return {select, fill, where: () => muscle.value + (select.value ? `:${select.value}` : "")};
+      };
       const rank = r => !r.part ? 99 : r.parts.length > 1 ? 1 / r.parts.length : 1 + (PARTS[r.group] || []).findIndex(([id]) => id === r.parts[0]);
       const split = value => PARTS[value] && rows.some(r => r.group === value && r.part);  // con un músculo entero, la lista va separada por partes
       const hunt = (words, where, tool) => {
@@ -1416,8 +1520,10 @@ window.PulsarGraficos = (() => {
           || asked.length > 4 && asked !== "lateral" && plain(r.part).includes(asked)));  // «cabeza larga», «sóleo»
       };
       window.PulsarHallar = (words, group) => hunt(words, group, "").sort((a, b) => (split(group) ? rank(a) - rank(b) : 0) || a.name.localeCompare(b.name)).map(r => r.row);
-      window.PulsarPartes = {choices, split};
-      muscle.append(...choices.map(([k, label]) => new Option(label, k)));
+      window.PulsarPartes = {zoneSelect, split};
+      muscle.append(...groups.map(([k, label]) => new Option(label, k)));
+      const zone = zoneSelect(muscle, () => again());
+      muscle.after(zone.select);
       gear.append(...[...new Set(rows.map(r => r.tool))].map(g => new Option(g)));
       let ask = {}, limit = 40;
       const line = (image, name, said, go, off) => {
@@ -1445,8 +1551,8 @@ window.PulsarGraficos = (() => {
       const taken = row => { finder.close(); ask.take(row); };
       const draw = () => {
         const gym = gymData.g[ask.gym] || Object.values(gymData.g)[0] || {s: {}, v: [], e: []}, here = new Set(ask.here || []);
-        const found = hunt(text.value, muscle.value, gear.value).filter(r => ask.cardio || r.row[6] !== "distance_duration" && r.group !== "cardio");
-        const parted = split(muscle.value), like = rows.find(r => r.key === ask.like)?.part || "";  // al cambiar uno, primero los de su misma parte
+        const found = hunt(text.value, zone.where(), gear.value).filter(r => ask.cardio || r.row[6] !== "distance_duration" && r.group !== "cardio");
+        const parted = split(zone.where()), like = rows.find(r => r.key === ask.like)?.part || "";  // al cambiar uno, primero los de su misma parte
         found.sort((a, b) => (parted ? (b.part === like && like !== "") - (a.part === like && like !== "") || rank(a) - rank(b) : 0) || (gym.s[b.key] || 0) - (gym.s[a.key] || 0) || a.name.localeCompare(b.name));
         let last = null;
         list.replaceChildren(...found.slice(0, limit).flatMap(r => {
@@ -1464,7 +1570,7 @@ window.PulsarGraficos = (() => {
         }));
         const name = text.value.trim().slice(0, 80);
         if (ask.create && name.length > 2 && !found.some(r => plain(r.name) === plain(name))) {
-          const group = muscle.value.split(":")[0], kind = group === "cardio" ? "distance_duration" : "weight_reps";
+          const group = muscle.value, kind = group === "cardio" ? "distance_duration" : "weight_reps";
           const inside = {pecho: "chest", espalda: "lats", hombros: "shoulders", biceps: "biceps", triceps: "triceps", antebrazos: "forearms", cuadriceps: "quadriceps", isquios: "hamstrings",
             gluteos: "glutes", aductores: "adductors", pantorrillas: "calves", abdomen: "abdominals", cardio: "cardio"}[group] || "";
           list.append(line("", `Crear «${name}»`, group ? `${gymData.m[group]}${gear.value ? ` · ${gear.value}` : ""}` : "Elige antes el músculo, arriba", () => {
@@ -1487,11 +1593,12 @@ window.PulsarGraficos = (() => {
         title.textContent = options.title || "Buscar ejercicio";
         text.value = gear.value = "";
         muscle.value = options.group || "";
+        zone.fill();
         again();
         finder.showModal();
         finder.scrollTop = 0;
       };
-      on(text, "input", () => { if (text.value.trim() && ask.group && muscle.value === ask.group) { muscle.value = ""; ask.group = ""; } again(); });  // al escribir se busca en todos
+      on(text, "input", () => { if (text.value.trim() && ask.group && muscle.value === ask.group && !zone.select.value) { muscle.value = ""; ask.group = ""; zone.fill(); } again(); });  // al escribir se busca en todos
       on(muscle, "change", again);
       on(gear, "change", again);
       on(more, "click", () => { limit += 60; draw(); });
@@ -1663,7 +1770,7 @@ window.PulsarGraficos = (() => {
       const rows = Array.from(weekPlan.querySelectorAll("[data-wp-m]"));
       const sets = JSON.parse(weekPlan.dataset.wpSets || "{}");
       const atStart = {open: more.open, hidden: more.hidden, said: said.textContent, rows: rows.map(r => [r.hidden, r.innerHTML])};
-      const SCALE = 20;  // plan_semanal.SCALE
+      const SCALE = 24;  // plan_semanal.SCALE
       const add = () => {  // una semana completa con lo elegido
         const total = {};
         picks.forEach(p => Object.entries(sets[p.value] || {}).forEach(([m, n]) => { total[m] = (total[m] || 0) + n; }));

@@ -8,6 +8,7 @@ archivo exportado y el iPhone.
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import html
 import json
@@ -27,8 +28,10 @@ except ImportError:  # en el teléfono (movil.py) solo se dibuja el gimnasio, qu
 
 from . import (
     ajustes,
+    anual,
     avance,
     carrera,
+    cardio,
     carrera_vista,
     catalogo,
     causas,
@@ -449,7 +452,7 @@ def _ex_result(e: entreno.Exercise, today: date, pictures: dict[str, str]) -> st
     """Un ejercicio de la sesión: qué cambió, lo que hiciste, lo de antes y lo que viene."""
     lines = [f"<p>Esta vez: {_esc(e.done)}</p>"]
     if e.before and e.before_day:
-        lines.append(f"<p>Antes ({fmt_short(e.before_day, today)}{f' en {_esc(e.before_at)}' if e.before_at else ''}): {_esc(e.before)}</p>")
+        lines.append(f"<p>Antes ({fmt_short(e.before_day, today)}{f' en {_esc(e.before_at)}' if e.before_at else f', en {_esc(e.before_in)}' if e.before_in else ''}): {_esc(e.before)}</p>")
     if e.goal:
         lines.append(f"<p>Tocaba {_esc(e.goal)}{' <b class=tr-ok>✓ Lo lograste</b>' if e.reached else ''}</p>")
     if e.next:
@@ -1052,7 +1055,7 @@ def _report(a: Analysis, *, in_app: bool) -> str:
     hard = sum(w.hard_sets for w in week)
     facts = (f"<li class='rp-f1'><b>{done}</b><span>entrenamientos esta semana</span></li><li class='rp-f2'><b>{hard}</b><span>series duras esta semana</span></li>"
              f"<li class='rp-f3'><b>{streak}</b><span>semana{'s' if streak != 1 else ''} seguida{'s' if streak != 1 else ''}</span></li>")
-    trends, aims = avance.trends(a), plan[0].aims if plan else avance.aims(a)
+    trends, aims, goals = avance.trends(a), plan[0].aims if plan else avance.aims(a), avance.goals(a)
     rows, count = [], {avance.MORE: 0, avance.FLAT: 0, avance.LESS: 0}
     for x in sorted(trends, key=lambda x: (aims[x.key].sets == 0, x.change is None, -(x.change or 0))):
         if not x.usual and x.change is None:
@@ -1061,11 +1064,12 @@ def _report(a: Analysis, *, in_app: bool) -> str:
         count[x.state] = count.get(x.state, 0) + 1
         arrow = "▲" if x.state == avance.MORE else "▼" if x.state == avance.LESS else "="
         big = f"{arrow} {fmt(abs(x.change), 0)}%" if x.change is not None else "—"
-        chip = (f"<i class='rp-chip {'add' if aim.delta > 0 else 'cut'}'>{'+' if aim.delta > 0 else '−'}{_half(abs(aim.delta))} series</i>" if aim.delta
-                else "<i class='rp-chip off'>no te interesa</i>" if not aim.sets else "<i class='rp-chip'>faltan sesiones</i>" if x.change is None else "")
+        turn = " ▲" if aim.delta > 0 else " ▼" if aim.delta < 0 else ""
+        chip = (f"<i class='rp-chip {'add' if aim.delta > 0 else 'cut' if aim.delta else ''}'>meta {round(goals[x.key])}{turn}</i>" if aim.sets
+                else "<i class='rp-chip off'>no te interesa</i>")
         why = aim.why or ("Sigue igual." if x.change is not None else "Faltan sesiones para ver su fuerza.")
         if aim.delta:
-            why = f"{'Le sumo' if aim.delta > 0 else 'Le quito'} {_half(abs(aim.delta))} series por semana. {why}"
+            why = f"{'Le subí' if aim.delta > 0 else 'Le bajé'} la meta en {_half(abs(aim.delta))} series por semana. {why}"
         rows.append(f"<li><details class='rp-mt rp-{STATE_CSS[x.state] or 'new'}'><summary><span class='rp-name'>{gym.GROUP_LABELS[x.key]}</span>"
                     f"<b class='rp-big'>{big}</b>{chip}</summary><p>{_esc(why)}</p><p class='rp-sets'>{_half(round(x.usual * 2) / 2)} series por semana "
                     f"<small>(antes {_half(round(x.before * 2) / 2)})</small></p></details></li>")
@@ -1089,7 +1093,7 @@ def _report(a: Analysis, *, in_app: bool) -> str:
         rest = ("<div class='gy-note'><p><b>Te conviene una semana de descarga.</b> Bajan varios músculos a la vez, y eso suele ser cansancio.</p>"
                 "<button type='button' data-deload='ya'>Hacerla esta semana</button></div>")
     strength = (f"<div class='rp-head'><h4>Tu fuerza en 6 semanas</h4><div class='rp-sums'>{summary}</div></div>"
-                f"<ul class='rp-grid'>{''.join(rows)}</ul><p class='fine'>Toca un músculo para ver por qué y qué hago con sus series.</p>" if rows else "")
+                f"<ul class='rp-grid'>{''.join(rows)}</ul><p class='fine'>Meta: tus series por semana de cada músculo. Toca uno para ver por qué cambió.</p>" if rows else "")
     return (f"<section class='card rp' id='informe'><h3>Tu progreso</h3><ul class='rp-facts'>{facts}</ul>{rest}{strength}"
             f"{_gy_fold('Ejercicio por ejercicio', each, said=f'{len(up)} suben · {len(down)} bajan') if each else ''}</section>")
 
@@ -1174,14 +1178,14 @@ def _wp_day(d: plan_semanal.Day, today: date) -> str:
             f"<span class='wp-tag'>{tag}</span></li>")
 
 
-def _wp_sets(week: plan_semanal.Week, groups: Sequence[str]) -> str:
-    """Series duras por músculo: lo hecho y lo que queda. La escala es fija (0 a 20) y la raya marca la meta."""
+def _wp_sets(week: plan_semanal.Week, groups: Sequence[str], goals: Mapping[str, float]) -> str:
+    """Series duras por músculo: lo hecho y lo que queda. La escala es fija y la raya marca la meta."""
     rows = []
     for key in groups:
         done, left = week.done.get(key, 0.0), week.left.get(key, 0.0)
         wide = [min(v, plan_semanal.SCALE) / plan_semanal.SCALE * 100 for v in (done, done + left)]
         said = f"{_number(done)} hechas" + (f" y {_number(left)} por hacer" if left else "")
-        rows.append(f"<li data-wp-m='{key}' style='--goal:{gym.target(key) / plan_semanal.SCALE:.0%}'{'' if done + left or key in semana.BIG else ' hidden'}>"
+        rows.append(f"<li data-wp-m='{key}' style='--goal:{min((goals.get(key) or gym.target(key)) / plan_semanal.SCALE, 1):.0%}'{'' if done + left or key in semana.BIG else ' hidden'}>"
                     f"<span class='wp-name'>{_esc(gym.GROUP_LABELS[key])}</span><span class='wp-bar' aria-hidden='true'>"
                     f"<i class='wp-left' style='width:{wide[1]:.0f}%'></i><i class='wp-done' style='width:{wide[0]:.0f}%'></i>"
                     f"</span><b>{_number(done + left)}</b><span class='vh'>{said}</span></li>")
@@ -1261,7 +1265,7 @@ def _dose_table(a: Analysis) -> str:
         return f"<span class='dose-{way}'>{fmt(change, 0, signed=True) if round(change) else '0'}%</span>"
 
     rows = "".join(f"<li><b>{_esc(gym.GROUP_LABELS[d.key])}</b><span class='dose-n'>{_number(round(d.usual, 1))}<small> de "
-                   f"{gym.target(d.key)}</small></span>{trend(d.change)}<p><strong>{_esc(d.next[0])}.</strong> "
+                   f"{d.target}</small></span>{trend(d.change)}<p><strong>{_esc(d.next[0])}.</strong> "
                    f"{_esc(d.next[1])}</p></li>" for d in found)
     return (
         "<details class='need-why'><summary>¿Cuántas series necesita cada músculo?</summary>"
@@ -1334,7 +1338,7 @@ def _week_plan_card(a: Analysis, *, in_app: bool) -> str:
                 "</span></button></div></form>")
     numbers = ("<details class='wp-more' data-wp-more" + ("" if week.planned else " hidden") + "><summary>Cuántas series suma "
                "cada músculo</summary><p class='sub muted' data-wp-said data-wp-full='Una semana completa con este plan.'>Esta "
-               f"semana: lo que ya hiciste y lo que queda del plan.</p>{_wp_sets(week, groups)}"
+               f"semana: lo que ya hiciste y lo que queda del plan.</p>{_wp_sets(week, groups, avance.goals(a))}"
                "<p class='wp-legend'><span class='wp-key-done'><i class='wp-done'></i>Hechas</span><span><i class='wp-left'></i>"
                f"Por hacer</span><span><i class='wp-goal'></i>Su meta</span></p>"
                "<p class='fine'>Series duras, contando las que hiciste la última vez en cada rutina. Cada una suma 1 al "
@@ -1922,7 +1926,7 @@ def _plan_card(a: Analysis, *, in_app: bool = False, suggested: Sequence[program
     if not routines and not suggested:
         return ""
     found = musculos.advice(a)
-    ctx = progresion.context(a.gym, today, ready, a.same_gear, a.loads)
+    ctx = progresion.context(a.gym, today, ready, a.same_gear, a.loads, avance.goals(a))
     every = programa.programs(a)
     labels = {p.place: p.settings.place for p in every}
     known = programa.places_of(a.gym)
@@ -2009,7 +2013,7 @@ def _days_per_week(value: float) -> str:
     return f"{days} {'día' if days == 1 else 'días'} por semana"
 
 
-MAP_HINT = "Toca un músculo para ver cuántas series lleva y de qué ejercicios vienen."
+MAP_HINT = "Toca un músculo para ver cuántas series lleva, su meta y de qué ejercicios vienen."
 
 
 def _muscles(a: Analysis) -> str:
@@ -2019,7 +2023,7 @@ def _muscles(a: Analysis) -> str:
                     key=lambda kv: (kv[0] == "otros", -kv[1]))
     if not weekly:
         return ""
-    month = dict(weekly)
+    month, goals = dict(weekly), avance.goals(a)
     start = today - timedelta(days=6)
     week, days = gym.group_sets(a.gym, start, today), gym.group_days(a.gym, start, today)
     came = {"7": gym.group_sources(a.gym, start, today),
@@ -2037,9 +2041,10 @@ def _muscles(a: Analysis) -> str:
     for key in [*order, *(["otros"] if month.get("otros") or week.get("otros") else [])]:
         now, usual, n = week.get(key, 0.0), month.get(key, 0.0), days.get(key, 0)
         # cada lista dice lo mismo que el dibujo, en números: el mapa nunca es la única forma de leerlo
-        seven = said(key, "7", f"{number(now)} series duras en los últimos 7 días"
+        goal = f" (tu meta: {round(goals[key])} por semana)" if goals.get(key) else ""
+        seven = said(key, "7", f"{number(now)} series duras en los últimos 7 días{goal}"
                      + (f", en {n} {'día' if n == 1 else 'días'}" if n else ""))
-        avg = said(key, "28", f"{number(usual)} series duras por semana, {_days_per_week(freq.get(key, 0.0))}"
+        avg = said(key, "28", f"{number(usual)} series duras por semana{goal}, {_days_per_week(freq.get(key, 0.0))}"
                    if usual else "nada en las últimas 4 semanas")
         items.append(
             f"<li data-m='{key}' data-l7='{cuerpo.level(now)}' data-l28='{cuerpo.level(usual)}' data-t7='{_esc(seven)}' "
@@ -2050,7 +2055,7 @@ def _muscles(a: Analysis) -> str:
             "se deduce de su nombre; con la llave de Hevy Pro llega exacto.") if guessed else ""
     return (f"<section class='card list-card map-card' data-map='7'><div class='map-head'><div>"
             f"<h3>Series duras por músculo</h3><p class='sub'><span data-p='7'>en los últimos 7 días</span>"
-            f" <span data-p='28'>por semana, promedio de las últimas 4</span> · la meta es {gym.TARGET_SETS} o más ({gym.TARGETS['pantorrillas']} en pantorrillas y tríceps)</p></div>"
+            f" <span data-p='28'>por semana, promedio de las últimas 4</span></p></div>"
             "<div class='seg' role='group' aria-label='Período del mapa' data-map-picker hidden>"
             "<button type='button' data-map-to='7' aria-pressed='true'>7 días</button>"
             "<button type='button' data-map-to='28' aria-pressed='false'>Promedio</button></div></div>"
@@ -2138,6 +2143,14 @@ def _performance(a: Analysis, cards: dict[str, str]) -> str:
         return ""
     return _group("Al correr", "Si estás corriendo mejor, tu ritmo de referencia y cuánto aguantas en los fondos.",
                   f"<div class='kpis'>{''.join(tiles)}</div>{blocks}{long_runs}", group_id="correr")
+
+
+def _moving(a: Analysis, race: carrera_vista.View | None, built: dict[str, str], in_app: bool, runner: bool) -> str:
+    """La pestaña Correr o, si no corres seguido, Cardio: primero tu semana y tus meses, y lo de corredor guardado en una línea."""
+    better, week = _performance(a, built), "" if runner or race else cardio.week_card(a)
+    if week:
+        better = cardio.month_card(a) + _gy_fold("Tus datos al correr", better)
+    return carrera_vista.card(a, race, in_app=in_app, better=better, stats=_training(a, built), cardio=week)
 
 
 def _tabs_nav(tabs: dict[str, str]) -> str:
@@ -2477,7 +2490,12 @@ atenuada si hay pocas carreras recientes. Ojo: no está corregida por calor, que
 El <b>pulso en reposo</b> es tu promedio de 4 semanas: más bajo suele ir con mejor forma, y más alto se asoció a más riesgo (Zhang y cols., 2016). En el <b>sueño</b>
 se recomiendan 7 horas o más en adultos (Watson y cols., 2015). En la <b>actividad</b>, la OMS recomienda de {salud.WHO_LOW} a {salud.WHO_HIGH} minutos por semana de
 actividad moderada (o la mitad, si es intensa) y fuerza al menos {salud.WHO_STRENGTH} días (Bull y cols., 2020). Aquí se suman todos tus minutos de ejercicio
-sin separar la intensidad, así que es una referencia. Son asociaciones entre muchas personas, no un pronóstico tuyo.</p></section>
+sin separar la intensidad, así que es una referencia. Son asociaciones entre muchas personas, no un pronóstico tuyo. Si casi no corres, la pestaña Cardio usa esa misma
+meta de {cardio.GOAL} minutos: lo que falta se reparte en sesiones como las que sueles hacer y en los días que quedan.</p></section>
+<section><h3>Tu año</h3>
+<p>Cuenta tus entrenamientos desde el 1 de enero; las toneladas son los kilos por las repeticiones de tus series efectivas. «Lo que más creció» compara la mejor serie de tus
+{anual.FIRST} primeras sesiones del año con la de las {anual.LAST} últimas, siempre en el mismo gimnasio, y muestra series que hiciste, no un máximo estimado. Pide {anual.SESSIONS} sesiones o más,
+con {anual.APART // 7} semanas entre la primera y la última.</p></section>
 <section><h3>Tu ciclo</h3>
 <p>Solo en perfiles de mujer y si lo marcas. El largo de tu ciclo es la mediana de tus últimos ciclos (o 28 días, mientras no haya); la ovulación se estima unos 14 días
 antes de la próxima regla. En la segunda mitad es normal que suban el pulso en reposo, la temperatura y la respiración, y que baje la VFC (Goodale y cols., 2019;
@@ -2721,7 +2739,7 @@ bajando las series tampoco se perdió músculo [[pancar26]]. Por eso parte apaga
 músculos a la vez. Lo que levantas esa semana no cuenta para tu progreso.</p>""")
     which = _topic("Qué músculos te conviene entrenar", f"""
 <p>De cada músculo se suman sus series duras de los últimos 7 días y su promedio de 4 semanas. La prioridad es lo que le
-falta para su meta ({gym.TARGET_SETS} series; {gym.TARGETS['pantorrillas']} en pantorrillas y tríceps), en las dos cuentas:
+falta para su meta, la misma que usan tu plan y tu progreso, en las dos cuentas:
 así pesa más el que siempre queda corto. Un músculo espera 2 días desde la
 última vez que hiciste {musculos.DIRECT} series directas o más ({fmt(musculos.PARTIAL, 0)} contando las ½), o 3 días si al
 menos la mitad terminó al fallo (RPE 9,5 o más). Un día después de series cerca del fallo todavía se levanta algo más lento y a los
@@ -2966,8 +2984,8 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
         "hoy": form,
         "gimnasio": part.html,
         "recuperacion": _body_windows(_recovery(a, built, in_app), _cycle(a, in_app)),
-        "correr": carrera_vista.card(a, race, in_app=in_app, better=_performance(a, built), stats=_training(a, built)),
-        "mas": f"""{_health(a, in_app)}<details class="group garmin" data-lazy-group><summary><h2>¿Cuadra con Garmin?</h2>
+        "correr": _moving(a, race, built, in_app, who.runner),
+        "mas": f"""{anual.card(a, functools.partial(_picture, gym.pictures(a.gym)))}{_health(a, in_app)}<details class="group garmin" data-lazy-group><summary><h2>¿Cuadra con Garmin?</h2>
 <p>Garmin calcula su carga con otro método, así que importa que se muevan juntas, no que valgan lo mismo.</p></summary>
 {_periods(a)}{garmin}</details>
 <details class="group explain-group"><summary><h2>Cómo se calcula</h2>

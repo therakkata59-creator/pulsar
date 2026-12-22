@@ -107,14 +107,15 @@ def symbols() -> str:
     return f"<svg class='bm-defs' width='0' height='0' aria-hidden='true'>{half('bm-f', FRONT)}{half('bm-b', BACK)}</svg>"
 
 
-def _colors(sets: Mapping[str, float]) -> str:
-    found = {g: sum(v >= since for since in SESSION) for g, v in sets.items()}
+def _colors(sets: Mapping[str, float], steps: tuple[float, ...] = SESSION) -> str:
+    found = {g: sum(v >= since for since in steps) for g, v in sets.items()}
     return ";".join(f"--g-{g}:var(--m{n})" for g, n in found.items() if n and g in gym.GROUP_LABELS)
 
 
-def mini(sets: Mapping[str, float]) -> str:
-    """El cuerpo de frente y de espalda, con lo que trabaja una sesión. Es un adorno: los números van escritos al lado."""
-    return (f"<svg class='bm-mini' viewBox='0 0 372 410' aria-hidden='true' style='{_colors(sets)}'><use href='#bm-f' width='184' height='410'/>"
+def mini(sets: Mapping[str, float], *, weekly: bool = False) -> str:
+    """El cuerpo de frente y de espalda, con lo que trabaja una sesión. Es un adorno: los números van escritos al lado.
+    ``weekly``: son series por semana y se pintan con la escala del mapa grande."""
+    return (f"<svg class='bm-mini' viewBox='0 0 372 410' aria-hidden='true' style='{_colors(sets, tuple(since for since, _ in LEVELS[1:]) if weekly else SESSION)}'><use href='#bm-f' width='184' height='410'/>"
             "<use href='#bm-b' x='188' width='184' height='410'/></svg>")
 
 

@@ -255,7 +255,7 @@ def send(api: hevy.HevyApi, a: Analysis, key: str, add: Sequence[str] = ()) -> S
     plan = suggested.plan if suggested else next((p for p in avance.plans(a, ready) if p.key == key), None)
     if plan is None:
         raise hevy.HevyError(GONE)
-    more = sugerencias.chosen(plan, progresion.context(a.gym, a.today.date, ready, a.same_gear, a.loads), a, musculos.advice(a), add) if add and not suggested else []
+    more = sugerencias.chosen(plan, progresion.context(a.gym, a.today.date, ready, a.same_gear, a.loads, avance.goals(a)), a, musculos.advice(a), add) if add and not suggested else []
     folder = next((f.get("id") for f in api.folders()
                    if str(f.get("title") or "").strip().lower() == FOLDER.lower() and f.get("id") is not None), None)
     ours: dict[str, Any] | None = None

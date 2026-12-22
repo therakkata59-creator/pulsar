@@ -37,8 +37,8 @@ La app está ordenada en pestañas (abajo en el teléfono, arriba en el PC). Cad
 | **Hoy** | Qué te conviene hoy, tus números con su gráfico (Fitness, Fatiga, Frescura, Fuerza, Fase), cómo te fue, tu semana y los gráficos de tu forma física. |
 | **Gimnasio** | Tu próxima sesión, entrenar anotando cada serie, tu progreso y tus ajustes. Con o sin Hevy. |
 | **Recuperación** | VFC, pulso en reposo (con su promedio de 4 semanas), sueño, respiración y temperatura de la piel (si tu reloj las mide), el sueño que te falta, qué tan regulares son tus horarios y si algo cambió en tu cuerpo. |
-| **Correr** (o **Cardio**, si casi no corres) | Tu plan para una carrera, tu semana, la intensidad y cómo vas al correr. |
-| **Más** | La comparación con Garmin, cómo se calcula todo, los datos en tablas y el tema claro u oscuro. |
+| **Correr** (o **Cardio**, si casi no corres) | Tu plan para una carrera, tu semana, la intensidad y cómo vas al correr. En Cardio, los minutos que llevas de los 150 de la semana y cómo llegar. |
+| **Más** | Tu año, tu salud a largo plazo, la comparación con Garmin, cómo se calcula todo, los datos en tablas y el tema claro u oscuro. |
 
 En **Hoy** hay una sola respuesta arriba: qué te conviene hacer hoy. Si ya entrenaste, arriba va cómo te fue y después, qué viene mañana.
 Debajo, cada tarjeta muestra uno de tus números con su gráfico de las últimas 6 semanas; al tocarla se abre ahí mismo la explicación. Cuáles ves depende de lo que entrenaste las últimas 12 semanas (6 sesiones
@@ -101,6 +101,8 @@ Otras cosas que conviene conocer:
   noches con y sin cada cosa, y «A qué se puede deber» usa lo que marcaste.
 - **Ciclo** (en Recuperación, en su propia ventana; solo en perfiles de mujer y opcional). Marcas cuándo te llega la regla y Pulsar muestra el día, la fase, una frase
   sobre qué suele pasar, las fechas de cada fase, cuándo se espera la próxima y tus ciclos anteriores. En la segunda mitad del ciclo explica que es normal que suban el pulso y la temperatura.
+- **Tu año** (en Más). Cuánto entrenaste, tu músculo del año, lo que más creció (series de verdad, en el mismo gimnasio) y tus mejores tiempos si corres, mes por mes y con el
+  año anterior. «Compartir» lo manda como imagen, sin decir en qué gimnasio entrenas.
 - **Tu salud a largo plazo** (en Más). VO2max, pulso en reposo, sueño y ejercicio del último año, mes a mes, contra hace un año y contra lo que
   recomienda la OMS. Con «Informe para tu médico» se abre una hoja sobria. «Guardar o compartir PDF» arma el archivo en el mismo teléfono y abre la hoja de
   Compartir del iPhone; en el PC se descarga.
@@ -403,6 +405,8 @@ Código en `src/pulsar/`:
 | `diario.py` | Tu diario de hábitos (opcional) y qué de eso te afecta, comparando tus noches. |
 | `ciclo.py` | Tu ciclo menstrual, si lo marcas: en qué día y fase estás (solo en perfiles de mujer). |
 | `salud.py`, `informe.py` | Tu salud a largo plazo, mes a mes, y el informe para tu médico. |
+| `cardio.py` | Cardio para quien no corre seguido: los minutos de la semana, lo que falta y tus meses. |
+| `anual.py` | Tu año en una pantalla y la imagen para compartir. |
 | `causas.py` | A qué se puede deber que algo se salga de lo normal. |
 | `insights.py`, `horarios.py`, `senales.py` | Recuperación, sueño que falta, regularidad de tus horarios y el aviso de «algo cambió en tu cuerpo». |
 | `gym.py`, `progresion.py`, `cuerpo.py` | El gimnasio: series, próxima sesión y mapa de los músculos. |
