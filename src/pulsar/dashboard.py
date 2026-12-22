@@ -2917,7 +2917,8 @@ conozco un estudio que fije esos números. La meta de cada nivel también es una
 repeticiones son las de uno. Lo que anotaste antes de otra forma se convierte solo para los cálculos: si una sesión tiene cerca de la mitad del peso y del doble de las
 repeticiones que la siguiente, se toma como repeticiones de los dos lados. Los pesos que te tocan salen del salto que dijiste para ese gimnasio, o de tu lista de pesos.
 Ese salto es un punto de partida: un peso que ya hiciste ahí manda sobre la cuenta, si te saltaste el sugerido se toma el que pusiste, y si dos de tus últimas subidas fueron
-parecidas entre sí y distintas del salto, cambia el salto. En las máquinas con discos en libras (saltos de 4 y 5, o de 6 y 7 kilos) se calculan los pesos que faltan.</p>
+parecidas entre sí y distintas del salto, cambia el salto. En las máquinas con discos en libras (saltos de 4 y 5, o de 6 y 7 kilos) se calculan los pesos que faltan. Los pesos intermedios, los que se ponen aparte de los
+discos, se suman a cualquier disco.</p>
 <p><b>La semana de descarga.</b> Es la mitad de las series, cerca de un 10% menos de peso y lejos del fallo. Un grupo de entrenadores y científicos la recomienda
 para soltar cansancio [[bell23]], pero no hace crecer más: con una semana entera sin entrenar, el músculo quedó igual y la fuerza subió algo menos [[coleman24]], y
 bajando las series tampoco se perdió músculo [[pancar26]]. Por eso parte apagada: la pides tú, la programas cada cierto tiempo o te la sugiero si bajan varios

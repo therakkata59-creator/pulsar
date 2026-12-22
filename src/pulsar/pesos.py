@@ -4,6 +4,7 @@
 * **Unilateral.** Si haces un lado a la vez, o usas dos mancuernas, el peso que se anota es la suma de los dos lados: 16 kg en cada mano son
   32. Así las repeticiones son las de un lado y los cálculos no se confunden. Las mancuernas tienen una sola respuesta para todas, que un
   ejercicio puede contradecir.
+* **Pesos intermedios.** Los que se ponen aparte de la tira de discos (2,3 o 5 kilos): se suman a cualquier disco.
 * **Saltos.** Cuánto sube cada máquina, barra o par de mancuernas en cada gimnasio, o la lista de pesos que hay si no van parejos. Se dice
   por lado cuando el ejercicio es de dos lados. Sin respuesta, el salto se aprende de lo que has hecho (``progresion.steps``). Lo que dices es
   un punto de partida: si después anotas otro peso, manda lo que anotaste (``progresion.fit``).
@@ -28,6 +29,7 @@ from . import db, gym, progresion
 KEY = "pesos_ejercicios"  # en la tabla meta
 BEFORE = ("peso", "reps", "uno")  # cómo lo anotabas: la suma, el doble de repeticiones, o un solo lado
 DUMBBELL = "dumbbell"
+MAX_EXTRAS, MOST_EXTRA = 8, 20.0  # los pesos intermedios de una máquina
 MAX_ITEMS, MAX_GYMS, MAX_TEXT, MAX_LIST, MOST_KG = 500, 20, 200, 60, 500.0
 SINCE = "2026-12-22"  # desde cuándo se corrigen los saltos que se dijeron antes de que se guardara la fecha
 BAD = "No se entendieron tus pesos. Vuelve a intentar."
@@ -60,6 +62,14 @@ class Loads:
                     made.since = (source.get("desde") or {}).get(place) or SINCE
                     return made
         return None
+
+    def extras(self, key: str, places: Iterable[str]) -> tuple[tuple[float, ...] | None, str]:
+        """(los pesos intermedios que dijiste, de un lado, y cuándo): los que van aparte de la tira de discos. None: no lo has dicho."""
+        said = self.exercises.get(key, {})
+        for place in places:
+            if (found := (said.get("extras") or {}).get(place)) is not None:
+                return tuple(found), (said.get("desde") or {}).get(place) or SINCE
+        return None, ""
 
 
 # ------------------------------------------------------------------ guardar y leer
@@ -106,6 +116,15 @@ def _entry(value: Any) -> dict[str, Any]:
         if not isinstance(tops, Mapping) or len(tops) > MAX_GYMS or not all(isinstance(k, str) and len(k) <= MAX_TEXT and isinstance(v, bool) for k, v in tops.items()):
             raise ValueError(BAD)
         out["tope"] = {gym.plain(k): v for k, v in tops.items()}
+    extras = value.get("extras")
+    if extras is not None:
+        if not isinstance(extras, Mapping) or len(extras) > MAX_GYMS or not all(isinstance(k, str) and len(k) <= MAX_TEXT and isinstance(v, list) and len(v) <= MAX_EXTRAS
+                                                                                for k, v in extras.items()):
+            raise ValueError(BAD)
+        found = {gym.plain(k): sorted({_step(x) for x in v}) for k, v in extras.items()}
+        if any(x > MOST_EXTRA for v in found.values() for x in v):
+            raise ValueError("Un peso intermedio es chico, como 2,3 o 5 kilos. Los más grandes van en los discos.")
+        out["extras"] = found
     return out
 
 
@@ -113,11 +132,15 @@ def _joined(old: Mapping[str, Any], new: Mapping[str, Any]) -> dict[str, Any]:
     """Lo nuevo sobre lo de antes; un salto en None se olvida."""
     steps = {k: v for k, v in {**(old.get("saltos") or {}), **(new.get("saltos") or {})}.items() if v is not None}
     today = date.today().isoformat()
-    since = {k: v for k, v in {**(old.get("desde") or {}), **dict.fromkeys(new.get("saltos") or {}, today)}.items() if k in steps}
+    extras = {**(old.get("extras") or {}), **(new.get("extras") or {})}
+    since = {k: v for k, v in {**(old.get("desde") or {}), **dict.fromkeys([*(new.get("saltos") or {}), *(new.get("extras") or {})], today)}.items()
+             if k in steps or k in extras}
     tops = {k: True for k, v in {**(old.get("tope") or {}), **(new.get("tope") or {})}.items() if v and isinstance(steps.get(k), list)}
-    out = {**old, **new, "saltos": steps, "desde": since, "tope": tops}
+    out = {**old, **new, "saltos": steps, "desde": since, "tope": tops, "extras": extras}
     if not steps:
         out.pop("saltos")
+    if not extras:
+        out.pop("extras")
     if not since:
         out.pop("desde")
     if not tops:
@@ -254,8 +277,8 @@ class Row:
 
 def known(workouts: Sequence[gym.GymWorkout], loads: Loads, same: progresion.Same | None, today: date,
           days: int = progresion.ROUTINE_DAYS) -> dict[str, dict[str, list[list[float]]]]:
-    """Los pesos de cada máquina en cada gimnasio, de un lado: [los que has hecho o dijiste, los que faltan según la cuenta]. Es la lista que
-    se corrige en la hoja del ejercicio."""
+    """Los pesos de cada máquina en cada gimnasio, de un lado: [los discos que has usado o dijiste, los que faltan según la
+    cuenta, los pesos intermedios]. Es lo que se corrige en la hoja del ejercicio."""
     h = progresion.history(workouts, same)
     out: dict[str, dict[str, list[list[float]]]] = {}
     for key, routines in h.exercises.items():
@@ -271,13 +294,11 @@ def known(workouts: Sequence[gym.GymWorkout], loads: Loads, same: progresion.Sam
                 continue
             sides = loads.sides(key, equip)
             own = loads.grid(key, equip, [place])
-            grid = progresion.real(own, hist, equip, sides=sides)[0]
-            listed = list(getattr(grid, "weights", ()))
-            around = listed or [w for w in getattr(grid, "rungs", ()) if min(lifted) - grid - 0.1 <= w <= max(lifted) + 2 * grid + 0.1]
-            sure = [w for w in around if any(abs(w - x) < 0.01 for x in (own.weights if own and listed else lifted))
-                    or (listed and any(abs(w - x) < 0.01 for x in lifted) and all(abs(w - x) > progresion.TIDY for x in own.weights))]
-            guess = [w for w in around if w not in sure] if len(around) <= MAX_LIST else []
-            out.setdefault(key, {})[place] = [[round(w / sides, 2) for w in some] for some in (sure[-MAX_LIST:], guess)]
+            extras, since = loads.extras(key, [place])
+            grid = progresion.real(own, hist, equip, sides=sides, extras=extras, since=since)[0]
+            low, high = min(lifted) / sides - grid / sides * 1.1, max(lifted) / sides + grid / sides * 2.1
+            guess = [w for w in grid.more if own and own.weights or low <= w <= high]
+            out.setdefault(key, {})[place] = [list(grid.sure[-MAX_LIST:]), guess if len(guess) <= MAX_LIST else [], list(grid.extras)]
     return out
 
 

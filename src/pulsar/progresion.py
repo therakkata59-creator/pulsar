@@ -149,6 +149,9 @@ class Grid(float):
     weights: tuple[float, ...] = ()
     top: bool = False  # el último de la lista es lo máximo de la máquina
     since: str = ""  # cuándo lo dijiste (AAAA-MM-DD): lo que anotas desde ahí lo corrige
+    sure: tuple[float, ...] = ()  # de un lado: los discos que dijiste o has usado, los que seguirían y los pesos intermedios
+    more: tuple[float, ...] = ()
+    extras: tuple[float, ...] = ()
 
     @classmethod
     def of(cls, weights: Iterable[float]) -> Grid:
@@ -176,6 +179,52 @@ class Fitted(float):
 
     rungs: tuple[float, ...] = ()
     links: Mapping[tuple[float, int], float] = {}
+    fine: bool = False  # dijiste los pesos intermedios: se sube de a uno de esos
+    sure: tuple[float, ...] = ()  # lo mismo que en Grid
+    more: tuple[float, ...] = ()
+    extras: tuple[float, ...] = ()
+
+
+def _loaded(seen: Sequence[float], extras: Sequence[float] | None) -> dict[float, float]:
+    """{peso con un intermedio puesto: su disco}, de un lado. 45,3 es el disco de 43 más 2,3. ``extras``: los que dijiste; None, se busca el de 2,3."""
+    found: dict[float, float] = {}
+    if not any(abs(w - round(w)) < 0.01 for w in seen):
+        return found
+    for w in seen:
+        for e in (EXTRA,) if extras is None else extras:
+            base = round(w - e, 2)
+            if w <= 10 or abs(w - round(w)) < 0.01 or w in found:
+                continue
+            if abs(base - round(base)) < 0.01:
+                found[w] = float(round(base))
+            elif extras and (near := next((x for x in seen if x != w and abs(x - base) <= 0.15), None)):
+                found[w] = near
+    return found
+
+
+def _apart(weights: Iterable[float], kept: Iterable[float]) -> list[float]:
+    """``kept`` y, de ``weights``, los que no son casi iguales a uno de esos."""
+    out = list(dict.fromkeys(round(w, 2) for w in kept))
+    for w in weights:
+        if all(abs(w - x) > TIDY for x in out):
+            out.append(round(w, 2))
+    return sorted(out)
+
+
+def listed(own: Grid, later: Iterable[float], *, sides: int = 1, extras: Sequence[float] | None = None) -> Grid:
+    """Tu lista de discos, con los pesos intermedios sobre cualquiera, lo que hayas anotado después y, si no dijiste que ahí termina, lo que seguiría."""
+    mine = _apart((w / sides for w in later), (w / sides for w in own.weights))
+    loaded = _loaded(mine, extras)
+    plates = _apart(loaded.values(), (w for w in mine if w not in loaded))
+    plus = tuple(extras) if extras is not None else (EXTRA,) if loaded else ()
+    more: list[float] = []
+    if not own.top and len(plates) > 1:
+        gaps = sorted(b - a for a, b in list(zip(plates, plates[1:]))[-3:])
+        gap = gaps[(len(gaps) - 1) // 2]
+        more = [_tidy(round(plates[-1] + k * gap, 2), plates[-1], gap) for k in range(1, 5)]
+    made = Grid.of(w * sides for w in _apart((round(w + e, 2) for w in [*plates, *more] for e in plus), [*mine, *plates, *more]))
+    made.top, made.since, made.sure, made.more, made.extras = own.top, own.since, tuple(plates), tuple(more), plus
+    return made
 
 
 def _moves(sessions: Sequence[Session], since: str, assisted: bool) -> list[tuple[float, float]]:
@@ -197,14 +246,14 @@ def _pounds(whole: Sequence[float], step: float) -> float | None:
 
 
 def fit(step: float, sessions: Sequence[Session], *, sides: int = 1, assisted: bool = False, since: str = "", said: bool = False,
-        machine: Sequence[Session] = ()) -> Fitted:
+        machine: Sequence[Session] = (), extras: Sequence[float] | None = None) -> Fitted:
     """El salto, corregido con lo que has anotado. ``machine``: lo hecho ahí también en otras rutinas (``History.machine``).
 
     * Un peso que ya hiciste existe: se usa ese y no el que daría la cuenta.
     * Si de 84 pasaste a 90, la próxima vez que toque subir desde 84 el que sigue es 90. Si pasó dos veces y nunca has hecho uno entre medio, ahí no
       hay más pesos. Una sola vez no lo prueba: pudiste querer subir más.
     * Si dijiste el salto (``said``) y las últimas veces subiste otra cosa, parecida entre sí, cambia el salto entero.
-    * Un peso extra (el mismo poquito sobre dos discos distintos) se puede poner sobre cualquiera."""
+    * Un peso intermedio (los que dijiste, ``extras``, o el mismo poquito sobre dos discos distintos) se puede poner sobre cualquiera."""
     moves = [(a, b) for a, b in _moves(sessions, since, assisted) if abs(b - a) <= FAR * step + TIDY]
     rises = [(a, b) for a, b in moves if (a > b) == assisted]
     if said and len(rises) >= 2:
@@ -216,8 +265,7 @@ def fit(step: float, sessions: Sequence[Session], *, sides: int = 1, assisted: b
     for w in dict.fromkeys(round(s.weight_kg or 0.0, 2) / sides for x in reversed(machine or sessions) for s in straight(x.sets)):
         if all(abs(w - other) > TIDY for other in seen):  # 70 y 70,3 son el mismo disco: vale como lo anotaste la última vez
             seen.append(w)
-    whole = [w for w in seen if abs(w - round(w)) < 0.01]
-    under_ = {w: float(round(w - EXTRA)) for w in seen if whole and w > 10 and abs(w - EXTRA - round(w - EXTRA)) < 0.01}
+    under_ = _loaded(seen, extras)
     seen += [w for w in dict.fromkeys(under_.values()) if all(abs(w - x) > TIDY for x in seen)]  # si hiciste 45,3, el disco de 43 existe
     seen.sort()
     one = step / sides
@@ -229,8 +277,12 @@ def fit(step: float, sessions: Sequence[Session], *, sides: int = 1, assisted: b
         elif one <= EXTRA * 1.5 < plate:  # dijiste el peso extra: se sube de a ese, entre los discos que hay
             one, step = plate, EXTRA * sides
     pairs = [(a, round(b - a, 2)) for a, b in zip(seen, seen[1:]) if 0.5 <= b - a < one * 0.5]
-    extra = EXTRA if under_ and one > EXTRA * 1.5 else next((e for _, e in pairs if len({a for a, x in pairs if abs(x - e) <= 0.15}) >= 2), None)
-    tops = {a + e for a, e in pairs if extra and abs(e - extra) <= 0.15}  # discos con el peso extra puesto
+    if extras is not None:
+        plus, tops = tuple(extras), set(under_)
+    else:
+        extra = EXTRA if under_ and one > EXTRA * 1.5 else next((e for _, e in pairs if len({a for a, x in pairs if abs(x - e) <= 0.15}) >= 2), None)
+        plus, tops = (extra,) if extra else (), {a + e for a, e in pairs if extra and abs(e - extra) <= 0.15}  # discos con el peso extra puesto
+        tops |= set(under_) if extra else set()
     plates = [w for w in seen if w not in tops] or [one]
     pound = _pounds([w for w in plates if abs(w - round(w)) < 0.01], one)
 
@@ -247,11 +299,12 @@ def fit(step: float, sessions: Sequence[Session], *, sides: int = 1, assisted: b
         jumped = sum(abs(a - x) <= TIDY and abs(b - y) <= TIDY for x, y in skipped) >= 2
         rungs += [] if jumped else between(a, b)
     rungs += between(plates[-1], plates[-1] * 2 + one * 6) + plates
-    if extra:
-        rungs += [round(w + extra, 2) for w in rungs]
+    more = sorted(set(rungs) - set(plates))
+    rungs += [round(w + e, 2) for w in rungs for e in plus]
     found = sorted({round(w, 2) for w in rungs if all(abs(w - x) > TIDY for x in seen)} | {round(w, 2) for w in seen})
     made = Fitted(step)
     made.rungs = tuple(round(w * sides, 2) for w in found)
+    made.fine, made.sure, made.more, made.extras = bool(extras), tuple(plates), tuple(more), plus
     made.links = {(a, 1 if b > a else -1): b for a, b in moves}
     return made
 
@@ -264,6 +317,8 @@ def _rung(weight: float, step: Fitted, way: int) -> float:
     said = next((b for (a, w), b in step.links.items() if w == way and abs(a - weight) <= TIDY), None)
     if said is not None:
         return said
+    if step.fine:
+        return min((w for w in step.rungs if (w - weight) * way > 0.5), key=lambda w: abs(w - weight), default=weight)
     if way > 0 and weight and (found - weight) / weight > BIG_STEP:  # con un peso extra el salto grande se parte en dos
         return max((w for w in step.rungs if weight + 0.5 <= w < found), default=found)
     return found
@@ -487,25 +542,20 @@ def steps(sessions: Sequence[Session], equip: str, *, assisted: bool = False, si
 
 
 def real(own: Grid | None, hist: Sequence[Session], equip: str, *, sides: int = 1, assisted: bool = False,
-         machine: Sequence[Session] = ()) -> tuple[float, float]:
-    """(los pesos que hay en esa máquina, lo que sueles subir): lo que dijiste (``own``), corregido con lo que has anotado."""
-    if own and own.weights:  # tu lista, más lo que hayas anotado después de decirla y, si no dijiste que ahí termina, lo que seguiría
+         machine: Sequence[Session] = (), extras: Sequence[float] | None = None, since: str = "") -> tuple[float, float]:
+    """(los pesos que hay en esa máquina, lo que sueles subir): lo que dijiste (``own``), corregido con lo que has anotado. ``extras``: los pesos
+    intermedios que dijiste, de un lado, y ``since``, cuándo."""
+    if own and own.weights:
         later = {round(s.weight_kg or 0.0, 2) for x in machine or hist if x.day.isoformat() >= own.since for s in straight(x.sets)}
-        found = sorted([*own.weights, *(w for w in later if all(abs(w - x) > TIDY for x in own.weights))])
-        if not own.top:
-            discs = [w for w in found if not any(abs(w - x - EXTRA * sides) < 0.05 for x in found)]
-            gaps = sorted(b - a for a, b in list(zip(discs, discs[1:]))[-3:]) or [found[-1] - found[-2]]
-            gap = gaps[(len(gaps) - 1) // 2]
-            found += [_tidy(round(discs[-1] + k * gap, 2), discs[-1], gap) for k in range(1, 5) if discs[-1] + k * gap > found[-1] + TIDY]
-        full = Grid.of(found)
+        full = listed(own, later, sides=sides, extras=extras)
         return full, full
     if own:
-        fitted = fit(own, hist, sides=sides, assisted=assisted, since=own.since, said=True, machine=machine)
+        fitted = fit(own, hist, sides=sides, assisted=assisted, since=own.since, said=True, machine=machine, extras=extras)
         return fitted, fitted
     grid, jump = steps(hist, equip, assisted=assisted, sides=sides)
     if equip not in ("machine", "cable") or assisted:
         return grid, jump
-    fitted = fit(grid, hist, sides=sides, machine=machine)
+    fitted = fit(grid, hist, sides=sides, machine=machine, extras=extras, since=since if extras else "")
     return fitted, fitted if jump <= fitted * 1.5 else jump
 
 
@@ -929,15 +979,16 @@ def _advise(ex: str, routine: str, ctx: Context, *, skipped: bool = False, chang
     changed = False  # la última vez cambiaste el peso: tu 1RM estimado todavía no dice si te estancaste
     scale, grid = 1.0, DEFAULT_STEP
     sides = ctx.loads.sides(ex, equip) if ctx.loads else 1
-    own = None
+    own, small, since = None, None, ""
     if ctx.loads:  # el salto que dijiste para este gimnasio o, si es igual en otros, para esos
         homes = [gym.plain(ctx.history.gyms.get(r, "")) for r in dict.fromkeys([routine, *shared])]
         own = ctx.loads.grid(ex, equip, homes)
+        small, since = ctx.loads.extras(ex, homes)
 
     if kind in ("peso", "asistido"):
         assisted = kind == "asistido"
         raw = own
-        grid, jump = real(own, hist, equip, sides=sides, assisted=assisted, machine=ctx.history.machine(ex, routine))
+        grid, jump = real(own, hist, equip, sides=sides, assisted=assisted, machine=ctx.history.machine(ex, routine), extras=small, since=since)
         own = grid if own else None
         w = main_weight(last.sets, assisted=assisted) or 0.0
         main = at_weight(last.sets, w)
@@ -1120,7 +1171,7 @@ def _advise(ex: str, routine: str, ctx: Context, *, skipped: bool = False, chang
             wanted, near = weight, snap(weight, w, grid)  # lo último que anotaste no está en tu lista de pesos
             weight = near if abs(near - wanted) <= wanted * 0.03 else snap(wanted, w, grid, "up" if assisted else "down")
             notes.insert(0, f"{gym.kg(wanted)} kg no está entre los pesos que me dijiste: usa {gym.kg(weight)} kg.")
-        if raw and not raw.weights and action == "sube" and weight == nxt and abs(abs(nxt - w) - raw) > TIDY:
+        if raw and not raw.weights and not small and action == "sube" and weight == nxt and abs(abs(nxt - w) - raw) > TIDY:
             notes.append(f"Aquí de {gym.kg(w)} pasas a {gym.kg(nxt)} kg, según los pesos que has anotado.")
         scale = (weight or w) / w if w else 1.0
         extras = [(snap((s.weight_kg or 0.0) * scale, s.weight_kg or 0.0, grid), int(s.reps or 0)) for s in others]
