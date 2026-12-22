@@ -1420,11 +1420,9 @@ dialog.bring-dialog[open] { display: flex; flex-direction: column; max-height: c
   -webkit-tap-highlight-color: transparent; }
 .viz-root .rt-lead:active { transform: scale(.985); }
 .viz-root .rt-lead .bm-mini { flex: none; width: 112px; height: auto; stroke: transparent; }
-.rt-lead > span { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
-.rt-lead em { color: var(--accent); font-style: normal; font-size: 12.5px; font-weight: 700; }
-.rt-lead b { font-size: 23px; font-weight: 750; line-height: 1.15; letter-spacing: -.02em; overflow-wrap: anywhere; }
-.rt-lead small { margin: 4px 0 0; color: var(--ink2); font-size: 13px; line-height: 1.4; }
-.rt-lead strong { margin: 13px 0 0; padding: 10px 20px; border-radius: 12px; background: var(--blue); color: #fff; font-size: 14.5px; font-weight: 700; }
+.rt-open em { color: var(--accent); font-style: normal; font-size: 12.5px; font-weight: 700; }
+.rt-open b { font-size: 23px; font-weight: 750; line-height: 1.15; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.rt-open small { margin: 4px 0 0; color: var(--ink2); font-size: 13px; line-height: 1.4; }
 .rt-list { margin: 10px 0 0; }
 .rt-list.is-empty { display: none; }
 .rt-all .rt-list + .gy-fold { margin-top: 0 !important; }
@@ -1548,7 +1546,7 @@ dialog.finder::backdrop { background: rgba(0, 0, 0, .5); }
 .viz-root .rt-open { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 0; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left;
   white-space: normal; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .rt-open > span { display: flex; flex: 1; flex-direction: column; align-items: flex-start; min-width: 0; }
-.rt-lead small:empty { display: none; }
+.rt-open small:empty { display: none; }
 .viz-root .rt-lead .bm-mini { width: 104px; }
 .rt-faces { display: flex; align-items: center; gap: 6px; margin: 14px 0 0; overflow: hidden; }
 .rt-faces .ex-face { width: 46px; height: 46px; border-radius: 12px; background: var(--surface); }
@@ -2088,7 +2086,6 @@ dialog.tr-sheet::backdrop { background: rgba(0, 0, 0, .5); }
               radial-gradient(80% 120% at 0% 0%, color-mix(in srgb, #3b82f6 16%, transparent), transparent 60%), var(--surface); }
 .viz-root .rt-lead { background: radial-gradient(90% 140% at 100% 0%, color-mix(in srgb, #ec4899 20%, transparent), transparent 60%),
               linear-gradient(135deg, color-mix(in srgb, #3b82f6 26%, var(--surface)), color-mix(in srgb, #8b5cf6 22%, var(--surface))); }
-.viz-root .rt-lead strong { background: var(--grad); }
 .viz-root .rc-today { background: linear-gradient(90deg, #1d4ed8, #6d28d9, #db2777) top / 100% 4px no-repeat,
               radial-gradient(80% 120% at 0% 0%, color-mix(in srgb, #3b82f6 16%, transparent), transparent 60%), var(--surface); }
 
@@ -2349,7 +2346,7 @@ dialog.tr-sheet::backdrop { background: rgba(0, 0, 0, .5); }
 
 /* ---------- piloto automático (piloto.py): va en Entrenar, sobre tus rutinas */
 .pl { position: relative; margin: 8px 0 0; padding: 11px 14px; border-radius: 18px; background: var(--surface2); }
-.pl[hidden], .pl-list[hidden] { display: none; }
+.pl[hidden] { display: none; }
 .viz-root .pl h3, .viz-root .rd-card h3 { margin: 0; font-size: 16px; font-weight: 700; line-height: 1.25; }
 .viz-root .pl .sub, .viz-root .rd-card .sub { margin: 2px 0 0; font-size: 13.5px; }
 .pl ul { margin: 0; padding: 0; list-style: none; }
@@ -2392,11 +2389,33 @@ dialog.tr-sheet::backdrop { background: rgba(0, 0, 0, .5); }
 .viz-root .pl-btns .is-main, .viz-root .pr-go { background: var(--blue); color: #fff; }
 .viz-root [data-gym-set]:disabled { opacity: .5; }
 
+.pl-ask { margin-top: 10px; }
+
+/* la rutina que sigue, en una sola tarjeta: cuál es, si ya está en Hevy, qué cambia y, al final, lo que puedes hacer */
 .rt-all.is-piloted > :first-child { margin-top: 0; }
 .viz-root .plan-card:has(.is-piloted):not([data-open]) { padding-top: 10px; }
-.pl-list > ul:last-child > li:last-child, .pl-list > ul:has(+ .pl-more:not([open])) > li:last-child, .pl-more li:last-child { padding-bottom: 0; }
-.is-piloted .pl { margin-top: 7px; }
-.is-piloted .rt-lead .rt-faces { display: none; }  /* ya están arriba, con sus pesos */
+.viz-root .rt-lead:has(> .pl-do) { padding: 14px 16px 2px; }
+.rt-lead > .pl-top { gap: 10px; margin: 12px 0 0; padding: 8px 10px 8px 12px; border-radius: 14px; background: color-mix(in srgb, var(--surface) 62%, transparent); }
+.rt-lead > .pl-top b { font-size: 15px; font-weight: 650; }
+.rt-lead > .pl-top small { margin: 0; font-size: 12.5px; }
+.rt-lead .pl-ok { width: 26px; height: 26px; }
+.rt-lead .pl-ok svg { width: 16px; }
+.rt-lead .pl-list { position: relative; margin: 12px 0 0; }
+.viz-root .rt-lead .pl-list h4 { margin: 0 0 2px; color: var(--ink2); font-size: 13.5px; font-weight: 600; line-height: 1.4; }
+.pl-list ul { margin: 0; padding: 0; list-style: none; }
+.rt-lead .pl-list li { border: 0; }
+.rt-lead .pl-more > summary { top: -13px; right: -14px; }
+.viz-root .rt-lead > .rt-go { display: block; width: 100%; margin: 10px 0 0; }
+.viz-root .rt-lead > .rt-go[hidden] { display: none; }
+.viz-root .rt-lead > .rt-go:disabled { opacity: .6; }
+.pl-sent { margin: 8px 0 0; font-size: 13.5px; line-height: 1.35; }
+.pl-sent.bad { color: var(--bad); }
+.pl-do { display: flex; justify-content: space-between; margin: 4px 0 0; }
+.viz-root .pl-do button { min-height: 46px; margin: 0; padding: 0 2px; border: 0; background: none; color: var(--accent); font: inherit; font-size: 14.5px; font-weight: 600; cursor: pointer; }
+.viz-root .pl-do [data-rt-skip] { color: var(--ink2); }
+.rt-after { margin: 16px 0 0; color: var(--ink2); font-size: 13.5px; font-weight: 600; }
+.rt-after:has(+ .rt-list.is-empty) { display: none; }
+.rt-after + .rt-list { margin-top: 2px; }
 
 /* ---------- lo que te hace rendir (rendir.py) y las pruebas de 4 semanas (prueba.py): van en Progreso */
 .rd-card { margin: 0 0 10px; padding: 14px 16px; border-radius: 18px; background: var(--surface2); }

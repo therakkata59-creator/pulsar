@@ -1365,7 +1365,7 @@ window.PulsarGraficos = (() => {
       const added = () => Array.from(plan.querySelectorAll("[data-plan-id]:not([hidden]) [data-plan-add]:checked"), x => x.dataset.planAdd);
       const indexed = cards.filter(c => c.dataset.rtI !== undefined), names = gymData?.p?.n || [];
       const turn = {order: gymData?.p?.orden || [], first: gymData?.p?.sigue ?? null};
-      const label = plan.querySelector("[data-action=hevy-send] .label");
+      const label = plan.querySelector("[data-hevy-send] [data-action=hevy-send] .label");
       const name = () => {
         const n = added().length;
         if (label && !label.closest("button").disabled) label.textContent = n ? `Mandar a Hevy con ${n} más` : "Mandar a Hevy";
@@ -3705,7 +3705,10 @@ window.PulsarCarrera = (() => {
     const d = b.dataset, has = k => k in d;
     if (has("trainStart")) return start(d.trainStart);
     if (has("gymSet")) {  // el piloto automático, la prueba de 4 semanas y el cambio que se te propone
-      if (b.getAttribute("role") === "switch") b.setAttribute("aria-checked", String(b.getAttribute("aria-checked") !== "true"));
+      if (b.getAttribute("role") === "switch") {  // el mismo interruptor va en la tarjeta de cada rutina
+        const to = String(b.getAttribute("aria-checked") !== "true");
+        document.querySelectorAll("[data-gym-set][role=switch]").forEach(x => { x.setAttribute("aria-checked", to); x.disabled = true; });
+      }
       b.parentElement.querySelectorAll("[data-gym-set]").forEach(x => { x.disabled = true; });
       return program(JSON.parse(d.gymSet), "Guardando…");
     }
