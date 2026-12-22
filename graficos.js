@@ -2992,6 +2992,7 @@ window.PulsarCarrera = (() => {
     const w = G()?.w || {}, said = w.e?.[key]?.saltos?.[gym] ?? (isHand(key) ? w.d?.saltos?.[gym] : null) ?? null, n = sidesOf(key);
     return Array.isArray(said) ? said.map(v => v * n) : said && said * n;
   };
+  const gridOf = x => Array.isArray(x.st) ? x.st : stepOf(x.k, now.gym) || x.st;  // los pesos que ya se conocen mandan sobre el salto que dijiste
   const toStep = (v, anchor, step) => {  // al peso que existe más cerca
     if (Array.isArray(step)) return step.reduce((a, b) => Math.abs(b - v) < Math.abs(a - v) ? b : a);
     return step ? tidy(anchor + Math.round((v - anchor) / step) * step, anchor, step) : v;
@@ -3032,33 +3033,57 @@ window.PulsarCarrera = (() => {
         {v: "uno", text: "Un solo lado", said: `${show(last[1])} kg por lado, ${show(last[2])} repeticiones con cada uno`, on: before === "uno"}], c => { before = c.v; paintSides(); })]));
     };
     const quick = [1, 2, 2.5, 5, 7, 10];
+    const tops = {...(was.tope || {})}, perSide = v => Math.round(v * (first ? 2 : 1) / (two ? 2 : 1) * 100) / 100;
+    const known = i => (w.k?.[key]?.[gym]?.[i] || []).map(perSide);
+    const listHere = () => (Array.isArray(steps[gym]) ? steps[gym] : known(0)).filter(v => v);
+    let asList = !every && (Array.isArray(steps[gym]) || known(0).length > 0);
+    const next = way => {  // el peso más probable hacia arriba o hacia abajo de los que hay
+      const list = listHere(), end = way > 0 ? Math.max(...list) : Math.min(...list), guess = known(1).filter(v => (v - end) * way > .3);
+      if (!list.length) return 5;
+      const jump = typeof was.saltos?.[gym] === "number" ? was.saltos[gym] : list.length > 1 ? (way > 0 ? list.at(-1) - list.at(-2) : list[1] - list[0]) : 5;
+      const v = guess.length ? (way > 0 ? Math.min(...guess) : Math.max(...guess)) : Math.round((end + way * jump) * 100) / 100;
+      return v > 0 ? v : null;
+    };
     const paintStep = () => {
-      const value = steps[gym] ?? null, list = Array.isArray(value), unit = hand ? "cada mancuerna" : two ? "cada lado" : "el peso";
+      const value = steps[gym] ?? null, list = Array.isArray(value), unit = hand ? "cada mancuerna" : two ? "cada lado" : "el peso", side = two || hand ? ", por lado" : "";
       const set = v => { steps[gym] = v; paintStep(); };
-      const chips = el("div", {class: "tr-row tr-chips"}, button("Automático", () => set(null), value === null ? "is-on" : ""),
+      const quickOnes = el("div", {class: "tr-row tr-chips"}, button("Automático", () => set(null), value === null ? "is-on" : ""),
         quick.map(v => button(`${show(v)} kg`, () => set(v), value === v ? "is-on" : "")));
       const other = el("input", {type: "text", inputmode: "decimal", value: value !== null && !list && !quick.includes(value) ? show(value) : "", placeholder: "Por ejemplo, 3,5", oninput: e => {
         steps[gym] = number(e.target.value) || null;
-        chips.querySelectorAll("button").forEach(b => b.classList.remove("is-on"));
+        quickOnes.querySelectorAll("button").forEach(b => b.classList.remove("is-on"));
       }});
-      const all = el("input", {type: "text", value: list ? value.map(show).join("  ") : "", placeholder: "5  12  19  26", oninput: e => {
-        const found = e.target.value.split(/[^\d.,]+/).map(number).filter(v => v);
-        steps[gym] = found.length > 1 ? found : null;
-        chips.querySelectorAll("button").forEach(b => b.classList.remove("is-on"));
-      }});
-      stepBox.replaceChildren(...[el("h4", {}, `¿De a cuánto sube ${unit}?`),
-        gyms.length > 1 ? el("div", {class: "tr-row tr-chips"}, gyms.map(g => button(data.g[g].l || "Sin nombre", () => { gym = g; paintStep(); }, g === gym ? "is-on" : ""))) : null,
-        chips, el("label", {class: "tr-field"}, "Otro salto, en kg", other),
-        el("details", {class: "ld-more", open: list}, el("summary", {}, "Los pesos no van parejos"), el("label", {class: "tr-field"}, `Escribe todos los que hay${two || hand ? ", por lado" : ""}`, all))].filter(Boolean));
+      const cells = el("div", {class: "ld-cells"}), read = () => {  // lo que dicen las casillas; una vacía se quita
+        steps[gym] = [...new Set([...cells.querySelectorAll("input")].map(x => number(x.value)).filter(v => v))].sort((a, b) => a - b);
+      };
+      const add = way => { const v = next(way); if (v) set([...listHere(), v].sort((a, b) => a - b)); };
+      const seg = (text, on) => button(text, () => { asList = on; paintStep(); }, "", {"aria-pressed": String(asList === on)});
+      let body;
+      if (asList) {
+        const all = listHere(), low = next(-1);
+        cells.append(...all.map(v => el("input", {type: "text", inputmode: "decimal", value: show(v), "aria-label": `Peso de ${show(v)} kg${side}`, onfocus: e => e.target.select(), oninput: read})));
+        body = [el("p", {class: "muted"}, all.length ? `Los que ya usaste${side}. Toca uno para corregirlo; vacío se quita.` : `Todavía no hay pesos aquí. Agrega los de la máquina${side}.`),
+          all.length && low && low < all[0] ? button("+ Más liviano", () => add(-1), "ld-plus") : null, cells, button(all.length ? "+ Más pesado" : "+ Agregar peso", () => { tops[gym] = false; add(1); }, "ld-plus"),
+          all.length > 1 ? el("label", {class: "ld-top"}, el("input", {type: "checkbox", checked: tops[gym] ? true : null, onchange: e => { tops[gym] = e.target.checked; if (!Array.isArray(steps[gym])) read(); }}),
+            "El último es lo máximo de la máquina") : null];
+      } else body = [el("h4", {}, `¿De a cuánto sube ${unit}?`), quickOnes, el("label", {class: "tr-field"}, "Otro salto, en kg", other),
+        el("p", {class: "muted"}, "Pon el más parecido. Si después anotas otro peso, Pulsar lo aprende.")];
+      stepBox.replaceChildren(...[el("h4", {}, "Pesos"),
+        gyms.length > 1 ? el("div", {class: "tr-row tr-chips"}, gyms.map(g => button(data.g[g].l || "Sin nombre", () => { gym = g; asList = !every && (Array.isArray(steps[g]) || known(0).length > 0); paintStep(); }, g === gym ? "is-on" : ""))) : null,
+        every ? null : el("div", {class: "seg ld-how", role: "group", "aria-label": "Cómo decir los pesos"}, seg("Los pesos", true), seg("El salto", false)), ...body].filter(Boolean));
     };
     paintSides();
     paintStep();
     sheet(name, close => [sidesBox, beforeBox, stepBox, button("Guardar", () => {
+      for (const g of Object.keys(steps)) if (Array.isArray(steps[g]) && steps[g].length < 2) steps[g] = null;  // con uno solo no se sabe nada
       const entry = {lados: two ? 2 : 1, saltos: Object.fromEntries(gyms.filter(g => JSON.stringify(steps[g] ?? null) !== JSON.stringify(was.saltos?.[g] ?? null)).map(g => [g, steps[g] ?? null]))};
       if (two && !first && !every) entry.antes = before || "peso";
+      const ends = Object.fromEntries(gyms.filter(g => !!tops[g] !== !!was.tope?.[g]).map(g => [g, !!tops[g]]));
+      if (Object.keys(ends).length) entry.tope = ends;
       const saltos = Object.fromEntries(Object.entries(steps).filter(([, v]) => v !== null));
       if (every) w.d = {...w.d, lados: entry.lados, saltos};
-      else w.e[key] = {...w.e[key], ...entry, saltos};
+      else w.e[key] = {...w.e[key], ...entry, saltos, tope: {...tops}};
+      if (!every && w.k?.[key]) for (const g of Object.keys(entry.saltos)) if (Array.isArray(steps[g])) w.k[key][g] = [steps[g], []];
       (now?.ej || []).filter(x => every ? isHand(x.k) : x.k === key).forEach(x => reload(x, entry.antes));
       close();
       if (isOpen()) { keepNow(); render(); }
@@ -3207,7 +3232,7 @@ window.PulsarCarrera = (() => {
   const valueOf = (x, s, i, f) => s.ok ? s[f === "km" ? "m" : f] : fill(x, s, i)[f === "km" ? "m" : f];
   const written = (v, f) => v === null || v === undefined ? "" : f === "s" ? clock(v) : f === "km" ? show(v / 1000) : show(v);
   function bump(x, s, i, f, by) {
-    const was = valueOf(x, s, i, f), step = stepOf(x.k, now.gym) || x.st || (isHand(x.k) ? 2 : 2.5);
+    const was = valueOf(x, s, i, f), step = gridOf(x) || (isHand(x.k) ? 2 : 2.5);
     if (f === "kg" && Array.isArray(step)) s.kg = by > 0 ? step.find(v => v > (was ?? 0) + .01) ?? was : step.findLast(v => v < (was ?? 0) - .01) ?? was;
     else if (f === "kg") s.kg = Math.max(was === null ? (by > 0 ? step : 0) : tidy(was + by * step, was, step), 0);
     else if (f === "r") s.r = was === null ? s.lo || 1 : Math.max(was + by, 1);
@@ -3502,7 +3527,7 @@ window.PulsarCarrera = (() => {
   function warm(x) {
     const top = workWeight(x);
     if (!top) return say("Primero anota con cuánto peso vas a trabajar.");
-    const step = stepOf(x.k, now.gym) || x.st, round = v => step ? toStep(v, top, step) : Math.round(v / 2.5) * 2.5;
+    const step = gridOf(x), round = v => step ? toStep(v, top, step) : Math.round(v / 2.5) * 2.5;
     x.s = [...[[.4, 8], [.6, 5]].map(([part, r]) => blank("w", {pk: round(top * part), lo: r, hi: r})).filter(s => s.pk > 0 && s.pk < top), ...x.s.filter(s => s.t !== "w" || s.ok)];
     redraw(x);
   }
