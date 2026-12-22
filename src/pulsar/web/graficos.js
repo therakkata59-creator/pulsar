@@ -675,7 +675,7 @@ window.PulsarGraficos = (() => {
       const acts = D.acts[iso] || [];
       out += `<h4>Actividades${acts.length > 1 ? ` · ${acts.length}` : ""}</h4>`;
       if (page) out += '<div class="dc-chips">' + (acts.map(a => {
-        const what = a.km !== null ? `${fmt(a.km, 2)} km` : a.g && a.g.s ? `${a.g.s} series` : clock(a.t);
+        const what = a.km !== null ? `${fmt(a.km, 2)} km` : a.g && a.g.s ? `${a.g.s} ${a.g.s === 1 ? "serie" : "series"}` : clock(a.t);
         const flag = a.spike ? scaleSwatch(SPIKES[a.spike[1]] || 3) : "";
         return `<button type="button" class="chip act-chip" data-act-open aria-label="${esc(`${a.n}: ${what}. Ver el día completo`)}">` +
           `${flag}<b>${esc(a.k)}</b><span>${what}</span></button>`;
@@ -684,7 +684,7 @@ window.PulsarGraficos = (() => {
       return out + '<ul class="dc-acts">' + acts.map(a => {
         const g = a.g;  // lo anotado en Hevy
         const stats = [a.km !== null ? `${fmt(a.km, 2)} km` : "", clock(a.t), a.p || "", a.hr ? `${a.hr} lpm` : "",
-          g ? `${g.s} series duras` : "", g && g.e !== null ? `RPE ${fmt(g.e, 1)}` : "",
+          g ? `${g.s} ${g.s === 1 ? "serie dura" : "series duras"}` : "", g && g.e !== null ? `RPE ${fmt(g.e, 1)}` : "",
           g && g.f ? `${g.f} al fallo` : "",
           a.trimp !== null ? `carga ${a.trimp}` : ""].filter(Boolean).map(s => `<span>${s}</span>`).join("");
         const spike = a.spike ? `<p class="act-warn">${scaleSwatch(SPIKES[a.spike[1]] || 3)}${fmt(a.spike[0], 0, true)}% sobre ` +
@@ -1279,7 +1279,8 @@ window.PulsarGraficos = (() => {
       if (!parts.some(b => b.dataset.rnTo === key)) key = parts[0].dataset.rnTo;
       group.dataset.rnNow = key;
       remember.set(`pulsar-ventana-${group.dataset.rnGroup}`, key);
-      parts.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.rnTo === key)));
+      // el renglón de tu última salida también abre una ventana, pero no es un botón de la barra
+      parts.filter(b => b.closest("[data-rn-nav]")).forEach(b => b.setAttribute("aria-pressed", String(b.dataset.rnTo === key)));
     };
     $$("[data-rn-group]").forEach(group => {
       const parts = Array.from(group.querySelectorAll("[data-rn-to]"));
@@ -1877,6 +1878,20 @@ window.PulsarGraficos = (() => {
       return show;
     };
     pages($(".week-card"), "week");
+    // Kilómetro a kilómetro: las flechas pasan por tus salidas; al tocar una columna se marca su kilómetro abajo.
+    const kms = $(".km-card");
+    const showKm = pages(kms, "km");
+    if (showKm) $$(".km-teaser").forEach(b => on(b, "click", () => showKm(0)));  // el aviso habla de tu última salida
+    if (kms) {
+      kms.querySelectorAll("[data-km-row]").forEach(b => on(b, "click", () => {
+        const panel = b.closest("[data-km]");
+        const item = panel.querySelector(`[data-km-item="${b.dataset.kmRow}"]`);
+        panel.querySelectorAll(".is-on").forEach(x => x.classList.remove("is-on"));
+        b.classList.add("is-on");
+        item?.classList.add("is-on");
+        item?.scrollIntoView({behavior: "smooth", block: "nearest"});
+      }));
+    }
     const training = $(".training-card");
     const showTraining = pages(training, "training");
     if (showTraining) {

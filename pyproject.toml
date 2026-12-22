@@ -19,8 +19,12 @@ dev = ["pytest>=8"]
 pulsar = "pulsar.cli:main"
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling==1.33.0"]
 build-backend = "hatchling.build"
+
+[tool.uv]
+# Las piezas que arman Pulsar, en versión fija: uv.lock no las cubre y en la nube se bajan de nuevo.
+build-constraint-dependencies = ["editables==0.6", "packaging==26.4", "pathspec==1.1.1", "pluggy==1.7.0", "tomlkit==0.15.3", "trove-classifiers==2026.9.21.13"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/pulsar"]

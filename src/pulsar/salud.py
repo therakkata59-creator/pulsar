@@ -146,6 +146,6 @@ def note(s: Series) -> str:
 def activity_line(h: Health) -> str:
     minutes, days = round(h.cardio_week), h.strength_days
     move = ("dentro de lo que recomienda la OMS" if WHO_LOW <= minutes <= WHO_HIGH else "más de lo que pide la OMS: bien, si te recuperas"
-            if minutes > WHO_HIGH else f"le faltan {WHO_LOW - minutes} para los {WHO_LOW} que recomienda la OMS")
+            if minutes > WHO_HIGH else f"te faltan {WHO_LOW - minutes} para los {WHO_LOW} que recomienda la OMS")
     force = "y fuerza al menos 2 días, como se recomienda" if days >= WHO_STRENGTH - 0.25 else "y menos de 2 días de fuerza: la OMS recomienda al menos 2"
     return f"{minutes} minutos de ejercicio por semana, {move}, {force}."

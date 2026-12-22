@@ -254,6 +254,28 @@ def check_site(public: GitHub, site: str, files: Mapping[str, bytes], *, fetch: 
     return False
 
 
+def check_key(private: GitHub, key: Any, key_path: Path) -> None:
+    """Si en GitHub ya hay datos cifrados, la llave de este PC tiene que abrirlos: con otra, se perderían para siempre."""
+    release = nube.store_release(private, create=False)
+    stored = [a for a in private.assets(release["id"]) if a["name"] in (nube.STORE_ASSET, nube.STORE_ASSET_NEW)
+              and a.get("state", "uploaded") == "uploaded"] if release else []
+    if not stored:
+        return
+    if key is not None:
+        newest = max(stored, key=lambda a: (a.get("created_at") or "", a["id"]))
+        try:
+            cifrado.open_blob(key, private.download_asset(newest["id"]))
+            return
+        except cifrado.DecryptError:
+            pass
+    raise SetupError(
+        f"En {private.repo} ya hay datos de Pulsar cifrados con una llave que {'no es la de' if key else 'no está en'} este PC. "
+        "No se cambió nada: con otra llave esos datos se perderían.\n"
+        f"Copia el archivo {KEY_FILE} del PC donde instalaste Pulsar a {key_path} y vuelve a correr «pulsar nube».\n"
+        "Si ya no tienes esa llave y quieres empezar de cero, borra la publicación «Almacén de Pulsar» en "
+        f"https://github.com/{private.repo}/releases y vuelve a correrlo.")
+
+
 def request_id() -> str:
     alphabet = "0123456789abcdefghijklmnopqrstuvwxyz"
     stamp, value = "", int(time.time() * 1000)
@@ -352,14 +374,16 @@ def install(
                          "con «--privado».")
     else:
         out(f"2/6 Repositorio privado {login}/{options.private}: ya existía")
+    key_path = state_dir / KEY_FILE
+    key = cifrado.load_private(key_path.read_text(encoding="ascii")) if key_path.is_file() else None
+    if info is not None:
+        check_key(private, key, key_path)  # antes de cambiar nada
     private.commit_files("main", code_files(root), message=f"Pulsar {__version__}", author=author)
     out("    código y flujo de trabajo al día")
 
     # 3. Llave de cifrado (la privada: secretos de GitHub y una copia en este PC, fuera de OneDrive)
     state_dir.mkdir(parents=True, exist_ok=True)
-    key_path = state_dir / KEY_FILE
-    if key_path.is_file():
-        key = cifrado.load_private(key_path.read_text(encoding="ascii"))
+    if key is not None:
         key_note = "la de siempre"
     else:
         key = cifrado.new_private_key()

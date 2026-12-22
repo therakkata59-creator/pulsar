@@ -892,14 +892,16 @@ def _cover(found: list[dict[str, tuple[Option, bool]]], entries: Sequence[Mappin
     options = [{slot: [_from_json(x) for x in _hole(e, slot)["opciones"]] for slot in now} for e, now in zip(entries, found)]
 
     def gain(g: int, slot: str, x: Option) -> float:
-        """Lo que mejora ese gimnasio con el cambio. 0: no se puede o no sirve."""
+        """Lo que mejora ese gimnasio con el cambio. 0: le da lo mismo. -1: ahí no se puede (lo elegiste tú, quedaría repetido...)."""
         now, group = found[g], gym.group_of(x.muscle)
         old = now.get(slot, (None, False))[0]
+        if old is not None and old.key == x.key:
+            return 0.0  # ya está en ese hueco: no hay nada que cambiar
         if old is None or (g, slot) in fixed or gym.group_of(old.muscle) != group or any(x.key == y.key for y, _ in now.values()):
-            return 0.0
+            return -1.0
         day = [y for k, (y, _) in now.items() if k.split("-")[0] == slot.split("-")[0] and k != slot]
         if x.fatigue == catalogo.HIGH > old.fatigue and sum(y.fatigue == catalogo.HIGH for y in day) >= limit:
-            return 0.0
+            return -1.0
         others = [partes.of(y.name, y.muscle) for k, (y, _) in now.items() if k != slot and gym.group_of(y.muscle) == group]
         return partes.worth(group, [*others, partes.of(x.name, x.muscle)]) - partes.worth(group, [*others, partes.of(old.name, old.muscle)])
 
@@ -919,7 +921,8 @@ def _cover(found: list[dict[str, tuple[Option, bool]]], entries: Sequence[Mappin
             return False
         _, slot, there = max(ways, key=lambda w: w[0])
         for g, y in zip(gs, there):
-            found[g][slot] = (y, False)
+            if found[g][slot][0].key != y.key:  # donde ya estaba, queda como está (también la marca de que lo elegiste)
+                found[g][slot] = (y, False)
         return True
 
     every = list(range(len(found)))

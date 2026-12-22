@@ -7,7 +7,7 @@ import json
 import sqlite3
 from collections import defaultdict
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from statistics import median
 from typing import Any
@@ -44,6 +44,7 @@ class Split:
     seconds: float
     hr: float | None
     climb: float | None  # metros de diferencia entre su inicio y su final
+    flat: float | None = None  # cuánto habría tardado en plano (con la pendiente descontada por Garmin)
 
 
 @dataclass(frozen=True)
@@ -235,8 +236,35 @@ def _run_splits(conn: sqlite3.Connection) -> dict[int, tuple[Split, ...]]:
     """El kilómetro a kilómetro de tus últimas salidas a correr."""
     recent = [r[0] for r in conn.execute("SELECT activity_id FROM activities WHERE type_key LIKE '%running%' AND "
                                          "distance_m >= 1000 ORDER BY start_gmt DESC LIMIT ?", (SPLIT_RUNS,))]
-    return {i: splits([tuple(r) for r in conn.execute("SELECT t_s, hr, altitude, distance_m FROM activity_samples WHERE "
-                                                      "activity_id = ? ORDER BY idx", (i,))]) for i in recent}
+    out: dict[int, tuple[Split, ...]] = {}
+    for i in recent:
+        rows = conn.execute("SELECT t_s, hr, altitude, distance_m, speed, gap_speed FROM activity_samples WHERE activity_id = ? "
+                            "ORDER BY idx", (i,)).fetchall()
+        out[i] = on_flat(splits([tuple(r)[:4] for r in rows]), [(r[0], r[3], r[4], r[5]) for r in rows])
+    return out
+
+
+def on_flat(parts: tuple[Split, ...], samples: Sequence[tuple[float | None, float | None, float | None, float | None]]) -> tuple[Split, ...]:
+    """A cada kilómetro, cuánto habría tardado en plano, con muestras (segundos, metros, velocidad, velocidad ajustada por
+    pendiente). Se compara una velocidad con la otra, así no cuentan las pausas. Sin ese dato (cinta, pista) queda sin él."""
+    valid = [(t, v, g) for t, m, v, g in samples if t is not None and m is not None]
+    if not parts or not valid:
+        return parts
+    out, start, j = [], valid[0][0], 0
+    for part in parts:
+        end, real, flat, covered = start + part.seconds, 0.0, 0.0, 0.0
+        while j + 1 < len(valid) and valid[j][0] < end:
+            (t0, v, g), t1 = valid[j], valid[j + 1][0]
+            step = max(0.0, min(t1, end) - max(t0, start))
+            if v and g and v > 0.5 and step <= 30:
+                real, flat, covered = real + v * step, flat + g * step, covered + step
+            if t1 > end:
+                break
+            j += 1
+        factor = min(max(flat / real, 0.7), 1.4) if real and covered >= part.seconds / 2 else None
+        out.append(replace(part, flat=part.seconds / factor) if factor else part)
+        start = end
+    return tuple(out)
 
 
 def _samples_by_activity(conn: sqlite3.Connection) -> dict[int, list[efficiency.Sample]]:

@@ -929,6 +929,7 @@
     let lastNote = "";
     while (true) {
       await sleep(POLL_MS);
+      if (task !== current) return null;  // desconectaste el teléfono: esta tarea ya no es de esta pantalla
       if (Date.now() - current.started > TASK_TIMEOUT_MS) {
         return endTask({estado: "error", mensaje: "Está tardando demasiado. Revisa más tarde si se actualizó."});
       }
@@ -1315,6 +1316,8 @@
     publicKeyB64 = "";
     try { await caches.delete(CACHE); } catch (e) { /* nada */ }
     token = "";
+    task = null;
+    quiet = null;
     index = null;
     currentId = null;
     viewData = null;

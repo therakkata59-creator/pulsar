@@ -471,7 +471,15 @@ window.PulsarCarrera = (() => {
     };
     dialog.start = (day, name, from = null) => {
       state.from = from;
-      state.mode = meta?.modo || "carrera";
+      if (!data) {  // sin ninguna salida a correr no hay con qué armar nada: se explica y listo
+        $$("[data-race-step]").forEach(x => { x.hidden = true; });
+        ["[data-race-next]", "[data-race-back]", "[data-race-go]", "[data-race-modes]"].forEach(s => { $(s).hidden = true; });
+        $("[data-race-n]").textContent = "";
+        error("Todavía no hay ninguna salida a correr en tus datos. Sal a trotar 20 minutos con el reloj, actualiza Pulsar y arma el plan.");
+        dialog.showModal();
+        return;
+      }
+      state.mode = from ? "carrera" : meta?.modo || "carrera";  // un plan traído de Garmin es siempre para una carrera
       $("[data-race-modes]").hidden = Boolean(from);  // un plan traído de Garmin es siempre para una carrera
       if (meta) {
         f.fecha.value = meta.fecha;
@@ -507,11 +515,6 @@ window.PulsarCarrera = (() => {
       paintKm();
       paintMode();
       show(1);
-      if (!data) {
-        $$("[data-race-step]").forEach(x => { x.hidden = true; });
-        $("[data-race-next]").hidden = true;
-        error("Todavía no hay ninguna salida a correr en tus datos. Sal a trotar 20 minutos con el reloj, actualiza Pulsar y arma el plan.");
-      }
       dialog.showModal();
     };
   }

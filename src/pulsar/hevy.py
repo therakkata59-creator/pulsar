@@ -543,12 +543,23 @@ def sync(conn: Any, api: HevyApi, *, progress: Callable[[int, int], None] = _no_
             result.updated += 1
 
     if since is not None:
+        # Hevy los manda del más nuevo al más antiguo: aplicados en ese orden, una versión vieja pisaría a la nueva y un borrado
+        # reaparecería. Se juntan primero: de cada entrenamiento queda su última versión, y lo borrado se va.
+        latest: dict[str, Mapping[str, Any]] = {}
+        gone: set[str] = set()
         for event in api.events(_utc_text(since - EVENTS_MARGIN)):
             kind = str(event.get("type") or "")
             if kind == "updated" and isinstance(event.get("workout"), Mapping):
-                count(store_api_workout(conn, event["workout"]))
+                key = str(event["workout"].get("id") or "")
+                if key not in latest or str(event["workout"].get("updated_at") or "") > str(latest[key].get("updated_at") or ""):
+                    latest[key] = event["workout"]
             elif kind == "deleted" and event.get("id"):
-                result.deleted += delete_workout(conn, str(event["id"]))
+                gone.add(str(event["id"]))
+        for key, workout in latest.items():
+            if key not in gone:
+                count(store_api_workout(conn, workout))
+        for key in gone:
+            result.deleted += delete_workout(conn, key)
     else:
         total = api.workout_count()
         seen: set[str] = set()

@@ -1046,7 +1046,7 @@
     const mins = el("input", {type: "text", inputmode: "numeric", value: String(Math.max(Math.round(elapsed() / 60), 1)), "aria-label": "Duración en minutos"});
     const hevy = window.PulsarHevy?.() ? el("input", {type: "checkbox", checked: S.hevy}) : null;
     sheet("Terminar entrenamiento", close => [
-      el("ul", {class: "rp-facts"}, [[clock(elapsed()), "de entrenamiento"], [String(working()), "series"], [`${Math.round(volume()).toLocaleString("es-CL")}`, "kg levantados"]].map(([b, t]) => el("li", {}, el("b", {}, b), el("span", {}, t)))),
+      el("ul", {class: "rp-facts"}, [[clock(elapsed()), "de entrenamiento"], [String(working()), working() === 1 ? "serie" : "series"], [`${Math.round(volume()).toLocaleString("es-CL")}`, "kg levantados"]].map(([b, t]) => el("li", {}, el("b", {}, b), el("span", {}, t)))),
       open_ ? el("p", {class: "tr-warn"}, `${plural(open_, "serie sin marcar no se guarda", "series sin marcar no se guardan")}.`) : null,
       el("label", {class: "tr-field"}, "Nombre", title), el("label", {class: "tr-field"}, "Duración, en minutos", mins), note,
       hevy ? el("label", {class: "tr-flip"}, el("span", {}, el("b", {}, "Mandarlo también a Hevy"), el("small", {}, "Queda en tu historial de Hevy.")), hevy) : null,
@@ -1078,7 +1078,7 @@
       if (order.length) window.PulsarPlan.arrange({first: order[(order.indexOf(day) + 1) % order.length]});
     }
     sheet("Entrenamiento guardado", close => [
-      el("ul", {class: "rp-facts"}, [[`${Math.round(minutes)}`, "minutos"], [String(sets), "series"], [kg.toLocaleString("es-CL"), "kg levantados"]].map(([b, t]) => el("li", {}, el("b", {}, b), el("span", {}, t)))),
+      el("ul", {class: "rp-facts"}, [[`${Math.round(minutes)}`, "minutos"], [String(sets), sets === 1 ? "serie" : "series"], [kg.toLocaleString("es-CL"), "kg levantados"]].map(([b, t]) => el("li", {}, el("b", {}, b), el("span", {}, t)))),
       records.length ? [el("h4", {}, plural(records.length, "récord", "récords")), el("ul", {class: "tr-records"}, records.map(r => el("li", {}, r)))] : null,
       el("p", {class: "tr-fine"}, "Está a salvo en este teléfono y se sube solo. En un minuto verás tu progreso al día."), button("Listo", close, "tr-main")].flat());
   }
@@ -1142,6 +1142,7 @@
     const paint = () => {
       const found = match();
       dialog.style.setProperty("--gyms", gyms.length);
+      dialog.style.setProperty("--col", gyms.length === 1 ? "86px" : "");  // con un solo gimnasio, «Recomendar» entra entero
       head.replaceChildren(el("span", {}, plural(found.length, "ejercicio", "ejercicios")), ...gyms.map(([k, g]) => {
         const all = found.length > 0 && found.every(([key]) => !off.get(k).has(key));
         return el("button", {type: "button", "aria-label": `${all ? "Desmarcar" : "Marcar"} los ${found.length} que se ven en ${g.l || "tu gimnasio"}`, onclick: () => {

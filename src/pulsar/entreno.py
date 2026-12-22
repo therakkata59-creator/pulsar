@@ -45,7 +45,7 @@ ZONE_IN, ZONE_OVER = 0.60, 0.25
 PLAN_EXTRA = 1.25
 USUAL_DAYS = 28
 
-EASY_WORDS = ("rodaje", "suave", "regenerativ", "recuperacion", "recovery", "easy", "trote", "base", "largo", "larga",
+EASY_WORDS = ("rodaje", "suave", "facil", "regenerativ", "recuperacion", "recovery", "easy", "trote", "base", "largo", "larga",
               "long", "zona 1", "zona 2", "z1", "z2")
 HARD_WORDS = ("umbral", "threshold", "series", "interval", "progresiv", "tempo", "fartlek", "velocidad", "cuestas",
               "test", "vo2", "sprint", "repeticiones", "zona 4", "zona 5", "z4", "z5")

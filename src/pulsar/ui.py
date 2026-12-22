@@ -61,7 +61,7 @@ def ago(iso: str | None, now: datetime | None = None) -> str:
 
 
 def page(*, title: str, body: str, token: str, data: dict[str, Any] | None = None, scripts: str = "") -> str:
-    payload = json.dumps(data or {}, ensure_ascii=False).replace("</", "<\\/")
+    payload = dashboard.script_safe(json.dumps(data or {}, ensure_ascii=False))
     return f"""<!DOCTYPE html>
 <html lang="es">
 <head>

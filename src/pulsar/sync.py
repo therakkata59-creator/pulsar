@@ -425,7 +425,13 @@ def run_sync(
 
 
 def rebuild(conn: sqlite3.Connection, *, samples: bool = False) -> dict[str, int]:
-    """Vuelve a armar las tablas normalizadas desde lo crudo guardado (sin red)."""
+    """Vuelve a armar las tablas normalizadas desde lo crudo guardado (sin red). O queda todo, o nada cambia."""
+    conn.commit()  # lo descargado hasta aquí queda guardado pase lo que pase
+    with conn:  # si algo falla a mitad de camino, se deshace entero: nunca datos a medias
+        return _rebuild(conn, samples)
+
+
+def _rebuild(conn: sqlite3.Connection, samples: bool) -> dict[str, int]:
     counts: dict[str, int] = {}
 
     rows = conn.execute("SELECT activity_id, raw_json FROM activities").fetchall()
@@ -482,6 +488,4 @@ def rebuild(conn: sqlite3.Connection, *, samples: bool = False) -> dict[str, int
     for key, value in params.items():
         db.set_athlete_param(conn, key, value, "garmin")
     counts["athlete"] = len(params)
-
-    conn.commit()
     return counts

@@ -565,7 +565,7 @@ def _verdict(v: View, a: Analysis) -> tuple[str, str]:
     return facts, f"<p class='rc-said'>{said.strip()}</p>" if said else ""
 
 
-WINDOWS = {"plan": "Plan", "semana": "Semana", "avance": "Avance", "datos": "Datos", "ajustes": "Ajustes",  # las ventanas de Correr
+WINDOWS = {"plan": "Plan", "semana": "Semana", "km": "Por km", "avance": "Avance", "datos": "Datos", "ajustes": "Ajustes",  # las ventanas de Correr
            "cuerpo": "Cuerpo", "ciclo": "Ciclo"}  # y las de Recuperación
 
 
@@ -577,23 +577,24 @@ def windows(top: str, inside: Mapping[str, str], attrs: str = "", *, name: str =
             + "".join(f"<div data-rn='{k}'>{x}</div>" for k, x in shown.items()) + "</div>")
 
 
-def card(a: Analysis, v: View | None, *, in_app: bool, better: str = "", stats: str = "", cardio: str = "", running: str = "", form: str = "") -> str:
+def card(a: Analysis, v: View | None, *, in_app: bool, better: str = "", stats: str = "", cardio: str = "", running: str = "", form: str = "",
+         kms: str = "", last: str = "") -> str:
     """La pestaña Correr (o Cardio): tu plan en ventanas. ``better``: si corres mejor; ``stats``: cuánto y qué tan fuerte entrenas; ``form``: tu
     forma de hoy, tus ritmos y tus salidas largas, que con un plan van en Avance (corredor.py).
     ``cardio``: tu semana de cardio, si no corres seguido (cardio.py); ``running``: tu semana corriendo, si corres sin plan (corredor.py). Sin nada
-    de eso, la invitación a armarlo."""
+    de eso, la invitación a armarlo. ``kms``: cada kilómetro de tus salidas (kilometros.py) y ``last``: la última en un renglón."""
     if v is None and cardio:
-        return windows("", {"semana": cardio + _invite(a, in_app), "avance": better, "datos": stats}, label="Cardio")
+        return windows("", {"semana": last + cardio + _invite(a, in_app), "km": kms, "avance": better, "datos": stats}, label="Cardio")
     if v is None and running:  # con una carrera marcada, eso va primero
         here = (_race_strip(a) + running + _bring_card(a) if in_app and _coming(a) and not traer.waiting(a)
                 else _invite(a, in_app) + running if _coming(a) else running + _invite(a, in_app))
-        return windows("", {"semana": f"<div class='cr-one'>{here}</div>", "avance": better, "datos": stats})
+        return windows("", {"semana": f"<div class='cr-one'>{last}{here}</div>", "km": kms, "avance": better, "datos": stats})
     if v is None:
-        return windows("", {"plan": _invite(a, in_app), "avance": better, "datos": stats})
+        return windows("", {"plan": last + _invite(a, in_app), "km": kms, "avance": better, "datos": stats})
     plan, goal = v.plan, v.plan.goal
     km = fmt(goal.km, 0 if goal.km % 1 == 0 else 1)
     if v.over:
-        return windows("", {"plan": _after(a, v, km, in_app), "avance": better, "datos": stats})
+        return windows("", {"plan": last + _after(a, v, km, in_app), "km": kms, "avance": better, "datos": stats})
     left = (goal.date - v.today).days
     here = min(max(plan.week_of(v.today), 1), plan.weeks)
     facts, said = _verdict(v, a)
@@ -622,7 +623,7 @@ def card(a: Analysis, v: View | None, *, in_app: bool, better: str = "", stats: 
     share = (here - 1 + min((v.today - plan.start).days % 7, 6) / 7) / plan.weeks if v.today >= plan.start else 0.0
     progress = (f"<div class='rc-progress'><i role='progressbar' aria-label='Semana {here} de {plan.weeks}' aria-valuenow='{share * 100:.0f}' aria-valuemin='0' aria-valuemax='100'>"
                 f"<b style='width:{share * 100:.1f}%'></b></i></div>")
-    week = (f"{unwell_box(v, in_app)}{change}{_tip(v)}<section class='card race-card rw'>{nav}{weeks}</section>"
+    week = (f"{unwell_box(v, in_app)}{change}{_tip(v)}{last}<section class='card race-card rw'>{nav}{weeks}</section>"
             f"<section class='card race-card'><div class='cr-top'><h3>Tu plan, semana a semana</h3><p class='sub muted'>{done} de {len(counted)} hechas</p></div>{_columns(v)}</section>")
     # Avance: primero la meta, después tu forma; en qué se basa y lo técnico, guardado
     aim = f"{facts}{said}{_road(v, a)}"
@@ -630,7 +631,7 @@ def card(a: Analysis, v: View | None, *, in_app: bool, better: str = "", stats: 
     ahead = (f"<section class='card race-card rw-aim'>{aim}</section>" if aim else "") + form + "".join(rest)
     top = (f"<section class='card race-card rc-cover'><div class='rc-hero'><div class='rc-head'><div><h3>{_esc(goal.name)}</h3><p class='sub muted'>{_when(goal, km)}</p></div>"
            f"<p class='rc-left'><b>{left}</b> {'día' if left == 1 else 'días'}</p></div>{progress}</div></section>")
-    return windows(top, {"semana": week, "avance": ahead + better, "datos": stats, "ajustes": settings},
+    return windows(top, {"semana": week, "km": kms, "avance": ahead + better, "datos": stats, "ajustes": settings},
                    f" id='plan-carrera' data-race data-rc-here='{here}'")
 
 

@@ -88,7 +88,9 @@ Otras cosas que conviene conocer:
 - **Calentamiento**: dos series en el primer ejercicio con peso de cada músculo. No cuentan en la duración de la sesión.
 - **Correr sin un plan.** Tu semana (kilómetros, cómo repartir lo que falta y tus mejores tiempos) y tu avance (ritmos y salidas más largas), en una sola pantalla.
 - **Correr, en ventanas.** Arriba, tu carrera y los días que faltan; debajo, *Semana* (cuánto llevas y cada salida en una línea, con la de hoy destacada:
-  cabe en una pantalla), *Avance* (tu meta, tu mejor tiempo en esa distancia, tus ritmos, tus salidas largas y, guardado, lo más técnico), *Datos* (cuánto y qué tan fuerte entrenas) y *Ajustes* (reloj, «No me siento bien», cambiar o quitar el plan).
+  cabe en una pantalla), *Por km* (cada kilómetro de tus últimas salidas, calificado: un gráfico en colores, qué pasó y qué hacer la próxima vez),
+  *Avance* (tu meta, tu mejor tiempo en esa distancia, tus ritmos, tus salidas largas y, guardado, lo más técnico), *Datos* (cuánto y qué tan fuerte entrenas) y *Ajustes* (reloj, «No me siento bien», cambiar o quitar el plan).
+  Si saliste a correr hace poco, *Semana* lo resume arriba en un renglón.
 - **Mandar solas al reloj** (en Correr → Ajustes, apagado de partida). Encendido, las sesiones de las próximas 2 semanas quedan en tu Garmin y se ponen
   al día solas en cada actualización y cada vez que cambias algo del plan. Apagado, nada llega a tu Garmin sin que lo pidas.
 - **Tu gimnasio en el calendario de correr.** Cada semana del plan muestra también tus días de gimnasio: los que hiciste y, si planificaste tu semana
@@ -435,6 +437,7 @@ Código en `src/pulsar/`:
 | `hevy.py`, `rutinas.py` | Conexión con Hevy: leer tus entrenamientos y mandar tu próxima sesión. |
 | `piloto.py`, `rendir.py`, `prueba.py` | El piloto automático de Hevy, lo que te hace rendir y las pruebas de 4 semanas. |
 | `corredor.py` | La pantalla de Correr de quien corre sin un plan: su semana, sus marcas y cómo mejora. |
+| `kilometros.py` | Cómo te fue en cada kilómetro de tus últimas salidas, y por qué. |
 | `musculos.py` | Qué grupos musculares conviene entrenar hoy, según tus series y tu descanso. |
 | `entreno.py` | Cómo te fue en cada entrenamiento: gimnasio, correr y otro cardio. |
 | `plan_semanal.py` | Tu semana de gimnasio: las rutinas que elegiste para cada día y cómo vas. |

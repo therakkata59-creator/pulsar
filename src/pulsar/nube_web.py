@@ -25,13 +25,14 @@ NUBE = WEB / "nube"
 API = "https://api.github.com"
 PRIVATE_REPO = "pulsar-privado"  # el nombre que propone la página para el repositorio de cada persona
 CODE_BRANCH = "codigo"  # rama del repositorio público con el código que corre en el GitHub de cada persona
+# las acciones van por su versión exacta (commit): una etiqueta como «v6» la puede cambiar su dueño
 CHECKOUT = """      - name: Traer Pulsar
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
         with:
           persist-credentials: false
 """
 APP_CHECKOUT = """      - name: Traer Pulsar (código público de {code})
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
         with:
           repository: {code}
           ref: {ref}

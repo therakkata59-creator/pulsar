@@ -54,6 +54,7 @@ from . import (
     iguales,
     informe,
     insights,
+    kilometros,
     load,
     musculos,
     partes,
@@ -566,8 +567,8 @@ def _training_card(found: Sequence[entreno.Review], today: date, pictures: dict[
 
 
 def _howto(in_app: bool, who: insights.Focus, with_gym: bool) -> str:
-    races = ("márcala en «Carreras» (en el teléfono, la bandera de arriba)" if in_app
-             else 'márcala con <code>.\\pulsar.cmd carrera AAAA-MM-DD "Nombre"</code>')
+    races = ("Márcala en «Carreras» (en el teléfono, la bandera de arriba)" if in_app
+             else 'Márcala con <code>.\\pulsar.cmd carrera AAAA-MM-DD "Nombre"</code>')
     update = ("aprieta «Actualizar» después de entrenar" if in_app
               else "corre <code>.\\pulsar.cmd sync</code> después de entrenar")
     # a quien no usa Hevy no se le nombra en ninguna parte de la página
@@ -742,7 +743,7 @@ def _health(a: Analysis, in_app: bool) -> str:
     return (f"<section class='group health' id='salud'><div class='group-head'><h2>Tu salud a largo plazo</h2>"
             "<p>Lo que cambia en meses, no en días. Cada curva es el último año, mes a mes.</p></div>"
             f"<div class='kpis'>{''.join(tiles)}</div><p class='hl-move'>{_esc(salud.activity_line(h))}</p>"
-            f"<p class='fine'>Desde {fmt_short(first, a.today.date)} hasta hoy, con los datos de tu reloj. Son tendencias, no un diagnóstico; de dónde sale cada "
+            f"<p class='fine'>Desde el {fmt_short(first, a.today.date)} hasta hoy, con los datos de tu reloj. Son tendencias, no un diagnóstico; de dónde sale cada "
             f"referencia, en «Cómo se calcula».</p>{doctor}</section>{_doctor(a) if in_app else ''}")
 
 
@@ -795,7 +796,7 @@ def _cycle(a: Analysis, in_app: bool) -> str:
         past = f"<section class='card cycle'><h3>Tus ciclos</h3><ul class='cy-past'>{''.join(rows)}</ul>{undo}</section>"
     return (f"<section class='group cycle-group' id='ciclo'><div class='group-head'><h2>Tu ciclo</h2><p>Opcional: lo marcas solo si quieres.</p></div>"
             f"<section class='card cycle' data-cycle>{body}{actions}</section>{phases}{past}"
-            "<p class='fine cy-fine'>Queda solo en tu GitHub, como el resto de tus datos. No sirve como método anticonceptivo ni es un diagnóstico.</p></section>")
+            "<p class='fine cy-fine'>Es privado: se guarda junto con el resto de tus datos. No sirve como método anticonceptivo ni es un diagnóstico.</p></section>")
 
 
 def _body_windows(body: str, cycle: str) -> str:
@@ -1224,9 +1225,9 @@ def _report(a: Analysis, *, in_app: bool) -> str:
                 else "<i class='rp-chip off'>no te interesa</i>")
         why = aim.why or ("Sigue igual." if x.change is not None else "Faltan sesiones para ver su fuerza.")
         if aim.delta:
-            why = f"{'Le subí' if aim.delta > 0 else 'Le bajé'} la meta en {_half(abs(aim.delta))} series por semana. {why}"
+            why = f"{'Le subí' if aim.delta > 0 else 'Le bajé'} la meta en {_sets_said(abs(aim.delta))} por semana. {why}"
         rows.append(f"<li><details class='rp-mt rp-{STATE_CSS[x.state] or 'new'}'><summary><span class='rp-name'>{gym.GROUP_LABELS[x.key]}</span>"
-                    f"<b class='rp-big'>{big}</b>{chip}</summary><p>{_esc(why)}</p><p class='rp-sets'>{_half(round(x.usual * 2) / 2)} series por semana "
+                    f"<b class='rp-big'>{big}</b>{chip}</summary><p>{_esc(why)}</p><p class='rp-sets'>{_sets_said(round(x.usual * 2) / 2)} por semana "
                     f"<small>(antes {_half(round(x.before * 2) / 2)})</small></p></details></li>")
     summary = "".join(f"<span class='rp-sum {css}'>{arrow} {n} {word}</span>" for n, arrow, word, css in (
         (count[avance.MORE], "▲", "suben" if count[avance.MORE] != 1 else "sube", "up"), (count[avance.FLAT], "=", "iguales" if count[avance.FLAT] != 1 else "igual", "flat"),
@@ -1259,7 +1260,7 @@ def _mine(a: Analysis) -> str:
         return ""
     left = sum(1 for x in a.own_workouts if not x.sent and x.ready)
     rows = "".join(
-        f"<li><span><b>{_esc(x.title)}</b><small>{fmt_short(x.start.date(), a.today.date)} · {x.sets} series{' · está en Hevy' if x.sent else ''}</small></span>"
+        f"<li><span><b>{_esc(x.title)}</b><small>{fmt_short(x.start.date(), a.today.date)} · {_sets_said(x.sets)}{' · está en Hevy' if x.sent else ''}</small></span>"
         + (f"<button type='button' data-needs-hevy hidden data-train-send='{_esc(x.workout_id)}'>Mandar a Hevy</button>" if x.ready and not x.sent else "")
         + f"<button type='button' class='mine-no' data-train-delete='{_esc(x.workout_id)}' aria-label='Borrar {_esc(x.title)}'>Borrar</button></li>"
         for x in a.own_workouts[:entrenar.RECENT])
@@ -1507,8 +1508,8 @@ def _week_plan_card(a: Analysis, *, in_app: bool) -> str:
             "</section>")
 
 
-def _gym_by_watch(a: Analysis) -> str:
-    """Entrenas fuerza y no usas Hevy: lo que sabe el reloj, sin recordarte lo que falta."""
+def _gym_by_watch(a: Analysis, *, below: bool = False) -> str:
+    """Entrenas fuerza y no usas Hevy: lo que sabe el reloj, sin recordarte lo que falta. ``below``: va debajo de «Gimnasio», sin repetir el título."""
     sessions = [x for x in a.activities if insights.is_strength(x)]
     if not insights.focus(a).lifter:
         return ""
@@ -1528,7 +1529,7 @@ def _gym_by_watch(a: Analysis) -> str:
               f"<p class='sub'>promedio: {_hours(sum(month) / 4)} por semana</p>",
               help_text=f"la última, {_ago(last, today)}"),
     ]
-    return _group("Gimnasio", "Tus sesiones de fuerza, según tu reloj.",
+    return _group("Según tu reloj" if below else "Gimnasio", "Tus sesiones de fuerza." if below else "Tus sesiones de fuerza, según tu reloj.",
                   f"<div class='kpis'>{''.join(tiles)}</div>", group_id="fuerza")
 
 
@@ -1758,7 +1759,7 @@ def _muscle_choice(a: Analysis) -> str:
     for x in avance.trends(a):
         now = "mas" if x.key in more else "no" if x.key in no else ""
         said = [avance.STATES[x.state] + (f" {fmt(x.change, 0, signed=True)}%" if x.change is not None and x.state != avance.FLAT else "")] if x.change is not None else []
-        said += [f"{_half(round(x.usual * 2) / 2)} series por semana"] if x.usual else []
+        said += [f"{_sets_said(round(x.usual * 2) / 2)} por semana"] if x.usual else []
         ways = "".join(f"<button type='button' data-mu-to='{k}' aria-pressed='{'true' if k == now else 'false'}'>{t}</button>" for k, t in MUSCLE_WAYS)
         rows.append(f"<li data-mu='{x.key}' data-mu-now='{now}'><span><b>{gym.GROUP_LABELS[x.key]}</b><small>{_esc(' · '.join(said)) or 'Todavía sin datos'}</small></span>"
                     f"<div class='seg' role='group' aria-label='{gym.GROUP_LABELS[x.key]}'>{ways}</div></li>")
@@ -2210,9 +2211,9 @@ def _muscles(a: Analysis) -> str:
         now, usual, n = week.get(key, 0.0), month.get(key, 0.0), days.get(key, 0)
         # cada lista dice lo mismo que el dibujo, en números: el mapa nunca es la única forma de leerlo
         goal = f" (tu meta: {round(goals[key])} por semana)" if goals.get(key) else ""
-        seven = said(key, "7", f"{number(now)} series duras en los últimos 7 días{goal}"
+        seven = said(key, "7", f"{number(now)} {'serie dura' if now == 1 else 'series duras'} en los últimos 7 días{goal}"
                      + (f", en {n} {'día' if n == 1 else 'días'}" if n else ""))
-        avg = said(key, "28", f"{number(usual)} series duras por semana{goal}, {_days_per_week(freq.get(key, 0.0))}"
+        avg = said(key, "28", f"{number(usual)} {'serie dura' if usual == 1 else 'series duras'} por semana{goal}, {_days_per_week(freq.get(key, 0.0))}"
                    if usual else "nada en las últimas 4 semanas")
         items.append(
             f"<li data-m='{key}' data-l7='{cuerpo.level(now)}' data-l28='{cuerpo.level(usual)}' data-t7='{_esc(seven)}' "
@@ -2325,7 +2326,9 @@ def _moving(a: Analysis, race: carrera_vista.View | None, built: dict[str, str],
     if race and not race.over:  # con un plan: tu forma en Avance, y lo más técnico guardado
         form = corredor.progress_card(a, race.plan.goal.km if race.plan.goal.race else None, paces=race.plan.origin == "garmin")
         better = _gy_fold("Más datos al correr", better)
-    return carrera_vista.card(a, race, in_app=in_app, better=better, stats=_training(a, built), cardio=week, running=running, form=form)
+    splits = kilometros.recent(a)
+    return carrera_vista.card(a, race, in_app=in_app, better=better, stats=_training(a, built), cardio=week, running=running, form=form,
+                              kms=kilometros.card(a, splits), last=kilometros.teaser(a, splits))
 
 
 def _tabs_nav(tabs: dict[str, str]) -> str:
@@ -3082,7 +3085,12 @@ def _tables(a: Analysis) -> str:
 
 
 def _json(value: Any) -> str:
-    return json.dumps(value, cls=PlotlyJSONEncoder, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    return script_safe(json.dumps(value, cls=PlotlyJSONEncoder, ensure_ascii=False, separators=(",", ":")))
+
+
+def script_safe(text: str) -> str:
+    """JSON que va dentro de un <script>. Sin ningún «<» literal, un nombre no puede cerrar ni descuadrar la etiqueta."""
+    return text.replace("<", "\\u003c")
 
 
 def chart_script(payload: dict[str, Any]) -> str:
@@ -3154,7 +3162,8 @@ def gym_part(a: Analysis, cards: dict[str, str], *, in_app: bool) -> GymPart:
         bar = _gym_data(data)
     elif a.gym:
         more = _muscle_card(a)
-    return GymPart(_gym(a, cards, train, more, settings, waiting, bar) + ("" if a.gym else _gym_by_watch(a)), suggested, now, plan)
+    shell = _gym(a, cards, train, more, settings, waiting, bar)
+    return GymPart(shell + ("" if a.gym else _gym_by_watch(a, below=bool(shell))), suggested, now, plan)
 
 
 def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool = False) -> Parts:

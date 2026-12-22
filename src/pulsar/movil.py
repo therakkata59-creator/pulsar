@@ -14,10 +14,12 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import io
 import pickle
 import sqlite3
+import sys
 from collections.abc import Mapping
-from dataclasses import replace
+from dataclasses import is_dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -29,6 +31,9 @@ TABLES = ("hevy_workouts", "hevy_sets", "hevy_templates", "hevy_images", "pulsar
 META = (analysis.PROGRAM_KEY, analysis.SAME_KEY, analysis.PLAN_KEY, analysis.PILOT_KEY, analysis.TRIAL_KEY, pesos.KEY)
 ACTIONS = ("programa", "iguales", "plan-semana", "entreno")  # lo que se puede hacer sin servidor
 START, END = "<!--gimnasio-->", "<!--/gimnasio-->"  # dónde va esa pestaña en la página (dashboard.render_parts)
+# lo único que se reconstruye al abrir el paquete, además de las fichas (dataclass) de Pulsar
+SAFE = {"datetime": ("date", "datetime", "time", "timedelta", "timezone"), "collections": ("Counter", "OrderedDict", "defaultdict"),
+        "builtins": ("dict", "float", "frozenset", "int", "list", "set", "str", "tuple")}
 
 
 @lru_cache(maxsize=1)
@@ -71,6 +76,21 @@ def guardar(conn: sqlite3.Connection, a: Analysis) -> bytes:
     return version().encode() + b"\n" + gzip.compress(packed, 6, mtime=0)
 
 
+class _Paquete(pickle.Unpickler):
+    """Un pickle alterado puede pedir cualquier función y ejecutarla. Este solo entrega datos: quien cambiara el archivo en tu repositorio
+    no consigue correr nada en tu teléfono."""
+
+    def find_class(self, module: str, name: str) -> Any:
+        if name in SAFE.get(module, ()):
+            return super().find_class(module, name)
+        # con un punto, pickle buscaría dentro de lo que el módulo importa (os, gzip...)
+        if module.startswith("pulsar.") and module in sys.modules and "." not in name:
+            found = getattr(sys.modules[module], name, None)
+            if isinstance(found, type) and found.__module__ == module and is_dataclass(found):
+                return found
+        raise pickle.UnpicklingError(f"El paquete pide algo que no es de Pulsar: {module}.{name}")
+
+
 class Movil:
     """El gimnasio abierto en el teléfono."""
 
@@ -78,7 +98,7 @@ class Movil:
         stamp, _, rest = packed.partition(b"\n")
         if stamp.decode() != version():
             raise RuntimeError("version")
-        saved = pickle.loads(gzip.decompress(rest))  # viene de tu propio repositorio privado
+        saved = _Paquete(io.BytesIO(gzip.decompress(rest))).load()
         for old in (path, *(path.with_name(path.name + x) for x in ("-journal", "-wal", "-shm"))):
             old.unlink(missing_ok=True)
         path.write_bytes(saved["base"])

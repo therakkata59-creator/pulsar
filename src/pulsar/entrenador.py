@@ -72,6 +72,11 @@ class Coach:
             log.warning("No se pudo mandar el plan a Garmin: %s", type(exc).__name__)  # sin detalles: son tuyos
             raise WatchError(OFFLINE) from None
 
+    def _pending(self, plan: Plan) -> bool:
+        """¿Todavía no corres la carrera de ese plan? Solo entonces se le puede quitar la marca: una ya corrida queda en tus gráficos."""
+        day, today = plan.goal.date, self.a.today.date
+        return plan.goal.mode == "carrera" and (day > today or day == today and not carrera.ran_today(self.a))
+
     # ---- lo que se puede pedir
 
     def create(self, data: Mapping[str, Any]) -> str:
@@ -81,7 +86,7 @@ class Coach:
         before = self.plan
         if before is not None:
             plan = replace(plan, drop=reloj.forget(before, today).drop)
-            if before.goal.date != goal.date and before.goal.mode == "carrera":
+            if before.goal.date != goal.date and self._pending(before):
                 db.remove_race(self.conn, before.goal.date.isoformat())
         self.save(plan)
         if goal.mode == "carrera":  # una prueba o un bloque para mantenerte no son una carrera en tus gráficos
@@ -113,7 +118,7 @@ class Coach:
         items = [x for x in self.a.offers if traer.key_of(x) in wanted]
         if not items:
             raise BadGoal("Elige al menos un entrenamiento.")
-        goal = carrera.read_goal({**data, "dias": traer.goal_days(items), "largo": None}, today)
+        goal = carrera.read_goal({**data, "dias": traer.goal_days(items), "largo": None, "modo": "carrera"}, today)  # un plan traído es para una carrera
 
         def work(api: garmin.GarminApi) -> tuple[list[dict[str, Any]], dict[int, Any]]:
             rows = items
@@ -136,7 +141,7 @@ class Coach:
         plan = traer.adopt(self.a, goal, rows, full)
         long = [s.date.weekday() for s in plan.sessions if s.kind == "largo"]
         plan = replace(plan, goal=replace(goal, long_day=max(set(long), key=long.count) if long else goal.days[-1]))
-        if before is not None and before.goal.date != goal.date:
+        if before is not None and before.goal.date != goal.date and self._pending(before):
             db.remove_race(self.conn, before.goal.date.isoformat())
         self.save(plan)
         db.add_race(self.conn, goal.date.isoformat(), goal.name)
@@ -218,7 +223,7 @@ class Coach:
             self.watch(lambda api: reloj.remove(api, plan, self.a.today.date, self.save))  # si falla, el plan queda para reintentar
         self.save(None)
         # una carrera que todavía no corres deja de estar marcada: si no, vuelve a aparecer al armar otro plan. Una que ya pasó queda en tus gráficos.
-        unmarked = plan.goal.mode == "carrera" and plan.goal.date >= self.a.today.date
+        unmarked = self._pending(plan)
         if unmarked:
             db.remove_race(self.conn, plan.goal.date.isoformat())
         said = " La carrera dejó de estar marcada: si la vas a correr igual, márcala en «Carreras»." if unmarked else ""

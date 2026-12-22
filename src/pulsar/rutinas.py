@@ -120,15 +120,22 @@ def _notes(exercise: Mapping[str, Any]) -> list[str]:
 def note(x: progresion.Advice, today: date, rest: tuple[int, bool] | None = None) -> str:
     """Lo que conviene tener a la vista en Hevy al hacer el ejercicio, de lo más a lo menos importante."""
     seconds, own = rest or (x.rest, False)
-    time_ = f"{seconds // 60} min {seconds % 60} s" if seconds % 60 else f"{seconds // 60} minutos"
-    rest = f" Descansa {time_} entre series{f', {OWN_REST}' if own else ''}." if seconds else ""
+    rest = f" Descansa {_time(seconds)} entre series{f', {OWN_REST}' if own else ''}." if seconds else ""
     lines = [f"{SIGN} · {x.plan}", f"Son {x.each}." if x.each else "", x.why, *x.notes, f"Esfuerzo: {x.effort.replace(' · ', ', ')}.{rest}",
              f"Última vez ({fmt_short(x.last_day, today)}): {x.last}" if x.sessions else ""]
     return "\n".join(line for line in lines if line)
 
 
 OWN_REST = "como lo pusiste tú"
-_SAID_REST = re.compile(r"Descansa (\d+) min(?:utos)?(?: (\d+) s)?")
+_SAID_REST = re.compile(r"Descansa (?:(\d+) min(?:utos?)?(?: (\d+) s)?|(\d+) s)")
+
+
+def _time(seconds: int) -> str:
+    """«45 s», «1 minuto», «2 min 30 s», «3 minutos»."""
+    minutes, left = divmod(seconds, 60)
+    if not minutes:
+        return f"{left} s"
+    return f"{minutes} min {left} s" if left else f"{minutes} {'minuto' if minutes == 1 else 'minutos'}"
 
 
 def _rest(x: progresion.Advice, yours: Mapping[str, Any], sent: Mapping[str, Any]) -> tuple[int, bool]:
@@ -139,7 +146,7 @@ def _rest(x: progresion.Advice, yours: Mapping[str, Any], sent: Mapping[str, Any
         return (now or mine or x.rest), bool(now or mine)
     notes = " ".join(n for n in _notes(sent) if n.startswith(SIGN))
     said = _SAID_REST.search(notes)
-    told = int(said[1]) * 60 + int(said[2] or 0) if said else 0
+    told = int(said[1] or 0) * 60 + int(said[2] or said[3] or 0) if said else 0
     if now and (OWN_REST in notes or now not in (mine, told)):
         return now, True
     return (mine, True) if mine > x.rest else (x.rest, False)
