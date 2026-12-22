@@ -675,7 +675,7 @@ window.PulsarGraficos = (() => {
       const acts = D.acts[iso] || [];
       out += `<h4>Actividades${acts.length > 1 ? ` · ${acts.length}` : ""}</h4>`;
       if (page) out += '<div class="dc-chips">' + (acts.map(a => {
-        const what = a.km !== null ? `${fmt(a.km, 2)} km` : a.g && a.g.s ? `${a.g.s} series` : clock(a.t);
+        const what = a.km !== null ? `${fmt(a.km, 2)} km` : a.g && a.g.s ? `${a.g.s} ${a.g.s === 1 ? "serie" : "series"}` : clock(a.t);
         const flag = a.spike ? scaleSwatch(SPIKES[a.spike[1]] || 3) : "";
         return `<button type="button" class="chip act-chip" data-act-open aria-label="${esc(`${a.n}: ${what}. Ver el día completo`)}">` +
           `${flag}<b>${esc(a.k)}</b><span>${what}</span></button>`;
@@ -684,7 +684,7 @@ window.PulsarGraficos = (() => {
       return out + '<ul class="dc-acts">' + acts.map(a => {
         const g = a.g;  // lo anotado en Hevy
         const stats = [a.km !== null ? `${fmt(a.km, 2)} km` : "", clock(a.t), a.p || "", a.hr ? `${a.hr} lpm` : "",
-          g ? `${g.s} series duras` : "", g && g.e !== null ? `RPE ${fmt(g.e, 1)}` : "",
+          g ? `${g.s} ${g.s === 1 ? "serie dura" : "series duras"}` : "", g && g.e !== null ? `RPE ${fmt(g.e, 1)}` : "",
           g && g.f ? `${g.f} al fallo` : "",
           a.trimp !== null ? `carga ${a.trimp}` : ""].filter(Boolean).map(s => `<span>${s}</span>`).join("");
         const spike = a.spike ? `<p class="act-warn">${scaleSwatch(SPIKES[a.spike[1]] || 3)}${fmt(a.spike[0], 0, true)}% sobre ` +
@@ -1279,7 +1279,8 @@ window.PulsarGraficos = (() => {
       if (!parts.some(b => b.dataset.rnTo === key)) key = parts[0].dataset.rnTo;
       group.dataset.rnNow = key;
       remember.set(`pulsar-ventana-${group.dataset.rnGroup}`, key);
-      parts.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.rnTo === key)));
+      // el renglón de tu última salida también abre una ventana, pero no es un botón de la barra
+      parts.filter(b => b.closest("[data-rn-nav]")).forEach(b => b.setAttribute("aria-pressed", String(b.dataset.rnTo === key)));
     };
     $$("[data-rn-group]").forEach(group => {
       const parts = Array.from(group.querySelectorAll("[data-rn-to]"));
@@ -1877,6 +1878,20 @@ window.PulsarGraficos = (() => {
       return show;
     };
     pages($(".week-card"), "week");
+    // Kilómetro a kilómetro: las flechas pasan por tus salidas; al tocar una columna se marca su kilómetro abajo.
+    const kms = $(".km-card");
+    const showKm = pages(kms, "km");
+    if (showKm) $$(".km-teaser").forEach(b => on(b, "click", () => showKm(0)));  // el aviso habla de tu última salida
+    if (kms) {
+      kms.querySelectorAll("[data-km-row]").forEach(b => on(b, "click", () => {
+        const panel = b.closest("[data-km]");
+        const item = panel.querySelector(`[data-km-item="${b.dataset.kmRow}"]`);
+        panel.querySelectorAll(".is-on").forEach(x => x.classList.remove("is-on"));
+        b.classList.add("is-on");
+        item?.classList.add("is-on");
+        item?.scrollIntoView({behavior: "smooth", block: "nearest"});
+      }));
+    }
     const training = $(".training-card");
     const showTraining = pages(training, "training");
     if (showTraining) {
@@ -2509,7 +2524,15 @@ window.PulsarCarrera = (() => {
     };
     dialog.start = (day, name, from = null) => {
       state.from = from;
-      state.mode = meta?.modo || "carrera";
+      if (!data) {  // sin ninguna salida a correr no hay con qué armar nada: se explica y listo
+        $$("[data-race-step]").forEach(x => { x.hidden = true; });
+        ["[data-race-next]", "[data-race-back]", "[data-race-go]", "[data-race-modes]"].forEach(s => { $(s).hidden = true; });
+        $("[data-race-n]").textContent = "";
+        error("Todavía no hay ninguna salida a correr en tus datos. Sal a trotar 20 minutos con el reloj, actualiza Pulsar y arma el plan.");
+        dialog.showModal();
+        return;
+      }
+      state.mode = from ? "carrera" : meta?.modo || "carrera";  // un plan traído de Garmin es siempre para una carrera
       $("[data-race-modes]").hidden = Boolean(from);  // un plan traído de Garmin es siempre para una carrera
       if (meta) {
         f.fecha.value = meta.fecha;
@@ -2545,11 +2568,6 @@ window.PulsarCarrera = (() => {
       paintKm();
       paintMode();
       show(1);
-      if (!data) {
-        $$("[data-race-step]").forEach(x => { x.hidden = true; });
-        $("[data-race-next]").hidden = true;
-        error("Todavía no hay ninguna salida a correr en tus datos. Sal a trotar 20 minutos con el reloj, actualiza Pulsar y arma el plan.");
-      }
       dialog.showModal();
     };
   }
@@ -3631,7 +3649,7 @@ window.PulsarCarrera = (() => {
     const mins = el("input", {type: "text", inputmode: "numeric", value: String(Math.max(Math.round(elapsed() / 60), 1)), "aria-label": "Duración en minutos"});
     const hevy = window.PulsarHevy?.() ? el("input", {type: "checkbox", checked: S.hevy}) : null;
     sheet("Terminar entrenamiento", close => [
-      el("ul", {class: "rp-facts"}, [[clock(elapsed()), "de entrenamiento"], [String(working()), "series"], [`${Math.round(volume()).toLocaleString("es-CL")}`, "kg levantados"]].map(([b, t]) => el("li", {}, el("b", {}, b), el("span", {}, t)))),
+      el("ul", {class: "rp-facts"}, [[clock(elapsed()), "de entrenamiento"], [String(working()), working() === 1 ? "serie" : "series"], [`${Math.round(volume()).toLocaleString("es-CL")}`, "kg levantados"]].map(([b, t]) => el("li", {}, el("b", {}, b), el("span", {}, t)))),
       open_ ? el("p", {class: "tr-warn"}, `${plural(open_, "serie sin marcar no se guarda", "series sin marcar no se guardan")}.`) : null,
       el("label", {class: "tr-field"}, "Nombre", title), el("label", {class: "tr-field"}, "Duración, en minutos", mins), note,
       hevy ? el("label", {class: "tr-flip"}, el("span", {}, el("b", {}, "Mandarlo también a Hevy"), el("small", {}, "Queda en tu historial de Hevy.")), hevy) : null,
@@ -3663,7 +3681,7 @@ window.PulsarCarrera = (() => {
       if (order.length) window.PulsarPlan.arrange({first: order[(order.indexOf(day) + 1) % order.length]});
     }
     sheet("Entrenamiento guardado", close => [
-      el("ul", {class: "rp-facts"}, [[`${Math.round(minutes)}`, "minutos"], [String(sets), "series"], [kg.toLocaleString("es-CL"), "kg levantados"]].map(([b, t]) => el("li", {}, el("b", {}, b), el("span", {}, t)))),
+      el("ul", {class: "rp-facts"}, [[`${Math.round(minutes)}`, "minutos"], [String(sets), sets === 1 ? "serie" : "series"], [kg.toLocaleString("es-CL"), "kg levantados"]].map(([b, t]) => el("li", {}, el("b", {}, b), el("span", {}, t)))),
       records.length ? [el("h4", {}, plural(records.length, "récord", "récords")), el("ul", {class: "tr-records"}, records.map(r => el("li", {}, r)))] : null,
       el("p", {class: "tr-fine"}, "Está a salvo en este teléfono y se sube solo. En un minuto verás tu progreso al día."), button("Listo", close, "tr-main")].flat());
   }
@@ -3727,6 +3745,7 @@ window.PulsarCarrera = (() => {
     const paint = () => {
       const found = match();
       dialog.style.setProperty("--gyms", gyms.length);
+      dialog.style.setProperty("--col", gyms.length === 1 ? "86px" : "");  // con un solo gimnasio, «Recomendar» entra entero
       head.replaceChildren(el("span", {}, plural(found.length, "ejercicio", "ejercicios")), ...gyms.map(([k, g]) => {
         const all = found.length > 0 && found.every(([key]) => !off.get(k).has(key));
         return el("button", {type: "button", "aria-label": `${all ? "Desmarcar" : "Marcar"} los ${found.length} que se ven en ${g.l || "tu gimnasio"}`, onclick: () => {

@@ -557,7 +557,7 @@ details.group > summary p { color: var(--ink2); margin: 0 0 12px; }
 .pg-now p { margin: 0 0 6px; }
 .pg-more { margin: 14px 0 0; }
 .pg-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 10px 14px; }
-.viz-root .pg-fields label { display: flex; flex-direction: column; gap: 4px; margin: 0; color: var(--ink2); font-size: 12.5px; }
+.viz-root .pg-fields label { display: flex; flex-direction: column; justify-content: space-between; gap: 4px; margin: 0; color: var(--ink2); font-size: 12.5px; }
 .pg-fields select { font: inherit; font-size: 14px; color: var(--ink); background: var(--surface2); width: 100%; min-width: 0; min-height: 42px;
   border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; cursor: pointer; }
 .pg-more fieldset { border: 0; margin: 14px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; min-width: 0; }
@@ -1381,6 +1381,7 @@ dialog.bring-dialog[open] { display: flex; flex-direction: column; max-height: c
   .sw-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .viz-root .st :is(th, td) { padding-left: 5px; padding-right: 5px; }
   .pg-fields { grid-template-columns: 1fr 1fr; }
+  .pg-fields label:not(:has([data-pg=dias], [data-pg=minutos])) { grid-column: 1 / -1; }  /* las opciones largas se leen enteras */
   .pg-fields select { font-size: 15px; }
 }
 
@@ -1516,7 +1517,8 @@ dialog.finder::backdrop { background: rgba(0, 0, 0, .5); }
 .finder h3 { margin: 0 0 10px; font-size: 21px; font-weight: 750; }
 .finder :is(input, select) { width: 100%; min-width: 0; min-height: 44px; box-sizing: border-box; padding: 9px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface2);
   color: var(--ink); font: inherit; font-size: 16px; }
-.finder-by { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0 0; }
+.finder-by { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 4fr); gap: 8px; margin: 8px 0 0; }
+.finder .finder-by select { padding-inline: 10px; }
 .finder-by select[hidden] { display: none; }
 .finder-by.has-zone > :last-child { grid-column: 1 / -1; }
 .finder ul { list-style: none; margin: 0; padding: 0; }
@@ -2311,7 +2313,7 @@ dialog.vt-sheet[open] { display: flex; flex-direction: column; animation: vt-up 
 @media (max-width: 600px) {
   .doc-sheet { padding: 16px 12px; font-size: 13px; }
   .doc-sheet h1 { font-size: 19px; }
-  .doc-now th, .doc-now td { padding: 5px 4px; }
+  .doc-now th, .doc-now td { padding: 5px 4px; white-space: normal; }  /* en el teléfono entra entera: la columna «Rango» no se corta */
 }
 
 /* ------------------------------------------------------------------ más sobrio (Escrito por Matías Hernán)
@@ -2387,7 +2389,8 @@ dialog.vt-sheet[open] { display: flex; flex-direction: column; animation: vt-up 
 .run-group[data-rn-now="plan"] > [data-rn]:not([data-rn="plan"]), .run-group[data-rn-now="semana"] > [data-rn]:not([data-rn="semana"]),
 .run-group[data-rn-now="avance"] > [data-rn]:not([data-rn="avance"]), .run-group[data-rn-now="datos"] > [data-rn]:not([data-rn="datos"]),
 .run-group[data-rn-now="ajustes"] > [data-rn]:not([data-rn="ajustes"]), .run-group[data-rn-now="cuerpo"] > [data-rn]:not([data-rn="cuerpo"]),
-.run-group[data-rn-now="ciclo"] > [data-rn]:not([data-rn="ciclo"]) { display: none; }
+.run-group[data-rn-now="ciclo"] > [data-rn]:not([data-rn="ciclo"]),
+.run-group[data-rn-now="km"] > [data-rn]:not([data-rn="km"]) { display: none; }
 .rc-cover { margin-bottom: 12px; }
 .rc-cover .rc-hero { margin-bottom: -16px; }
 .run-group .race-card > h3 { margin: 0 0 6px; font-size: 17px; }
@@ -2594,3 +2597,73 @@ dialog.vt-sheet[open] { display: flex; flex-direction: column; animation: vt-up 
 .pr-done li { padding: 8px 0; }
 .pr-done li + li { border-top: 1px solid var(--grid); }
 .pr-done li:last-child { padding-bottom: 0; }
+
+/* --------------------------------------------------------------- Correr · Por km: cada kilómetro calificado.
+   Verde: bueno; ámbar: regular; rojo: malo (validados para daltonismo); la estrella marca los excelentes. */
+.viz-root { --km-good: #17a78b; --km-warn: #d28e05; --km-bad: #dc3c3d; }
+@media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) .viz-root { --km-good: #1fb598; } }
+:root[data-theme="dark"] .viz-root { --km-good: #1fb598; }
+.g-top, .g-bien { --g: var(--km-good); } .g-ojo { --g: var(--km-warn); } .g-mal { --g: var(--km-bad); }
+.km-card .wk-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.km-card .wk-head h3 { margin: 0 0 2px; font-size: 17px; }
+.km-run[hidden] { display: none; }
+.km-top { display: flex; align-items: center; gap: 14px; margin: 12px 0 10px; }
+.km-score { flex: none; display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 14px; border-radius: 16px;
+  background: color-mix(in srgb, var(--g) 16%, transparent); border: 1.5px solid color-mix(in srgb, var(--g) 60%, transparent); }
+.km-score b { font-size: 38px; line-height: 1; font-weight: 750; }
+.km-score span { font-size: 12.5px; line-height: 1.25; color: var(--ink2); }
+.km-headline { margin: 0; font-size: 19px; line-height: 1.2; font-weight: 700; letter-spacing: -.01em; }
+.km-meta { margin: 3px 0 0; color: var(--ink2); font-size: 13px; }
+.km-summary { margin: 4px 0 10px; }
+.km-tip { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); }
+
+/* cinco ventanas tienen que caber en el ancho de un teléfono */
+.viz-root .run-group > .rn-nav button { flex: 1 1 auto; padding-left: 4px; padding-right: 4px; }
+
+/* una columna por kilómetro: arriba, más rápido que tu ritmo típico; abajo, más lento */
+.km-chart { display: flex; gap: 2px; height: 132px; margin: 20px 0 24px; position: relative; }
+.km-chart::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid var(--ink3); opacity: .55; }
+.viz-root .km-col { position: relative; flex: 1 1 0; min-width: 0; height: 100%; margin: 0; padding: 0; border: 0; border-radius: 6px;
+  background: none; font: inherit; color: var(--ink2); cursor: pointer; }
+.viz-root .km-col.is-on { background: var(--surface2); }
+.km-col i { position: absolute; left: 12%; right: 12%; height: calc(var(--h) * .36%); min-height: 3px; background: var(--g); }
+.km-up i { bottom: 50%; border-radius: 4px 4px 0 0; } .km-down i { top: 50%; border-radius: 0 0 4px 4px; }
+.km-col b { position: absolute; left: 50%; transform: translateX(-50%); font-size: 11px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.km-up b { bottom: calc(50% + var(--h) * .36% + 3px); } .km-down b { top: calc(50% + var(--h) * .36% + 3px); }
+.km-col em { position: absolute; left: 50%; transform: translateX(-50%); font-style: normal; font-size: 12px; line-height: 1; color: var(--km-good); }
+.km-up em { bottom: calc(50% + var(--h) * .36% + 3px); } .km-up b + em { bottom: calc(50% + var(--h) * .36% + 18px); } .km-down em { bottom: calc(50% + 4px); }
+.km-col small { position: absolute; left: 50%; bottom: -19px; transform: translateX(-50%); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.km-caption { margin: 0 0 6px; color: var(--ink2); font-size: 12px; line-height: 1.45; }
+.km-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; list-style: none; margin: 0 0 6px; padding: 0; font-size: 12.5px; color: var(--ink2); }
+.km-legend li::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 3px; background: var(--g); }
+.km-legend li.g-top::before { display: none; }
+
+/* cada kilómetro */
+.km-list { list-style: none; margin: 0; padding: 0; }
+.km-row { display: flex; gap: 11px; padding: 11px 6px; border-top: 1px solid var(--grid); border-radius: 10px;
+  scroll-margin: calc(env(safe-area-inset-top) + 90px) 0 90px; transition: background .2s; }
+.km-row.is-on { background: color-mix(in srgb, var(--g) 13%, transparent); }
+.km-n { flex: none; display: grid; place-items: center; width: 34px; height: 34px; margin-top: 2px; border-radius: 50%; font-weight: 700;
+  font-size: 14px; border: 2.5px solid var(--g); background: color-mix(in srgb, var(--g) 14%, transparent); font-variant-numeric: tabular-nums; }
+.km-say { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.km-row > div { flex: 1; min-width: 0; }
+.km-line { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 0; }
+.km-grade { font-size: 12.5px; font-weight: 750; text-transform: uppercase; letter-spacing: .04em; }
+.km-grade i { font-style: normal; color: var(--g); margin-right: 5px; }
+.km-pace { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.km-pace small { font-size: 11.5px; font-weight: 500; color: var(--ink2); }
+.km-title { margin: 1px 0 0; font-weight: 650; }
+.km-why { margin: 1px 0 0; color: var(--ink2); font-size: 13.5px; line-height: 1.45; }
+.km-facts { margin: 3px 0 0; color: var(--ink3); font-size: 12px; }
+.km-how { margin-top: 6px; border-top: 1px solid var(--grid); }
+.km-how summary { min-height: 40px; display: flex; align-items: center; color: var(--ink2); font-size: 13px; cursor: pointer; }
+.km-how p { margin: 0 0 8px; color: var(--ink2); font-size: 12.5px; line-height: 1.5; }
+
+/* tu última salida en un renglón, en la primera ventana de Correr */
+.viz-root .km-teaser { display: block; width: 100%; text-align: left; font: inherit; color: var(--ink); cursor: pointer; }
+.km-teaser-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.km-teaser-head b { font-size: 16px; }
+.km-teaser-head small { flex: none; color: var(--accent); font-size: 13px; font-weight: 600; }
+.km-teaser-sub { display: block; margin: 1px 0 9px; color: var(--ink2); font-size: 12.5px; }
+.km-strip { display: flex; gap: 2px; }
+.km-strip i { flex: 1; height: 9px; border-radius: 3px; background: var(--g); }
