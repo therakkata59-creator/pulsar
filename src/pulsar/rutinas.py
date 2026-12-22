@@ -85,6 +85,27 @@ def _warmup(s: gym.GymSet, x: progresion.Advice) -> dict[str, Any]:
     return _as_done(replace(s, weight_kg=weight if 0 < weight < x.weight else s.weight_kg))
 
 
+def warmups(plan: Sequence[progresion.Advice], workouts: Sequence[gym.GymWorkout], routine: str) -> dict[str, list[dict[str, Any]]]:
+    """El calentamiento de cada ejercicio de una rutina tuya, en el orden en que van. El primero con peso de cada músculo lleva dos series:
+    las tuyas, si ya haces dos o más, o las que calcula Pulsar. En los demás queda lo que sueles hacer."""
+    last: dict[str, list[gym.GymSet]] = {}
+    for w in sorted((w for w in workouts if progresion.routine_key(w.title) == routine), key=lambda w: w.start):
+        done: dict[str, list[gym.GymSet]] = {}
+        for s in w.sets:
+            done.setdefault(gym.plain(s.exercise) or s.exercise, []).append(s)
+        last.update({key: [s for s in sets if s.set_type == "warmup"] for key, sets in done.items()})
+    found, seen = {}, set()
+    for x in plan:
+        key = gym.plain(x.exercise) or x.exercise
+        found[key] = [_warmup(s, x) for s in last.get(key, [])]
+        if x.skipped or x.kind != "peso" or x.group in seen:
+            continue
+        seen.add(x.group)
+        if len(found[key]) < programa.FIRST_WARMUPS:
+            found[key] = [_set("warmup", w, (r, r)) for w, r in programa.warmup_sets(x, programa.FIRST_WARMUPS)] or found[key]
+    return found
+
+
 def _as_done(s: gym.GymSet) -> dict[str, Any]:
     reps = int(s.reps) if s.reps else 0
     return _set(s.set_type, s.weight_kg, (reps, reps) if reps else None, s.duration_s, s.distance_m)
@@ -101,7 +122,7 @@ def note(x: progresion.Advice, today: date, rest: tuple[int, bool] | None = None
     seconds, own = rest or (x.rest, False)
     time_ = f"{seconds // 60} min {seconds % 60} s" if seconds % 60 else f"{seconds // 60} minutos"
     rest = f" Descansa {time_} entre series{f', {OWN_REST}' if own else ''}." if seconds else ""
-    lines = [f"{SIGN} · {x.plan}", x.why, *x.notes, f"Esfuerzo: {x.effort.replace(' · ', ', ')}.{rest}",
+    lines = [f"{SIGN} · {x.plan}", f"Son {x.each}." if x.each else "", x.why, *x.notes, f"Esfuerzo: {x.effort.replace(' · ', ', ')}.{rest}",
              f"Última vez ({fmt_short(x.last_day, today)}): {x.last}" if x.sessions else ""]
     return "\n".join(line for line in lines if line)
 
@@ -148,25 +169,24 @@ def build(plan: progresion.RoutinePlan, workouts: Sequence[gym.GymWorkout], toda
     mine = sorted((w for w in workouts if progresion.routine_key(w.title) == plan.key), key=lambda w: w.start)
     advice = {gym.plain(x.exercise) or x.exercise: x for x in [*plan.exercises, *more]}
     last: dict[str, list[gym.GymSet]] = {}
-    warmups: dict[str, list[gym.GymSet]] = {}
     for w in mine:
         done: dict[str, list[gym.GymSet]] = {}
         for s in w.sets:
             done.setdefault(gym.plain(s.exercise) or s.exercise, []).append(s)
-        warmups.update({key: [s for s in sets if s.set_type == "warmup"] for key, sets in done.items()})
         last = done
     yours, sent = _by_template(original), _by_template(ours)
     exercises, missing = [], []
     paired = any(e.get("superset_id") is not None for e in [*yours.values(), *sent.values()])  # con superseries no se mueve nada
-    for key in _ordered(list(last), plan, [gym.plain(x.exercise) or x.exercise for x in more], paired):
+    order = _ordered(list(last), plan, [gym.plain(x.exercise) or x.exercise for x in more], paired)
+    warm = warmups([advice[k] for k in order if k in advice], workouts, plan.key)
+    for key in order:
         x, sets = advice.get(key), last.get(key, [])
         name, template = x.exercise if x else sets[0].exercise, ids.get(key)
         if not template:
             missing.append(name)
             continue
         if x:
-            series = [_warmup(s, x) for s in warmups.get(key, [])]
-            series += [_set(s.kind, s.weight, s.reps, s.seconds) for s in x.series]
+            series = [*warm.get(key, []), *(_set(s.kind, s.weight, s.reps, s.seconds) for s in x.series)]
         else:
             series = [_as_done(s) for s in sets]
         own = yours.get(template) or sent.get(template) or {}
@@ -235,7 +255,7 @@ def send(api: hevy.HevyApi, a: Analysis, key: str, add: Sequence[str] = ()) -> S
     plan = suggested.plan if suggested else next((p for p in avance.plans(a, ready) if p.key == key), None)
     if plan is None:
         raise hevy.HevyError(GONE)
-    more = sugerencias.chosen(plan, progresion.context(a.gym, a.today.date, ready, a.same_gear), a, musculos.advice(a), add) if add and not suggested else []
+    more = sugerencias.chosen(plan, progresion.context(a.gym, a.today.date, ready, a.same_gear, a.loads), a, musculos.advice(a), add) if add and not suggested else []
     folder = next((f.get("id") for f in api.folders()
                    if str(f.get("title") or "").strip().lower() == FOLDER.lower() and f.get("id") is not None), None)
     ours: dict[str, Any] | None = None

@@ -519,7 +519,7 @@ def _hevy_import(conn: sqlite3.Connection, args: argparse.Namespace) -> int:
 def _hevy_send(conn: sqlite3.Connection, store: ProfileStore, profile: Profile, wanted: str | None) -> int:
     """Tu próxima sesión, como rutina en Hevy. Sin nombre, muestra las rutinas para elegir."""
     a = analysis.analyze(conn)
-    routines = progresion.plans(a.gym, a.today.date, same=a.same_gear) if a else []
+    routines = progresion.plans(a.gym, a.today.date, same=a.same_gear, loads=a.loads) if a else []
     if not routines:
         _out("Todavía no hay entrenamientos de Hevy para armar tu próxima sesión.")
         return 1

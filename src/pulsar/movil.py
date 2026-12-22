@@ -22,11 +22,11 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from . import analysis, dashboard, db, gym, iguales, plan_semanal, programa, registro
+from . import analysis, dashboard, db, gym, iguales, pesos, plan_semanal, programa, registro
 from .analysis import Analysis
 
 TABLES = ("hevy_workouts", "hevy_sets", "hevy_templates", "hevy_images", "pulsar_workouts")
-META = (analysis.PROGRAM_KEY, analysis.SAME_KEY, analysis.PLAN_KEY)
+META = (analysis.PROGRAM_KEY, analysis.SAME_KEY, analysis.PLAN_KEY, pesos.KEY)
 ACTIONS = ("programa", "iguales", "plan-semana", "entreno")  # lo que se puede hacer sin servidor
 START, END = "<!--gimnasio-->", "<!--/gimnasio-->"  # dónde va esa pestaña en la página (dashboard.render_parts)
 
@@ -43,7 +43,7 @@ def act(conn: sqlite3.Connection, action: str, data: Mapping[str, Any]) -> str:
     if action == "programa":
         return programa.save(conn, data.get("programa"))
     if action == "iguales":
-        return iguales.message(iguales.save(conn, data.get("respuestas")))
+        return iguales.act(conn, data)
     if action == "plan-semana":
         return plan_semanal.message(plan_semanal.save(conn, data.get("dias")))
     if action == "entreno" and "guardar" in data:
@@ -91,10 +91,13 @@ class Movil:
         changes: dict[str, Any] = {"program": analysis.saved_program(self.conn)}
         if action == "iguales":
             changes["same_gear"] = analysis.same_answers(self.conn)
+            if "pesos" in data:
+                loads = pesos.read(self.conn)
+                changes |= {"loads": loads, "gym": tuple(pesos.normal(gym.load_workouts(self.conn), loads))}
         elif action == "plan-semana":
             changes["week_plan"] = analysis._week_plan(self.conn)
         elif action == "entreno":
-            changes |= {"gym": tuple(gym.load_workouts(self.conn)), "own_workouts": tuple(registro.mine(self.conn)), "exercise_list": analysis.exercise_rows(self.conn),
+            changes |= {"gym": tuple(pesos.normal(gym.load_workouts(self.conn), self.a.loads)), "own_workouts": tuple(registro.mine(self.conn)), "exercise_list": analysis.exercise_rows(self.conn),
                         "same_gear": analysis.same_answers(self.conn)}
         self.a = replace(self.a, **changes)
         return said

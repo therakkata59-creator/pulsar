@@ -91,9 +91,10 @@ MIN_SETS, MAX_SETS = 2, 4
 BLOCK_WEEKS = 6
 KEEP, ROTATE = 6, 3  # ejercicios posibles que se guardan por hueco, y entre cuántos se va rotando
 KNOWN_SESSIONS = 2
-SET_S, WARMUP_S, SETUP_S = 45, 60, 60  # lo que dura una serie, una de calentamiento y cambiar de ejercicio
+SET_S, SETUP_S = 45, 60  # lo que dura una serie y cambiar de ejercicio
 TOLERANCE = 1.08  # cuánto se puede pasar del tiempo que dijiste
 WARMUPS = ((0.4, 8), (0.6, 5))  # (parte del peso de trabajo, repeticiones)
+FIRST_WARMUPS = 2  # las del primer ejercicio de cada músculo
 KINDS = frozenset({"weight_reps", "bodyweight_reps", "reps_only", "bodyweight_assisted_reps"})  # los que se proponen solos
 VERSION = 2  # 2: las mismas rutinas en todos tus gimnasios
 NAMES = {"quad": "quadriceps", "ham": "hamstrings", "glu": "glutes", "cal": "calves", "add": "adductors", "che": "chest", "lat": "lats",
@@ -1069,18 +1070,19 @@ def rest_for(x: Option, reps: tuple[int, int], s: Settings) -> int:
 
 
 def _seconds(day: Sequence[Slot], counts: Sequence[int], s: Settings) -> float:
-    """Cuánto dura una sesión, con sus calentamientos."""
+    """Cuánto dura una sesión. Solo cuentan las series efectivas: el calentamiento va aparte."""
     rests = [rest_for(x.chosen, REPS[s.goal][x.work], s) for x in day]
-    return sum(n * (SET_S + r) + SETUP_S for n, r in zip(counts, rests)) + sum(warmups(day)) * (WARMUP_S + 30)
+    return sum(n * (SET_S + r) + SETUP_S for n, r in zip(counts, rests))
 
 
 def warmups(day: Sequence[Slot]) -> list[int]:
-    """Series de calentamiento de cada ejercicio: dos en el primero grande y una en el segundo. Solo con peso."""
-    found, left = [], 2
+    """Series de calentamiento de cada ejercicio: dos en el primero con peso de cada músculo; los que siguen ya llegan calientes."""
+    found, seen = [], set()
     for x in day:
-        big = x.work == COMPOUND and x.chosen.kind == "peso"
-        found.append(left if big else 0)
-        left = max(left - 1, 0) if x.work == COMPOUND else left
+        group = gym.group_of(x.chosen.muscle)
+        first = x.chosen.kind == "peso" and group not in seen
+        found.append(FIRST_WARMUPS if first else 0)
+        seen.update([group] if first else [])
     return found
 
 
@@ -1209,7 +1211,7 @@ def suggestions(a: Analysis, ready: progresion.Readiness | None = None) -> list[
     found = programs(a)
     if not found:
         return []
-    ctx = progresion.context(avance.without_deloads(a), a.today.date, ready, a.same_gear)
+    ctx = progresion.context(avance.without_deloads(a), a.today.date, ready, a.same_gear, a.loads)
     return [x for p in found for x in _suggest(a, p, ctx)]
 
 
@@ -1236,7 +1238,7 @@ def _suggest(a: Analysis, p: Program, ctx: progresion.Context) -> list[Suggested
             found = replace(found, rest=rest_for(x.chosen, found.reps or REPS[s.goal][x.work], s), stuck=False)
             found = progresion.lighten(found) if p.deload else found
             name = gym.plain(found.exercise) or found.exercise
-            warm[name], ids[name] = min(ready[i], 1) if p.deload else ready[i], x.chosen.template
+            warm[name], ids[name] = ready[i], x.chosen.template
             if image := pictures.get(name) or gym.safe_image(x.chosen.image):
                 seen[name] = image
             advice.append(found)
@@ -1320,10 +1322,13 @@ def advice_for(p: Program, counts: Sequence[Sequence[int]]) -> str:
     return f"Con este tiempo no alcanza para la meta de todos los músculos. Para acercarte más: {last}."
 
 
-def warmup_sets(x: progresion.Advice, count: int) -> list[tuple[float, int]]:
-    """(peso, repeticiones) de las series de calentamiento: 40 y 60% del peso de trabajo, en pesos que existan."""
-    if not x.weight or count < 1:
+def warmup_sets(x: progresion.Advice, count: int) -> list[tuple[float | None, int]]:
+    """(peso, repeticiones) de las series de calentamiento: 40 y 60% del peso de trabajo, en pesos que existan. Sin peso todavía (un
+    ejercicio nuevo), el peso lo pones tú."""
+    if count < 1:
         return []
+    if not x.weight:
+        return [(None, reps) for _, reps in WARMUPS[-count:]] if x.kind == "peso" else []
     found = []
     for part, reps in WARMUPS[-count:]:
         weight = progresion.snap(x.weight * part, x.weight, x.step)

@@ -50,6 +50,7 @@ from . import (
     insights,
     load,
     musculos,
+    pesos,
     plan_semanal,
     programa,
     progresion,
@@ -1475,7 +1476,7 @@ def _program_form(a: Analysis, every: Sequence[programa.Program]) -> str:
     splits = _esc(_json({str(d): list(k) for d, k in programa.BY_DAYS.items()}))
     first = [
         _pg_select("dias", "Días por semana", [(str(d), f"{d} día{'s' if d != 1 else ''}") for d in programa.BY_DAYS], str(s.days)),
-        _pg_select("minutos", "Tiempo por sesión", [(str(k), t) for k, t in programa.MINUTES.items()], str(s.minutes)),
+        _pg_select("minutos", "Tiempo por sesión, sin calentar", [(str(k), t) for k, t in programa.MINUTES.items()], str(s.minutes)),
         _pg_select("meta", "Tu meta", list(programa.GOALS.items()), s.goal),
         _pg_select("nivel", "Tu nivel", list(programa.LEVELS.items()), s.level),
     ]
@@ -1646,6 +1647,31 @@ def _gym_data(data: dict[str, Any]) -> str:
     return f"<div hidden data-gym-data='{_esc(_json(data))}'></div>{FINDER}"
 
 
+def _load_button(x: progresion.Advice) -> str:
+    """Decir si es unilateral y cuánto salta el peso (la hoja la abre entreno.js)."""
+    if x.kind != "peso":
+        return ""
+    return f"<button type='button' class='ex-load' data-load='{_esc(gym.plain(x.exercise) or x.exercise)}'>Unilateral y salto de peso</button>"
+
+
+def _loads_list(a: Analysis) -> str:
+    """Tus ejercicios con peso: cuáles son unilaterales y cuánto salta cada uno."""
+    found = pesos.rows(a.gym, a.loads, a.today.date)
+    if not found:
+        return ""
+    pictures = gym.pictures(a.gym)
+    both = a.loads.dumbbells.get("lados") == 2
+    steps = list((a.loads.dumbbells.get("saltos") or {}).values())
+    said = [*(["Anotas el peso de las dos"] if both else []), *([pesos.step_text(steps[0], 1) + " cada una"] if len(steps) == 1 and not isinstance(steps[0], list)
+            else ["pesos anotados"] if steps else [])]
+    general = " · ".join(said) or "Dime si anotas el peso de una o de las dos"
+    rows = "".join(f"<li><button type='button' data-load='{_esc(x.key)}'>{_picture(pictures, x.exercise)}<span><b>{_esc(x.exercise)}</b>"
+                   f"<small>{_esc(x.said) or 'Automático'}</small></span></button></li>" for x in found)
+    return ("<p class='sub muted'>Marca los que haces de un lado a la vez y cuánto sube cada máquina. Así nunca te toca un peso que no existe.</p>"
+            f"<ul class='ld-list'><li class='ld-all'><button type='button' data-load='*'><span><b>Todas las mancuernas</b><small>{_esc(general)}</small></span></button></li>"
+            f"{rows}</ul>")
+
+
 def _slot_tools(a: Analysis, slot: programa.Slot, x: programa.Suggested, place: str, every: Sequence[programa.Program]) -> str:
     """Cambiar el ejercicio por otro del mismo músculo, o vetarlo."""
     sets = len(next((e.series for s, e in zip(x.slots, x.plan.exercises) if s.key == slot.key), ()))
@@ -1710,7 +1736,7 @@ def _suggested_panel(a: Analysis, x: programa.Suggested, every: Sequence[program
     p = x.plan
     said = " · ".join([*([label] if label else []), f"la hiciste {_ago(x.last, today)}" if x.last else "primera vez"])
     rows = "".join(_exercise_row(e, today, {**pictures, **x.pictures}, warm=programa.warmup_sets(e, x.warmups.get(gym.plain(e.exercise) or e.exercise, 0)),
-                                 tools=_slot_tools(a, slot, x, label, every) if in_app else "", ban=slot.chosen.key, slot=slot) for slot, e in zip(x.slots, p.exercises))
+                                 tools=_load_button(e) + _slot_tools(a, slot, x, label, every) if in_app else "", ban=slot.chosen.key, slot=slot) for slot, e in zip(x.slots, p.exercises))
     hero = _hero(x.name, {g: n for g, n, _ in p.muscles}, _facts(p), said)
     return (f"<div class='plan' data-plan-id='{_esc(p.key)}'{' hidden' if hidden else ''}{_at_gym(x.place)}>{hero}"
             f"<ol class='plan-list'>{rows}</ol>"
@@ -1757,7 +1783,7 @@ def _history_chart(x: progresion.Advice, today: date) -> str:
             f"<span>{fmt_short(x.spark[-1][0], today)}</span></p><p class='hx-about'>{about}</p></div>")
 
 
-def _sets_table(x: progresion.Advice, warm: Sequence[tuple[float, int]]) -> str:
+def _sets_table(x: progresion.Advice, warm: Sequence[tuple[float | None, int]]) -> str:
     """Las series de hoy, una por una, junto a las de la última vez: lo mismo que verás en Hevy."""
     weighted, timed, seen = x.kind in ("peso", "asistido"), x.kind == "tiempo", bool(x.sessions and x.before)
 
@@ -1775,7 +1801,7 @@ def _sets_table(x: progresion.Advice, warm: Sequence[tuple[float, int]]) -> str:
     return f"<table class='st'><thead><tr>{head}</tr></thead><tbody>{''.join(rows)}</tbody></table>" if rows else ""
 
 
-def _exercise_row(x: progresion.Advice, today: date, pictures: dict[str, str], *, warm: Sequence[tuple[float, int]] = (), tools: str = "",
+def _exercise_row(x: progresion.Advice, today: date, pictures: dict[str, str], *, warm: Sequence[tuple[float | None, int]] = (), tools: str = "",
                   ban: str = "", slot: programa.Slot | None = None) -> str:
     """Un ejercicio de la sesión: su imagen, qué hacer en cada serie y, si lo abres, el porqué y cómo vas."""
     facts, chart = [], _history_chart(x, today)
@@ -1806,7 +1832,7 @@ def _exercise_row(x: progresion.Advice, today: date, pictures: dict[str, str], *
     effort = " · ".join([*([f"Descansa {_rest_text(x.rest)}"] if x.rest else []), x.effort])
     more = f"<details class='ex-more'><summary>Cómo vas{trend}</summary>{last}{chart}{hist}</details>" if x.sessions else ""
     return (f"<li class='ex'{mark}><details class='ex-d'><summary class='ex-top'>{_face(image)}<div><b>{_esc(x.exercise)}</b>"
-            f"<small>{_esc(x.plan)}</small></div>{tag}</summary><div class='ex-in'>{_sets_table(x, warm)}<p class='ex-effort'>{_esc(effort)}</p>"
+            f"<small>{_esc(x.plan)}{f' · {x.each}' if x.each else ''}</small></div>{tag}</summary><div class='ex-in'>{_sets_table(x, warm)}<p class='ex-effort'>{_esc(effort)}</p>"
             f"<p class='ex-why'>{_esc(x.why)}</p>{notes}{cost}{more}{tools}</div></details></li>")
 
 
@@ -1831,9 +1857,11 @@ def _ideas(ideas: Sequence[sugerencias.Idea], today: date, pictures: dict[str, s
 
 
 def _routine_panel(p: progresion.RoutinePlan, today: date, *, hidden: bool, found: musculos.Advice | None = None,
-                   ideas: Sequence[sugerencias.Idea] = (), pictures: dict[str, str] | None = None, place: str = "") -> str:
+                   ideas: Sequence[sugerencias.Idea] = (), pictures: dict[str, str] | None = None, place: str = "",
+                   warm: Mapping[str, Sequence[Mapping[str, Any]]] | None = None, in_app: bool = False) -> str:
     said = [*([place] if place else []), f"la hiciste {_ago(p.last, today)}"]
-    rows = "".join(_exercise_row(x, today, pictures or {}) for x in p.exercises)
+    rows = "".join(_exercise_row(x, today, pictures or {}, warm=[(s["weight_kg"], s["reps"]) for s in (warm or {}).get(gym.plain(x.exercise) or x.exercise, [])],
+                                 tools=_load_button(x) if in_app else "") for x in p.exercises)
     return (f"<div class='plan' data-plan-id='{_esc(p.key)}'{' hidden' if hidden else ''}{_at_gym(gym.plain(place))}>"
             f"{_hero(gym.without_place(p.title, place), {g: n for g, n, _ in p.muscles}, _facts(p), ' · '.join(said))}"
             f"<ol class='plan-list'>{rows}</ol>{_ideas(ideas, today, pictures or {})}{_session_fold(p, found)}</div>")
@@ -1867,7 +1895,7 @@ def _plan_card(a: Analysis, *, in_app: bool = False, suggested: Sequence[program
     if not routines and not suggested:
         return ""
     found = musculos.advice(a)
-    ctx = progresion.context(a.gym, today, ready, a.same_gear)
+    ctx = progresion.context(a.gym, today, ready, a.same_gear, a.loads)
     every = programa.programs(a)
     labels = {p.place: p.settings.place for p in every}
     known = programa.places_of(a.gym)
@@ -1936,7 +1964,7 @@ def _plan_card(a: Analysis, *, in_app: bool = False, suggested: Sequence[program
     panels = "".join(_suggested_panel(a, x, every, hidden=x.plan.key != chosen,
                                       label=labels.get(x.place, ""), found=found, pictures=pictures, in_app=in_app) for x in suggested)
     panels += "".join(_routine_panel(p, today, hidden=p.key != chosen, found=found, ideas=sugerencias.ideas(a, p, ctx, found), pictures=pictures,
-                                     place=where[p.key]) for p in routines)
+                                     place=where[p.key], warm=rutinas.warmups(p.exercises, a.gym, p.key), in_app=in_app) for p in routines)
     # cómo amaneciste cambia los pesos: se dice solo cuando no es lo normal
     ready_html = (f"<p class='plan-ready'>{_swatch(READY_SCALE[ready.level])}"
                   f"{_esc(READY_TEXT[ready.level].format(reason=ready.reason))}</p>") if ready and ready.level != "bien" else ""
@@ -2645,8 +2673,11 @@ máximo que levantas mejoró un poco cuánta energía gastan a la misma velocida
 porcentajes son una regla mía. Entrenar fuerza también se asoció a menos lesiones en distintos deportes, y más mientras más se entrenó [[lauersen18]]. Si tienes un
 plan de carrera, sus sesiones rápidas no caen el día después de pierna.</p>
 <p><b>Cuándo cambian.</b> Cada 6 semanas, nunca o cada semana, como prefieras. Cambiar seguido no da más fuerza [[costa22]].</p>
-<p><b>El calentamiento</b> es de 40 y 60% del peso de trabajo en el primer ejercicio grande y de 60% en el segundo. Es una costumbre práctica: no
+<p><b>El calentamiento</b> son dos series, de 40 y 60% del peso de trabajo, en el primer ejercicio con peso de cada músculo. No se cuentan en la duración de la sesión. Es una costumbre práctica: no
 conozco un estudio que fije esos números. La meta de cada nivel también es una regla mía, dentro de lo que muestran esos estudios.</p>
+<p><b>Unilaterales y saltos.</b> En los ejercicios que marcas como unilaterales, y en las mancuernas si lo dices, el peso es la suma de los dos lados y las
+repeticiones son las de uno. Lo que anotaste antes de otra forma se convierte solo para los cálculos: si una sesión tiene cerca de la mitad del peso y del doble de las
+repeticiones que la siguiente, se toma como repeticiones de los dos lados. Los pesos que te tocan salen del salto que dijiste para ese gimnasio, o de tu lista de pesos.</p>
 <p><b>La semana de descarga.</b> Es la mitad de las series, cerca de un 10% menos de peso y lejos del fallo. Un grupo de entrenadores y científicos la recomienda
 para soltar cansancio [[bell23]], pero no hace crecer más: con una semana entera sin entrenar, el músculo quedó igual y la fuerza subió algo menos [[coleman24]], y
 bajando las series tampoco se perdió músculo [[pancar26]]. Por eso parte apagada: la pides tú, la programas cada cierto tiempo o te la sugiero si bajan varios
@@ -2860,6 +2891,7 @@ def gym_part(a: Analysis, cards: dict[str, str], *, in_app: bool) -> GymPart:
             settings = (_program_card(a) + _exercise_table(a, data) + _gy_fold("Qué músculos quiero trabajar", _muscle_choice(a))
                         + _gy_fold("Series por músculo en una semana", _program_weeks(every) if every else "")
                         + _gy_fold("Ejercicios iguales en tus gimnasios", card, said=f"faltan {waiting}" if waiting else "")
+                        + _gy_fold("Unilaterales y saltos de peso", _loads_list(a))
                         + _gy_fold("Planificar mi semana", "" if total else week) + REST_SETTINGS)
             bar = (EDIT_BAR if suggested else "") + _gym_data(data)
             train = PENDING + train

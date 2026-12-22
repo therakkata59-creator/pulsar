@@ -836,7 +836,7 @@ def race_plan_action(cloud: Cloud, mailbox: Mailbox, request: Request) -> Outcom
 
 
 def same_action(cloud: Cloud, request: Request) -> Outcome:
-    """Guarda qué ejercicios son iguales en tus gimnasios."""
+    """Guarda qué ejercicios son iguales en tus gimnasios, o cómo anotas sus pesos."""
     store = cloud.store
     profile = store.get(request.profile)
     if profile is None or not store.db_path(request.profile).exists():
@@ -847,12 +847,12 @@ def same_action(cloud: Cloud, request: Request) -> Outcome:
         return Outcome("error", "No se pudieron leer los datos. Cierra y vuelve a abrir Pulsar.", profile.id)
     conn = db.connect(store.db_path(profile.id))
     try:
-        count = iguales.save(conn, data.get("respuestas"))
+        said = iguales.act(conn, data)
     except ValueError as exc:
         return Outcome("error", str(exc), profile.id)
     finally:
         conn.close()
-    return Outcome("listo", iguales.message(count), profile.id)
+    return Outcome("listo", said, profile.id)
 
 
 def program_action(cloud: Cloud, request: Request) -> Outcome:

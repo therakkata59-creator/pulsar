@@ -73,6 +73,10 @@ Otras cosas que conviene conocer:
   si mejoras: una carrera o un tramo mejor que lo previsto, o dos sesiones rápidas que te quedaron cortas, suben los ritmos; si te cuestan, bajan. Te
   explica por qué y tú decides; si la sesión ya estaba en el reloj, se actualiza la misma. Después de una pausa eliges: rehacer el plan desde
   hoy, volver con dos semanas más suaves y seguir el plan, o dejarlo como está.
+- **Unilaterales y saltos de peso** (Gimnasio → Ajustes, dentro de cada ejercicio y en el menú «⋯» mientras entrenas). Marcas lo que haces de un lado a la vez
+  y si en mancuernas anotas la suma de las dos: Pulsar dice cuánto va en cada lado y convierte, solo para calcular, lo que tenías anotado con el doble de
+  repeticiones. También dices de a cuánto sube cada máquina en cada gimnasio, o los pesos que hay, y nunca te toca uno que no existe (`pesos.py`).
+- **Calentamiento**: dos series en el primer ejercicio con peso de cada músculo. No cuentan en la duración de la sesión.
 - **Correr, en ventanas.** Arriba, la portada de tu plan; debajo, *Semana* (tus sesiones y los kilómetros), *Avance* (tu camino a la meta, tus ritmos y
   si corres mejor), *Datos* (cuánto y qué tan fuerte entrenas) y *Ajustes* (reloj, «No me siento bien», cambiar o quitar el plan).
 - **Mandar solas al reloj** (en Correr → Ajustes, apagado de partida). Encendido, las sesiones de las próximas 2 semanas quedan en tu Garmin y se ponen

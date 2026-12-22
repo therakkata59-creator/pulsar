@@ -392,12 +392,105 @@
     const prev = past(from.k, gym);
     const sets = from.s.map(([t, kg, lo, hi, s, m]) => blank(t, {pk: kg ?? null, lo: lo ?? null, hi: hi ?? null, ps: s ?? null, pm: m ?? null}));
     return {id: uid(), k: from.k, n: from.n, t: from.t || "", kind: from.kind, m: from.m || "", im: from.im || "", nota: "", why: from.why || "", goal: from.rpe || "",
-      r: S.descansos[from.k] ?? from.r ?? 120, ss: null, prev, best: G()?.b[from.k]?.[gym] || null, s: sets.length ? sets : [blank()]};
+      st: from.st ?? null, ld: from.ld ?? sidesOf(from.k), r: S.descansos[from.k] ?? from.r ?? 120, ss: null, prev, best: G()?.b[from.k]?.[gym] || null, s: sets.length ? sets : [blank()]};
   }
   function fromList(row, gym) {  // uno de la lista completa: con tantas series como la última vez
     const [key, name, , , image, template, kind, muscle] = row, prev = past(key, gym);
     const sets = prev.length ? prev.map(([t, kg, r, s, m]) => [t === "f" ? "n" : t, kg, r, r, s, m]) : [["n"], ["n"], ["n"]];
     return exercise({k: key, n: name, t: template, kind, m: muscle, im: image, r: muscle === "cardio" ? 0 : 120, s: sets}, gym);
+  }
+
+  // ------------------------------------------------------------------ unilaterales y saltos de peso (pesos.py)
+  const isHand = key => (G()?.x.find(r => r[0] === key) || [])[3] === "Mancuernas";
+  const sidesOf = key => { const w = G()?.w || {}; return w.e?.[key]?.lados || (isHand(key) && w.d?.lados) || 1; };
+  const stepOf = (key, gym) => {  // lo que dijiste, tal como se anota: con los dos lados juntos si es de dos
+    const w = G()?.w || {}, said = w.e?.[key]?.saltos?.[gym] ?? (isHand(key) ? w.d?.saltos?.[gym] : null) ?? null, n = sidesOf(key);
+    return Array.isArray(said) ? said.map(v => v * n) : said && said * n;
+  };
+  const toStep = (v, anchor, step) => {  // al peso que existe más cerca
+    if (Array.isArray(step)) return step.reduce((a, b) => Math.abs(b - v) < Math.abs(a - v) ? b : a);
+    return step ? Math.round((anchor + Math.round((v - anchor) / step) * step) * 100) / 100 : v;
+  };
+  const each = x => {  // «16 kg por lado»
+    const top = x.ld === 2 ? workWeight(x) : 0;
+    return top ? `${show(top / 2)} kg ${isHand(x.k) ? "en cada mano" : "por lado"}` : "";
+  };
+
+  function openLoad(key) {
+    const data = G();
+    if (!data) return;
+    const every = key === "*", w = data.w || (data.w = {d: {}, e: {}}), was = every ? w.d : w.e[key] || {}, hand = every || isHand(key);
+    const live = now?.ej.find(x => x.k === key), name = every ? "Todas las mancuernas" : live?.n || data.x.find(r => r[0] === key)?.[1] || key;
+    const gyms = Object.keys(data.g);
+    let gym = live && isOpen() ? now.gym : document.querySelector("[data-gym-to][aria-pressed=true]")?.dataset.gymTo ?? gyms[0] ?? "";
+    if (!gyms.includes(gym)) gym = gyms[0] ?? "";
+    let two = every ? was.lados === 2 : sidesOf(key) === 2, before = null;
+    const first = two, steps = {...(was.saltos || {})};
+    const last = (past(key, gym) || []).filter(p => p[0] !== "w" && p[1] && p[2])[0];
+    const sidesBox = el("div"), beforeBox = el("div"), stepBox = el("div");
+    const paintSides = () => {
+      sidesBox.replaceChildren(el("h4", {}, hand ? "¿Qué peso anotas?" : "¿Cómo lo haces?"), choices(hand
+        ? [{v: false, text: "El de una mancuerna", on: !two}, {v: true, text: "El de las dos, sumadas", said: "16 kg en cada mano se anotan como 32", on: two}]
+        : [{v: false, text: "Los dos lados juntos", on: !two}, {v: true, text: "Un lado a la vez", said: "Anotas la suma de los dos lados: 16 kg por lado son 32", on: two}], c => {
+        two = c.v;
+        if (two && !first && !every && before === null) before = last && last[2] >= 16 ? "reps" : "peso";
+        paintSides();
+        paintStep();
+      }));
+      beforeBox.replaceChildren(...(!two || first || every || !last ? [] : [el("h4", {}, `La última vez anotaste ${show(last[1])} kg × ${show(last[2])}. Eso era…`), choices([
+        {v: "peso", text: "La suma de los dos lados", said: `${show(last[1] / 2)} kg por lado, ${show(last[2])} repeticiones con cada uno`, on: before === "peso"},
+        {v: "reps", text: "Un lado, y las repeticiones de los dos", said: `${show(last[1])} kg por lado, ${Math.round(last[2] / 2)} repeticiones con cada uno`, on: before === "reps"},
+        {v: "uno", text: "Un solo lado", said: `${show(last[1])} kg por lado, ${show(last[2])} repeticiones con cada uno`, on: before === "uno"}], c => { before = c.v; paintSides(); })]));
+    };
+    const quick = [1, 2, 2.5, 5, 7, 10];
+    const paintStep = () => {
+      const value = steps[gym] ?? null, list = Array.isArray(value), unit = hand ? "cada mancuerna" : two ? "cada lado" : "el peso";
+      const set = v => { steps[gym] = v; paintStep(); };
+      const chips = el("div", {class: "tr-row tr-chips"}, button("Automático", () => set(null), value === null ? "is-on" : ""),
+        quick.map(v => button(`${show(v)} kg`, () => set(v), value === v ? "is-on" : "")));
+      const other = el("input", {type: "text", inputmode: "decimal", value: value !== null && !list && !quick.includes(value) ? show(value) : "", placeholder: "Por ejemplo, 3,5", oninput: e => {
+        steps[gym] = number(e.target.value) || null;
+        chips.querySelectorAll("button").forEach(b => b.classList.remove("is-on"));
+      }});
+      const all = el("input", {type: "text", value: list ? value.map(show).join("  ") : "", placeholder: "5  12  19  26", oninput: e => {
+        const found = e.target.value.split(/[^\d.,]+/).map(number).filter(v => v);
+        steps[gym] = found.length > 1 ? found : null;
+        chips.querySelectorAll("button").forEach(b => b.classList.remove("is-on"));
+      }});
+      stepBox.replaceChildren(...[el("h4", {}, `¿De a cuánto sube ${unit}?`),
+        gyms.length > 1 ? el("div", {class: "tr-row tr-chips"}, gyms.map(g => button(data.g[g].l || "Sin nombre", () => { gym = g; paintStep(); }, g === gym ? "is-on" : ""))) : null,
+        chips, el("label", {class: "tr-field"}, "Otro salto, en kg", other),
+        el("details", {class: "ld-more", open: list}, el("summary", {}, "Los pesos no van parejos"), el("label", {class: "tr-field"}, `Escribe todos los que hay${two || hand ? ", por lado" : ""}`, all))].filter(Boolean));
+    };
+    paintSides();
+    paintStep();
+    sheet(name, close => [sidesBox, beforeBox, stepBox, button("Guardar", () => {
+      const entry = {lados: two ? 2 : 1, saltos: Object.fromEntries(gyms.filter(g => JSON.stringify(steps[g] ?? null) !== JSON.stringify(was.saltos?.[g] ?? null)).map(g => [g, steps[g] ?? null]))};
+      if (two && !first && !every) entry.antes = before || "peso";
+      const saltos = Object.fromEntries(Object.entries(steps).filter(([, v]) => v !== null));
+      if (every) w.d = {...w.d, lados: entry.lados, saltos};
+      else w.e[key] = {...w.e[key], ...entry, saltos};
+      (now?.ej || []).filter(x => every ? isHand(x.k) : x.k === key).forEach(x => reload(x, entry.antes));
+      close();
+      if (isOpen()) { keepNow(); render(); }
+      queue({accion: "iguales", datos: {pesos: every ? {mancuernas: entry} : {ejercicios: {[key]: entry}}}, label: "Guardando tus pesos…"});
+      say("Guardado. Tus próximos pesos ya lo tienen en cuenta.");
+    }, "tr-main")], {cls: "ld-sheet"});
+  }
+  function reload(x, how) {  // el entrenamiento en curso: las series que faltan pasan a los pesos que existen
+    if (x.kind !== "weight_reps") return;
+    const double = how === "reps" || how === "uno", half = v => v ? Math.max(Math.round(v / 2), 1) : v;
+    if (double) {
+      x.prev = (x.prev || []).map(p => [p[0], p[1] ? p[1] * 2 : p[1], how === "reps" ? half(p[2]) : p[2], ...p.slice(3)]);
+      x.best = null;  // la marca se vuelve a calcular al guardar
+    }
+    x.ld = sidesOf(x.k);
+    x.st = stepOf(x.k, now.gym) || x.st;
+    const anchor = (x.prev || []).find(p => p[0] !== "w" && p[1])?.[1] || 0;
+    x.s.filter(s => !s.ok && s.pk).forEach(s => {
+      s.pk = toStep(double ? s.pk * 2 : s.pk, anchor, stepOf(x.k, now.gym));
+      if (how === "reps") [s.lo, s.hi] = [half(s.lo), half(s.hi)];
+    });
   }
 
   function start(key) {
@@ -480,7 +573,7 @@
     let n = 0;
     const rows = x.s.map((s, i) => setRow(x, s, i, s.t === "n" ? ++n : (s.t === "f" ? (++n, LETTER.f) : LETTER[s.t])));
     return el("article", {class: "tr-card", "data-ex": x.id, "data-pair": pair || null},
-      el("header", {}, faceOf(x), el("div", {}, el("b", {}, x.n), el("small", {}, [pair ? `Superserie ${pair}` : "", x.goal].filter(Boolean).join(" · "))),
+      el("header", {}, faceOf(x), el("div", {}, el("b", {}, x.n), el("small", {}, [pair ? `Superserie ${pair}` : "", each(x), x.goal].filter(Boolean).join(" · "))),
         el("button", {type: "button", class: "tr-icon", "aria-label": `Opciones de ${x.n}`, onclick: () => menu(x)}, svg(ICON.more))),
       el("input", {class: "tr-note", value: x.nota, placeholder: "Agregar una nota", "aria-label": `Nota de ${x.n}`, maxlength: 500, oninput: e => { x.nota = e.target.value; keep(); }}),
       el("div", {class: "tr-line"}, button(`Descanso: ${x.r ? clock(x.r) : "apagado"}`, () => editRest(x), "tr-link"),
@@ -625,6 +718,7 @@
       now.ej.length > 1 && go("Reordenar ejercicios", () => sorter("Reordenar ejercicios", now.ej.map(y => y.n), order => { now.ej = order.map(i => now.ej[i]); keep(); render(); })),
       go("Sustituir por otro", () => replace(x)),
       now.ej.length > 1 && (x.ss === null ? go("Hacer superserie", () => pairUp(x), "Alternar con otro ejercicio, sin descanso entre medio") : go("Quitar de la superserie", () => unpair(x))),
+      weighted && go("Unilateral y salto de peso", () => openLoad(x.k), [x.ld === 2 ? "Anotas los dos lados sumados" : "", x.st && !Array.isArray(x.st) ? `De a ${show(x.st)} kg` : ""].filter(Boolean).join(" · ")),
       weighted && go("Agregar calentamiento", () => warm(x), "40% y 60% del peso de trabajo"),
       weighted && go("Calculadora de discos", () => plates(x), "Qué poner a cada lado de la barra"),
       go("Quitar ejercicio", () => removeExercise(x), "", true)].filter(Boolean), c => { close(); c.run(); }));
@@ -660,8 +754,8 @@
   function warm(x) {
     const top = workWeight(x);
     if (!top) return say("Primero anota con cuánto peso vas a trabajar.");
-    const round = v => Math.round(v / 2.5) * 2.5;
-    x.s = [...[[.4, 8], [.6, 5]].map(([part, r]) => blank("w", {pk: round(top * part), lo: r, hi: r})).filter(s => s.pk > 0), ...x.s.filter(s => s.t !== "w" || s.ok)];
+    const step = stepOf(x.k, now.gym) || x.st, round = v => step ? toStep(v, top, step) : Math.round(v / 2.5) * 2.5;
+    x.s = [...[[.4, 8], [.6, 5]].map(([part, r]) => blank("w", {pk: round(top * part), lo: r, hi: r})).filter(s => s.pk > 0 && s.pk < top), ...x.s.filter(s => s.t !== "w" || s.ok)];
     redraw(x);
   }
   function plates(x) {
@@ -879,7 +973,7 @@
 
   document.addEventListener("click", event => {
     const b = event.target.closest?.("[data-train-start], [data-rt-skip], [data-rt-sort], [data-rt-pin], [data-ex-sort], [data-table-open], [data-train-settings], [data-clock-open], [data-deload], "
-      + "[data-train-send], [data-train-delete], [data-mu-to], [data-mu-save], [data-gy-make]");
+      + "[data-train-send], [data-train-delete], [data-mu-to], [data-mu-save], [data-gy-make], [data-load]");
     if (!b) return;
     const d = b.dataset, has = k => k in d;
     if (has("trainStart")) return start(d.trainStart);
@@ -945,6 +1039,7 @@
       save.hidden = true;
       return program({musculos: Object.fromEntries(["mas", "no"].map(k => [k, rows.filter(r => of(r) === k).map(r => r.dataset.mu)]))}, "Guardando tus músculos…", "Guardado aquí. Tus rutinas cambian en unos segundos.");
     }
+    if (has("load")) return openLoad(d.load);
     if (has("gyMake")) {
       document.querySelector("[data-gy-to=ajustes]")?.click();
       document.querySelector("[data-pg-form] input[value=pulsar]")?.click();

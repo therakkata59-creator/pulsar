@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
-from . import db, gym, progresion
+from . import db, gym, pesos, progresion
 from .analysis import SAME_KEY, Analysis, same_answers
 
 MAX_ITEMS, MAX_GYMS, MAX_TEXT = 500, 20, 200
@@ -51,6 +51,11 @@ def save(conn: sqlite3.Connection, value: Any) -> int:
 
 def message(count: int) -> str:
     return f"Guardado: {count} ejercicio{'s' if count != 1 else ''}."
+
+
+def act(conn: sqlite3.Connection, data: Mapping[str, Any]) -> str:
+    """Lo que mandó la página sobre tus ejercicios: cómo anotas sus pesos («pesos») o en qué gimnasios son iguales («respuestas»)."""
+    return pesos.save(conn, data["pesos"]) if "pesos" in data else message(save(conn, data.get("respuestas")))
 
 
 @dataclass(frozen=True)

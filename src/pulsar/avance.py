@@ -165,7 +165,7 @@ def resting(a: Analysis) -> bool:
 
 def plans(a: Analysis, ready: progresion.Readiness | None = None) -> list[progresion.RoutinePlan]:
     """Tus propias rutinas, con las series según cómo va cada músculo y, si es tu semana de descarga, más livianas."""
-    found = progresion.plans(without_deloads(a), a.today.date, ready, same=a.same_gear, goals=goals(a))
+    found = progresion.plans(without_deloads(a), a.today.date, ready, same=a.same_gear, goals=goals(a), loads=a.loads)
     if not resting(a):
         return found
     return [replace(p, exercises=tuple(progresion.lighten(x) for x in p.exercises), minutes=p.minutes * 0.6 if p.minutes else None) for p in found]

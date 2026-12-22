@@ -2146,3 +2146,17 @@ dialog.tr-sheet::backdrop { background: rgba(0, 0, 0, .5); }
 .cy-past li:first-child { border: 0; }
 .cy-fine { margin: 0 4px; }
 @media (max-width: 720px) { .rc-cover .rc-hero { margin-bottom: -14px; } }
+
+/* unilaterales y saltos de peso */
+.viz-root .ex-load { min-height: 40px; margin: 4px 0; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 14px; font-weight: 600; text-align: left; }
+.ld-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.ld-list li { border-top: 1px solid var(--grid); }
+.viz-root .ld-list button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 7px 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; }
+.ld-list span { flex: 1; min-width: 0; }
+.ld-list b { display: block; font-size: 14.5px; font-weight: 600; overflow-wrap: anywhere; }
+.ld-list small { display: block; color: var(--ink2); font-size: 12.5px; }
+.ld-list button::after { content: ""; flex: none; width: 7px; height: 7px; margin: 0 4px; border: solid var(--ink3); border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+.ld-sheet h4 { margin: 14px 0 8px; font-size: 15px; }
+.ld-sheet .tr-chips { flex-wrap: wrap; margin-bottom: 10px; }
+.ld-more { margin: 0 0 12px; }
+.ld-more summary { min-height: 40px; display: flex; align-items: center; color: var(--accent); font-size: 14px; font-weight: 600; cursor: pointer; }

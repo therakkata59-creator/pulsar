@@ -12,7 +12,7 @@ from datetime import date, datetime, timedelta
 from statistics import median
 from typing import Any
 
-from . import catalogo, ciclo, db, diario, efficiency, gym, load, parsers, registro, states
+from . import catalogo, ciclo, db, diario, efficiency, gym, load, parsers, pesos, registro, states
 
 DEFAULT_HR_REST = 60.0
 HEVY_ONLY = "hevy"  # método de la carga: esfuerzo anotado en Hevy
@@ -133,6 +133,7 @@ class Analysis:
     own_workouts: tuple[registro.Mine, ...] = ()  # los que hiciste en Pulsar
     program: dict[str, Any] | None = None  # las rutinas sugeridas y lo que elegiste (programa.py)
     same_gear: dict[str, dict[str, list[str]]] = field(default_factory=dict)  # ejercicio -> tu respuesta (iguales.py)
+    loads: pesos.Loads = field(default_factory=pesos.Loads)  # cómo anotas cada peso y cuánto salta (pesos.py)
     week_plan: dict[int, str] = field(default_factory=dict)  # día (0 = lunes) -> la rutina que planificaste
     race_plan: dict[str, Any] | None = None  # tu plan para una carrera, tal como se guardó (carrera.py lo lee)
     race_guess: dict[float, float] = field(default_factory=dict)  # km -> segundos que te predice Garmin
@@ -293,7 +294,8 @@ def analyze(conn: sqlite3.Connection, today: date | None = None, now: datetime |
     by_km = _run_splits(conn)
 
     # Gimnasio anotado en Hevy: cada entrenamiento se empareja con la sesión del reloj de ese horario.
-    workouts = gym.load_workouts(conn)
+    how = pesos.read(conn)  # cómo anotas cada peso
+    workouts = pesos.normal(gym.load_workouts(conn), how)
     default_rpe = gym.typical_rpe(workouts)
     timed = [(r["activity_id"], r["type_key"], _when(r["start_local"]), r["duration_s"]) for r in rows]
     pairs = gym.match(workouts, [t for t in timed if t[2] is not None]) if workouts else {}  # type: ignore[misc]
@@ -435,6 +437,7 @@ def analyze(conn: sqlite3.Connection, today: date | None = None, now: datetime |
         gym=tuple(workouts),
         week_plan=_week_plan(conn),
         same_gear=same_answers(conn),
+        loads=how,
         program=saved_program(conn),
         exercise_list=exercise_rows(conn),
         own_workouts=tuple(registro.mine(conn)),

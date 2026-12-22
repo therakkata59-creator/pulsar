@@ -562,11 +562,11 @@ class App:
 
         return self._with_db(profile_id, work)
 
-    def save_same(self, profile_id: str, answers: Any) -> dict[str, Any]:
+    def save_same(self, profile_id: str, data: dict[str, Any]) -> dict[str, Any]:
         """«¿Es el mismo en tus gimnasios?»: lo que respondiste de cada ejercicio."""
         def work(conn: Any) -> dict[str, Any]:
             try:
-                return {"status": "ok", "message": iguales.message(iguales.save(conn, answers))}
+                return {"status": "ok", "message": iguales.act(conn, data)}
             except ValueError as exc:
                 return {"status": "error", "message": str(exc)}
 
@@ -790,7 +790,7 @@ class Handler(BaseHTTPRequestHandler):
         if action == "hevy/rutina":
             return self._json(app.hevy_send(profile_id, str(body.get("key") or ""), body.get("sumar")))
         if action == "iguales":
-            return self._json(app.save_same(profile_id, body.get("respuestas")))
+            return self._json(app.save_same(profile_id, body))
         if action == "programa":
             return self._json(app.save_program(profile_id, body.get("programa")))
         if action == "entreno":
