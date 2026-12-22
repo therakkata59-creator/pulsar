@@ -76,7 +76,7 @@ Otras cosas que conviene conocer:
 - **Unilaterales y saltos de peso** (Gimnasio → Ajustes, dentro de cada ejercicio y en el menú «⋯» mientras entrenas). Marcas lo que haces de un lado a la vez
   y si en mancuernas anotas la suma de las dos: Pulsar dice cuánto va en cada lado y convierte, solo para calcular, lo que tenías anotado con el doble de
   repeticiones. También dices de a cuánto sube cada máquina en cada gimnasio, o los pesos que hay, y nunca te toca uno que no existe (`pesos.py`).
-- **Piloto automático** (Gimnasio → Entrenar, apagado de partida; necesita tu llave de Hevy). Encendido, tu próxima rutina queda lista en Hevy sin abrir Pulsar, en cada gimnasio, y se
+- **Piloto automático** (Gimnasio → Entrenar; necesita tu llave de Hevy). Siempre ves qué pesos cambian y qué ejercicio no sube. Encendido (parte apagado), tu próxima rutina queda lista en Hevy sin abrir Pulsar, en cada gimnasio, y se
   pone al día cuando algo cambia. Muestra qué pesos cambió y por qué. Si un ejercicio no sube hace semanas, propone otro de la misma parte del músculo: eso lo decides tú (`piloto.py`).
 - **Lo que te hace rendir** (Gimnasio → Progreso). Busca en tus entrenamientos y noches qué mueve tu fuerza: la hora, partir al fallo, el sueño, el descanso. Solo muestra lo que es claro
   y también dice lo que no se nota. Si de noche rindes menos, lo descuenta al comparar tus sesiones (`rendir.py`).

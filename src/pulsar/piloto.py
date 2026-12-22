@@ -229,17 +229,17 @@ def _rows(x: Next, face: Face, pictures: Mapping[str, str], hidden: bool) -> str
 
 
 def card(a: Analysis, nexts: Sequence[Next], here: str, stalls: Mapping[str, Stall], face: Face, pictures: Mapping[str, str]) -> str:
-    """En qué va tu próxima rutina, con su interruptor; qué cambió, y lo que te toca decidir."""
+    """En qué va tu próxima rutina, con su interruptor; qué cambió, y lo que te toca decidir. Apagado se ve lo mismo: solo cambia que a Hevy no va sola."""
     if not nexts and not is_on(a):
         return ""
     on = is_on(a)
     switch = f"<button type='button' class='pl-switch' role='switch' aria-checked='{str(on).lower()}' aria-label='Piloto automático' {_set({'piloto': {'encendido': not on}})}></button>"
-    if not on:
-        return (f"<section class='pl'><div class='pl-top'><div><b>Piloto automático</b><small>Deja tu próxima rutina lista en Hevy, sin abrir Pulsar</small></div>{switch}</div></section>")
     sent = a.pilot.get("mandadas") or {}
     there = bool(nexts) and all((sent.get(x.plan.key) or {}).get("huella") == x.print for x in nexts)
     problem = str(a.pilot.get("problema") or "")
-    if there:
+    if not on:
+        title, small, there, problem = "Piloto automático", f"Deja {nexts[0].name} lista en tu Hevy", False, ""
+    elif there:
         title, small = nexts[0].name, "Ya está en tu Hevy"
     elif not nexts:
         title, small = "Piloto automático", "Planifica tu semana en Ajustes y sabré cuál sigue"
@@ -247,7 +247,7 @@ def card(a: Analysis, nexts: Sequence[Next], here: str, stalls: Mapping[str, Sta
         title, small = nexts[0].name, problem or "Va camino a tu Hevy"
     mark = "<span class='pl-ok' aria-hidden='true'><svg viewBox='0 0 24 24'><path d='m5 12.5 4.5 4.5L19 7.5'/></svg></span>" if there else ""
     lists = "".join(_rows(x, face, pictures, bool(x.place) and x.place != here) for x in nexts)
-    changes = f"<section class='pl'><h3>Lo que cambió solo</h3>{lists}</section>" if lists else ""
+    changes = f"<section class='pl'><h3>{'Lo que cambió solo' if on else f'Lo que cambia en {html.escape(nexts[0].name)}'}</h3>{lists}</section>" if lists else ""
     return (f"<section class='pl{' is-on' if there else ''}'><div class='pl-top'>{mark}<div><b>{html.escape(title)}</b><small{' class=is-bad' if problem and not there else ''}>{html.escape(small)}</small></div>{switch}</div></section>{changes}"
             + "".join(_ask(s, face, pictures, s.place != here) for s in stalls.values()))
 

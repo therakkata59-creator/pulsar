@@ -234,7 +234,7 @@ def card(a: Analysis) -> tuple[str, str]:
     if len(a.gym) < 20 and not past:
         return "", ""
     fresh = _result_first(past, today)
-    return f"{before if fresh else ''}<section class='rd-card'>{_offer(a, 'fallo', start)}</section>{_other(a)}{'' if fresh else before}<p class='fine'>Una a la vez, para saber qué fue lo que funcionó.</p>", "ya hay resultado" if fresh else ""
+    return f"{before if fresh else ''}<section class='rd-card'>{_offer(a, 'fallo', start)}</section>{_other(a)}{'' if fresh else before}<p class='fine'>Una a la vez, para saber qué fue lo que funcionó.</p>", "ya hay resultado" if fresh else "¿partir al fallo?"
 
 
 def _result_first(past: Sequence[Trial], today: date) -> bool:

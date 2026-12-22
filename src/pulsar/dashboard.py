@@ -1034,9 +1034,9 @@ def _training(a: Analysis, cards: dict[str, str]) -> str:
 GY_TABS = {"entrenar": "Entrenar", "progreso": "Progreso", "ajustes": "Ajustes"}
 
 
-def _gy_fold(title: str, inner: str, *, said: str = "", css: str = "") -> str:
-    """Algo que sirve, pero no siempre: una línea que se abre con un toque."""
-    return (f"<details class='gy-fold{css}'><summary><b>{title}</b>{f'<span>{said}</span>' if said else ''}</summary>"
+def _gy_fold(title: str, inner: str, *, said: str = "", css: str = "", opened: bool = False) -> str:
+    """Algo que sirve, pero no siempre: una línea que se abre con un toque. ``opened``: parte abierta."""
+    return (f"<details class='gy-fold{css}'{' open' if opened else ''}><summary><b>{title}</b>{f'<span>{said}</span>' if said else ''}</summary>"
             f"<div class='gy-in'>{inner}</div></details>") if inner else ""
 
 
@@ -1155,7 +1155,7 @@ def _gym(a: Analysis, cards: dict[str, str], train: str = "", more: str = "", se
         sub = (f"Lo que anotas en Hevy, serie por serie: importado del archivo, hasta el {fmt_short(last, today)}. "
                "Vuelve a importarlo para sumar lo nuevo.")
     chart = cards.get("c-sets", "")
-    learned = _gy_fold("Lo que te hace rendir", rendir.card(a.study), said=rendir.headline(a.study) if a.study else "")
+    learned = _gy_fold("Lo que te hace rendir", rendir.card(a.study), said=rendir.headline(a.study) if a.study else "", opened=True)
     trial, trial_said = prueba.card(a) if settings else ("", "")
     progress = (f"{learned}{_gy_fold('Prueba de 4 semanas', trial, said=trial_said)}{_report(a, in_app=bool(settings))}{_muscles(a)}{_gy_fold('Tus levantamientos', _lifts(a))}"
                 f"{_gy_fold('Series y esfuerzo', f'<div class=\'kpis three\'>{''.join(tiles)}</div>' + (_periods(a) if chart else '') + chart)}"
@@ -2008,9 +2008,9 @@ def _plan_card(a: Analysis, *, in_app: bool = False, suggested: Sequence[program
     pilot = ""
     if in_app and rutinas.can_send(a.gym):
         nexts = piloto.coming(a, suggested, now, routines)
-        stalls = piloto.stalled(a, suggested, every, now.index if now else None) if piloto.is_on(a) else {}
+        stalls = piloto.stalled(a, suggested, every, now.index if now else None)
         pilot = piloto.card(a, nexts, here, stalls, _face, pictures | {k: v for x in suggested for k, v in x.pictures.items() if v})
-    piloted = bool(pilot) and piloto.is_on(a)
+    piloted = bool(pilot)
     return (f"<section class='card plan-card' id='proxima-sesion' data-plan{'' if chosen else ' data-plan-none'}>"
             f"<label class='plan-pick' hidden><span>Rutina</span><select data-plan-pick>{options}</select></label>"
             f"<div class='rt-all{' is-piloted' if piloted else ''}' data-plan-all>{'' if piloted else f'<h3>{"Tu próxima sesión" if lead else "Elige tu rutina"}</h3>'}{chips}{pilot}{cards}{tools}</div>"
