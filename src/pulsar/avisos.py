@@ -382,10 +382,11 @@ class Sender:
         """«ok», «baja» (ese teléfono ya no recibe avisos) o «error» (conviene intentarlo después)."""
         who = self.names.get(profile, "") if len(device.get("perfiles", {})) > 1 else ""
         body = encrypt(notice.message(profile, who), device["p256dh"], device["auth"])
+        # Sin «Topic»: Apple rechazaba avisos enteros por él (400 BadWebPushTopic). Que uno nuevo del mismo tipo reemplace al
+        # anterior ya lo hace el teléfono con el «tag» de la notificación (sw.js).
         status = self.transport(device["endpoint"], {
             "Authorization": authorization(self.key, device["endpoint"], self.clock()), "TTL": str(TTL_S),
             "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", "Urgency": "normal",
-            "Topic": f"pulsar-{notice.kind}",  # sin leer, uno nuevo del mismo tipo reemplaza al anterior
         }, body)
         return "ok" if 200 <= status < 300 else "baja" if status in (404, 410) else "error"
 

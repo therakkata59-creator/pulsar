@@ -2326,7 +2326,8 @@ def _moving(a: Analysis, race: carrera_vista.View | None, built: dict[str, str],
     if race and not race.over:  # con un plan: tu forma en Avance, y lo más técnico guardado
         form = corredor.progress_card(a, race.plan.goal.km if race.plan.goal.race else None, paces=race.plan.origin == "garmin")
         better = _gy_fold("Más datos al correr", better)
-    splits = kilometros.recent(a)
+    # si lo tuyo es el cardio de gimnasio, cuentan los minutos: calificar kilómetros de una carrera antigua no viene al caso
+    splits = kilometros.recent(a) if runner or race else []
     return carrera_vista.card(a, race, in_app=in_app, better=better, stats=_training(a, built), cardio=week, running=running, form=form,
                               kms=kilometros.card(a, splits), last=kilometros.teaser(a, splits))
 

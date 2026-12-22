@@ -2,7 +2,7 @@
 """Cómo te fue en cada kilómetro de tus últimas salidas a correr, y por qué.
 
 Cada kilómetro se compara con el resto de la misma salida, con la pendiente descontada (así una subida no cuenta como un kilómetro malo),
-y con tu pulso: en una salida suave lo bueno es quedarse en tu zona suave; en una carrera, ir parejo; en series o umbral, los tramos
+y con tu pulso: en una salida suave lo bueno es no pasar tu pulso suave; en una carrera, ir parejo; en series o umbral, los tramos
 rápidos son el trabajo. Son reglas simples de entrenamiento: orientan, no diagnostican."""
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from html import escape
 from statistics import mean, median
 from typing import Any
 
-from . import entreno, insights
+from . import carrera, entreno, insights
 from .analysis import ActivityMetrics, Analysis
 from .formats import fmt
 
@@ -26,7 +26,7 @@ RACE_KINDS = ("carrera", "preparacion")
 GRADES = {"top": "Excelente", "bien": "Bueno", "ojo": "Regular", "mal": "Malo"}
 MARKS = {"top": "★", "bien": "✓", "ojo": "!", "mal": "✕"}
 KINDS = {"suave": "Suave", "fuerte": "Trabajo fuerte", "carrera": "Carrera", "libre": "Libre"}
-MARGIN = 2  # pulsaciones sobre tu zona suave que todavía no cuentan como pasarse (es ruido del reloj)
+MARGIN = 2  # pulsaciones sobre tu pulso suave que todavía no cuentan como pasarse (es ruido del reloj)
 SLOWEST = 15 * 60  # s por km: más lento que esto no es correr (o el reloj midió mal la distancia, típico de la cinta)
 FAST_START = ("Partiste muy rápido", "Saliste muy rápido")
 PULSE_UP = ("El pulso fue subiendo",)
@@ -91,7 +91,8 @@ def _plan_ceiling(steps: Any) -> int | None:
 
 
 def _kind(a: Analysis, x: ActivityMetrics, planned: Any) -> tuple[str, int | None]:
-    """Qué tipo de salida era y, si era suave, hasta qué pulso."""
+    """Qué tipo de salida era y, si era suave, hasta qué pulso: el de tu plan o el mismo límite suave que usa el plan de carrera (sale de
+    tu pulso de umbral; las zonas de Garmin cambian según cómo estén configuradas y las básicas lo dejan muy abajo)."""
     session = planned.session if planned is not None else None
     if any(when == x.date for when, *_ in a.races) or (session is not None and session.kind in RACE_KINDS):
         return "carrera", None
@@ -102,7 +103,7 @@ def _kind(a: Analysis, x: ActivityMetrics, planned: Any) -> tuple[str, int | Non
     if kind != "suave":
         return kind, None
     asked = _plan_ceiling(session.steps) if session is not None else None
-    return kind, asked or round(_floors(a)[2]) - 1
+    return kind, asked or carrera.easy_hr(a)[1]
 
 
 def _parts(a: Analysis, x: ActivityMetrics) -> list[Km]:
@@ -178,7 +179,7 @@ def _too_fast_early(kind: str, kms: Sequence[Km]) -> int:
 
 
 def _over(k: Km, ceiling: int | None) -> int:
-    """Cuántas pulsaciones pasaste tu zona suave (con el número que se muestra, ya redondeado)."""
+    """Cuántas pulsaciones pasaste tu pulso suave (con el número que se muestra, ya redondeado)."""
     return round(k.hr) - ceiling if k.hr and ceiling else 0
 
 
@@ -213,9 +214,9 @@ def _judge(i: int, k: Km, x: _Around) -> tuple[str, str, str]:
         return "bien", "Trabajo firme", "Sostuviste el esfuerzo."
     over = _over(k, x.ceiling) if x.kind == "suave" else 0
     if over > 10:
-        return "mal", "Demasiado fuerte", f"Era una salida suave y pasaste por mucho tu zona (hasta {x.ceiling} pulsaciones)."
+        return "mal", "Demasiado fuerte", f"Era una salida suave y pasaste por mucho tu pulso suave (hasta {x.ceiling} pulsaciones)."
     if over > MARGIN:
-        return "ojo", "Un poco fuerte", f"Pasaste tu zona suave (hasta {x.ceiling} pulsaciones)."
+        return "ojo", "Un poco fuerte", f"Pasaste tu pulso suave (hasta {x.ceiling} pulsaciones)."
     if first and x.fast_start:
         return "ojo", "Partiste muy rápido", f"El primero salió {gap} s por km más veloz que tu ritmo y después no lo sostuviste."
     if i < x.early and change <= -0.05:
@@ -233,14 +234,14 @@ def _judge(i: int, k: Km, x: _Around) -> tuple[str, str, str]:
     if x.kind == "libre" and gain <= -0.08:
         return "ojo", "Costó un poco más", "Más pulso para el mismo ritmo que antes."
     if over > 0:
-        return "bien", "En el límite", f"Justo en el borde de tu zona suave (hasta {x.ceiling} pulsaciones)."
+        return "bien", "En el límite", f"Justo en el borde de tu pulso suave (hasta {x.ceiling} pulsaciones)."
     if x.kind == "libre" and change <= -0.04:
         return "bien", "Tramo rápido", f"{gap} s por km más rápido que tu ritmo típico."
     if first:
         return ("bien", "Buen comienzo", "Partiste con calma.") if change > -0.03 else (
             "bien", "Partiste con ganas", "Algo más rápido que tu ritmo típico, sin pasarte.")
     if x.kind == "suave":
-        return "bien", "Suave, como tocaba", "Con el pulso dentro de tu zona suave." if k.hr else "Parejo y tranquilo."
+        return "bien", "Suave, como tocaba", "Sin pasar tu pulso suave." if k.hr else "Parejo y tranquilo."
     return "bien", "En tu ritmo", "Parejo con el resto de la salida."
 
 
@@ -260,7 +261,7 @@ def _summary(kind: str, kms: Sequence[Km], ceiling: int | None) -> str:
     pulsed = [k for k in kms if k.hr]
     if kind == "suave" and ceiling and pulsed:
         inside = sum(1 for k in pulsed if _over(k, ceiling) <= MARGIN)
-        said.append(f"{inside} de {len(pulsed)} km en tu zona suave (hasta unas {ceiling} pulsaciones).")
+        said.append(f"{inside} de {len(pulsed)} km con pulso suave (hasta unas {ceiling} pulsaciones).")
     ends = _ends(kms, 2)
     if kind != "fuerte" and ends:  # en series, comparar mitades no dice nada
         first, second = ends
@@ -300,7 +301,7 @@ def analyze(a: Analysis, x: ActivityMetrics, planned: Any = None) -> Run | None:
     rest = a.athlete.hr_rest
     usual_all = [1000 / k.flat / (k.hr - rest) for k in parts[1:] if k.hr and k.hr > rest + 20]
     usual = median(usual_all) if len(usual_all) >= 2 else None
-    # el mejor: donde más avanzaste por latido, sin contar el primero (el pulso todavía sube) ni pasarte de tu zona. Si partiste
+    # el mejor: donde más avanzaste por latido, sin contar el primero (el pulso todavía sube) ni pasarte de pulso. Si partiste
     # demasiado fuerte, no se premia: sería felicitar justo lo que conviene cambiar.
     good = [(g, i) for i, k in enumerate(parts) if i and k.length >= 0.95 and (g := _gain(k, rest, usual)) >= 0.05
             and _over(k, ceiling) <= MARGIN]
@@ -358,12 +359,13 @@ def _chart(r: Run) -> str:
             "<li class='g-mal'>Malo</li></ul>")
 
 
-def _row(k: Km) -> str:
+def _row(k: Km, kind: str) -> str:
     facts = []
     if k.length < 0.95:
         facts.append(f"últimos {fmt(k.length * 1000, 0)} m")
     if k.hr:
-        facts.append(f"{fmt(k.hr, 0)} pulsaciones" + (f", zona {k.zone}" if k.zone else ""))
+        # en una salida suave manda el límite de arriba: un número de zona de Garmin al lado solo confundiría
+        facts.append(f"{fmt(k.hr, 0)} pulsaciones" + (f", zona {k.zone}" if k.zone and kind != "suave" else ""))
     if k.climb is not None and abs(k.climb) >= 3:
         facts.append(f"{fmt(k.climb, 0, signed=True)} m de desnivel")
     return (f"<li class='km-row g-{k.grade}' data-km-item='{k.n}'><span class='km-n'><span class='km-say'>Kilómetro </span>{k.n}</span><div>"
@@ -377,18 +379,19 @@ def _panel(r: Run, index: int, today: date) -> str:
     good, n = r.good, len(r.kms)
     mood = "bien" if good >= n * 0.7 else "ojo" if good >= n * 0.4 else "mal"
     return (f"<div class='km-run' data-km='{index}' data-km-label='{_esc(_label(r, today))}'{' hidden' if index else ''}>"
-            f"<div class='km-top'><p class='km-score g-{mood}'><b>{good}</b><span>de {n} km<br>{'bueno' if good == 1 else 'buenos'}</span></p>"
+            f"<div class='km-top'><p class='km-score g-{mood}'><b>{good}</b><span>{'bueno' if good == 1 else 'buenos'}<br>de {n} km</span></p>"
             f"<div><p class='km-headline'>{_esc(r.headline)}</p><p class='km-meta'>{KINDS[r.kind]} · {fmt(r.km, 1)} km · "
             f"{insights.clock(r.seconds)}</p></div></div>"
             + (f"<p class='km-tip'><b>La próxima vez:</b> {_esc(r.tip)}</p>" if r.tip else "")
             + _chart(r)
             + (f"<p class='km-summary'>{_esc(r.summary)}</p>" if r.summary else "")
-            + f"<ol class='km-list'>{''.join(map(_row, r.kms))}</ol></div>")
+            + f"<ol class='km-list'>{''.join(_row(k, r.kind) for k in r.kms)}</ol></div>")
 
 
 HOW = ("<details class='km-how'><summary>Cómo se califica cada kilómetro</summary>"
        "<p>Se compara con el resto de la misma salida, con la pendiente descontada (la corrige Garmin), y con tu pulso.</p>"
-       "<p><b>Suave:</b> lo bueno es quedarte en tu zona suave (la de tu plan o tus zonas de Garmin) sin partir rápido. "
+       "<p><b>Suave:</b> lo bueno es no partir rápido ni pasar tu pulso suave: el que pide tu plan o, si la salida no es de un plan, "
+       "el que Pulsar calcula con tu pulso de umbral. "
        "<b>Carrera:</b> ir parejo y, si puedes, cerrar más rápido. <b>Series o umbral:</b> los tramos rápidos son el trabajo; los lentos, "
        "recuperación. <b>Libre:</b> cuánto avanzas por cada latido, comparado contigo.</p>"
        "<p>Son reglas de entrenamiento para orientarte, no un diagnóstico.</p></details>")
@@ -415,5 +418,5 @@ def teaser(a: Analysis, runs: Sequence[Run] | None = None) -> str:
     r = found[0]
     strip = "".join(f"<i class='g-{k.grade}'></i>" for k in r.kms)
     return (f"<button type='button' class='card race-card km-teaser' data-rn-to='km'><span class='km-teaser-head'><b>{_esc(r.headline)}</b>"
-            f"<small>{r.good} de {len(r.kms)} km buenos ›</small></span><span class='km-teaser-sub'>{_esc(_label(r, a.today.date))}, km por km</span>"
+            f"<small>{r.good} {'bueno' if r.good == 1 else 'buenos'} de {len(r.kms)} km ›</small></span><span class='km-teaser-sub'>{_esc(_label(r, a.today.date))}, km por km</span>"
             f"<span class='km-strip' aria-hidden='true'>{strip}</span></button>")

@@ -582,9 +582,9 @@ def card(a: Analysis, v: View | None, *, in_app: bool, better: str = "", stats: 
     """La pestaña Correr (o Cardio): tu plan en ventanas. ``better``: si corres mejor; ``stats``: cuánto y qué tan fuerte entrenas; ``form``: tu
     forma de hoy, tus ritmos y tus salidas largas, que con un plan van en Avance (corredor.py).
     ``cardio``: tu semana de cardio, si no corres seguido (cardio.py); ``running``: tu semana corriendo, si corres sin plan (corredor.py). Sin nada
-    de eso, la invitación a armarlo. ``kms``: cada kilómetro de tus salidas (kilometros.py) y ``last``: la última en un renglón."""
+    de eso, la invitación a armarlo. ``kms``: cada kilómetro de tus salidas (kilometros.py) y ``last``: la última en un renglón (en Cardio no van)."""
     if v is None and cardio:
-        return windows("", {"semana": last + cardio + _invite(a, in_app), "km": kms, "avance": better, "datos": stats}, label="Cardio")
+        return windows("", {"semana": cardio + _invite(a, in_app), "avance": better, "datos": stats}, label="Cardio")
     if v is None and running:  # con una carrera marcada, eso va primero
         here = (_race_strip(a) + running + _bring_card(a) if in_app and _coming(a) and not traer.waiting(a)
                 else _invite(a, in_app) + running if _coming(a) else running + _invite(a, in_app))
