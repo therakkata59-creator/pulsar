@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from . import catalogo, gym, partes, programa, progresion, rutinas
+from . import catalogo, gym, partes, pesos, programa, progresion, rutinas
 from .analysis import Analysis
 
 GEAR = {"barbell": "Barra", "plate": "Discos", "dumbbell": "Mancuernas", "machine": "Máquina", "cable": "Polea", "smith": "Smith", "kettlebell": "Pesa rusa",
@@ -60,7 +60,9 @@ def rows(a: Analysis, found: Sequence[programa.Option]) -> list[list[Any]]:
 
 
 def _exercise(x: progresion.Advice, template: str, image: str, warm: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
-    grid = list(getattr(x.step, "weights", ())) or float(x.step)  # el salto o los pesos que hay
+    top = x.weight or 0.0
+    near = [w for w in getattr(x.step, "rungs", ()) if top * 0.35 <= w <= top * 1.4 + 3 * x.step]  # los que podrías llegar a poner
+    grid = list(getattr(x.step, "weights", ())) or near or float(x.step)  # el salto o los pesos que hay
     sets: list[list[Any]] = [["w", s["weight_kg"], s["reps"], s["reps"], s["duration_seconds"]] for s in warm]
     sets += [[MARKS.get(s.kind, "n"), s.weight, *(s.reps or (None, None)), s.seconds] for s in x.series]
     return {"k": _key(x.exercise), "n": x.exercise, "t": template, "kind": HEVY_KIND.get(x.kind, "weight_reps"), "m": x.muscle, "im": image, "r": x.rest or (60 if x.kind == "tiempo" else 0),
@@ -118,6 +120,7 @@ def data(a: Analysis, every: Sequence[programa.Program], found: Sequence[program
     return {
         "x": rows(a, options), "g": gyms, "m": {**gym.GROUP_LABELS, "cardio": "Cardio"}, "pt": {k: [list(x) for x in v] for k, v in partes.PARTS.items()},
         "r": {**{p.key: own(a, p, where.get(p.key, ""), pictures) for p in routines}, **{x.plan.key: suggested(a, x, pictures) for x in found}},
-        "u": last, "b": best, "w": {"d": dict(a.loads.dumbbells), "e": {k: dict(v) for k, v in a.loads.exercises.items()}}, "p": {"rev": plan.rev, "orden": list(plan.order), "n": list(plan.names), "sigue": now.index if now else plan.order[0]} if plan else None,
+        "u": last, "b": best, "w": {"d": dict(a.loads.dumbbells), "e": {k: dict(v) for k, v in a.loads.exercises.items()},
+                                    "k": pesos.known(a.gym, a.loads, a.same_gear, a.today.date)}, "p": {"rev": plan.rev, "orden": list(plan.order), "n": list(plan.names), "sigue": now.index if now else plan.order[0]} if plan else None,
         "h": [[x.workout_id, x.title, x.start.isoformat(), x.sets, int(x.sent), int(x.ready)] for x in a.own_workouts[:RECENT]],
         "hp": sum(1 for x in a.own_workouts if not x.sent and x.ready)}

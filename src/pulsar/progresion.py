@@ -58,6 +58,11 @@ ELSEWHERE_UP, ELSEWHERE_DOWN = 1.025, 0.95  # cambios en tus otras rutinas que m
 ROUTINE_DAYS = 180  # rutinas hechas en los últimos 6 meses
 MAX_ROUTINES = 16
 MAX_SETS = 5
+NEAR = 0.25  # dos saltos se parecen si difieren en menos de esto
+FAR = 3  # subir más de estos saltos de una vez no dice cuánto salta la máquina
+EXTRA = 2.3  # el peso extra de 5 lb que muchas máquinas suman a su disco: 43 pasa a 45,3
+SMALLEST = 0.03  # en una máquina, un salto más chico que esto no es un disco: son dos formas de anotar lo mismo, o un peso extra
+POUNDS = tuple(lb * 0.45359237 for lb in (10, 15, 20))  # discos en libras que la máquina muestra en kilos: 36, 41, 45, 50, 54
 TIDY = 0.35  # a cuántos kilos de un peso que ya hiciste se usa ese
 VOLUME_HIGH = 20.0  # series duras por semana y músculo (Hevy; Pelland y cols., 2026); la meta, en gym.target
 GROWTH_REPS = 6  # en los de una articulación, con menos repeticiones cada serie hace crecer menos (Baz-Valle y cols., 2021)
@@ -142,6 +147,8 @@ class Grid(float):
     """Un salto de peso que dijiste tú (pesos.py). ``weights``: los pesos que hay, si no van parejos."""
 
     weights: tuple[float, ...] = ()
+    top: bool = False  # el último de la lista es lo máximo de la máquina
+    since: str = ""  # cuándo lo dijiste (AAAA-MM-DD): lo que anotas desde ahí lo corrige
 
     @classmethod
     def of(cls, weights: Iterable[float]) -> Grid:
@@ -163,6 +170,105 @@ class Learned(float):
         return made
 
 
+class Fitted(float):
+    """Un salto ajustado con los pesos que de verdad anotaste en esa máquina. ``rungs``: los pesos que hay, los que has hecho y, entre medio y
+    más allá, los que faltan según el salto. ``links``: (desde ese peso, 1 si subiste o -1 si bajaste) -> al que pasaste la última vez."""
+
+    rungs: tuple[float, ...] = ()
+    links: Mapping[tuple[float, int], float] = {}
+
+
+def _moves(sessions: Sequence[Session], since: str, assisted: bool) -> list[tuple[float, float]]:
+    """(peso de antes, el que pusiste) cada vez que lo cambiaste."""
+    found = []
+    for before, after in zip(sessions, sessions[1:]):
+        w0, w1 = main_weight(before.sets, assisted=assisted), main_weight(after.sets, assisted=assisted)
+        if w0 and w1 and after.day.isoformat() >= since and abs(w1 - w0) > TIDY:
+            found.append((round(w0, 2), round(w1, 2)))
+    return found
+
+
+def _pounds(whole: Sequence[float], step: float) -> float | None:
+    """El disco en libras que explica unos saltos disparejos (6 y 7 kilos son 15 lb), si calza con todos los pesos que has hecho."""
+    if len(whole) < 4 or all(abs((w - whole[0]) / step - round((w - whole[0]) / step)) * step <= TIDY for w in whole):
+        return None
+    fits = [p for p in POUNDS if abs(p - step) <= 1 and all(abs(w - round(w / p) * p) <= 0.8 for w in whole)]
+    return min(fits, key=lambda p: abs(p - step), default=None)
+
+
+def fit(step: float, sessions: Sequence[Session], *, sides: int = 1, assisted: bool = False, since: str = "", said: bool = False,
+        machine: Sequence[Session] = ()) -> Fitted:
+    """El salto, corregido con lo que has anotado. ``machine``: lo hecho ahí también en otras rutinas (``History.machine``).
+
+    * Un peso que ya hiciste existe: se usa ese y no el que daría la cuenta.
+    * Si de 84 pasaste a 90, la próxima vez que toque subir desde 84 el que sigue es 90. Si pasó dos veces y nunca has hecho uno entre medio, ahí no
+      hay más pesos. Una sola vez no lo prueba: pudiste querer subir más.
+    * Si dijiste el salto (``said``) y las últimas veces subiste otra cosa, parecida entre sí, cambia el salto entero.
+    * Un peso extra (el mismo poquito sobre dos discos distintos) se puede poner sobre cualquiera."""
+    moves = [(a, b) for a, b in _moves(sessions, since, assisted) if abs(b - a) <= FAR * step + TIDY]
+    rises = [(a, b) for a, b in moves if (a > b) == assisted]
+    if said and len(rises) >= 2:
+        recent = sorted(abs(b - a) for a, b in rises[-3:])
+        middle = recent[(len(recent) - 1) // 2]
+        if recent[-1] - recent[0] <= NEAR * recent[-1] and abs(middle - step) > max(NEAR * step, TIDY):
+            step = middle
+    seen: list[float] = []  # un lado
+    for w in dict.fromkeys(round(s.weight_kg or 0.0, 2) / sides for x in reversed(machine or sessions) for s in straight(x.sets)):
+        if all(abs(w - other) > TIDY for other in seen):  # 70 y 70,3 son el mismo disco: vale como lo anotaste la última vez
+            seen.append(w)
+    whole = [w for w in seen if abs(w - round(w)) < 0.01]
+    under_ = {w: float(round(w - EXTRA)) for w in seen if whole and w > 10 and abs(w - EXTRA - round(w - EXTRA)) < 0.01}
+    seen += [w for w in dict.fromkeys(under_.values()) if all(abs(w - x) > TIDY for x in seen)]  # si hiciste 45,3, el disco de 43 existe
+    seen.sort()
+    one = step / sides
+    if under_:  # los discos por un lado y el peso extra por otro
+        discs = [w for w in seen if w not in under_]
+        plate = min((b - a for a, b in zip(discs, discs[1:]) if b - a > EXTRA * 1.5), default=one)
+        if not said:
+            one, step = plate, plate * sides
+        elif one <= EXTRA * 1.5 < plate:  # dijiste el peso extra: se sube de a ese, entre los discos que hay
+            one, step = plate, EXTRA * sides
+    pairs = [(a, round(b - a, 2)) for a, b in zip(seen, seen[1:]) if 0.5 <= b - a < one * 0.5]
+    extra = EXTRA if under_ and one > EXTRA * 1.5 else next((e for _, e in pairs if len({a for a, x in pairs if abs(x - e) <= 0.15}) >= 2), None)
+    tops = {a + e for a, e in pairs if extra and abs(e - extra) <= 0.15}  # discos con el peso extra puesto
+    plates = [w for w in seen if w not in tops] or [one]
+    pound = _pounds([w for w in plates if abs(w - round(w)) < 0.01], one)
+
+    def between(low: float, high: float) -> list[float]:
+        if pound:
+            made = [float(round(k * pound)) for k in range(1, int(high / pound) + 2)]
+        else:
+            made = [_tidy(round(low + k * one, 2), low, one) for k in range(1, min(int((high - low) / one) + 2, 400))]
+        return [w for w in made if low + one * 0.5 < w < high - one * 0.5]
+
+    skipped = [(min(a, b) / sides, max(a, b) / sides) for a, b in rises]
+    rungs = [_tidy(round(plates[0] - k * one, 2), plates[0], one) for k in range(1, 400) if plates[0] - k * one >= one * 0.5]
+    for a, b in zip(plates, plates[1:]):
+        jumped = sum(abs(a - x) <= TIDY and abs(b - y) <= TIDY for x, y in skipped) >= 2
+        rungs += [] if jumped else between(a, b)
+    rungs += between(plates[-1], plates[-1] * 2 + one * 6) + plates
+    if extra:
+        rungs += [round(w + extra, 2) for w in rungs]
+    found = sorted({round(w, 2) for w in rungs if all(abs(w - x) > TIDY for x in seen)} | {round(w, 2) for w in seen})
+    made = Fitted(step)
+    made.rungs = tuple(round(w * sides, 2) for w in found)
+    made.links = {(a, 1 if b > a else -1): b for a, b in moves}
+    return made
+
+
+def _rung(weight: float, step: Fitted, way: int) -> float:
+    """El peso de al lado: el que está a cerca de un salto o, si ahí no hay, el que sigue."""
+    beyond = [w for w in step.rungs if (w - weight) * way > step * 0.5]
+    near = [w for w in beyond if (w - weight) * way < step * 1.5]
+    found = min(near or beyond, key=lambda w: abs(abs(w - weight) - step), default=weight)
+    said = next((b for (a, w), b in step.links.items() if w == way and abs(a - weight) <= TIDY), None)
+    if said is not None:
+        return said
+    if way > 0 and weight and (found - weight) / weight > BIG_STEP:  # con un peso extra el salto grande se parte en dos
+        return max((w for w in step.rungs if weight + 0.5 <= w < found), default=found)
+    return found
+
+
 def _tidy(weight: float, anchor: float, step: float) -> float:
     """Un peso que se pueda poner. En las máquinas en libras el salto aprendido sale con decimales (2,27 kg) y al sumarlo varias veces
     da pesos que no hay: se usa uno que ya hayas hecho o, si no, el medio kilo más cercano."""
@@ -177,6 +283,8 @@ def _tidy(weight: float, anchor: float, step: float) -> float:
 
 def above(weight: float, step: float) -> float:
     """El peso que sigue. El mismo, si ya es el más alto que hay."""
+    if isinstance(step, Fitted):
+        return _rung(weight, step, 1)
     if weights := getattr(step, "weights", ()):
         return next((w for w in weights if w > weight + 0.01), weight)
     return _tidy(round(weight + step, 2), weight, step)
@@ -184,6 +292,8 @@ def above(weight: float, step: float) -> float:
 
 def under(weight: float, step: float) -> float:
     """El peso anterior. El mismo, si ya es el más bajo que hay."""
+    if isinstance(step, Fitted):
+        return _rung(weight, step, -1)
     if weights := getattr(step, "weights", ()):
         return next((w for w in reversed(weights) if w < weight - 0.01), weight)
     return _tidy(round(weight - step, 2), weight, step) if weight - step > 0 else weight
@@ -191,7 +301,8 @@ def under(weight: float, step: float) -> float:
 
 def snap(target: float, anchor: float, step: float, mode: str = "nearest") -> float:
     """Lleva un peso a los que de verdad existen: ``anchor`` ± saltos de ``step``, o los de tu lista."""
-    if weights := getattr(step, "weights", ()):
+    weights = tuple(sorted({*step.rungs, anchor})) if isinstance(step, Fitted) else getattr(step, "weights", ())
+    if weights:
         if mode == "down":
             return max((w for w in weights if w <= target + 1e-9), default=weights[0])
         if mode == "up":
@@ -268,6 +379,12 @@ class History:
     def sessions(self, exercise: str, routine: str) -> list[Session]:
         """Las sesiones comparables con las de esa rutina, en orden."""
         return sorted((x for r in self.shared(exercise, routine) for x in self.exercises[exercise][r]), key=lambda x: x.order)
+
+    def machine(self, exercise: str, routine: str) -> list[Session]:
+        """Todo lo hecho en esa misma máquina: también en las otras rutinas de ese gimnasio. Dice qué pesos hay, no cómo te va."""
+        here, own = gym.plain(self.gyms.get(routine, "")), set(self.shared(exercise, routine))
+        return sorted((x for r, found in self.exercises[exercise].items() if r in own or (here and gym.plain(self.gyms.get(r, "")) == here) for x in found),
+                      key=lambda x: x.order)
 
     def place(self, exercise: str, routine: str) -> str:
         """Dónde se hace: el gimnasio, los gimnasios donde es igual o, si el nombre no dice ninguno, la rutina."""
@@ -347,7 +464,10 @@ def rep_range(sessions: Sequence[Session], kind: str = "peso") -> tuple[int, int
 def steps(sessions: Sequence[Session], equip: str, *, assisted: bool = False, sides: int = 1) -> tuple[float, float]:
     """(el salto más chico que usas en ese ejercicio, el que sueles dar al subir). ``sides``: 2 si se anotan los dos lados juntos."""
     weights = sorted({round((s.weight_kg or 0.0) * 4) / 4 for x in sessions for s in straight(x.sets)})
-    diffs = [round(b - a, 2) for a, b in zip(weights, weights[1:]) if b - a >= 0.5]
+    least = 0.5
+    if equip in ("machine", "cable") and not assisted and sessions:
+        least = max(least, SMALLEST * (main_weight(sessions[-1].sets) or 0.0))
+    diffs = [round(b - a, 2) for a, b in zip(weights, weights[1:]) if b - a >= least]
     default = STEP["assisted"] if assisted else STEP.get(equip, DEFAULT_STEP) * sides
     if len(weights) >= 3 and diffs:
         counts = Counter(diffs)
@@ -364,6 +484,29 @@ def steps(sessions: Sequence[Session], equip: str, *, assisted: bool = False, si
     usual = median(jumps) if len(jumps) >= 2 else grid
     seen = {s.weight_kg or 0.0 for x in sessions for s in straight(x.sets)}
     return Learned.of(grid, seen), Learned.of(max(usual, grid), seen)
+
+
+def real(own: Grid | None, hist: Sequence[Session], equip: str, *, sides: int = 1, assisted: bool = False,
+         machine: Sequence[Session] = ()) -> tuple[float, float]:
+    """(los pesos que hay en esa máquina, lo que sueles subir): lo que dijiste (``own``), corregido con lo que has anotado."""
+    if own and own.weights:  # tu lista, más lo que hayas anotado después de decirla y, si no dijiste que ahí termina, lo que seguiría
+        later = {round(s.weight_kg or 0.0, 2) for x in machine or hist if x.day.isoformat() >= own.since for s in straight(x.sets)}
+        found = sorted([*own.weights, *(w for w in later if all(abs(w - x) > TIDY for x in own.weights))])
+        if not own.top:
+            discs = [w for w in found if not any(abs(w - x - EXTRA * sides) < 0.05 for x in found)]
+            gaps = sorted(b - a for a, b in list(zip(discs, discs[1:]))[-3:]) or [found[-1] - found[-2]]
+            gap = gaps[(len(gaps) - 1) // 2]
+            found += [_tidy(round(discs[-1] + k * gap, 2), discs[-1], gap) for k in range(1, 5) if discs[-1] + k * gap > found[-1] + TIDY]
+        full = Grid.of(found)
+        return full, full
+    if own:
+        fitted = fit(own, hist, sides=sides, assisted=assisted, since=own.since, said=True, machine=machine)
+        return fitted, fitted
+    grid, jump = steps(hist, equip, assisted=assisted, sides=sides)
+    if equip not in ("machine", "cable") or assisted:
+        return grid, jump
+    fitted = fit(grid, hist, sides=sides, machine=machine)
+    return fitted, fitted if jump <= fitted * 1.5 else jump
 
 
 def trend(*routines: Sequence[tuple[date, float]]) -> float | None:
@@ -793,9 +936,9 @@ def _advise(ex: str, routine: str, ctx: Context, *, skipped: bool = False, chang
 
     if kind in ("peso", "asistido"):
         assisted = kind == "asistido"
-        grid, jump = steps(hist, equip, assisted=assisted, sides=sides)
-        if own:
-            grid = jump = own
+        raw = own
+        grid, jump = real(own, hist, equip, sides=sides, assisted=assisted, machine=ctx.history.machine(ex, routine))
+        own = grid if own else None
         w = main_weight(last.sets, assisted=assisted) or 0.0
         main = at_weight(last.sets, w)
         if not main:
@@ -821,11 +964,14 @@ def _advise(ex: str, routine: str, ctx: Context, *, skipped: bool = False, chang
         series = "la serie" if n == 1 else f"las {n} series"
 
         nxt, prv = above(w, grid), under(w, grid)  # los pesos de al lado
-        lowest = grid.weights[0] if isinstance(grid, Grid) and grid.weights else grid
+        exist = grid.rungs if isinstance(grid, Fitted) else getattr(grid, "weights", ())
+        lowest = exist[0] if exist else grid
 
         def harder(by: float) -> float:
             if own:
                 return (prv if prv < w else 0.0) if assisted else nxt
+            if isinstance(grid, Fitted):  # al peso de verdad que esté más cerca de lo que sueles subir
+                return nxt if isinstance(by, Fitted) else max(snap(w + by, w, grid), nxt)
             return max(under(w, by), 0.0) if assisted and w > by else 0.0 if assisted else above(w, by)
 
         if away >= BREAK_DAYS:
@@ -892,12 +1038,18 @@ def _advise(ex: str, routine: str, ctx: Context, *, skipped: bool = False, chang
             else:
                 target = weight_for(e1, low + 1) if e1 else prv
                 floor_ = snap(w * (1 - MAX_DROP), w, grid, "up")
-                weight = max(min(snap(target, w, grid, "down"), prv if own else w - grid), floor_, lowest)
+                weight = max(min(snap(target, w, grid, "down"), prv if exist else w - grid), floor_, lowest)
                 action = "baja"
             targets = [(low, high)] * n
+            if not assisted and weight >= w:  # el anterior queda demasiado lejos, o no hay
+                weight = w
+                action, targets = "repite", _goals(reps, reserves, low, keep=True, spare=multi)
             twice = "Dos sesiones seguidas" if prev_below else "Quedaste"
             why = (f"{twice} bajo {low} repeticiones con {gym.kg(w)} kg: "
                    f"{'sube la ayuda' if assisted else 'baja'} a {gym.kg(weight)} kg y vuelve a subir desde ahí.")
+            if action == "repite":
+                why = f"{twice} bajo {low} repeticiones con {gym.kg(w)} kg, y " + (
+                    f"el anterior, {gym.kg(prv)} kg, es mucho menos: " if prv < w else "no hay uno más liviano: ") + f"repítelo hasta llegar a {low}."
         else:
             weight = w
             action = "repite"
@@ -968,6 +1120,8 @@ def _advise(ex: str, routine: str, ctx: Context, *, skipped: bool = False, chang
             wanted, near = weight, snap(weight, w, grid)  # lo último que anotaste no está en tu lista de pesos
             weight = near if abs(near - wanted) <= wanted * 0.03 else snap(wanted, w, grid, "up" if assisted else "down")
             notes.insert(0, f"{gym.kg(wanted)} kg no está entre los pesos que me dijiste: usa {gym.kg(weight)} kg.")
+        if raw and not raw.weights and action == "sube" and weight == nxt and abs(abs(nxt - w) - raw) > TIDY:
+            notes.append(f"Aquí de {gym.kg(w)} pasas a {gym.kg(nxt)} kg, según los pesos que has anotado.")
         scale = (weight or w) / w if w else 1.0
         extras = [(snap((s.weight_kg or 0.0) * scale, s.weight_kg or 0.0, grid), int(s.reps or 0)) for s in others]
         if not targets:
