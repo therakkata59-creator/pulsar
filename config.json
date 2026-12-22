@@ -5,7 +5,7 @@
  "api": "https://api.github.com",
  "version": "0.2.0",
  "privado": "pulsar-privado",
- "build": "549d6e5660",
+ "build": "1ea47a45c6",
  "motor": "motor/314.0.8/",
  "codigo": {
   "repo": "therakkata59-creator/pulsar",
