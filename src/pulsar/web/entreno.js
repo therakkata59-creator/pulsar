@@ -784,7 +784,7 @@
     }});
   }
   function replace(x) {
-    window.PulsarBuscar?.({gym: now.gym, title: `En vez de ${x.n}`, group: G().x.find(r => r[0] === x.k)?.[2] || "", cardio: true, create: true, take: row => {
+    window.PulsarBuscar?.({gym: now.gym, title: `En vez de ${x.n}`, group: G().x.find(r => r[0] === x.k)?.[2] || "", like: x.k, cardio: true, create: true, take: row => {
       now.ej[now.ej.indexOf(x)] = {...fromList(row, now.gym), ss: x.ss};
       keepNow();
       render();
@@ -908,7 +908,7 @@
     let limit = 60;
     const text = el("input", {type: "search", placeholder: "Nombre, músculo o equipo", "aria-label": "Buscar ejercicio", autocomplete: "off", oninput: () => { limit = 60; paint(); }});
     const groups = Object.entries(data.m).filter(([k]) => data.x.some(r => r[2] === k));
-    const muscle = el("select", {"aria-label": "Músculo", onchange: () => { limit = 60; paint(); }}, el("option", {value: ""}, "Todos los músculos"), groups.map(([k, t]) => el("option", {value: k}, t)));
+    const muscle = el("select", {"aria-label": "Músculo", onchange: () => { limit = 60; paint(); }}, el("option", {value: ""}, "Todos los músculos"), (window.PulsarPartes?.choices || groups).map(([k, t]) => el("option", {value: k}, t)));
     const only = el("select", {"aria-label": "Cuáles mostrar", onchange: () => { limit = 60; paint(); }}, [["", "Todos"], ["si", "Los que hago"], ["no", "Los vetados"]].map(([k, t]) => el("option", {value: k}, t)));
     const list = el("div", {class: "tb-rows"}), head = el("div", {class: "tb-head"}), more = button("Ver más", () => { limit += 120; paint(); }, "tr-second"), save = button("Guardar", () => store(), "tr-main");
     const TIRED = ["", "cansa poco", "cansa medio", "cansa mucho"];
@@ -929,12 +929,18 @@
           paint();
         }}, el("b", {}, g.l || "Recomendar"), el("small", {}, all ? "quitar" : "marcar"));
       }));
-      list.replaceChildren(...found.slice(0, limit).map(([key, name, group, tool, image, , , , tired]) => el("div", {class: "tb-row"}, face(image),
-        el("span", {}, el("b", {}, name), el("small", {}, [data.m[group], tool, TIRED[tired]].filter(Boolean).join(" · "))),
+      const parted = window.PulsarPartes?.split(muscle.value);
+      let last = null;
+      list.replaceChildren(...found.slice(0, limit).flatMap(([key, name, group, tool, image, , , , tired, , zone]) => {
+        const title = parted && zone !== last ? [el("p", {class: "finder-part"}, zone || "Otros")] : [];
+        last = zone;
+        return [...title, el("div", {class: "tb-row"}, face(image),
+        el("span", {}, el("b", {}, name), el("small", {}, [parted ? "" : data.m[group] + (zone ? `: ${zone[0].toLowerCase()}${zone.slice(1)}` : ""), tool, TIRED[tired]].filter(Boolean).join(" · "))),
         ...gyms.map(([k, g]) => el("label", {}, el("input", {type: "checkbox", checked: !off.get(k).has(key), "aria-label": `${name} en ${g.l || "tu gimnasio"}`, onchange: e => {
           if (e.target.checked) off.get(k).delete(key); else off.get(k).add(key);
           count();
-        }}))))));
+        }}))))];
+      }));
       if (!found.length) list.append(el("p", {class: "finder-none"}, "Nada con eso."));
       more.hidden = found.length <= limit;
       count();

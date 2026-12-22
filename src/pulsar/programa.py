@@ -21,6 +21,8 @@ potenciar, porque lo que se hace primero se hace con más fuerza y más repetici
 * División: la que reparte cada músculo en al menos dos días siempre que se pueda (Schoenfeld y cols., 2016).
 * Ejercicios: primero los que ya haces en ese gimnasio, porque ahí se sabe cuánto peso te toca; los nuevos salen de la lista de
   Hevy, si calzan con tu equipo y con lo que quieres cuidar. Se mantienen, o cambian cada 6 semanas o cada semana: tú eliges.
+* Partes: cumplir las series de un músculo no basta si todas son de la misma zona. Entre los ejercicios de la semana se busca que cada parte
+  tenga el suyo: las cabezas del bíceps y del tríceps, los tres hombros, etc. (partes.py).
 * Cansancio: con la misma meta, gana el que cansa menos (catalogo.py), y en una sesión no se juntan dos de los que más cansan.
 * Series: de 2 a 4 por ejercicio, repartidas para que cada músculo se acerque a su meta semanal sin pasarse de tu tiempo. La meta sube o
   baja según cómo va la fuerza de ese músculo, y es cero en los que dijiste que no te interesan (avance.py).
@@ -44,7 +46,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from . import avance, catalogo, db, dosis, gym, insights, musculos, progresion
+from . import avance, catalogo, db, dosis, gym, insights, musculos, partes, progresion
 from .analysis import PROGRAM_KEY, Analysis, exercise_rows, saved_program
 from .formats import join_words
 
@@ -389,11 +391,11 @@ def _options(muscle: str, kind: str, yours: Sequence[Option], catalogue: Sequenc
         if not old and not new:
             continue
         if s.news == "faltan":
-            return (old or new)[:keep]
+            return partes.varied(old or new, keep)
         if kind == COMPOUND:  # en los grandes conviene seguir con lo que ya dominas
-            return [*old[:KEEP - 2], *new, *old[KEEP - 2:]][:keep]
+            return partes.varied([*old[:KEEP - 2], *new, *old[KEEP - 2:]], keep)
         mixed = [x for pair in zip(old, new) for x in pair]
-        return [*mixed, *old[len(new):], *new[len(old):]][:keep]
+        return partes.varied([*mixed, *old[len(new):], *new[len(old):]], keep)
     return []
 
 
@@ -451,8 +453,8 @@ def _shared(found: list[list[Option]]) -> list[list[Option]]:
     """Primero los que se pueden hacer en todos los gimnasios, en el mismo orden; después, los de cada uno."""
     has = [{x.key for x in options} for options in found if options]
     both = set.intersection(*has) if has else set()
-    ahead = [x for x in next((o for o in found if o), []) if x.key in both][:KEEP]
-    return [[*ahead, *[x for x in options if x.key not in both]][:KEEP] if options else [] for options in found]
+    ahead = partes.varied([x for x in next((o for o in found if o), []) if x.key in both], KEEP)
+    return [partes.varied([*ahead, *[x for x in options if x.key not in both]], KEEP) if options else [] for options in found]
 
 
 def create(conn: sqlite3.Connection, every: Sequence[Settings], today: date, bans: Sequence[Mapping[str, str]] = ()) -> dict[str, Any]:
@@ -521,7 +523,7 @@ def rebuild(conn: sqlite3.Connection, now: Mapping[str, Any], every: Sequence[Se
                     entry["cambios"][f"{d}-{at}"] = key
                     kept.setdefault(f"{d}-{at}", option)
                 else:
-                    entry["relevos"][f"{d}-{at}"] = {"k": key, "t": turns[hole["tipo"]]}
+                    entry["relevos"][f"{d}-{at}"] = {"k": key, "t": turns[hole["tipo"]], "p": 1}
     if legacy and every[0].same == "si":  # antes cada gimnasio tenía los suyos: lo que elegiste en uno vale también en los demás
         for g, entry in zip(every, fresh["gimnasios"]):
             no = _refused(fresh["vetados"], g.place)
@@ -600,7 +602,7 @@ def _after_bans(conn: sqlite3.Connection, gyms: Mapping[str, dict[str, Any]], ba
                 turn = turns[hole["tipo"]]
                 if not any(entry is x[0] for x in gone):
                     if now and stays and slot not in entry["cambios"]:
-                        entry.setdefault("relevos", {})[slot] = {"k": now.key, "t": turn}
+                        entry.setdefault("relevos", {})[slot] = {"k": now.key, "t": turn, "p": 1}
                     hole["opciones"] = [_as_json(x) for x in sorted(left, key=lambda x: not (now and x.key == now.key))[:KEEP]] if now and stays else [
                         _as_json(x) for x in left[:KEEP]]
                     continue
@@ -640,6 +642,11 @@ def _edit(conn: sqlite3.Connection, now: dict[str, Any], value: Mapping[str, Any
         x = next((y for y in _yours(workouts, gyms[place]["nombre"], today) if y.key == x.key), replace(x, sessions=0))
         hole["opciones"] = [*[o for o in hole["opciones"] if o["k"] != x.key][:KEEP - 1], _as_json(x)]
 
+    if value.get("libres") or value.get("cambios"):  # cambiar uno no mueve los demás
+        turns = dict(zip((COMPOUND, SINGLE), _turns(before[0].settings.change, before[0].week - 1))) if before else {}
+        for p in before:
+            for x in (x for r in p.routines for x in r if x.key not in gyms[p.place]["cambios"]):
+                gyms[p.place].setdefault("relevos", {})[x.key] = {"k": x.chosen.key, "t": turns[x.kind], "p": 1}
     for place, slot, key in chosen("libres"):  # los que buscaste en la lista completa: manda tu elección, calce o no con el equipo
         hole, x = _hole(gyms[place], slot), full.get(key)
         if not hole or x is None:
@@ -879,6 +886,49 @@ def _weeks_in(raw: Mapping[str, Any], today: date) -> int:
     return max((insights.monday(today) - insights.monday(start)).days // 7 - _paused(raw, today), 0)
 
 
+def _cover(found: list[dict[str, tuple[Option, bool]]], entries: Sequence[Mapping[str, Any]], fixed: set[tuple[int, str]], same: bool, limit: int) -> None:
+    """Si una parte de un músculo se quedó sin ejercicio en la semana, cambia uno que repite por otro que la trabaje. No toca los que
+    elegiste tú ni los que ya venían de antes (``fixed``), y nunca deja sin ejercicio a otra parte."""
+    options = [{slot: [_from_json(x) for x in _hole(e, slot)["opciones"]] for slot in now} for e, now in zip(entries, found)]
+
+    def gain(g: int, slot: str, x: Option) -> float:
+        """Lo que mejora ese gimnasio con el cambio. 0: no se puede o no sirve."""
+        now, group = found[g], gym.group_of(x.muscle)
+        old = now.get(slot, (None, False))[0]
+        if old is None or (g, slot) in fixed or gym.group_of(old.muscle) != group or any(x.key == y.key for y, _ in now.values()):
+            return 0.0
+        day = [y for k, (y, _) in now.items() if k.split("-")[0] == slot.split("-")[0] and k != slot]
+        if x.fatigue == catalogo.HIGH > old.fatigue and sum(y.fatigue == catalogo.HIGH for y in day) >= limit:
+            return 0.0
+        others = [partes.of(y.name, y.muscle) for k, (y, _) in now.items() if k != slot and gym.group_of(y.muscle) == group]
+        return partes.worth(group, [*others, partes.of(x.name, x.muscle)]) - partes.worth(group, [*others, partes.of(old.name, old.muscle)])
+
+    def swap(gs: Sequence[int]) -> bool:
+        ways = []
+        for slot in found[gs[0]]:
+            for x in options[gs[0]][slot]:
+                there = [next((y for y in options[g].get(slot, ()) if y.key == x.key), None) for g in gs]
+                gains = [gain(g, slot, y) if y else -1.0 for g, y in zip(gs, there)]
+                if min(gains) >= 0 and max(gains) > 0:
+                    d, n = map(int, slot.split("-"))
+                    old = found[gs[0]][slot][0]
+                    twins = sum(partes.of(y.name, y.muscle) == partes.of(old.name, old.muscle) and gym.group_of(y.muscle) == gym.group_of(old.muscle)
+                                for k, (y, _) in found[gs[0]].items() if k != slot)  # sale primero el que más se repite
+                    ways.append(((sum(gains), twins, sum(y.sessions for y in there), -sum(found[g][slot][0].sessions for g in gs), d, n), slot, there))
+        if not ways:
+            return False
+        _, slot, there = max(ways, key=lambda w: w[0])
+        for g, y in zip(gs, there):
+            found[g][slot] = (y, False)
+        return True
+
+    every = list(range(len(found)))
+    for gs in ([every] if same and len(every) > 1 else []) + [[g] for g in every]:  # primero, uno que sirva en todos tus gimnasios
+        for _ in range(12):
+            if not swap(gs):
+                break
+
+
 def _picks(raw: Mapping[str, Any], every: Sequence[Settings], turns: Mapping[str, int]) -> list[dict[str, tuple[Option, bool]]]:
     """Gimnasio por gimnasio: hueco -> (el ejercicio de esta semana, si lo elegiste tú). Se decide para todos a la vez, para que sean los
     mismos donde se pueda."""
@@ -891,6 +941,7 @@ def _picks(raw: Mapping[str, Any], every: Sequence[Settings], turns: Mapping[str
     found: list[dict[str, tuple[Option, bool]]] = [{} for _ in entries]
     here: list[set[str]] = []
     hard: list[int] = []
+    fixed: set[tuple[int, str]] = set()
 
     def take(g: int, slot: str, x: Option, yours: bool) -> None:
         found[g][slot] = (x, yours)
@@ -923,8 +974,11 @@ def _picks(raw: Mapping[str, Any], every: Sequence[Settings], turns: Mapping[str
                 relief = (e.get("relevos") or {}).get(slot) or {}
                 if mine[g].get(slot) in by_key and mine[g][slot] not in here[g]:
                     take(g, slot, by_key[mine[g][slot]], True)
+                    fixed.add((g, slot))
                 elif relief.get("k") in by_key and relief.get("t") == turns[kind] and relief["k"] not in here[g] | (taken if same else set()):
                     take(g, slot, by_key[relief["k"]], False)
+                    if relief.get("p"):  # ya se eligió mirando las partes: cambiar uno a mano no mueve los demás
+                        fixed.add((g, slot))
                 else:
                     waiting.append((g, turns[kind], options))
             if same and len(waiting) > 1:
@@ -938,6 +992,7 @@ def _picks(raw: Mapping[str, Any], every: Sequence[Settings], turns: Mapping[str
             for g, turn, options in waiting:
                 if pick := best(options, [g], slot, turn):
                     take(g, slot, pick, False)
+    _cover(found, entries, fixed, same, limit)
     return found
 
 
@@ -1120,6 +1175,15 @@ def allocate(p: Program) -> list[list[int]]:
     def group(d: int, i: int) -> str:
         return gym.group_of(p.routines[d][i].chosen.muscle)
 
+    def zone(d: int, i: int) -> float:
+        """Las series que lleva en la semana la parte menos trabajada de las que toca ese ejercicio."""
+        def share(e: int, k: int, zone: str) -> int:
+            x = p.routines[e][k].chosen
+            return counts[e][k] if group(e, k) == group(d, i) and zone in partes.of(x.name, x.muscle) else 0
+
+        x = p.routines[d][i].chosen
+        return min((sum(share(e, k, z) for e, day in enumerate(p.routines) for k in range(len(day))) for z in partes.of(x.name, x.muscle)), default=99)
+
     for d, day in enumerate(p.routines):  # primero, que quepa: se quita donde menos falta hace
         while _seconds(day, counts[d], s) + _spare(day) > limit and max(counts[d], default=0) > MIN_SETS:
             i = max((i for i in range(len(day)) if counts[d][i] > MIN_SETS), key=lambda i: (part(group(d, i)), day[i].kind != COMPOUND, i))
@@ -1131,9 +1195,9 @@ def allocate(p: Program) -> list[list[int]]:
         return tried[i] <= top and _seconds(p.routines[d], tried, s) + spare * _spare(p.routines[d]) <= limit and _totals(p.routines[d], tried)[1].get(muscle, 0.0) <= gym.SESSION_MAX
 
     for _ in range(80):
-        places = [(part(group(d, i)), counts[d][i], d, i) for d, day in enumerate(p.routines) for i in range(len(day))]
+        places = [(part(group(d, i)), counts[d][i], zone(d, i), d, i) for d, day in enumerate(p.routines) for i in range(len(day))]
         done = False
-        for value, _, d, i in sorted(places):
+        for value, _, _, d, i in sorted(places):
             if value >= 0.97:
                 break
             if fits(d, i):
@@ -1158,11 +1222,11 @@ def allocate(p: Program) -> list[list[int]]:
             _, d, i = max(places)
             counts[d][i] -= 1
     for _ in range(80):  # el tiempo que quedó libre, para el músculo más corto
-        places = [(value, counts[d][i], d, i) for d, day in enumerate(p.routines) for i in range(len(day))
+        places = [(value, counts[d][i], zone(d, i), d, i) for d, day in enumerate(p.routines) for i in range(len(day))
                   if (value := part(group(d, i))) < 0.97 and fits(d, i, spare=False)]
         if not places:
             break
-        _, _, d, i = min(places)
+        *_, d, i = min(places)
         counts[d][i] += 1
     return counts
 
@@ -1315,6 +1379,29 @@ def now(found: Sequence[Suggested], a: Analysis, rest: musculos.Advice | None) -
     why = (f"Va antes que «{order[0].name}»: esos músculos todavía se recuperan." if best is not order[0] else
            "Es la que sigue en tu programa." if done else "Es la primera de tu programa.")
     return Now(last, best.index, why, week, tuple([best.index, *(x.index for x in order if x is not best)]))
+
+
+@dataclass(frozen=True)
+class Detail:
+    """A dónde va cada serie de un músculo en la semana."""
+
+    parts: tuple[tuple[str, int, tuple[tuple[str, str, int], ...]], ...]  # (parte, series, (ejercicio, rutina, series) de cada uno)
+    aside: float  # las que suma de paso, con ejercicios de otros músculos
+    missing: tuple[str, ...]  # las partes sin ningún ejercicio
+
+
+def detail(p: Program, counts: Sequence[Sequence[int]], group: str) -> Detail:
+    found: dict[tuple[str, ...], list[tuple[str, str, int]]] = {}
+    for name, day, sets in zip(p.names, p.routines, counts):
+        for x, n in zip(day, sets):
+            if gym.group_of(x.chosen.muscle) == group:
+                found.setdefault(partes.of(x.chosen.name, x.chosen.muscle), []).append((x.chosen.name, name, n))
+    order = [key for key, _ in partes.PARTS.get(group, ())]
+    have = {part for key in found for part in key}
+    rows = tuple((partes.said(group, key) or ("Otros" if have else ""), sum(n for *_, n in found[key]), tuple(found[key]))
+                 for key in sorted(found, key=lambda k: (not k, -len(k), [order.index(x) for x in k])))
+    return Detail(rows, weekly(p, counts).get(group, 0.0) - sum(n for _, n, _ in rows),
+                  tuple(partes.names(group, [x for x in order if x not in have])) if have else ())
 
 
 def short(p: Program, counts: Sequence[Sequence[int]]) -> list[tuple[str, float, float]]:

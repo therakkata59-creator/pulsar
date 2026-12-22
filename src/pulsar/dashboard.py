@@ -50,6 +50,7 @@ from . import (
     insights,
     load,
     musculos,
+    partes,
     pesos,
     plan_semanal,
     programa,
@@ -1545,27 +1546,44 @@ def _half(value: float) -> str:
     return fmt(value, 0 if value == int(value) else 1)
 
 
+def _sets_said(value: float) -> str:
+    return f"{_half(value)} {'serie' if value == 1 else 'series'}"
+
+
+def _where_sets_go(found: programa.Detail) -> str:
+    """El detalle de un músculo: qué parte trabaja cada ejercicio, en qué rutina y con cuántas series."""
+    out = "".join((f"<h6>{_esc(label)}<b>{_sets_said(n)}</b></h6>" if label else "")
+                  + "<ul>" + "".join(f"<li><span>{_esc(name)}<small>{_esc(day)}</small></span><b>{sets}</b></li>" for name, day, sets in rows) + "</ul>"
+                  for label, n, rows in found.parts)
+    if found.aside > 0:
+        out += f"<p>{_sets_said(found.aside)} de paso, con ejercicios de otros músculos (cada una vale media).</p>"
+    if found.missing:
+        out += f"<p class='pg-miss'>Sin ejercicio esta semana: {_esc(join_words(found.missing))}.</p>"
+    return f"<div class='pg-in'>{out}</div>"
+
+
 def _program_weeks(every: Sequence[programa.Program]) -> str:
     """Las series de una semana contra la meta de cada músculo, y por qué esa meta. Una sola vez si en tus gimnasios son las mismas."""
     seen: dict[tuple, list[programa.Program]] = {}
     for p in every:
-        seen.setdefault(tuple((g, v) for g, v, _ in programa.short(p, programa.allocate(p))), []).append(p)
+        counts = programa.allocate(p)
+        seen.setdefault(tuple((g, v, programa.detail(p, counts, g)) for g, v, _ in programa.short(p, counts)), []).append(p)
     out = []
     for key, same in seen.items():
         p, rows = same[0], []
-        for g, value in key:
+        for g, value, parts in key:
             goal, aim = p.goal(g), p.aims.get(g)
             why = "no te interesa: solo trabaja de paso" if not goal else ""
             if aim and goal and aim.why:
                 why = (f"{'+' if aim.delta > 0 else '−'}{_half(abs(aim.delta))} · " if aim.delta else "") + aim.why
             if g in p.settings.focus and not any(gym.group_of(s.chosen.muscle) == g for r in p.routines for s in r):
                 why = "No encontré ejercicios con tu equipo. Márcalo en «Cambiar mis respuestas»."
-            rows.append(f"<li{' class=pg-low' if goal and value < goal * 0.7 else ' class=pg-off' if not goal else ''}><span>{gym.GROUP_LABELS[g]}</span>"
+            rows.append(f"<li{' class=pg-low' if goal and value < goal * 0.7 else ' class=pg-off' if not goal else ''}><details><summary><span>{gym.GROUP_LABELS[g]}</span>"
                         f"<i><em style='width:{min(value / goal, 1) if goal else 0:.0%}'></em></i><b>{_half(value)}<small>{f'/{_half(round(goal))}' if goal else ''}</small></b>"
-                        f"{f'<small class=pg-why>{_esc(why)}</small>' if why else ''}</li>")
+                        f"{f'<small class=pg-why>{_esc(why)}</small>' if why else ''}</summary>{_where_sets_go(parts)}</details></li>")
         honest = programa.advice_for(p, programa.allocate(p))
         label = f"<h5>{_esc(join_words([x.settings.place for x in same]))}</h5>" if len(seen) > 1 else ""
-        out.append(f"{label}<ul class='pg-bars'>{''.join(rows)}</ul>{f'<p class=pg-honest>{honest}</p>' if honest else ''}")
+        out.append(f"{label}<p class='pg-tip'>Toca un músculo para ver qué parte trabaja cada serie.</p><ul class='pg-bars'>{''.join(rows)}</ul>{f'<p class=pg-honest>{honest}</p>' if honest else ''}")
     return "".join(out)
 
 
@@ -1616,21 +1634,28 @@ def _swap_picker(a: Analysis, slot: programa.Slot, place: str, every: Sequence[p
     here = next(p for p in every if p.place == place)
     day = int(slot.key.split("-")[0])
     elsewhere = {x.chosen.key: here.names[d] for d, r in enumerate(here.routines) if d != day for x in r}
-    cards = []
+    mine, group = partes.label(slot.chosen.name, slot.chosen.muscle), gym.group_of(slot.chosen.muscle)
+    zones: dict[str, list[str]] = {mine: []}  # primero, los de la misma parte
     for o in slot.options:
-        now = o.key == slot.chosen.key
+        now, zone = o.key == slot.chosen.key, partes.label(o.name, o.muscle)
         said = "el de ahora" if now else f"{o.sessions} sesiones" if o.sessions else "nuevo para ti"
         said += f" · {catalogo.FATIGUE[o.fatigue].lower()}" if o.fatigue != slot.chosen.fatigue else ""
         if o.key in elsewhere and not now:
             said += f" · está en {elsewhere[o.key]}"
-        cards.append(f"<label class='sw-o'><input type='radio' name='sw-{_esc(place.replace(' ', '-'))}-{slot.key}' value='{_esc(o.key)}'{' checked' if now else ''}>"
-                     f"{_face(gym.safe_image(o.image))}<b>{_esc(o.name)}</b><small>{_esc(said)}</small></label>")
+        zones.setdefault(zone, []).append(
+            f"<label class='sw-o' data-part='{_esc(zone)}' data-parts='{' '.join(partes.of(o.name, o.muscle))}'><input type='radio' name='sw-{_esc(place.replace(' ', '-'))}-{slot.key}' "
+            f"value='{_esc(o.key)}'{' checked' if now else ''}>{_face(gym.safe_image(o.image))}<b>{_esc(o.name)}</b><small>{_esc(said)}</small></label>")
+    split = any(zones)  # algún ejercicio dice su parte
+    cards = [(f"<p class='sw-part'>{_esc(zone or 'Otros')}{' <small>la misma de ahora</small>' if zone == mine and zone and len(zones) > 1 else ''}</p>" if split else "")
+             + "".join(found) for zone, found in sorted(zones.items(), key=lambda z: (z[0] != mine, not z[0]))]
+    rest = {part for r in here.routines for x in r if x.key != slot.key and gym.group_of(x.chosen.muscle) == group for part in partes.of(x.chosen.name, x.chosen.muscle)}
+    alone = [[k, label] for k, label in partes.PARTS.get(group, ()) if k in partes.of(slot.chosen.name, slot.chosen.muscle) and k not in rest]
     twins = [{"g": t.place, "l": t.label, "s": t.slot, "n": t.now, "c": list(t.can)} for t in programa.twins(a, every, here, slot)]
     where = ("<div class='sw-where' data-swap-where hidden><p data-swap-said></p><div class='seg' role='group' aria-label='Dónde cambiarlo'>"
              f"<button type='button' data-swap-to='uno' aria-pressed='false'>Solo en {_esc(here.settings.place)}</button>"
              f"<button type='button' data-swap-to='todos' aria-pressed='true'></button></div></div>") if twins else ""
     find = "<button type='button' class='sw-find' data-find-open>Buscar otro ejercicio</button>" if a.exercise_list else ""
-    return (f"<fieldset class='sw' data-swap='{slot.key}' data-gym='{_esc(place)}' data-swap-group='{gym.group_of(slot.chosen.muscle)}' data-swap-sets='{sets}' "
+    return (f"<fieldset class='sw' data-swap='{slot.key}' data-gym='{_esc(place)}' data-swap-group='{gym.group_of(slot.chosen.muscle)}' data-swap-sets='{sets}' data-swap-alone='{_esc(_json(alone))}' "
             f"data-swap-all='{int(here.settings.same == 'si')}' data-swap-twins='{_esc(_json(twins))}'><legend>Cambiar por</legend><div class='sw-list'>{''.join(cards)}</div>{find}"
             f"<p class='sw-note' data-swap-note hidden></p>{where}</fieldset>")
 
@@ -1819,6 +1844,8 @@ def _exercise_row(x: progresion.Advice, today: date, pictures: dict[str, str], *
     if slot:  # lo que se sabe del ejercicio: cuánto cansa y, si lo hay, el estudio que lo comparó con otros
         good = catalogo.proven(slot.chosen.name, slot.chosen.muscle)
         cost = f"<p class='ex-cost' data-l='{slot.chosen.fatigue}'>{catalogo.FATIGUE[slot.chosen.fatigue]}{f' · {good}' if good else ''}</p>"
+        if zone := partes.label(slot.chosen.name, slot.chosen.muscle):
+            cost = f"<p class='ex-zone'>Trabaja más: <b>{_esc(zone[:1].lower() + zone[1:])}</b></p>{cost}"
     last = (f"<p class='ex-last'>Última vez, {_ago(x.last_day, today)}{f' en {_esc(x.last_at)}' if x.last_at else ''}: {_esc(x.last)}</p>"
             if x.sessions else "")
     notes = "".join(f"<p class='ex-note'>{_esc(n)}</p>" for n in x.notes)
@@ -2241,6 +2268,12 @@ GYM_REFS: dict[str, tuple[str, str]] = {
     "fonseca14": (
         "Fonseca y cols. (2014). Cambiar de ejercicio o de carga: fuerza y cuádriceps. J Strength Cond Res 28:3085–3092.",
         "https://pubmed.ncbi.nlm.nih.gov/24832974/"),
+    "costa21": (
+        "Costa y cols. (2021). Variar los ejercicios de un músculo y en qué zonas crece. Int J Sports Med 42:803–811.",
+        "https://pubmed.ncbi.nlm.nih.gov/33440446/"),
+    "curls25": (
+        "Curl predicador o inclinado: dónde crece el brazo (2025). Int J Sports Med.",
+        "https://pubmed.ncbi.nlm.nih.gov/39809454/"),
     "zabaleta20": (
         "Zabaleta-Korta y cols. (2020). Hipertrofia regional: el músculo no crece parejo. Strength Cond J 42:94–101.",
         "https://doi.org/10.1519/SSC.0000000000000574"),
@@ -2658,6 +2691,10 @@ sigue todavía se recuperan, pasa antes a otra del programa.</p>
 compuestos y de una articulación: en gente entrenada, los dos tipos dieron una fuerza parecida [[brigatto20]]. Para la espalda se combinan jalón y
 remo, porque el remo trabaja más la parte media [[lehman04]]. Puedes cambiar cualquiera por el que quieras, o desmarcarlo en la tabla de ejercicios:
 en un gimnasio, porque no está, o en todos, porque no te gusta. Uno desmarcado no vuelve a aparecer hasta que lo marques.</p>
+<p><b>Las partes de cada músculo.</b> Si en la semana una parte se queda sin ejercicio, cambio uno que se repite por otro que la trabaje: por ejemplo, un curl martillo
+para el braquial si ya hay varios curls normales. Los que elegiste tú no se tocan. El músculo no crece parejo [[zabaleta20]]: al variar los ejercicios crecieron todas las zonas
+medidas, y con los mismos siempre, no todas [[costa21]]. El curl inclinado hizo crecer más la parte alta del brazo y el predicador, la baja [[curls25]]. Es una guía: ningún
+ejercicio aísla una cabeza, y que el martillo haga crecer más el braquial se supone por anatomía, no encontré un estudio que lo mida.</p>
 <p><b>Varios gimnasios.</b> Las rutinas son las mismas en todos. Un ejercicio cambia solo si en alguno no se puede hacer, y entonces se busca otro que sirva
 en todos; si prefieres que cada gimnasio tenga los suyos, se elige en las preguntas. Los kilos de uno nunca se usan en otro, salvo en los ejercicios que
 marcaste como iguales. El orden de la semana es uno solo, y lo manejas tú: puedes omitir, elegir otro entrenamiento o reordenarlos.</p>

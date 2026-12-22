@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from . import catalogo, gym, programa, progresion, rutinas
+from . import catalogo, gym, partes, programa, progresion, rutinas
 from .analysis import Analysis
 
 GEAR = {"barbell": "Barra", "plate": "Discos", "dumbbell": "Mancuernas", "machine": "Máquina", "cable": "Polea", "smith": "Smith", "kettlebell": "Pesa rusa",
@@ -51,11 +51,12 @@ def history(a: Analysis) -> tuple[dict[str, dict[str, list[list[Any]]]], dict[st
 
 
 def rows(a: Analysis, found: Sequence[programa.Option]) -> list[list[Any]]:
-    """Todos los ejercicios: [clave, nombre, grupo, equipo, imagen, identificador, tipo, músculo, cuánto cansa, lo que dice un estudio]."""
+    """Todos los ejercicios: [clave, nombre, grupo, equipo, imagen, identificador, tipo, músculo, cuánto cansa, lo que dice un estudio,
+    qué parte trabaja, sus partes]."""
     images = gym.pictures(a.gym)
     return [[x.key, x.name, "cardio" if x.muscle == "cardio" else gym.group_of(x.muscle), GEAR.get(x.equipment, "Otro"), gym.safe_image(x.image) or images.get(x.key, ""),
              x.template, HEVY_KIND.get(x.kind, "weight_reps"), x.muscle, x.fatigue if x.kind != "distancia" and x.muscle != "cardio" else 0,
-             catalogo.proven(x.name, x.muscle)] for x in found]
+             catalogo.proven(x.name, x.muscle), partes.label(x.name, x.muscle), list(partes.of(x.name, x.muscle))] for x in found]
 
 
 def _exercise(x: progresion.Advice, template: str, image: str, warm: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
@@ -115,7 +116,7 @@ def data(a: Analysis, every: Sequence[programa.Program], found: Sequence[program
                      "e": ["Peso corporal", "Otro", *(GEAR[k] for g in gear for k in programa.EQUIPMENT[g][1])]}
     plan = every[0] if every else None
     return {
-        "x": rows(a, options), "g": gyms, "m": {**gym.GROUP_LABELS, "cardio": "Cardio"},
+        "x": rows(a, options), "g": gyms, "m": {**gym.GROUP_LABELS, "cardio": "Cardio"}, "pt": {k: [list(x) for x in v] for k, v in partes.PARTS.items()},
         "r": {**{p.key: own(a, p, where.get(p.key, ""), pictures) for p in routines}, **{x.plan.key: suggested(a, x, pictures) for x in found}},
         "u": last, "b": best, "w": {"d": dict(a.loads.dumbbells), "e": {k: dict(v) for k, v in a.loads.exercises.items()}}, "p": {"rev": plan.rev, "orden": list(plan.order), "n": list(plan.names), "sigue": now.index if now else plan.order[0]} if plan else None,
         "h": [[x.workout_id, x.title, x.start.isoformat(), x.sets, int(x.sent), int(x.ready)] for x in a.own_workouts[:RECENT]],

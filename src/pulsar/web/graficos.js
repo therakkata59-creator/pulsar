@@ -1399,16 +1399,25 @@ window.PulsarGraficos = (() => {
         "peso muerto": "deadlift", flexiones: "push up", gemelos: "calf", polea: "cable", bicicleta: "bike", cinta: "treadmill", trotar: "running", correr: "running",
         eliptica: "elliptical", caminar: "walking", cuerda: "rope", martillo: "hammer", predicador: "preacher", bulgara: "bulgarian", patada: "kickback"};
       const TIRED = ["", "cansa poco", "cansa medio", "cansa mucho"];
-      const rows = gymData.x.map(row => ({row, key: row[0], name: row[1], group: row[2], tool: row[3], image: row[4], text: plain(`${row[1]} ${gymData.m[row[2]]} ${row[3]}`)}));
-      const hunt = (words, group, tool) => {
-        const asked = plain(words).trim();
+      const rows = gymData.x.map(row => ({row, key: row[0], name: row[1], group: row[2], tool: row[3], image: row[4], text: plain(`${row[1]} ${gymData.m[row[2]]} ${row[3]}`),
+        part: row[10] || "", parts: row[11] || []}));
+      const PARTS = gymData.pt || {}, low = s => s ? s[0].toLowerCase() + s.slice(1) : "";
+      // «biceps» es el músculo entero; «biceps:larga», solo una de sus partes
+      const choices = Object.entries(gymData.m).filter(([k]) => rows.some(r => r.group === k)).flatMap(([k, label]) => [[k, label],
+        ...(PARTS[k] || []).filter(([id]) => rows.some(r => r.group === k && r.parts.includes(id))).map(([id, name]) => [`${k}:${id}`, `${label} · ${name.replace(/^(pecho|espalda|hombro) /, "")}`])]);
+      const rank = r => !r.part ? 99 : r.parts.length > 1 ? 1 / r.parts.length : 1 + (PARTS[r.group] || []).findIndex(([id]) => id === r.parts[0]);
+      const split = value => PARTS[value] && rows.some(r => r.group === value && r.part);  // con un músculo entero, la lista va separada por partes
+      const hunt = (words, where, tool) => {
+        const asked = plain(words).trim(), [group, zone] = where.split(":");
         const spanish = Object.entries(WORDS).filter(([es]) => asked.includes(es) || asked.length > 3 && es.startsWith(asked));
         const translated = spanish.reduce((t, [es, en]) => t.includes(es) ? t.replace(new RegExp(`${es}(e?s)?`), en) : en, asked);
         const hits = (r, all) => all.split(/\s+/).every(w => r.text.includes(w));
-        return rows.filter(r => (!group || r.group === group) && (!tool || r.tool === tool) && (!asked || hits(r, asked) || hits(r, translated)));
+        return rows.filter(r => (!group || r.group === group) && (!zone || r.parts.includes(zone)) && (!tool || r.tool === tool) && (!asked || hits(r, asked) || hits(r, translated)
+          || asked.length > 4 && asked !== "lateral" && plain(r.part).includes(asked)));  // «cabeza larga», «sóleo»
       };
-      window.PulsarHallar = (words, group) => hunt(words, group, "").sort((a, b) => a.name.localeCompare(b.name)).map(r => r.row);
-      muscle.append(...Object.entries(gymData.m).filter(([k]) => rows.some(r => r.group === k)).map(([k, label]) => new Option(label, k)));
+      window.PulsarHallar = (words, group) => hunt(words, group, "").sort((a, b) => (split(group) ? rank(a) - rank(b) : 0) || a.name.localeCompare(b.name)).map(r => r.row);
+      window.PulsarPartes = {choices, split};
+      muscle.append(...choices.map(([k, label]) => new Option(label, k)));
       gear.append(...[...new Set(rows.map(r => r.tool))].map(g => new Option(g)));
       let ask = {}, limit = 40;
       const line = (image, name, said, go, off) => {
@@ -1437,21 +1446,31 @@ window.PulsarGraficos = (() => {
       const draw = () => {
         const gym = gymData.g[ask.gym] || Object.values(gymData.g)[0] || {s: {}, v: [], e: []}, here = new Set(ask.here || []);
         const found = hunt(text.value, muscle.value, gear.value).filter(r => ask.cardio || r.row[6] !== "distance_duration" && r.group !== "cardio");
-        found.sort((a, b) => (gym.s[b.key] || 0) - (gym.s[a.key] || 0) || a.name.localeCompare(b.name));
-        list.replaceChildren(...found.slice(0, limit).map(r => {
+        const parted = split(muscle.value), like = rows.find(r => r.key === ask.like)?.part || "";  // al cambiar uno, primero los de su misma parte
+        found.sort((a, b) => (parted ? (b.part === like && like !== "") - (a.part === like && like !== "") || rank(a) - rank(b) : 0) || (gym.s[b.key] || 0) - (gym.s[a.key] || 0) || a.name.localeCompare(b.name));
+        let last = null;
+        list.replaceChildren(...found.slice(0, limit).flatMap(r => {
+          const title = parted && r.part !== last ? document.createElement("li") : null;
+          last = r.part;
+          if (title) {
+            title.className = "finder-part";
+            title.textContent = r.part || "Otros";
+            if (like && r.part === like) title.append(Object.assign(document.createElement("small"), {textContent: "la misma de ahora"}));
+          }
           const n = gym.s[r.key];
           const warn = here.has(r.key) ? "ya está en esta rutina" : gym.v.includes(r.key) ? "lo vetaste aquí" : !gym.e.includes(r.tool) ? "no marcaste ese equipo aquí" : "";
-          return line(r.image, r.name, [gymData.m[r.group], r.tool, TIRED[r.row[8]], n ? `${n} ${n === 1 ? "sesión" : "sesiones"}` : "", warn].filter(Boolean).join(" · "), () => taken(r.row), here.has(r.key));
+          const item = line(r.image, r.name, [parted ? "" : gymData.m[r.group] + (r.part ? `: ${low(r.part)}` : ""), r.tool, TIRED[r.row[8]], n ? `${n} ${n === 1 ? "sesión" : "sesiones"}` : "", warn].filter(Boolean).join(" · "), () => taken(r.row), here.has(r.key));
+          return title ? [title, item] : [item];
         }));
         const name = text.value.trim().slice(0, 80);
         if (ask.create && name.length > 2 && !found.some(r => plain(r.name) === plain(name))) {
-          const group = muscle.value, kind = group === "cardio" ? "distance_duration" : "weight_reps";
+          const group = muscle.value.split(":")[0], kind = group === "cardio" ? "distance_duration" : "weight_reps";
           const inside = {pecho: "chest", espalda: "lats", hombros: "shoulders", biceps: "biceps", triceps: "triceps", antebrazos: "forearms", cuadriceps: "quadriceps", isquios: "hamstrings",
             gluteos: "glutes", aductores: "adductors", pantorrillas: "calves", abdomen: "abdominals", cardio: "cardio"}[group] || "";
           list.append(line("", `Crear «${name}»`, group ? `${gymData.m[group]}${gear.value ? ` · ${gear.value}` : ""}` : "Elige antes el músculo, arriba", () => {
-            const row = [plain(name).replace(/[^a-z0-9]+/g, " ").trim(), name, group, gear.value || "Otro", "", "", kind, inside, 0, ""];
+            const row = [plain(name).replace(/[^a-z0-9]+/g, " ").trim(), name, group, gear.value || "Otro", "", "", kind, inside, 0, "", "", []];
             gymData.x.push(row);
-            rows.push({row, key: row[0], name, group, tool: row[3], image: "", text: plain(`${name} ${gymData.m[group]} ${row[3]}`)});
+            rows.push({row, key: row[0], name, group, tool: row[3], image: "", part: "", parts: [], text: plain(`${name} ${gymData.m[group]} ${row[3]}`)});
             taken(row);
           }, !group));
         } else if (!found.length) {
@@ -1497,7 +1516,10 @@ window.PulsarGraficos = (() => {
       swaps.forEach(mark);
       const ask = x => {
         mark(x);
-        const found = x.value !== x.first.value && x.free.get(x.value), note = x.box.querySelector("[data-swap-note]");
+        const part = r => r.closest("label").dataset, now = x.radios.find(r => r.checked), other = x.value !== x.first.value;
+        const lost = other && part(now).part ? JSON.parse(x.box.dataset.swapAlone || "[]").filter(([id]) => !(part(now).parts || "").split(" ").includes(id)).map(([, name]) => name) : [];
+        const found = other && [part(now).part ? `Trabaja más: ${part(now).part.toLowerCase()}${part(x.first).part && part(x.first).part !== part(now).part ? ` (el de ahora: ${part(x.first).part.toLowerCase()})` : ""}.` : "",
+          lost.length ? `Ojo: no te queda otro ejercicio en la semana para ${listed(lost)}.` : "", x.free.get(x.value) || ""].filter(Boolean).join(" "), note = x.box.querySelector("[data-swap-note]");
         if (note) {
           note.textContent = found || "";
           note.hidden = !found;
@@ -1570,7 +1592,7 @@ window.PulsarGraficos = (() => {
         return span;
       };
       const put = (x, row) => {
-        const [key, name, group, tool, image] = row, gym = gymData.g[x.gym], labels = gymData.m;
+        const [key, name, group, tool, image, , , , , , zone, zones] = row, gym = gymData.g[x.gym], labels = gymData.m;
         let radio = x.radios.find(o => o.value === key);
         if (!radio) {
           const card = x.first.closest("label").cloneNode(true);
@@ -1578,7 +1600,9 @@ window.PulsarGraficos = (() => {
           radio.value = key;
           radio.defaultChecked = radio.checked = false;  // la copia viene marcada: al sumarla desmarcaría la otra sin repintarla
           card.querySelector("b").textContent = name;
-          card.querySelector("small").textContent = gym.s[key] ? `${gym.s[key]} sesiones` : "nuevo para ti";
+          Object.assign(card.dataset, {part: zone || "", parts: (zones || []).join(" ")});
+          card.querySelector("small").textContent = [zone, gym.s[key] ? `${gym.s[key]} sesiones` : "nuevo para ti"].filter(Boolean).join(" · ");
+          if (!x.free.size && x.box.querySelector(".sw-part")) x.box.querySelector(".sw-list").append(Object.assign(document.createElement("p"), {className: "sw-part", textContent: "Los que buscaste"}));
           card.querySelector(".ex-face").replaceWith(faceOf(image));
           x.box.querySelector(".sw-list").append(card);
           x.radios.push(radio);
@@ -1594,7 +1618,7 @@ window.PulsarGraficos = (() => {
       };
       root.querySelectorAll("[data-find-open]").forEach(b => on(b, "click", () => {
         const x = swaps.find(s => s.box.contains(b)), list = x.box.closest(".plan-list");
-        window.PulsarBuscar?.({gym: x.gym, group: x.box.dataset.swapGroup, title: "Buscar otro ejercicio", take: row => put(x, row),
+        window.PulsarBuscar?.({gym: x.gym, group: x.box.dataset.swapGroup, like: x.first.value, title: "Buscar otro ejercicio", take: row => put(x, row),
           here: Array.from(list?.querySelectorAll("[data-ban-item]") || [], r => r.dataset.banItem)});
       }));
       bans.forEach(b => on(b, "click", () => toggle("vetar", b.dataset.ban, b.dataset.where)));
