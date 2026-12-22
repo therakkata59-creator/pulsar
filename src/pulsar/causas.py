@@ -116,7 +116,7 @@ def night(a: Analysis, day: date, *, sleep: bool = True) -> list[str]:
                 for x in a.activities if x.start and x.date in (eve.isoformat(), day.isoformat()) and (x.trimp or 0) >= LATE_LOAD * before.ctl]
         close = [g for g in gaps if 0 <= g < LATE_H]
         if close:
-            found.append(f"{night_} terminaste de entrenar unas {_span(min(close))} antes de dormirte" if min(close) >= 0.5 else
+            found.append(f"{night_} terminaste de entrenar {_span(min(close))} antes de dormirte" if min(close) >= 0.5 else
                          f"{night_} entrenaste justo antes de dormirte")
         usual = _before(a, day, "bed_h")
         if len(usual) >= MIN_NIGHTS and (late := w.bed_h - median(usual)) >= BED_H:
@@ -189,7 +189,7 @@ def _noted(a: Analysis, day: date, out: Collection[str]) -> list[str]:
              "pantallas": "usaste pantallas en la cama", "viaje": "viajaste"}
     said = [words[m] for m in marks if m in words]
     if said and out & (BODY | {"sleep_h", "breath", "skin_temp"}):
-        found.append("anotaste que el día anterior " + (said[0] if len(said) == 1 else ", ".join(said[:-1]) + " y " + said[-1]))
+        found.append(f"anotaste que {'ayer' if day == a.today.date else 'el día anterior'} " + (said[0] if len(said) == 1 else ", ".join(said[:-1]) + " y " + said[-1]))
     now = ciclo.cycle(a.cycle_starts, day) if ciclo.for_woman(a.athlete.gender) else None
     if now is not None and now.phase == "lutea" and out & CYCLE[1]:
         found.append(f"estás en la segunda mitad de tu ciclo (día {now.day}), cuando es normal que suban el pulso y la temperatura")

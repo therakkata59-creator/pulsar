@@ -134,7 +134,7 @@ Otras cosas que conviene conocer:
 - **El detalle de cada dato** (al tocarlo). Tus 30 noches anteriores como puntitos sobre la barra, los promedios de 7 días, 4 semanas y hace
   3 meses, su gráfico con los períodos de siempre y, si la semana se salió de tus semanas anteriores, su propia barra. Se cierra con la ✕, tocando
   afuera o arrastrando la hoja hacia abajo.
-- **A qué se puede deber** (en Recuperación, al tocar «¿Por qué?», y en el aviso de Hoy). Cuando algo se sale hacia el lado que preocupa, busca pistas en tus datos (un
+- **A qué se puede deber** (en Recuperación, a la vista bajo el aviso, y en el de Hoy). Cuando algo se sale hacia el lado que preocupa, busca pistas en tus datos (un
   entrenamiento más fuerte o muy tarde, acostarte más tarde, dormir menos, más estrés) y nombra lo que el reloj no puede saber. No es un diagnóstico.
 - **Regularidad de tu sueño** (en Recuperación). Qué tan parecidas son tus horas de dormirte y de despertar, de 0 a 100.
 - **Qué músculos te conviene entrenar** (en Gimnasio y en Hoy, con Hevy). Ordena tus grupos musculares según las series que

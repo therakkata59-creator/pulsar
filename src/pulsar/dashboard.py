@@ -378,6 +378,9 @@ def _rows(title: str, rows: Sequence[str]) -> str:
     return f"<section class='card state'>{f'<h3>{title}</h3>' if title else ''}{''.join(rows)}</section>" if rows else ""
 
 
+SICK_HINT = "Respiración o temperatura altas junto con un cambio en la VFC o el pulso: a veces es el comienzo de un resfrío. Fíjate si tienes molestias."
+
+
 def _why(found: causas.Why | None) -> str:
     """A qué se puede deber: primero lo que se ve en tus datos y después lo que el reloj no puede saber."""
     if found is None or not (found.seen or found.unseen):
@@ -386,9 +389,23 @@ def _why(found: causas.Why | None) -> str:
             f"<p><b>En tus datos:</b> {_esc(found.seen[0])}.</p>" if len(found.seen) == 1 else
             f"<p><b>En tus datos:</b></p><ul>{''.join(f'<li>{_esc(x)}</li>' for x in found.seen)}</ul>" if found.seen else "")
     unseen = f"<p><b>Lo que el reloj no sabe:</b> {_esc(found.unknown)}.</p>" if found.unseen else ""
-    sick = ("<p>Cuando la respiración o la temperatura suben junto con un cambio en la VFC o en el pulso, a veces es el comienzo de un "
-            "resfrío: fíjate si tienes molestias.</p>") if found.sick else ""
+    sick = f"<p>{SICK_HINT}</p>" if found.sick else ""
     return f"<div class='rg-why'><h4>A qué se puede deber</h4>{seen}{unseen}{sick}</div>"
+
+
+def _why_open(found: causas.Why | None) -> str:
+    """Lo mismo que ``_why``, entero y en viñetas: va a la vista bajo el aviso de Recuperación, sin nada que tocar."""
+    if found is None or not (found.seen or found.unseen):
+        return ""
+    points = [f"{_esc(x[:1].upper() + x[1:])}." for x in found.seen]
+    if found.nothing:
+        points.append(f"<b>En tus datos</b> no se ve la causa: {_esc(found.nothing)}")
+    doubts = [x.removeprefix("si ") for x in found.unseen if not (found.sick and "resfriando" in x)]  # del resfrío ya habla SICK_HINT
+    if doubts:
+        points.append(f"<b>El reloj no sabe</b> si {_esc(' o '.join([', '.join(doubts[:-1]), doubts[-1]] if len(doubts) > 1 else doubts))}.")
+    if found.sick:
+        points.append(SICK_HINT)
+    return f"<ul class='rg-may'>{''.join(f'<li>{x}</li>' for x in points)}</ul>"
 
 
 def _odd_box(r: coach.Reading) -> str:
@@ -1010,9 +1027,7 @@ def _recovery(a: Analysis, cards: dict[str, str], in_app: bool = False) -> str:
     if journal := _journal(a, in_app):
         rows += _more_row("ayer", "¿Algo de ayer?" if in_app else "Lo que te afecta", f"<span data-diary-said data-idle='opcional'>{_esc(_journal_said(a) or 'opcional')}</span>" if in_app else "")
         sheets += _sheet("ayer", "¿Algo de ayer?" if in_app else "Lo que te afecta", "", journal)
-    verdict, why = _night_verdict(a, rec, night)
-    if why:
-        sheets += _sheet("causas", "A qué se puede deber", "", why)
+    verdict = _night_verdict(a, rec, night)
     old = "" if rec.day == a.today.date else f"<p class='vt-old'>Son datos del {fmt_short(rec.day, a.today.date)}.</p>"
     return (f"<section class='group vt-all{'' if verdict else ' is-bare'}' id='recuperacion'><header class='group-head'><h2>Recuperación</h2></header>{verdict}{old}"
             f"<div class='vt-g'>{hero}{f'<div class=vt-body><p class=vt-hd><span>Toca un dato para ver su historia</span><span>7 días</span></p>{lines}</div>' if lines else ''}"
@@ -1041,10 +1056,10 @@ def _sleep_word(a: Analysis, rec: insights.Recovery) -> str:
     return "malo" if rec.bad_night else ""
 
 
-def _night_verdict(a: Analysis, rec: insights.Recovery, night: dict[str, senales.Signal]) -> tuple[str, str]:
-    """Lo primero de Recuperación: si hay algo fuera de lo normal en ti, qué es y qué hacer; y, aparte, a qué se puede deber."""
+def _night_verdict(a: Analysis, rec: insights.Recovery, night: dict[str, senales.Signal]) -> str:
+    """Lo primero de Recuperación: si hay algo fuera de lo normal en ti, qué es, qué hacer y a qué se puede deber."""
     if not night:
-        return "", ""
+        return ""
 
     def named(items: Iterable[senales.Signal]) -> list[str]:
         return [f"{NIGHT_WORDS[s.key]} ({s.state.lower()})" for s in items]
@@ -1058,7 +1073,7 @@ def _night_verdict(a: Analysis, rec: insights.Recovery, night: dict[str, senales
     good = named(s for s in night.values() if s.beyond and not s.out)
     good_weeks = named(s for s in weeks.values() if s.beyond and not s.out)
     alert = senales.alert(a)
-    lines: list[str] = []
+    lines = ""
     if today or lasting:
         calm = rec.level == "baja" or alert is not None
         scale, head = 4 if calm else 3, "Fuera de lo normal en ti"
@@ -1079,10 +1094,9 @@ def _night_verdict(a: Analysis, rec: insights.Recovery, night: dict[str, senales
         more += _good_sign(a, {s.key for s in [*night.values(), *weeks.values()] if s.beyond and not s.out})
     else:
         scale, head, more = 1, "Todo dentro de lo normal en ti", ""
-    why = _why(causas.why(a, rec)) if scale >= 3 else ""
-    ask = "<button type='button' class='rg-ask' data-sheet='vt-causas'>¿Por qué?</button>" if why else ""
-    return (f"<div class='rg-said'><p>{_swatch(scale)}<b>{_esc(head)}</b></p>{''.join(lines)}"
-            f"{f'<p class=rg-do>{_esc(more)}</p>' if more else ''}{ask}</div>"), why
+    found = causas.why(a, rec) if scale >= 3 else None
+    what = lines + (f"<span class='rg-do'>{_esc(more)}</span>" if more else "")
+    return f"<div class='rg-said'><p>{_swatch(scale)}<b>{_esc(head)}</b></p>{f'<p>{what}</p>' if what else ''}{_why_open(found)}</div>"
 
 
 def _good_sign(a: Analysis, keys: set[str]) -> str:
@@ -1094,8 +1108,8 @@ def _good_sign(a: Analysis, keys: set[str]) -> str:
     return ""
 
 
-def _when_lines(today: Sequence[str], lasting: Sequence[str]) -> list[str]:
-    return [f"<p><b>{when}:</b> {_esc(join_words(items))}</p>" for when, items in (("Hoy", today), ("Últimos 7 días", lasting)) if items]
+def _when_lines(today: Sequence[str], lasting: Sequence[str]) -> str:
+    return "".join(f"<b>{when}:</b> {_esc(join_words(items))}. " for when, items in (("Hoy", today), ("Últimos 7 días", lasting)) if items)
 
 
 def _regularity(a: Analysis) -> str:
