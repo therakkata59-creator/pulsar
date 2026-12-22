@@ -406,19 +406,23 @@
   // «Mandar a Hevy»: la próxima sesión de la rutina elegida, como rutina en tu app de Hevy
   const send = $("[data-hevy-send]");
   if (send && profile?.hevy_key) {
-    const note = $("[data-hevy-sent]", send);
+    const notes = $$("[data-hevy-sent]");
+    const say = (text, bad = false, key = "") => notes.forEach(note => {
+      const card = note.closest("[data-rt]");  // en la tarjeta de una rutina, solo lo de esa rutina
+      note.classList.toggle("bad", bad);
+      showError(note, !card || card.dataset.rt === key ? text : "");
+    });
     const pick = $("[data-plan-pick]");
     send.hidden = false;
-    pick?.addEventListener("change", () => showError(note, ""));
-    $$("[data-action=hevy-send], [data-action=hevy-send-all]", send).forEach(b => b.addEventListener("click", async event => {
+    pick?.addEventListener("change", () => say(""));
+    $$("[data-action=hevy-send], [data-action=hevy-send-all]").forEach(b => b.addEventListener("click", async event => {
       const button = event.currentTarget, all = button.dataset.action === "hevy-send-all";
-      const key = all ? `*${$("[data-plan-id]:not([hidden])")?.dataset.gym || ""}` : pick?.value || "";
-      showError(note, "");
+      const key = all ? `*${$("[data-plan-id]:not([hidden])")?.dataset.gym || ""}` : button.dataset.routine || pick?.value || "";
+      say("");
       busy(button, true, "Mandando a Hevy…");
-      const result = await api(`${base}/hevy/rutina`, {key, sumar: all ? [] : window.PulsarPlan?.added() || []});
+      const result = await api(`${base}/hevy/rutina`, {key, sumar: all || key !== pick?.value ? [] : window.PulsarPlan?.added() || []});
       busy(button, false);
-      note.classList.toggle("bad", !result.ok);
-      showError(note, result.message || (result.ok ? "Listo" : "No se pudo."));
+      say(result.message || (result.ok ? "Listo" : "No se pudo."), !result.ok, key);
     }));
   }
 

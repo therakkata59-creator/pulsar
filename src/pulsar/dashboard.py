@@ -1736,15 +1736,15 @@ def _faces(found: Sequence[tuple[str, str]], most: int = 5) -> str:
 
 
 def _lead_card(key: str, name: str, place: str, sets: Mapping[str, float], said: str, *, tag: str, why: str = "", hidden: bool = False, index: int | None = None,
-               faces: str = "", in_app: bool = False) -> str:
-    """La rutina que toca: lo primero, y lo único grande. Desde aquí se empieza o se omite."""
+               faces: str = "", in_app: bool = False, pilot: str = "") -> str:
+    """La rutina que toca: lo primero, y lo único grande. Desde aquí se empieza o se omite; con Hevy, también se ve qué cambia y si ya está allá (``pilot``)."""
     muscles_ = join_words([gym.GROUP_LABELS[g].lower() if i else gym.GROUP_LABELS[g] for i, (g, _) in enumerate(sorted(sets.items(), key=lambda x: -x[1])[:3]) if g in gym.GROUP_LABELS])
     skip = "<button type='button' class='rt-skip' data-rt-skip>Omitir</button>" if index is not None else ""
     do = f"<div class='rt-do'><button type='button' class='rt-go' data-train-start='{_esc(key)}'>Empezar</button>{skip}</div>" if in_app else ""
     at = f" data-rt-i='{index}'" if index is not None else ""
     return (f"<article class='rt-lead' data-rt='{_esc(key)}'{at} data-next{_at_gym(place)}{' hidden' if hidden else ''}><button type='button' class='rt-open' data-rt-open>"
             f"<span><em data-rt-tag>{_esc(tag)}</em><b>{_esc(name)}</b><small>{_esc(muscles_)}</small><small>{_esc(said)}</small>"
-            f"<small data-rt-why>{_esc(why)}</small></span>{cuerpo.mini(sets)}</button>{faces}{do}</article>")
+            f"<small data-rt-why>{_esc(why)}</small></span>{cuerpo.mini(sets)}</button>{pilot or faces + do}</article>")
 
 
 def _row_card(key: str, name: str, place: str, said: str, *, tag: str = "", hidden: bool = False, index: int | None = None) -> str:
@@ -1965,12 +1965,19 @@ def _plan_card(a: Analysis, *, in_app: bool = False, suggested: Sequence[program
 
     pictures = gym.pictures(a.gym)
     lead = rows = own_rows = ""
+    with_hevy = in_app and rutinas.can_send(a.gym)
+    nexts = {x.plan.key for x in piloto.coming(a, suggested, now, routines)} if with_hevy else set()
+    drawn = pictures | {k: v for x in suggested for k, v in x.pictures.items() if v}
+
+    def pilot(plan: progresion.RoutinePlan, name: str, place: str, *, skip: bool) -> str:
+        return piloto.inside(a, piloto.Next(plan, name, place), _face, drawn, skip=skip) if nexts else ""
+
     turn = {i: n for n, i in enumerate(now.order)} if now else {}
     for x in sorted(suggested, key=lambda x: turn.get(x.index, 0)):  # cada una trae sus dos formas: la página muestra la que corresponde
         key, sets, off = x.plan.key, {g: n for g, n, _ in x.plan.muscles}, away(x.place)
         follow = key in follows.values()
-        faces = _faces([(e.exercise, x.pictures.get(gym.plain(e.exercise) or e.exercise, "")) for e in x.plan.exercises])
-        lead += _lead_card(key, x.name, x.place, sets, said_of(x.plan), tag="Tu plan de hoy" if key == planned else "Sigue", index=x.index, faces=faces, in_app=in_app,
+        faces = "" if nexts else _faces([(e.exercise, x.pictures.get(gym.plain(e.exercise) or e.exercise, "")) for e in x.plan.exercises])
+        lead += _lead_card(key, x.name, x.place, sets, said_of(x.plan), tag="Tu plan de hoy" if key == planned else "Sigue", index=x.index, faces=faces, in_app=in_app, pilot=pilot(x.plan, x.name, x.place, skip=True),
                            why=now.why if follow and now and now.why.startswith(("Va antes", "Es la que elegiste.")) else "", hidden=off or not follow)
         done = now.week.get(x.index) if now else None
         tag = "Tu plan de hoy" if key == planned else ""
@@ -1980,14 +1987,17 @@ def _plan_card(a: Analysis, *, in_app: bool = False, suggested: Sequence[program
     for p in routines:
         place, title = where[p.key], gym.without_place(p.title, where[p.key])
         off = away(gym.plain(place))
-        if p.key == planned:
+        if p.key == planned or p.key in nexts:
             faces = _faces([(e.exercise, gym.safe_image(pictures.get(gym.plain(e.exercise) or e.exercise))) for e in p.exercises if not e.skipped])
-            lead = _lead_card(p.key, title, gym.plain(place), {g: n for g, n, _ in p.muscles}, said_of(p), tag="Tu plan de hoy", hidden=off, faces=faces, in_app=in_app) + lead
+            lead = _lead_card(p.key, title, gym.plain(place), {g: n for g, n, _ in p.muscles}, said_of(p), tag="Tu plan de hoy" if p.key == planned else "Sigue", hidden=off, faces=faces,
+                              in_app=in_app, pilot=pilot(p, title, "", skip=False) if p.key in nexts else "") + lead
         else:
             own_rows += _row_card(p.key, title, gym.plain(place), f"{said_of(p)} · {_ago(p.last, today)}", hidden=off)
     notes = "".join(f"<p class='rt-none' data-note data-gym='{_esc(k)}'{' hidden' if k != here else ''}>No tengo rutinas para {_esc(v)}. Súmalo en Ajustes, "
                     "con «Cambiar mis respuestas», o haz una de las tuyas.</p>" for k, v in places.items() if k not in labels) if suggested else ""
-    cards = f"{lead}{notes}{f'<div class=rt-list>{rows}</div>' if rows else ''}" + (
+    asks = piloto.asks(piloto.stalled(a, suggested, every, now.index if now else None), here, _face, drawn) if nexts else ""
+    after = "<p class='rt-after'>Después</p>" if nexts and lead and (rows or own_rows) else ""
+    cards = f"{lead}{notes}{asks}{after}{f'<div class=rt-list>{rows}</div>' if rows else ''}" + (
         _gy_fold("Mis rutinas", f"<div class='rt-list'>{own_rows}</div>") if suggested and own_rows else f"<div class='rt-list'>{own_rows}</div>" if own_rows else "")
     chips = ("<div class='gyms' role='group' aria-label='¿Dónde entrenas hoy?' data-gyms><div>" + "".join(
         f"<button type='button' data-gym-to='{_esc(k)}' aria-pressed='{'true' if k == here else 'false'}'>{_esc(v)}</button>" for k, v in places.items())
@@ -2005,17 +2015,12 @@ def _plan_card(a: Analysis, *, in_app: bool = False, suggested: Sequence[program
     # cómo amaneciste cambia los pesos: se dice solo cuando no es lo normal
     ready_html = (f"<p class='plan-ready'>{_swatch(READY_SCALE[ready.level])}"
                   f"{_esc(READY_TEXT[ready.level].format(reason=ready.reason))}</p>") if ready and ready.level != "bien" else ""
-    pilot = ""
-    if in_app and rutinas.can_send(a.gym):
-        nexts = piloto.coming(a, suggested, now, routines)
-        stalls = piloto.stalled(a, suggested, every, now.index if now else None)
-        pilot = piloto.card(a, nexts, here, stalls, _face, pictures | {k: v for x in suggested for k, v in x.pictures.items() if v})
-    piloted = bool(pilot)
+    piloted = bool(nexts) or with_hevy and piloto.is_on(a)  # sin nada que mandar, solo el interruptor
     return (f"<section class='card plan-card' id='proxima-sesion' data-plan{'' if chosen else ' data-plan-none'}>"
             f"<label class='plan-pick' hidden><span>Rutina</span><select data-plan-pick>{options}</select></label>"
-            f"<div class='rt-all{' is-piloted' if piloted else ''}' data-plan-all>{'' if piloted else f'<h3>{"Tu próxima sesión" if lead else "Elige tu rutina"}</h3>'}{chips}{pilot}{cards}{tools}</div>"
+            f"<div class='rt-all{' is-piloted' if piloted else ''}' data-plan-all>{'' if piloted else f'<h3>{"Tu próxima sesión" if lead else "Elige tu rutina"}</h3>'}{chips}{piloto.waiting(a) if piloted and not nexts else ''}{cards}{tools}</div>"
             f"<div class='plan-top' data-plan-top><button type='button' class='plan-back' data-plan-back>Rutinas</button></div>{panels}"
-            f"<div class='plan-foot'>{ready_html}{START if in_app else ''}{SEND_TO_HEVY if in_app and rutinas.can_send(a.gym) else ''}</div></section>")
+            f"<div class='plan-foot'>{ready_html}{START if in_app else ''}{SEND_TO_HEVY if with_hevy else ''}</div></section>")
 
 
 def _days_per_week(value: float) -> str:

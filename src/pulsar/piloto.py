@@ -152,6 +152,7 @@ class Stall:
     change: float  # % de fuerza entre entonces y ahora
     better: programa.Option
     part: str
+    routine: str = ""
 
 
 def stalled(a: Analysis, suggested: Iterable[programa.Suggested], every: Sequence[programa.Program], first: int | None = None) -> dict[str, Stall]:
@@ -177,7 +178,7 @@ def stalled(a: Analysis, suggested: Iterable[programa.Suggested], every: Sequenc
             if options:
                 weeks = round(median((today - d).days for d, _ in old) / 7)
                 like = slot.chosen.key.split()[0]  # si hay, uno que ya hiciste o el mismo movimiento con otro agarre o máquina: seguro está en tu gimnasio
-                found.append((x.index == first, Stall(x.place, advice.exercise, slot.chosen.key, slot.key, weeks, change, max(options, key=lambda o: (o.sessions > 0, o.key.split()[0] == like, -o.fatigue, o.sessions)), part)))
+                found.append((x.index == first, Stall(x.place, advice.exercise, slot.chosen.key, slot.key, weeks, change, max(options, key=lambda o: (o.sessions > 0, o.key.split()[0] == like, -o.fatigue, o.sessions)), part, x.name)))
     return {place: max((f for f in found if f[1].place == place), key=lambda f: (f[0], -f[1].change))[1] for place in dict.fromkeys(f[1].place for f in found)}
 
 
@@ -216,46 +217,55 @@ def _why(x: progresion.Advice) -> tuple[str, str]:
     return "Igual que la última vez", "Igual"
 
 
-def _rows(x: Next, face: Face, pictures: Mapping[str, str], hidden: bool) -> str:
-    items = []
-    for e in sorted((e for e in x.plan.exercises if not e.skipped), key=lambda e: _why(e)[1] == "Igual"):  # primero lo que cambió
-        said, before = _why(e)
-        value = f"{gym.kg(e.weight)} kg" if e.weight else e.plan
-        items.append(f"<li>{face(_image(e.exercise, pictures))}<div><b>{html.escape(e.exercise)}</b><small>{html.escape(said)}</small></div>"
-                     f"<p>{f'<s>{before}</s>' if before else ''}<strong class='is-{e.direction}'>{html.escape(value)}</strong></p></li>")
-    gym_ = f" data-note data-gym='{html.escape(x.place, quote=True)}'" if x.place else ""
-    more = (f"<details class='pl-more'><summary>Ver los {len(items)}</summary><ul>{''.join(items[SHOWN:])}</ul></details>" if len(items) > SHOWN + 1 else "")
-    return f"<div class='pl-list'{gym_}{' hidden' if hidden else ''}><ul>{''.join(items[:SHOWN] if more else items)}</ul>{more}</div>"
-
-
-def card(a: Analysis, nexts: Sequence[Next], here: str, stalls: Mapping[str, Stall], face: Face, pictures: Mapping[str, str]) -> str:
-    """En qué va tu próxima rutina, con su interruptor; qué cambió, y lo que te toca decidir. Apagado se ve lo mismo: solo cambia que a Hevy no va sola."""
-    if not nexts and not is_on(a):
+def _rows(x: Next, face: Face, pictures: Mapping[str, str]) -> str:
+    """Los pesos que te tocan: primero lo que cambió."""
+    found = sorted(((e, *_why(e)) for e in x.plan.exercises if not e.skipped), key=lambda f: f[2] == "Igual")
+    items = [f"<li>{face(_image(e.exercise, pictures))}<div><b>{html.escape(e.exercise)}</b><small>{html.escape(said)}</small></div>"
+             f"<p>{f'<s>{before}</s>' if before else ''}<strong class='is-{e.direction}'>{html.escape(f'{gym.kg(e.weight)} kg' if e.weight else e.plan)}</strong></p></li>"
+             for e, said, before in found]
+    if not items:
         return ""
-    on = is_on(a)
-    switch = f"<button type='button' class='pl-switch' role='switch' aria-checked='{str(on).lower()}' aria-label='Piloto automático' {_set({'piloto': {'encendido': not on}})}></button>"
-    sent = a.pilot.get("mandadas") or {}
-    there = bool(nexts) and all((sent.get(x.plan.key) or {}).get("huella") == x.print for x in nexts)
-    problem = str(a.pilot.get("problema") or "")
-    if not on:
-        title, small, there, problem = "Piloto automático", f"Deja {nexts[0].name} lista en tu Hevy", False, ""
-    elif there:
-        title, small = nexts[0].name, "Ya está en tu Hevy"
-    elif not nexts:
-        title, small = "Piloto automático", "Planifica tu semana en Ajustes y sabré cuál sigue"
-    else:
-        title, small = nexts[0].name, problem or "Va camino a tu Hevy"
+    more = f"<details class='pl-more'><summary>Ver los {len(items)}</summary><ul>{''.join(items[SHOWN:])}</ul></details>" if len(items) > SHOWN + 1 else ""
+    return (f"<div class='pl-list'><h4>{'Lo que cambia' if any(before != 'Igual' for _, _, before in found) else 'Tus pesos'}</h4>"
+            f"<ul>{''.join(items[:SHOWN] if more else items)}</ul>{more}</div>")
+
+
+def _strip(title: str, small: str, on: bool, *, there: bool = False, bad: bool = False) -> str:
+    """En qué va el piloto, con su interruptor."""
     mark = "<span class='pl-ok' aria-hidden='true'><svg viewBox='0 0 24 24'><path d='m5 12.5 4.5 4.5L19 7.5'/></svg></span>" if there else ""
-    lists = "".join(_rows(x, face, pictures, bool(x.place) and x.place != here) for x in nexts)
-    changes = f"<section class='pl'><h3>{'Lo que cambió solo' if on else f'Lo que cambia en {html.escape(nexts[0].name)}'}</h3>{lists}</section>" if lists else ""
-    return (f"<section class='pl{' is-on' if there else ''}'><div class='pl-top'>{mark}<div><b>{html.escape(title)}</b><small{' class=is-bad' if problem and not there else ''}>{html.escape(small)}</small></div>{switch}</div></section>{changes}"
-            + "".join(_ask(s, face, pictures, s.place != here) for s in stalls.values()))
+    return (f"<div class='pl-top'>{mark}<div><b>{html.escape(title)}</b><small{' class=is-bad' if bad else ''}>{html.escape(small)}</small></div>"
+            f"<button type='button' class='pl-switch' role='switch' aria-checked='{str(on).lower()}' aria-label='Piloto automático' {_set({'piloto': {'encendido': not on}})}></button></div>")
+
+
+def inside(a: Analysis, x: Next, face: Face, pictures: Mapping[str, str], *, skip: bool) -> str:
+    """Lo que va dentro de la tarjeta de tu próxima rutina: si ya está en Hevy, qué cambia y qué puedes hacer. Apagado se ve lo mismo, y la mandas tú."""
+    on, key = is_on(a), html.escape(x.plan.key, quote=True)
+    foot = (f"<div class='pl-do'><button type='button' data-train-start='{key}'>Entrenar en Pulsar</button>"
+            f"{'<button type=button data-rt-skip>Omitir</button>' if skip else ''}</div>")
+    if not on:
+        send = (f"<button type='button' class='rt-go' data-action='hevy-send' data-routine='{key}' data-needs-hevy hidden><span class='label'>Mandar a Hevy</span></button>"
+                "<p class='pl-sent' data-hevy-sent role='status' hidden></p>")
+        return f"{_rows(x, face, pictures)}{send}{_strip('Piloto automático', 'La deja en tu Hevy sin abrir Pulsar', on)}{foot}"
+    there = ((a.pilot.get("mandadas") or {}).get(x.plan.key) or {}).get("huella") == x.print
+    problem = "" if there else str(a.pilot.get("problema") or "")
+    title = "Ya está en tu Hevy" if there else "No pude mandarla a Hevy" if problem else "Va camino a tu Hevy"
+    return f"{_strip(title, problem or 'Piloto automático', on, there=there, bad=bool(problem))}{_rows(x, face, pictures)}{foot}"
+
+
+def waiting(a: Analysis) -> str:
+    """Encendido, pero sin saber qué rutina sigue."""
+    return f"<section class='pl'>{_strip('Piloto automático', 'Planifica tu semana en Ajustes y sabré cuál sigue', True)}</section>" if is_on(a) else ""
+
+
+def asks(stalls: Mapping[str, Stall], here: str, face: Face, pictures: Mapping[str, str]) -> str:
+    """Los cambios de ejercicio que se te proponen, uno por gimnasio."""
+    return "".join(_ask(s, face, pictures, s.place != here) for s in stalls.values())
 
 
 def _ask(s: Stall, face: Face, pictures: Mapping[str, str], hidden: bool) -> str:
     said = f"Misma parte: {s.part[:1].lower()}{s.part[1:]}" if s.part else "Mismo músculo"
     leave = _set({"piloto": {"dejar": f"{s.place}|{s.key}"}})
     change = _set({"editar": {"cambios": {s.place: {s.slot: s.better.key}}}})
-    return (f"<section class='pl pl-ask' data-note data-gym='{html.escape(s.place, quote=True)}'{' hidden' if hidden else ''}><h3>Esto lo decides tú</h3><p class='sub muted'>{html.escape(s.exercise)}: {f'{fmt(-s.change)}% menos en' if s.change <= -2 else 'igual hace'} {s.weeks} semanas</p>"
+    return (f"<section class='pl pl-ask' data-note data-gym='{html.escape(s.place, quote=True)}'{' hidden' if hidden else ''}><h3>Esto lo decides tú</h3><p class='sub muted'>{html.escape(s.exercise)}{f', en {html.escape(s.routine)}' if s.routine else ''}: {f'{fmt(-s.change)}% menos en' if s.change <= -2 else 'igual hace'} {s.weeks} semanas</p>"
             f"<div class='pl-swap'>{face(_image(s.exercise, pictures))}<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M5 12h14m-6-6 6 6-6 6'/></svg>{face(s.better.image)}<div><b>{html.escape(s.better.name)}</b>"
             f"<small>{html.escape(said)}</small></div></div><div class='pl-btns'><button type='button' {leave}>Dejarlo</button><button type='button' class='is-main' {change}>Cambiarlo</button></div></section>")

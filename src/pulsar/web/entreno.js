@@ -1159,7 +1159,10 @@
     const d = b.dataset, has = k => k in d;
     if (has("trainStart")) return start(d.trainStart);
     if (has("gymSet")) {  // el piloto automático, la prueba de 4 semanas y el cambio que se te propone
-      if (b.getAttribute("role") === "switch") b.setAttribute("aria-checked", String(b.getAttribute("aria-checked") !== "true"));
+      if (b.getAttribute("role") === "switch") {  // el mismo interruptor va en la tarjeta de cada rutina
+        const to = String(b.getAttribute("aria-checked") !== "true");
+        document.querySelectorAll("[data-gym-set][role=switch]").forEach(x => { x.setAttribute("aria-checked", to); x.disabled = true; });
+      }
       b.parentElement.querySelectorAll("[data-gym-set]").forEach(x => { x.disabled = true; });
       return program(JSON.parse(d.gymSet), "Guardando…");
     }

@@ -1606,7 +1606,7 @@
   }
 
   // «Mandar a Hevy»: la próxima sesión de la rutina elegida, como rutina en la app de Hevy
-  let sent = null;  // {id, ok, text}: lo último que se mandó, para mostrarlo aunque la página se vuelva a dibujar
+  let sent = null;  // {id, key, ok, text}: lo último que se mandó, para mostrarlo aunque la página se vuelva a dibujar
 
   function paintSend() {
     const on = Boolean(profileById(currentId)?.hevy?.conectado);
@@ -1614,23 +1614,26 @@
     const box = $("[data-hevy-send]");
     if (!box) return;
     box.hidden = !profileById(currentId)?.hevy?.conectado;
-    $("[data-action=hevy-send]", box).disabled = !!task;
-    const note = $("[data-hevy-sent]", box);
-    const mine = sent && sent.id === currentId ? sent : null;
-    note.classList.toggle("bad", !!mine && !mine.ok);
-    note.textContent = mine?.text || "";
-    note.hidden = !mine;
+    $$("[data-action=hevy-send]").forEach(b => { b.disabled = !!task; });
+    $$("[data-hevy-sent]").forEach(note => {
+      const card = note.closest("[data-rt]");  // en la tarjeta de una rutina, solo lo de esa rutina
+      const mine = sent && sent.id === currentId && (!card || card.dataset.rt === sent.key) ? sent : null;
+      note.classList.toggle("bad", !!mine && !mine.ok);
+      note.textContent = mine?.text || "";
+      note.hidden = !mine;
+    });
   }
 
   async function sendToHevy(button, all = false) {
     const id = currentId;
-    const key = all ? `*${$("[data-plan-id]:not([hidden])")?.dataset.gym || ""}` : $("[data-plan-pick]")?.value || "";
+    const open = $("[data-plan-pick]")?.value || "";
+    const key = all ? `*${$("[data-plan-id]:not([hidden])")?.dataset.gym || ""}` : button.dataset.routine || open;  // desde la tarjeta, la suya; desde una rutina abierta, esa
     sent = null;
     paintSend();
     busy(button, true, "Mandando a Hevy…");
-    const result = await runTask("hevy-rutina", {perfil: id, datos: {rutina: key, sumar: all ? [] : window.PulsarPlan?.added() || []}, label: all ? "Mandando tus rutinas a Hevy…" : "Mandando tu rutina a Hevy…"});
+    const result = await runTask("hevy-rutina", {perfil: id, datos: {rutina: key, sumar: all || key !== open ? [] : window.PulsarPlan?.added() || []}, label: all ? "Mandando tus rutinas a Hevy…" : "Mandando tu rutina a Hevy…"});
     busy(button, false);
-    if (result) sent = {id, ok: result.estado === "listo", text: result.mensaje || "No se pudo mandar."};
+    if (result) sent = {id, key, ok: result.estado === "listo", text: result.mensaje || "No se pudo mandar."};
     paintSend();
   }
 

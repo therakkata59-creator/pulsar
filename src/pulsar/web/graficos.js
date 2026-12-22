@@ -1365,7 +1365,7 @@ window.PulsarGraficos = (() => {
       const added = () => Array.from(plan.querySelectorAll("[data-plan-id]:not([hidden]) [data-plan-add]:checked"), x => x.dataset.planAdd);
       const indexed = cards.filter(c => c.dataset.rtI !== undefined), names = gymData?.p?.n || [];
       const turn = {order: gymData?.p?.orden || [], first: gymData?.p?.sigue ?? null};
-      const label = plan.querySelector("[data-action=hevy-send] .label");
+      const label = plan.querySelector("[data-hevy-send] [data-action=hevy-send] .label");
       const name = () => {
         const n = added().length;
         if (label && !label.closest("button").disabled) label.textContent = n ? `Mandar a Hevy con ${n} más` : "Mandar a Hevy";
