@@ -152,6 +152,83 @@ window.PulsarGraficos = (() => {
 
   // ------------------------------------------------------------------ montaje
   // Un PDF sencillo y sin dependencias: el texto del informe en hojas A4, con Helvetica (las letras con tilde caben en su codificación).
+  // Tu año en una imagen alta, del porte de una historia. ``body``: la figura chica, de donde salen los músculos y sus colores.
+  function yearImage(y, body) {
+    const W = 1080, H = 1920, X = 84, canvas = Object.assign(document.createElement("canvas"), {width: W, height: H}), c = canvas.getContext("2d");
+    const color = y.cardio ? "#1fb598" : "#e3a21a", INK = "#f4f4f5", SOFT = "#a6a7ad", BOX = "#1b1b1d";
+    const text = (said, x, at, size, {weight = 500, fill = INK, align = "left", wide = 0} = {}) => {
+      c.textAlign = align;
+      c.fillStyle = fill;
+      do { c.font = `${weight} ${size}px -apple-system, "SF Pro Display", "Segoe UI", system-ui, sans-serif`; } while (wide && c.measureText(said).width > wide && (size -= 2) > 20);
+      c.fillText(said, x, at);
+    };
+    const box = (x, at, w, h, fill = BOX, r = 40) => { c.fillStyle = fill; c.beginPath(); c.roundRect(x, at, w, h, r); c.fill(); };
+    c.fillStyle = "#0b0b0c";
+    c.fillRect(0, 0, W, H);
+    text(`Mi ${y.year}`, X, 170, 76, {weight: 800});
+    text("Pulsar", W - X, 166, 38, {fill: SOFT, align: "right"});
+    text(y.value, X - 12, 470, 330, {weight: 800, fill: color, wide: W - 2 * X});
+    text(y.label, X, 545, 48, {weight: 600});
+    let at = 600;
+    const top = Math.max(...y.bars, 0);
+    if (top && y.bars.length > 1) {
+      const step = (W - 2 * X) / y.bars.length;
+      y.bars.forEach((v, n) => {
+        const h = v / top * 170, best = v === top, x = X + n * step;
+        c.globalAlpha = best ? 1 : .4;
+        if (h > 0) box(x + 6, at + 230 - h, step - 12, h, color, Math.min(14, h / 2));
+        c.globalAlpha = 1;
+        if (v) text(String(v), x + step / 2, at + 214 - h, 28, {weight: 600, fill: best ? color : SOFT, align: "center"});
+        text(MONTHS[n][0].toUpperCase(), x + step / 2, at + 272, 28, {fill: SOFT, align: "center"});
+      });
+      at += 330;
+    }
+    const w = (W - 2 * X - 24 * (y.tiles.length - 1)) / y.tiles.length;
+    y.tiles.forEach(([value, label], n) => {
+      const x = X + n * (w + 24);
+      box(x, at, w, 176);
+      text(value, x + w / 2, at + 86, 64, {weight: 750, align: "center", wide: w - 30});
+      text(label, x + w / 2, at + 138, 31, {fill: SOFT, align: "center", wide: w - 30});
+    });
+    at += 200;
+    const row = y.rows.length ? Math.min(124, (H - at - 24 - (y.muscle ? 330 : 0) - 150) / y.rows.length) : 0;
+    if (y.muscle && body) {
+      box(X, at, W - 2 * X, 306);
+      const look = getComputedStyle(body), scale = .63;
+      ["bm-f", "bm-b"].forEach((id, side) => {
+        const drawn = document.querySelector(`#${id} > g`);  // la mitad del cuerpo, que se repite en espejo
+        for (const flip of [1, -1]) {
+          c.save();
+          c.translate(X + 100 + side * 125, at + 24);
+          c.scale(flip * scale, scale);
+          c.fillStyle = "#2d2e32";
+          c.beginPath(); c.ellipse(0, 27, 15, 20, 0, 0, 7); c.fill();
+          drawn?.querySelectorAll("path").forEach(p => {
+            const key = /--g-([a-z]+)/.exec(p.getAttribute("style") || "")?.[1];
+            c.fillStyle = !key ? "#2d2e32" : look.getPropertyValue(`--g-${key}`).trim() || "#46484d";
+            c.fill(new Path2D(p.getAttribute("d")));
+          });
+          c.restore();
+        }
+      });
+      text("Mi músculo del año", X + 350, at + 112, 36, {fill: SOFT});
+      text(y.muscle[0], X + 348, at + 186, 74, {weight: 800, wide: 500});
+      text(y.muscle[1], X + 350, at + 238, 36, {fill: SOFT});
+      at += 330;
+    }
+    if (y.rows.length) {
+      box(X, at, W - 2 * X, row * y.rows.length + 24);
+      y.rows.forEach(([name, before, after], n) => {
+        const base = at + 12 + row * n;
+        if (n) { c.fillStyle = "#2c2c30"; c.fillRect(X + 40, base, W - 2 * X - 80, 2); }
+        text(name, X + 40, base + row / 2 + 13, 38, {weight: 600, wide: 560});
+        if (before) text(before, W - X - 40, base + row / 2 - 14, 30, {fill: SOFT, align: "right"});
+        text(after, W - X - 40, base + row / 2 + (before ? 30 : 15), 44, {weight: 750, align: "right"});
+      });
+    }
+    return new Promise(done => canvas.toBlob(done, "image/png"));
+  }
+
   function reportPdf(sheet) {
     const W = 595, H = 842, M = 42, pages = [];
     let ops = [], y = H - M;
@@ -265,6 +342,20 @@ window.PulsarGraficos = (() => {
         try { await navigator.share({files: [file], title: "Informe de salud"}); return; } catch (e) { if (e?.name === "AbortError") return; }
       }
       const url = URL.createObjectURL(file), link = Object.assign(document.createElement("a"), {href: url, download: name});
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    }));
+    // tu año como imagen: se dibuja aquí mismo, sin nada de afuera, y sale por «Compartir» o se descarga
+    $$("[data-year-share]").forEach(b => on(b, "click", async () => {
+      const y = JSON.parse(b.dataset.yearShare), blob = await yearImage(y, b.closest(".yr")?.querySelector(".bm-mini"));
+      if (!blob) return;
+      const file = new File([blob], `mi-${y.year}.png`, {type: "image/png"});
+      if (navigator.canShare?.({files: [file]})) {
+        try { await navigator.share({files: [file]}); return; } catch (e) { if (e?.name === "AbortError") return; }
+      }
+      const url = URL.createObjectURL(file), link = Object.assign(document.createElement("a"), {href: url, download: file.name});
       document.body.append(link);
       link.click();
       link.remove();
@@ -1402,9 +1493,22 @@ window.PulsarGraficos = (() => {
       const rows = gymData.x.map(row => ({row, key: row[0], name: row[1], group: row[2], tool: row[3], image: row[4], text: plain(`${row[1]} ${gymData.m[row[2]]} ${row[3]}`),
         part: row[10] || "", parts: row[11] || []}));
       const PARTS = gymData.pt || {}, low = s => s ? s[0].toLowerCase() + s.slice(1) : "";
-      // «biceps» es el músculo entero; «biceps:larga», solo una de sus partes
-      const choices = Object.entries(gymData.m).filter(([k]) => rows.some(r => r.group === k)).flatMap(([k, label]) => [[k, label],
-        ...(PARTS[k] || []).filter(([id]) => rows.some(r => r.group === k && r.parts.includes(id))).map(([id, name]) => [`${k}:${id}`, `${label} · ${name.replace(/^(pecho|espalda|hombro) /, "")}`])]);
+      const groups = Object.entries(gymData.m).filter(([k]) => rows.some(r => r.group === k));
+      // el desplegable de las partes: sale solo si el músculo elegido tiene
+      const zoneSelect = (muscle, change) => {
+        const select = document.createElement("select");
+        select.setAttribute("aria-label", "Parte del músculo");
+        select.addEventListener("change", change);
+        const fill = () => {
+          const found = (PARTS[muscle.value] || []).filter(([id]) => rows.some(r => r.group === muscle.value && r.parts.includes(id)));
+          select.replaceChildren(new Option("Todas sus partes", ""), ...found.map(([id, name]) => new Option(name[0].toUpperCase() + name.slice(1), id)));
+          select.hidden = !found.length;
+          select.parentElement?.classList.toggle("has-zone", !select.hidden);
+        };
+        muscle.addEventListener("change", fill);  // antes que quien pinta la lista
+        // «biceps» es el músculo entero; «biceps:larga», solo una de sus partes
+        return {select, fill, where: () => muscle.value + (select.value ? `:${select.value}` : "")};
+      };
       const rank = r => !r.part ? 99 : r.parts.length > 1 ? 1 / r.parts.length : 1 + (PARTS[r.group] || []).findIndex(([id]) => id === r.parts[0]);
       const split = value => PARTS[value] && rows.some(r => r.group === value && r.part);  // con un músculo entero, la lista va separada por partes
       const hunt = (words, where, tool) => {
@@ -1416,8 +1520,10 @@ window.PulsarGraficos = (() => {
           || asked.length > 4 && asked !== "lateral" && plain(r.part).includes(asked)));  // «cabeza larga», «sóleo»
       };
       window.PulsarHallar = (words, group) => hunt(words, group, "").sort((a, b) => (split(group) ? rank(a) - rank(b) : 0) || a.name.localeCompare(b.name)).map(r => r.row);
-      window.PulsarPartes = {choices, split};
-      muscle.append(...choices.map(([k, label]) => new Option(label, k)));
+      window.PulsarPartes = {zoneSelect, split};
+      muscle.append(...groups.map(([k, label]) => new Option(label, k)));
+      const zone = zoneSelect(muscle, () => again());
+      muscle.after(zone.select);
       gear.append(...[...new Set(rows.map(r => r.tool))].map(g => new Option(g)));
       let ask = {}, limit = 40;
       const line = (image, name, said, go, off) => {
@@ -1445,8 +1551,8 @@ window.PulsarGraficos = (() => {
       const taken = row => { finder.close(); ask.take(row); };
       const draw = () => {
         const gym = gymData.g[ask.gym] || Object.values(gymData.g)[0] || {s: {}, v: [], e: []}, here = new Set(ask.here || []);
-        const found = hunt(text.value, muscle.value, gear.value).filter(r => ask.cardio || r.row[6] !== "distance_duration" && r.group !== "cardio");
-        const parted = split(muscle.value), like = rows.find(r => r.key === ask.like)?.part || "";  // al cambiar uno, primero los de su misma parte
+        const found = hunt(text.value, zone.where(), gear.value).filter(r => ask.cardio || r.row[6] !== "distance_duration" && r.group !== "cardio");
+        const parted = split(zone.where()), like = rows.find(r => r.key === ask.like)?.part || "";  // al cambiar uno, primero los de su misma parte
         found.sort((a, b) => (parted ? (b.part === like && like !== "") - (a.part === like && like !== "") || rank(a) - rank(b) : 0) || (gym.s[b.key] || 0) - (gym.s[a.key] || 0) || a.name.localeCompare(b.name));
         let last = null;
         list.replaceChildren(...found.slice(0, limit).flatMap(r => {
@@ -1464,7 +1570,7 @@ window.PulsarGraficos = (() => {
         }));
         const name = text.value.trim().slice(0, 80);
         if (ask.create && name.length > 2 && !found.some(r => plain(r.name) === plain(name))) {
-          const group = muscle.value.split(":")[0], kind = group === "cardio" ? "distance_duration" : "weight_reps";
+          const group = muscle.value, kind = group === "cardio" ? "distance_duration" : "weight_reps";
           const inside = {pecho: "chest", espalda: "lats", hombros: "shoulders", biceps: "biceps", triceps: "triceps", antebrazos: "forearms", cuadriceps: "quadriceps", isquios: "hamstrings",
             gluteos: "glutes", aductores: "adductors", pantorrillas: "calves", abdomen: "abdominals", cardio: "cardio"}[group] || "";
           list.append(line("", `Crear «${name}»`, group ? `${gymData.m[group]}${gear.value ? ` · ${gear.value}` : ""}` : "Elige antes el músculo, arriba", () => {
@@ -1487,11 +1593,12 @@ window.PulsarGraficos = (() => {
         title.textContent = options.title || "Buscar ejercicio";
         text.value = gear.value = "";
         muscle.value = options.group || "";
+        zone.fill();
         again();
         finder.showModal();
         finder.scrollTop = 0;
       };
-      on(text, "input", () => { if (text.value.trim() && ask.group && muscle.value === ask.group) { muscle.value = ""; ask.group = ""; } again(); });  // al escribir se busca en todos
+      on(text, "input", () => { if (text.value.trim() && ask.group && muscle.value === ask.group && !zone.select.value) { muscle.value = ""; ask.group = ""; zone.fill(); } again(); });  // al escribir se busca en todos
       on(muscle, "change", again);
       on(gear, "change", again);
       on(more, "click", () => { limit += 60; draw(); });
@@ -1663,7 +1770,7 @@ window.PulsarGraficos = (() => {
       const rows = Array.from(weekPlan.querySelectorAll("[data-wp-m]"));
       const sets = JSON.parse(weekPlan.dataset.wpSets || "{}");
       const atStart = {open: more.open, hidden: more.hidden, said: said.textContent, rows: rows.map(r => [r.hidden, r.innerHTML])};
-      const SCALE = 20;  // plan_semanal.SCALE
+      const SCALE = 24;  // plan_semanal.SCALE
       const add = () => {  // una semana completa con lo elegido
         const total = {};
         picks.forEach(p => Object.entries(sets[p.value] || {}).forEach(([m, n]) => { total[m] = (total[m] || 0) + n; }));
@@ -2475,7 +2582,7 @@ window.PulsarCarrera = (() => {
     return box;
   };
   const ICON = {check: "M5 12.5l4.5 4.5L19 7.5", more: "M5 12h.01M12 12h.01M19 12h.01", down: "M6 9l6 6 6-6", clock: "M12 7.5V12l3 2M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17z",
-    gear: "M4 7h10M18 7h2M4 17h2M10 17h10M14 4.5v5M8 14.5v5", up: "M6 15l6-6 6 6", none: "M3 9.5v5M6 7v10M18 7v10M21 9.5v5M6 12h12", play: "M8 5.5v13l10-6.5z", stop: "M7 7h10v10H7z"};
+    gear: "M4 7h10M18 7h2M4 17h2M10 17h10M14 4.5v5M8 14.5v5", less: "M6 12h12", plus: "M12 6v12M6 12h12", back: "M14.5 6l-6 6 6 6", next: "M9.5 6l6 6-6 6", star: "M12 4.5l2.3 4.8 5.2.7-3.8 3.6.9 5.2-4.6-2.5-4.6 2.5.9-5.2L4.5 10l5.2-.7z", up: "M6 15l6-6 6 6", none: "M3 9.5v5M6 7v10M18 7v10M21 9.5v5M6 12h12", play: "M8 5.5v13l10-6.5z", stop: "M7 7h10v10H7z"};
   const number = v => {  // acepta coma o punto; vacío es «no lo anoté»
     const n = parseFloat(String(v ?? "").replace(",", ".").replace(/[^\d.]/g, ""));
     return Number.isFinite(n) ? n : null;
@@ -2567,7 +2674,7 @@ window.PulsarCarrera = (() => {
 
   // ------------------------------------------------------------------ lo que eliges para entrenar
   const SOUNDS = {campana: "Campana", digital: "Digital", gong: "Gong", silbato: "Silbato", suave: "Suave", nada: "Sin sonido"};
-  const S = {sonido: "campana", volumen: 80, vibrar: true, pantalla: true, auto: true, rpe: true, discos: {barra: 20}, descansos: {}, hevy: false, ...read(KEY.set, {})};
+  const S = {sonido: "campana", volumen: 80, vibrar: true, pantalla: true, auto: true, rpe: true, vista: "enfoque", discos: {barra: 20}, barras: {}, descansos: {}, hevy: false, ...read(KEY.set, {})};
   const keepSettings = () => write(KEY.set, S);
 
   // ------------------------------------------------------------------ sonido
@@ -2848,7 +2955,11 @@ window.PulsarCarrera = (() => {
   };
   const toStep = (v, anchor, step) => {  // al peso que existe más cerca
     if (Array.isArray(step)) return step.reduce((a, b) => Math.abs(b - v) < Math.abs(a - v) ? b : a);
-    return step ? Math.round((anchor + Math.round((v - anchor) / step) * step) * 100) / 100 : v;
+    return step ? tidy(anchor + Math.round((v - anchor) / step) * step, anchor, step) : v;
+  };
+  const tidy = (v, anchor, step) => {  // un salto aprendido en libras (2,27 kg) da pesos que no hay: al medio kilo (progresion._tidy)
+    const even = [.5, 1.25].some(part => Math.abs(step / part - Math.round(step / part)) < .01);
+    return Math.abs(v - anchor) < .01 ? anchor : even ? Math.round(v * 100) / 100 : Math.round(v * 2) / 2;
   };
   const each = x => {  // «16 kg por lado»
     const top = x.ld === 2 ? workWeight(x) : 0;
@@ -2978,25 +3089,30 @@ window.PulsarCarrera = (() => {
   }
 
   function render() {
-    const at = box.querySelector(".tr-body")?.scrollTop || 0;
+    const at = box.querySelector(".tr-body")?.scrollTop || 0, one = focused(), same = box.classList.contains("is-focus") === one;
+    const view = (k, text) => button(text, () => { if (S.vista !== k) { S.vista = k; keepSettings(); render(); } }, "", {"aria-pressed": String(one === (k === "enfoque")), disabled: !now.ej.length});
+    box.classList.toggle("is-focus", one);
     box.replaceChildren(
       el("header", {class: "tr-top"}, el("button", {type: "button", class: "tr-icon", "aria-label": "Minimizar", onclick: minimize}, svg(ICON.down)),
-        el("button", {type: "button", class: "tr-time", "aria-label": "Duración", onclick: editTime}, el("b", {"data-elapsed": ""}, clock(elapsed())), el("small", {"data-totals": ""})),
-        el("button", {type: "button", class: "tr-icon", "aria-label": "Reloj", onclick: openClock}, svg(ICON.clock)),
-        el("button", {type: "button", class: "tr-icon", "aria-label": "Sonido, descansos y pantalla", onclick: openSettings}, svg(ICON.gear)),
+        el("div", {class: "seg tr-view", role: "group", "aria-label": "Cómo ver tu entrenamiento"}, view("lista", "Lista"), view("enfoque", "Enfoque")),
         button("Terminar", finish, "tr-end")),
-      el("div", {class: "tr-body"}, el("input", {class: "tr-title", value: now.titulo, "aria-label": "Nombre del entrenamiento", maxlength: 100, oninput: e => { now.titulo = e.target.value; keep(); }}),
+      el("div", {class: "tr-under"}, el("button", {type: "button", class: "tr-time", "aria-label": "Duración", onclick: editTime}, el("b", {"data-elapsed": ""}, clock(elapsed())), el("small", {"data-totals": ""})),
+        el("button", {type: "button", class: "tr-icon", "aria-label": "Reloj", onclick: openClock}, svg(ICON.clock)),
+        el("button", {type: "button", class: "tr-icon", "aria-label": "Sonido, descansos y pantalla", onclick: openSettings}, svg(ICON.gear))),
+      one ? el("div", {class: "tr-body", "data-focus": ""}) : el("div", {class: "tr-body"}, el("input", {class: "tr-title", value: now.titulo, "aria-label": "Nombre del entrenamiento", maxlength: 100, oninput: e => { now.titulo = e.target.value; keep(); }}),
         el("div", {"data-list": ""}, now.ej.map(card)),
         button("Agregar ejercicio", addExercise, "tr-main tr-add"), button("Descartar entrenamiento", discard, "tr-second is-bad")),
-      el("div", {class: "tr-rest", hidden: true, "data-rest": ""}, el("i", {"data-bar": ""}), button("−15", () => moreRest(-15)), el("b", {"data-left": ""}), button("+15", () => moreRest(15)),
-        button("Omitir", stopRest, "tr-skip")));
-    box.querySelector(".tr-body").scrollTop = at;
+      el("footer", {class: "tr-foot"}, el("div", {class: "tr-rest", hidden: true, "data-rest": ""}, el("i", {"data-bar": ""}), button("−15", () => moreRest(-15)), el("b", {"data-left": ""}), button("+15", () => moreRest(15)),
+        button("Omitir", stopRest, "tr-skip")), one ? el("div", {class: "en-go", "data-go": ""}) : null));
+    if (one) paintFocus();
+    if (same) box.querySelector(".tr-body").scrollTop = at;
     totals();
     tick();
   }
   const redraw = x => {
     const old = box?.querySelector(`[data-ex="${x.id}"]`);
-    if (old) old.replaceWith(card(x));
+    if (focused() && box) paintFocus();
+    else if (old) old.replaceWith(card(x));
     totals();
     keep();
   };
@@ -3004,7 +3120,7 @@ window.PulsarCarrera = (() => {
     const face_ = box?.querySelector("[data-totals]");
     if (!face_) return;
     const n = working(), v = Math.round(volume());
-    face_.textContent = `${plural(n, "serie", "series")}${v ? ` · ${v.toLocaleString("es-CL")} kg` : ""}`;
+    face_.textContent = `${focused() ? `Ejercicio ${now.ej.indexOf(where()[0]) + 1} de ${now.ej.length} · ` : ""}${plural(n, "serie", "series")}${v ? ` · ${v.toLocaleString("es-CL")} kg` : ""}`;
   }
 
   function card(x) {
@@ -3019,16 +3135,158 @@ window.PulsarCarrera = (() => {
         x.why ? button("Por qué estos pesos", () => sheet(x.n, () => el("p", {}, x.why)), "tr-link") : null),
       el("div", {class: `tr-sets f${fields.length}${S.rpe ? " has-rpe" : ""}`, role: "table", "aria-label": `Series de ${x.n}`},
         el("div", {class: "tr-head", role: "row"}, el("span", {}, "Serie"), el("span", {}, "Anterior"), fields.map(f => el("span", {}, HEAD[f](x))), S.rpe ? el("span", {}, "RPE") : null, el("span", {"aria-label": "Hecha"}, "✓")), rows),
-      button("+ Agregar serie", () => {
-        const last = x.s.at(-1);
-        x.s.push(blank("n", last ? {pk: last.kg ?? last.pk, lo: last.lo, hi: last.hi, ps: last.s ?? last.ps, pm: last.m ?? last.pm} : {}));
-        redraw(x);
-      }, "tr-more"));
+      button("+ Agregar serie", () => oneMore(x), "tr-more"));
+  }
+  function oneMore(x) {  // las que quieras: no hay tope
+    const last = x.s.at(-1);
+    x.s.push(blank("n", last ? {pk: last.kg ?? last.pk, lo: last.lo, hi: last.hi, ps: last.s ?? last.ps, pm: last.m ?? last.pm} : {}));
+    redraw(x);
   }
 
+  // Enfoque: un ejercicio y una serie a la vez, en grande. Es lo mismo que la lista (los mismos datos, en ``now``), visto de cerca.
+  const focused = () => S.vista !== "lista" && Boolean(now?.ej.length);
+  const openSet = x => x.s.findIndex(s => !s.ok);
+  const where = () => {  // [el ejercicio, el número de la serie] que se ven: lo que tocaste o, si no, lo primero que falta
+    let x = now.ej.find(y => y.id === now.en?.[0]), i = x ? now.en[1] : null;
+    x ||= now.ej.find(y => openSet(y) >= 0) || now.ej.at(-1);
+    if (i === null || !x.s[i]) i = openSet(x) >= 0 ? openSet(x) : x.s.length - 1;
+    return [x, i];
+  };
+  const look = (x, i = null) => { now.en = [x.id, i]; keep(); paintFocus(); totals(); box.querySelector(".tr-body").scrollTop = 0; };
+  const pictures = new Map();
+  const pictureOf = x => {  // como las figuras de la lista: se crea una vez, para que no parpadee
+    const key = `${x.id} ${x.im}`;
+    if (!pictures.has(key)) {
+      const img = x.im ? el("img", {src: x.im, alt: "", referrerpolicy: "no-referrer"}) : svg(ICON.none);
+      if (x.im) img.addEventListener("error", () => img.replaceWith(svg(ICON.none)));
+      pictures.set(key, el("div", {class: "en-pic"}, img));
+    }
+    return pictures.get(key);
+  };
+  const barOf = x => S.barras[x.k] ?? (/\bEZ\b/i.test(x.n) ? 10 : S.discos.barra);
+  const UNIT = {kg: x => x.kind === "bodyweight_reps" ? "Kilos extra" : x.kind === "bodyweight_assisted_reps" ? "Kilos de ayuda" : "Kilos", r: () => "Repeticiones", s: () => "Tiempo", km: () => "Kilómetros", m: () => "Metros"};
+  const valueOf = (x, s, i, f) => s.ok ? s[f === "km" ? "m" : f] : fill(x, s, i)[f === "km" ? "m" : f];
+  const written = (v, f) => v === null || v === undefined ? "" : f === "s" ? clock(v) : f === "km" ? show(v / 1000) : show(v);
+  function bump(x, s, i, f, by) {
+    const was = valueOf(x, s, i, f), step = stepOf(x.k, now.gym) || x.st || (isHand(x.k) ? 2 : 2.5);
+    if (f === "kg" && Array.isArray(step)) s.kg = by > 0 ? step.find(v => v > (was ?? 0) + .01) ?? was : step.findLast(v => v < (was ?? 0) - .01) ?? was;
+    else if (f === "kg") s.kg = Math.max(was === null ? (by > 0 ? step : 0) : tidy(was + by * step, was, step), 0);
+    else if (f === "r") s.r = was === null ? s.lo || 1 : Math.max(was + by, 1);
+    else if (f === "s") s.s = Math.max((was || 0) + by * 5, 5);
+    else s.m = Math.max((was || 0) + by * (f === "km" ? 100 : 5), 0);
+  }
+  function under(x, s, i, f) {  // la línea chica bajo cada número
+    const p = prevOf(x, i) || [], v = valueOf(x, s, i, f);
+    if (f === "kg") {
+      if (v && x.ld === 2) return `${show(v / 2)} kg ${isHand(x.k) ? "en cada mano" : "por lado"}`;
+      if (v && x.kind === "weight_reps" && G()?.x.find(r => r[0] === x.k)?.[3] === "Barra") {
+        const {used, rest} = discs(v, barOf(x));
+        if (rest >= 0) return used.length ? `Por lado: ${used.map(show).join(" + ")}` : "Solo la barra";
+      }
+      return p[1] ? `La última vez: ${show(p[1])}` : v || x.kind !== "weight_reps" ? "" : s.t === "w" ? "Uno liviano" : "Elige con cuánto partir";
+    }
+    if (f === "r") return [s.lo && s.lo !== s.hi ? `Meta ${s.lo}–${s.hi}` : "", p[2] ? `${s.lo && s.lo !== s.hi ? "antes" : "La última vez:"} ${p[2]}` : ""].filter(Boolean).join(" · ");
+    const was = f === "s" ? p[3] : p[4];
+    return was ? `La última vez: ${written(was, f)}` : "";
+  }
+  function cheer(x, s, i) {  // cuánto falta para superar la última vez, con lo que está puesto ahora
+    const p = prevOf(x, i);
+    if (!p || s.t === "w" || s.t === "d") return "";
+    const kg = valueOf(x, s, i, "kg") || 0, r = valueOf(x, s, i, "r") || 0, time = valueOf(x, s, i, "s") || 0;
+    if (x.kind === "duration" || x.kind === "weight_duration") return p[3] && kg >= (p[1] || 0) ? s.ok ? time > p[3] ? `Superaste tu última vez por ${clock(time - p[3])}` : "" : `Con más de ${clock(p[3])} superas tu última vez` : "";
+    if (!p[2] || !["weight_reps", "bodyweight_reps", "reps_only"].includes(x.kind)) return "";
+    const more = kg - (p[1] || 0);
+    if (more > .01) return `${show(more)} kg más que la última vez`;
+    if (more < -.01) return "";
+    return s.ok ? r > p[2] ? `Superaste tu última vez por ${plural(r - p[2], "repetición", "repeticiones")}` : "" : `Con ${Math.max(r, p[2] + 1)} superas tu última vez`;
+  }
+  function paintFocus() {
+    const body = box.querySelector("[data-focus]"), go = box.querySelector("[data-go]");
+    if (!body || !go) return;
+    const [x, i] = where(), s = x.s[i], at = now.ej.indexOf(x), pair = x.ss !== null ? `Superserie ${"ABCDEFGH"[x.ss % 8]}` : "", name = `serie ${i + 1} de ${x.n}`;
+    const part = G()?.x.find(r => r[0] === x.k)?.[10] || "", left_ = now.ej.some(y => openSet(y) >= 0);
+    const near = by => now.ej[at + by] ? el("button", {type: "button", class: `en-side ${by < 0 ? "is-back" : "is-next"}`, "aria-label": `${by < 0 ? "Anterior" : "Siguiente"}: ${now.ej[at + by].n}`, onclick: () => look(now.ej[at + by])}, svg(by < 0 ? ICON.back : ICON.next)) : null;
+    let n = 0, warm_ = 0;
+    const boxes = x.s.map((y, k) => {
+      const label = {w: "Calent.", d: "Drop", f: "Fallo", n: "Serie"}[y.t], count = y.t === "w" ? ++warm_ : ++n, main = fieldsOf(x).at(-1);
+      return el("button", {type: "button", class: `en-set t-${y.t}${y.ok ? " is-ok" : ""}${k === i ? " is-on" : ""}`, "aria-pressed": String(k === i), onclick: () => k === i ? editType(x, i) : look(x, k),
+        "aria-label": `${TYPE[y.t][0]} ${count}${y.ok ? `, hecha: ${said(x, [y.t, y.kg, y.r, y.s, y.m])}` : ""}`}, y.ok ? svg(ICON.check) : el("small", {}, label), el("b", {}, y.ok ? written(y[main === "km" ? "m" : main], main) : String(count)));
+    });
+    const notes = {}, win = el("p", {class: "en-win"});
+    const refresh = () => {
+      for (const f of fieldsOf(x)) notes[f].textContent = under(x, s, i, f);
+      const text = cheer(x, s, i);
+      win.replaceChildren(...(text ? [svg(ICON.star), text] : []));
+    };
+    const cell = f => {
+      const input = el("input", {type: "text", inputmode: f === "r" ? "numeric" : f === "s" ? "text" : "decimal", value: written(valueOf(x, s, i, f), f), placeholder: hint(x, s, f, i) || "–", autocomplete: "off", "aria-label": `${UNIT[f](x)}, ${name}`, "data-f": f,
+        onfocus: e => e.target.select(), onkeydown: e => { if (e.key === "Enter") e.target.blur(); }, oninput: e => {
+          const v = f === "s" ? seconds(e.target.value) : number(e.target.value);
+          if (f === "km") s.m = v === null ? null : v * 1000; else s[f] = f === "r" && v !== null ? Math.round(v) : v;
+          fit(input);
+          refresh();
+          keep();
+          if (s.ok) totals();
+        }});
+      const fit = node => node.classList.toggle("is-long", node.value.length > 4 || !node.value && node.placeholder.length > 3);
+      const turn = (by, icon, text) => el("button", {type: "button", "aria-label": `${text} ${UNIT[f](x).toLowerCase()}`, onclick: () => {
+        bump(x, s, i, f, by);
+        input.value = written(valueOf(x, s, i, f), f);
+        fit(input);
+        refresh();
+        keep();
+        if (s.ok) totals();
+      }}, svg(icon));
+      fit(input);
+      notes[f] = f === "kg" ? button("", () => (x.kind === "weight_reps" ? x.ld === 2 ? openLoad(x.k) : plates(x) : null), "en-note") : el("span", {class: "en-note"});
+      return el("div", {class: "en-cell"}, el("small", {}, UNIT[f](x)), el("p", {}, turn(-1, ICON.less, "Menos"), input, turn(1, ICON.plus, "Más")), notes[f],
+        f === "s" && x.kind !== "distance_duration" ? el("button", {type: "button", class: "en-hold", onclick: () => hold(x, s)}, svg(ICON.play), "Cronometrar") : null);
+    };
+    const cost = () => {  // el RPE de siempre, hasta 10, a un toque
+      const text = el("small", {}), row = el("div", {class: "en-rpe"});
+      const paint = () => {
+        const on = RPE.find(([v]) => v === s.rpe);
+        text.textContent = on ? on[1] : "opcional";
+        row.replaceChildren(...RPE.map(([v, said_]) => button(show(v), () => { s.rpe = s.rpe === v ? null : v; keep(); paint(); }, s.rpe === v ? "is-on" : "", {"aria-pressed": String(s.rpe === v), "aria-label": `RPE ${show(v)}: ${said_}`})));
+      };
+      paint();
+      return el("section", {class: "en-card en-cost"}, el("p", {}, el("b", {}, "RPE"), text), row);
+    };
+    body.replaceChildren(
+      el("div", {class: "en-bar"}, now.ej.map((y, k) => el("button", {type: "button", "aria-label": `Ejercicio ${k + 1}: ${y.n}, ${y.s.filter(z => z.ok).length} de ${y.s.length} series`, "aria-current": k === at ? "step" : null, onclick: () => look(y)},
+        el("i", {}, el("u", {style: `width:${y.s.filter(z => z.ok).length / y.s.length * 100}%`}))))),
+      el("div", {class: "en-top"}, pictureOf(x), near(-1), near(1), el("button", {type: "button", class: "en-menu", "aria-label": `Opciones de ${x.n}`, onclick: () => menu(x)}, svg(ICON.more))),
+      el("h2", {class: "en-name"}, x.n), el("p", {class: "en-part"}, [part, pair, x.goal].filter(Boolean).join(" · ")),
+      ...[x.nota ? el("p", {class: "en-nota"}, x.nota) : null].filter(Boolean),
+      el("div", {class: "en-sets"}, boxes, el("button", {type: "button", class: "en-set en-add", "aria-label": "Agregar una serie", onclick: () => oneMore(x)}, svg(ICON.plus))),
+      el("section", {class: `en-card en-num f${fieldsOf(x).length}`}, fieldsOf(x).map(cell)),
+      ...[S.rpe && s.t !== "w" ? cost() : null].filter(Boolean), win,
+      el("div", {class: "en-links"}, button(TYPE[s.t][0], () => editType(x, i), "tr-link"), button(`Descanso: ${x.r ? clock(x.r) : "apagado"}`, () => editRest(x), "tr-link"),
+        x.why ? button("Por qué este peso", () => sheet(x.n, () => el("p", {}, x.why)), "tr-link") : null));
+    refresh();
+    go.replaceChildren(...(s.ok ? [button(left_ ? "Seguir" : "Terminar entrenamiento", () => {
+      if (!left_) return finish();
+      const next = nextSet(x);
+      if (next) look(next.x);
+    }, "tr-main"), button("Desmarcar esta serie", () => tickSet(x, s, i), "tr-link")] : [button(s.t === "w" ? "Calentamiento listo" : "Serie lista", () => tickSet(x, s, i), "tr-main")]));
+    if (!body.dataset.swipe) {  // deslizar sobre la figura pasa al ejercicio de al lado
+      body.dataset.swipe = "1";
+      let from = null;
+      body.addEventListener("touchstart", e => { from = e.target.closest(".en-top") && e.touches.length === 1 ? [e.touches[0].clientX, e.touches[0].clientY] : null; }, {passive: true});
+      body.addEventListener("touchend", e => {
+        if (!from) return;
+        const dx = e.changedTouches[0].clientX - from[0], dy = e.changedTouches[0].clientY - from[1], to = now?.ej[now.ej.indexOf(where()[0]) + (dx < 0 ? 1 : -1)];
+        from = null;
+        if (to && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) look(to);
+      }, {passive: true});
+    }
+  }
+
+  // un ejercicio nuevo o una serie de más no tienen con qué compararse: se propone lo de la serie que acabas de hacer
+  const carried = (x, i, f = "kg") => x.s.slice(0, i).findLast(y => y.ok && y[f] && (y.t === "w") === (x.s[i].t === "w"))?.[f] ?? null;
   const hint = (x, s, f, i) => {  // lo que te toca, en gris; si no hay meta, lo de la última vez
     const p = prevOf(x, i) || [];
-    if (f === "kg") return show(s.pk ?? p[1] ?? null);
+    if (f === "kg") return show(s.pk ?? p[1] ?? carried(x, i));
     if (f === "r") return s.lo ? (s.lo === s.hi ? show(s.lo) : `${s.lo}–${s.hi}`) : show(p[2] ?? null);
     if (f === "s") return s.ps || p[3] ? clock(s.ps || p[3]) : "";
     if (f === "km") return s.pm || p[4] ? show((s.pm || p[4]) / 1000) : "";
@@ -3058,26 +3316,29 @@ window.PulsarCarrera = (() => {
   }
 
   const estimate = (kg, r) => r === 1 ? kg : kg * (1 + r / 30);
+  function fill(x, s, i) {  // lo que dejaste en blanco: la meta o lo de la última vez. Si la meta es un rango y nunca lo hiciste, la primera vez las repeticiones las dices tú.
+    const p = prevOf(x, i) || [], has = f => fieldsOf(x).includes(f), was = p[2] ?? carried(x, i, "r");
+    return {kg: s.kg ?? (has("kg") ? s.pk ?? p[1] ?? carried(x, i) : null), s: s.s ?? (has("s") ? s.ps ?? p[3] ?? null : null),
+      r: s.r ?? (!has("r") ? null : s.lo && s.lo === s.hi ? s.lo : was ? Math.min(Math.max(was, s.lo || 0), s.hi || was) : null),
+      m: s.m ?? (has("km") || has("m") ? s.pm ?? p[4] ?? null : null)};
+  }
   function tickSet(x, s, i) {
     if (s.ok) {
       s.ok = false;
       s.pr = "";
+      if (focused()) now.en = [x.id, i];
       redraw(x);
       return;
     }
-    const p = prevOf(x, i) || [], fields = fieldsOf(x), has = f => fields.includes(f);
-    // lo que dejaste en blanco: la meta o lo de la última vez. Si la meta es un rango y nunca lo hiciste, las repeticiones las dices tú.
-    const kg = s.kg ?? (has("kg") ? s.pk ?? p[1] ?? null : null), time = s.s ?? (has("s") ? s.ps ?? p[3] ?? null : null);
-    const reps = s.r ?? (!has("r") ? null : s.lo && s.lo === s.hi ? s.lo : p[2] ? Math.min(Math.max(p[2], s.lo || 0), s.hi || p[2]) : null);
-    const meters = s.m ?? (has("km") || has("m") ? s.pm ?? p[4] ?? null : null);
+    const fields = fieldsOf(x), {kg, r: reps, s: time, m: meters} = fill(x, s, i);
+    const field = f => (focused() ? box.querySelector("[data-focus]") : box.querySelector(`[data-ex="${x.id}"] .tr-sets`)?.children[i + 1])?.querySelector(`[data-f=${f}]`);
     if (!(reps || time || meters)) {
       say(fields.includes("r") ? "Anota cuántas repeticiones hiciste." : "Anota cuánto hiciste.");
-      const input = box.querySelector(`[data-ex="${x.id}"] .tr-sets`).children[i + 1].querySelector("input:last-of-type");
-      return input?.focus();
+      return field(fields.at(-1))?.focus();
     }
     if (x.kind === "weight_reps" && kg === null) {
       say("Anota con cuánto peso.");
-      return box.querySelector(`[data-ex="${x.id}"] .tr-sets`).children[i + 1].querySelector("[data-f=kg]").focus();
+      return field("kg")?.focus();
     }
     Object.assign(s, {kg, r: reps, s: time, m: meters, ok: true});
     if (s.t !== "w" && s.kg && s.r && x.best && x.kind === "weight_reps") {  // ¿récord? contra tu historial en este gimnasio y lo de hoy
@@ -3086,10 +3347,11 @@ window.PulsarCarrera = (() => {
       s.pr = s.kg > topKg ? "Récord de peso" : s.r <= 12 && estimate(s.kg, s.r) > topE * 1.001 ? "Récord de fuerza" : "";
       if (s.pr) say(`${s.pr} en ${x.n}: ${show(s.kg)} kg × ${s.r}`, 5000);
     }
+    const next = nextSet(x);
+    if (focused()) now.en = next ? [next.x.id, null] : [x.id, i];
     redraw(x);
     keepNow();
     if (!S.auto || !x.r) return;
-    const next = nextSet(x);
     if (x.ss !== null && next && next.x !== x && next.x.ss === x.ss) {  // superserie: se pasa al otro sin descansar
       box.querySelector(`[data-ex="${next.x.id}"]`)?.scrollIntoView({block: "center", behavior: "smooth"});
       return;
@@ -3157,15 +3419,23 @@ window.PulsarCarrera = (() => {
       now.ej.length > 1 && go("Reordenar ejercicios", () => sorter("Reordenar ejercicios", now.ej.map(y => y.n), order => { now.ej = order.map(i => now.ej[i]); keep(); render(); })),
       go("Sustituir por otro", () => replace(x)),
       now.ej.length > 1 && (x.ss === null ? go("Hacer superserie", () => pairUp(x), "Alternar con otro ejercicio, sin descanso entre medio") : go("Quitar de la superserie", () => unpair(x))),
+      focused() && go(x.nota ? "Cambiar la nota" : "Agregar una nota", () => noteOf(x), x.nota),
       weighted && go("Unilateral y salto de peso", () => openLoad(x.k), [x.ld === 2 ? "Anotas los dos lados sumados" : "", x.st && !Array.isArray(x.st) ? `De a ${show(x.st)} kg` : ""].filter(Boolean).join(" · ")),
       weighted && go("Agregar calentamiento", () => warm(x), "40% y 60% del peso de trabajo"),
       weighted && go("Calculadora de discos", () => plates(x), "Qué poner a cada lado de la barra"),
-      go("Quitar ejercicio", () => removeExercise(x), "", true)].filter(Boolean), c => { close(); c.run(); }));
+      focused() && go("Agregar otro ejercicio", addExercise, "Queda al final"),
+      go("Quitar ejercicio", () => removeExercise(x), "", true),
+      focused() && go("Descartar entrenamiento", discard, "", true)].filter(Boolean), c => { close(); c.run(); }));
+  }
+  function noteOf(x) {
+    const text = el("textarea", {rows: 3, maxlength: 500, placeholder: "Agregar una nota", "aria-label": `Nota de ${x.n}`}, x.nota);
+    sheet(`Nota de ${x.n}`, close => [text, button("Guardar", () => { x.nota = text.value.trim(); close(); redraw(x); }, "tr-main")]);
   }
   function removeExercise(x) {
     const at = now.ej.indexOf(x);
     unpair(x, false);
     now.ej.splice(at, 1);
+    if (now.ej.length) now.en = [now.ej[Math.min(at, now.ej.length - 1)].id, null];
     keep();
     render();
   }
@@ -3197,16 +3467,20 @@ window.PulsarCarrera = (() => {
     x.s = [...[[.4, 8], [.6, 5]].map(([part, r]) => blank("w", {pk: round(top * part), lo: r, hi: r})).filter(s => s.pk > 0 && s.pk < top), ...x.s.filter(s => s.t !== "w" || s.ok)];
     redraw(x);
   }
+  function discs(total, bar) {  // qué poner a cada lado; ``rest``: lo que no se alcanza a completar (negativo: pesa menos que la barra)
+    let side = (total - bar) / 2;
+    const used = [];
+    for (const p of [25, 20, 15, 10, 5, 2.5, 1.25]) while (side >= p - .001) { used.push(p); side -= p; }
+    return {used, rest: side};
+  }
   function plates(x) {
-    const all = [25, 20, 15, 10, 5, 2.5, 1.25], target = el("input", {type: "text", inputmode: "decimal", value: show(workWeight(x)) || "", "aria-label": "Peso total", oninput: () => paint()});
+    const target = el("input", {type: "text", inputmode: "decimal", value: show(workWeight(x)) || "", "aria-label": "Peso total", oninput: () => paint()});
     const result = el("div", {class: "tr-plates"}), bars = el("div", {class: "tr-row tr-chips"});
     const paint = () => {
-      bars.replaceChildren(...[20, 15, 10, 7.5, 0].map(v => button(v ? `Barra ${show(v)}` : "Sin barra", () => { S.discos.barra = v; keepSettings(); paint(); }, S.discos.barra === v ? "is-on" : "")));
-      let side = ((number(target.value) || 0) - S.discos.barra) / 2;
+      bars.replaceChildren(...[20, 15, 10, 7.5, 0].map(v => button(v ? `Barra ${show(v)}` : "Sin barra", () => { S.barras[x.k] = S.discos.barra = v; keepSettings(); paint(); if (focused()) paintFocus(); }, barOf(x) === v ? "is-on" : "")));
+      const bar = barOf(x), {used, rest: side} = discs(number(target.value) || 0, bar);
       if (side < 0) return result.replaceChildren(el("p", {}, "Ese peso es menor que la barra."));
-      const used = [];
-      for (const p of all) while (side >= p - .001) { used.push(p); side -= p; }
-      const total = S.discos.barra + 2 * used.reduce((a, b) => a + b, 0);
+      const total = bar + 2 * used.reduce((a, b) => a + b, 0);
       result.replaceChildren(used.length ? el("ul", {"aria-label": "Discos a cada lado"}, used.map(p => el("li", {style: `--p:${36 + p * 2.2}px`}, show(p)))) : el("p", {}, "Solo la barra."),
         el("p", {}, side > .01 ? `Lo más cerca que se puede es ${show(total)} kg.` : "A cada lado."));
     };
@@ -3219,12 +3493,15 @@ window.PulsarCarrera = (() => {
       now.ej.push(fromList(row, now.gym));
       keepNow();
       render();
+      if (focused() && now.ej.length > 1) say(`${now.ej.at(-1).n} quedó al final.`);
       box.querySelector(".tr-card:last-of-type")?.scrollIntoView({block: "center"});
     }});
   }
   function replace(x) {
     window.PulsarBuscar?.({gym: now.gym, title: `En vez de ${x.n}`, group: G().x.find(r => r[0] === x.k)?.[2] || "", like: x.k, cardio: true, create: true, take: row => {
-      now.ej[now.ej.indexOf(x)] = {...fromList(row, now.gym), ss: x.ss};
+      const fresh = {...fromList(row, now.gym), ss: x.ss};
+      now.ej[now.ej.indexOf(x)] = fresh;
+      now.en = [fresh.id, null];
       keepNow();
       render();
     }});
@@ -3254,6 +3531,7 @@ window.PulsarCarrera = (() => {
   function over() {
     now = null;
     faces.clear();
+    pictures.clear();
     keepNow();
     stopRest();
     minimize();
@@ -3311,6 +3589,7 @@ window.PulsarCarrera = (() => {
     if (resting() && left() <= 0) return void restOver();
     const t = left();
     if (isOpen()) {
+      box.classList.toggle("is-resting", resting());
       const face_ = box.querySelector("[data-elapsed]"), rest = box.querySelector("[data-rest]");
       if (face_) face_.textContent = (now?.pausa ? "Pausa · " : "") + clock(elapsed());
       if (rest) {
@@ -3347,12 +3626,14 @@ window.PulsarCarrera = (() => {
     let limit = 60;
     const text = el("input", {type: "search", placeholder: "Nombre, músculo o equipo", "aria-label": "Buscar ejercicio", autocomplete: "off", oninput: () => { limit = 60; paint(); }});
     const groups = Object.entries(data.m).filter(([k]) => data.x.some(r => r[2] === k));
-    const muscle = el("select", {"aria-label": "Músculo", onchange: () => { limit = 60; paint(); }}, el("option", {value: ""}, "Todos los músculos"), (window.PulsarPartes?.choices || groups).map(([k, t]) => el("option", {value: k}, t)));
+    const muscle = el("select", {"aria-label": "Músculo"}, el("option", {value: ""}, "Todos los músculos"), groups.map(([k, t]) => el("option", {value: k}, t)));
+    const zone = window.PulsarPartes?.zoneSelect(muscle, () => { limit = 60; paint(); });
+    muscle.addEventListener("change", () => { limit = 60; paint(); });
     const only = el("select", {"aria-label": "Cuáles mostrar", onchange: () => { limit = 60; paint(); }}, [["", "Todos"], ["si", "Los que hago"], ["no", "Los vetados"]].map(([k, t]) => el("option", {value: k}, t)));
     const list = el("div", {class: "tb-rows"}), head = el("div", {class: "tb-head"}), more = button("Ver más", () => { limit += 120; paint(); }, "tr-second"), save = button("Guardar", () => store(), "tr-main");
     const TIRED = ["", "cansa poco", "cansa medio", "cansa mucho"];
     const changed = () => data.x.filter(([key]) => gyms.some(([k]) => was.get(k).has(key) !== off.get(k).has(key))).map(r => r[0]);
-    const match = () => (window.PulsarHallar ? window.PulsarHallar(text.value, muscle.value) : data.x).filter(([key]) => !only.value || (only.value === "no" ? gyms.some(([k]) => off.get(k).has(key) || was.get(k).has(key)) : gyms.some(([, g]) => g.s[key])));
+    const match = () => (window.PulsarHallar ? window.PulsarHallar(text.value, zone ? zone.where() : muscle.value) : data.x).filter(([key]) => !only.value || (only.value === "no" ? gyms.some(([k]) => off.get(k).has(key) || was.get(k).has(key)) : gyms.some(([, g]) => g.s[key])));
     const count = () => {
       const n = changed().length;
       save.hidden = !n;
@@ -3368,7 +3649,7 @@ window.PulsarCarrera = (() => {
           paint();
         }}, el("b", {}, g.l || "Recomendar"), el("small", {}, all ? "quitar" : "marcar"));
       }));
-      const parted = window.PulsarPartes?.split(muscle.value);
+      const parted = window.PulsarPartes?.split(zone.where());
       let last = null;
       list.replaceChildren(...found.slice(0, limit).flatMap(([key, name, group, tool, image, , , , tired, , zone]) => {
         const title = parted && zone !== last ? [el("p", {class: "finder-part"}, zone || "Otros")] : [];
@@ -3394,8 +3675,9 @@ window.PulsarCarrera = (() => {
     const dialog = el("dialog", {class: "finder tb", "aria-label": "Ejercicios que me recomienda"}, el("header", {},
       button("Volver", () => dialog.close(), "plan-back"), el("h3", {}, "Ejercicios que me recomienda"),
       el("p", {}, gyms.length > 1 ? "Marcado: te lo puedo recomendar en ese gimnasio. Desmárcalo si no está o no te gusta." : "Marcado: te lo puedo recomendar. Desmárcalo si no está o no te gusta."),
-      text, el("div", {class: "finder-by"}, muscle, only), head), list, more, el("footer", {}, save));
+      text, el("div", {class: "finder-by"}, muscle, zone?.select, only), head), list, more, el("footer", {}, save));
     dialog.addEventListener("close", () => dialog.remove());
+    zone?.fill();
     paint();
     host().append(dialog);
     dialog.showModal();
