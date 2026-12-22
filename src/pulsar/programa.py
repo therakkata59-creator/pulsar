@@ -92,6 +92,7 @@ BLOCK_WEEKS = 6
 KEEP, ROTATE = 6, 3  # ejercicios posibles que se guardan por hueco, y entre cuántos se va rotando
 KNOWN_SESSIONS = 2
 SET_S, SETUP_S = 45, 60  # lo que dura una serie y cambiar de ejercicio
+SPARE_S = 90  # lo que se deja libre al repartir las series, por cada una de las primeras de los ejercicios grandes; después solo se suma
 TOLERANCE = 1.08  # cuánto se puede pasar del tiempo que dijiste
 WARMUPS = ((0.4, 8), (0.6, 5))  # (parte del peso de trabajo, repeticiones)
 FIRST_WARMUPS = 2  # las del primer ejercicio de cada músculo
@@ -1086,6 +1087,12 @@ def warmups(day: Sequence[Slot]) -> list[int]:
     return found
 
 
+def _spare(day: Sequence[Slot]) -> int:
+    """El tiempo que el primer reparto deja libre: dos partes por el primer ejercicio grande y una por el segundo."""
+    big = [x.chosen.kind == "peso" for x in day if x.work == COMPOUND][:2]
+    return SPARE_S * sum(n for n, heavy in zip((2, 1), big) if heavy)
+
+
 def _totals(day: Sequence[Slot], counts: Sequence[int]) -> tuple[dict[str, float], dict[str, float]]:
     return dosis.totals([dosis.Item(x.chosen.key, x.chosen.muscle, x.chosen.also, n) for x, n in zip(day, counts)])
 
@@ -1101,7 +1108,8 @@ def weekly(p: Program, counts: Sequence[Sequence[int]]) -> dict[str, float]:
 
 def allocate(p: Program) -> list[list[int]]:
     """Cuántas series lleva cada ejercicio, de 2 a 4, para que la semana se acerque a la meta de cada músculo y cada sesión quepa en
-    tu tiempo. Si un músculo va sobrado y otro corto en el mismo día, la serie se cambia de lugar."""
+    tu tiempo. Si un músculo va sobrado y otro corto en el mismo día, la serie se cambia de lugar. Al final, el tiempo que quedó libre solo
+    suma: el calentamiento nunca le quita una serie a un ejercicio."""
     s, limit = p.settings, p.settings.minutes * 60 * TOLERANCE
     top = MAX_SETS - 1 if s.level == "principiante" else MAX_SETS
     counts = [[MIN_SETS + (s.level != "principiante")] * len(day) for day in p.routines]
@@ -1113,14 +1121,14 @@ def allocate(p: Program) -> list[list[int]]:
         return gym.group_of(p.routines[d][i].chosen.muscle)
 
     for d, day in enumerate(p.routines):  # primero, que quepa: se quita donde menos falta hace
-        while _seconds(day, counts[d], s) > limit and max(counts[d], default=0) > MIN_SETS:
+        while _seconds(day, counts[d], s) + _spare(day) > limit and max(counts[d], default=0) > MIN_SETS:
             i = max((i for i in range(len(day)) if counts[d][i] > MIN_SETS), key=lambda i: (part(group(d, i)), day[i].kind != COMPOUND, i))
             counts[d][i] -= 1
 
-    def fits(d: int, i: int, less: int | None = None) -> bool:
+    def fits(d: int, i: int, less: int | None = None, spare: bool = True) -> bool:
         tried = [n + (k == i) - (k == less) for k, n in enumerate(counts[d])]
         muscle = p.routines[d][i].chosen.muscle
-        return tried[i] <= top and _seconds(p.routines[d], tried, s) <= limit and _totals(p.routines[d], tried)[1].get(muscle, 0.0) <= gym.SESSION_MAX
+        return tried[i] <= top and _seconds(p.routines[d], tried, s) + spare * _spare(p.routines[d]) <= limit and _totals(p.routines[d], tried)[1].get(muscle, 0.0) <= gym.SESSION_MAX
 
     for _ in range(80):
         places = [(part(group(d, i)), counts[d][i], d, i) for d, day in enumerate(p.routines) for i in range(len(day))]
@@ -1149,6 +1157,13 @@ def allocate(p: Program) -> list[list[int]]:
                 break
             _, d, i = max(places)
             counts[d][i] -= 1
+    for _ in range(80):  # el tiempo que quedó libre, para el músculo más corto
+        places = [(value, counts[d][i], d, i) for d, day in enumerate(p.routines) for i in range(len(day))
+                  if (value := part(group(d, i))) < 0.97 and fits(d, i, spare=False)]
+        if not places:
+            break
+        _, _, d, i = min(places)
+        counts[d][i] += 1
     return counts
 
 
