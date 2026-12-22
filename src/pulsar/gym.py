@@ -237,6 +237,7 @@ class GymWorkout:
     end: datetime | None
     source: str  # api | archivo | pulsar
     sets: tuple[GymSet, ...]
+    handicap: float = 0.0  # lo que rindes de menos a esa hora, para comparar parejo (rendir.py)
 
     @property
     def working_sets(self) -> int:

@@ -44,6 +44,7 @@ from .formats import fmt, join_words
 
 TARGET_RIR = 2.0  # repeticiones en reserva con las que se calculan los pesos: RPE 8
 MAX_RISE = 0.10  # lo más que se sube de una vez (ACSM 2009: de 2 a 10%)
+NEW_RANGE_RISE = 0.20  # lo más que se sube al pasar a menos repeticiones: con series largas, el 1RM estimado se pasa de optimista
 MAX_DROP = 0.15  # lo más que se baja de una vez
 BIG_STEP = 0.12  # un salto de peso mayor a esto (mancuernas livianas) conviene ganarlo con repeticiones
 EXTRA_REPS = 4  # repeticiones sobre tu rango que se suman antes de dar un salto grande (Plotkin y cols., 2022)
@@ -225,6 +226,12 @@ def session_best(sets: Iterable[gym.GymSet], usual_rpe: float) -> float | None:
     return max(values) if values else None
 
 
+def session_level(x: Session, usual_rpe: float) -> float | None:
+    """Lo mismo, para comparar sesiones entre sí: si de noche rindes menos, se descuenta (rendir.py)."""
+    best = session_best(x.sets, usual_rpe)
+    return best * (1 + x.handicap) if best else None
+
+
 # ------------------------------------------------------------------ historial
 
 
@@ -236,6 +243,7 @@ class Session:
     routine: str
     sets: tuple[gym.GymSet, ...]
     order: int = 0  # su lugar entre todos tus entrenamientos
+    handicap: float = 0.0  # lo que se le suma por la hora (GymWorkout.handicap)
 
 
 @dataclass
@@ -289,7 +297,7 @@ def history(workouts: Iterable[gym.GymWorkout], same: Same | None = None) -> His
                 grouped.setdefault(key, []).append(s)
         day = date.fromisoformat(w.date)
         for key, sets in grouped.items():
-            h.exercises[key][routine].append(Session(day, routine, tuple(sets), order))
+            h.exercises[key][routine].append(Session(day, routine, tuple(sets), order, w.handicap))
         h.order[routine].append(list(grouped))
     known = gym.places(h.titles.values())
     h.gyms = {routine: known[title] for routine, title in h.titles.items() if title in known}
@@ -400,7 +408,7 @@ def elsewhere(per_routine: dict[str, list[Session]], routine: str, since: date, 
     for other, sessions in per_routine.items():
         if other == routine:
             continue
-        points = [(x.day, b) for x in sessions if (b := session_best(x.sets, usual_rpe))]
+        points = [(x.day, b) for x in sessions if (b := session_level(x, usual_rpe))]
         before = [v for d, v in points if d <= edge]
         after = [v for d, v in points if d > edge]
         if before and after:
@@ -476,7 +484,7 @@ def lifts(workouts: Sequence[gym.GymWorkout], today: date, same: Same | None = N
             place = h.place(ex, routine)
             done[place] += recent
             if (today - recent[-1].day).days <= STRENGTH_RECENT:
-                series[place].append([(x.day, b) for x in recent if (b := session_best(x.sets, usual))])
+                series[place].append([(x.day, b) for x in recent if (b := session_level(x, usual))])
         places = []
         for place, sessions in done.items():
             last = max(x.day for x in sessions)
@@ -759,7 +767,7 @@ def _advise(ex: str, routine: str, ctx: Context, *, skipped: bool = False, chang
     usual_sets = min(round(median(counts)), MAX_SETS) if counts else 0  # si la última vez hiciste menos, se completan
     dropset = any(s.set_type == "dropset" for s in last.sets)
     usual = ctx.usual_rpe
-    points = [(x.day, b) for x in hist if x.day >= ctx.today - WINDOW and (b := session_best(x.sets, usual))]
+    points = [(x.day, b) for x in hist if x.day >= ctx.today - WINDOW and (b := session_level(x, usual))]
     all_points = [(x.day, b) for x in hist if (b := session_best(x.sets, usual))]
     low, high, learned = rep_range(hist, kind)
     if not multi and low < GROWTH_REPS and kind in ("peso", "asistido"):
@@ -839,8 +847,12 @@ def _advise(ex: str, routine: str, ctx: Context, *, skipped: bool = False, chang
         elif aim and e1 and not low - 2 <= median(reps) <= high + 2 and (fresh := max(snap(weight_for(e1, low + 1), w, grid, "down"), lowest)) != w:
             weight, action = fresh, "sube" if fresh > w else "baja"  # otro rango: el peso sale de tu 1RM estimado
             targets = [(low, high)] * n
-            why = (f"Venías haciendo {round(median(reps))} repeticiones con {gym.kg(w)} kg. Para {low}–{high}, según tu historial, "
-                   f"te tocan {gym.kg(weight)} kg.")
+            before = f"Venías haciendo {round(median(reps))} repeticiones con {gym.kg(w)} kg."
+            if weight > w * (1 + NEW_RANGE_RISE) and (capped := max(snap(w * (1 + NEW_RANGE_RISE), w, grid, "down"), nxt)) < weight:
+                weight = capped
+                why = f"{before} Para {low}–{high}, parte con {gym.kg(weight)} kg: si te sobran repeticiones, la próxima subes más."
+            else:
+                why = f"{before} Para {low}–{high}, según tu historial, te tocan {gym.kg(weight)} kg."
         elif all_top or easy:
             if assisted:
                 weight = harder(grid)

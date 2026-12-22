@@ -1874,9 +1874,10 @@
       const body = viewData.body.slice(0, from + a.length) + this.html + viewData.body.slice(to);
       this.html = "";
       const page = document.scrollingElement || document.documentElement, at = page.scrollTop;
-      const open = $$("#contenido details[open]").map(d => d.querySelector("summary")?.textContent.slice(0, 60)), slot = $("#contenido .plan:not([hidden]) .ex-d[open]")?.closest("[data-slot]")?.dataset.slot;
+      const label = d => (d.querySelector("summary b") || d.querySelector("summary"))?.textContent.slice(0, 60);  // solo el título: lo que dice al lado cambia
+      const open = $$("#contenido details[open]").map(label), slot = $("#contenido .plan:not([hidden]) .ex-d[open]")?.closest("[data-slot]")?.dataset.slot;
       showView({...viewData, body});
-      $$("#contenido .gy-fold").forEach(d => { if (open.includes(d.querySelector("summary")?.textContent.slice(0, 60))) d.open = true; });
+      $$("#contenido .gy-fold").forEach(d => { if (open.includes(label(d))) d.open = true; });
       if (slot) { const d = $(`#contenido .plan:not([hidden]) [data-slot="${slot}"] .ex-d`); if (d) d.open = true; }
       page.scrollTop = at;
       cachePut(`vista-${id}`, viewData);

@@ -37,7 +37,7 @@ from garminconnect import (
     GarminConnectTooManyRequestsError,
 )
 
-from . import __version__, analysis, carrera, dashboard, db, diario, entrenador, garmin, gym, hevy, iguales, lock, plan_semanal, programa, registro, rutinas, sugerencias, ui
+from . import __version__, analysis, carrera, dashboard, db, diario, entrenador, garmin, gym, hevy, iguales, lock, piloto, plan_semanal, programa, registro, rutinas, sugerencias, ui
 from .formats import fmt_short
 from .profiles import PLACEHOLDER_NAME, Profile, ProfileStore, masked_email, now_iso
 from .sync import run_sync
@@ -299,6 +299,7 @@ class App:
                 state, message = "error", (f"Algo falló al actualizar ({type(exc).__name__}). "
                                            "Lo descargado quedó guardado.")
             self._sync_hevy(job)  # Hevy va aparte: aunque Garmin falle, trae lo nuevo del gimnasio
+            self._autopilot(pid)
             if state == "done":
                 job.phase, job.percent, job.detail = "listo", 100.0, ""
             job.state, job.message = state, message
@@ -330,6 +331,24 @@ class App:
         if result is not None:
             job.hevy_new = result.changed
         job.hevy_problem = problem
+
+    def _autopilot(self, profile_id: str) -> None:
+        """Con el piloto encendido, deja en Hevy la rutina que sigue (piloto.py). Un problema queda en su tarjeta."""
+        store = self.store
+        if not hevy.has_key(store.token_dir(profile_id)) or not store.db_path(profile_id).exists():
+            return
+        try:
+            with lock.exclusive(lock.lock_path(store.db_path(profile_id))):
+                conn = db.connect(store.db_path(profile_id))
+                try:
+                    if analysis.saved_json(conn, analysis.PILOT_KEY).get("encendido") is True and (a := analysis.analyze(conn)):
+                        piloto.fly(conn, store.token_dir(profile_id), a, transport=self.hevy_transport, sleep=self.hevy_sleep)
+                finally:
+                    conn.close()
+        except lock.AlreadyRunning:
+            pass  # lo hará la próxima actualización
+        except Exception:
+            log.exception("El piloto automático falló en el perfil %s", profile_id)
 
     # ----------------------------------------------------------- páginas
 
@@ -576,11 +595,14 @@ class App:
         """«¿Quién arma tus rutinas?»: tú, o las que sugiere Pulsar."""
         def work(conn: Any) -> dict[str, Any]:
             try:
-                return {"status": "ok", "message": programa.save(conn, answer)}
+                return {"status": "ok", "message": piloto.choose(conn, answer)}
             except ValueError as exc:
                 return {"status": "error", "message": str(exc)}
 
-        return self._with_db(profile_id, work)
+        done = self._with_db(profile_id, work)
+        if done["status"] == "ok" and isinstance(answer, dict) and "piloto" in answer:
+            self._autopilot(profile_id)
+        return done
 
     def remove_race(self, profile_id: str, day: str) -> dict[str, Any]:
         conn = db.connect(self.store.db_path(profile_id))

@@ -18,6 +18,8 @@ DEFAULT_HR_REST = 60.0
 HEVY_ONLY = "hevy"  # método de la carga: esfuerzo anotado en Hevy
 TYPICAL = "esfuerzo_tipico"  # sesión de fuerza del reloj sin Hevy: tu esfuerzo típico en Hevy
 SAME_KEY = "ejercicios_iguales"  # qué ejercicios son iguales en tus gimnasios, en la tabla meta (iguales.py)
+PILOT_KEY = "piloto_hevy"  # «Piloto automático»: si está encendido y lo último que dejó en Hevy, en la tabla meta (piloto.py)
+TRIAL_KEY = "prueba_gimnasio"  # la prueba de 4 semanas, en la tabla meta (prueba.py)
 PROGRAM_KEY = "programa_gimnasio"  # las rutinas que te sugiere Pulsar, si lo pediste, en la tabla meta (programa.py)
 PLAN_KEY = "plan_semana"  # tu semana de gimnasio, en la tabla meta (plan_semanal.py)
 OFFERS_KEY = "garmin_entrenos"  # los entrenamientos de tu calendario de Garmin, en la tabla meta (traer.py)
@@ -141,6 +143,9 @@ class Analysis:
     offers: list[dict[str, Any]] = field(default_factory=list)  # los entrenamientos que ya tienes en tu calendario de Garmin
     tracks: dict[int, list[efficiency.Sample]] = field(default_factory=dict)  # tus salidas desde que empezó el plan, segundo a segundo
     journal: dict[str, tuple[str, ...]] = field(default_factory=dict)  # tu diario de hábitos: fecha -> lo que marcaste (diario.py)
+    study: Any = None  # lo que te hace rendir (rendir.Study)
+    pilot: dict[str, Any] = field(default_factory=dict)  # el piloto automático, tal como se guardó (piloto.py)
+    trial: dict[str, Any] = field(default_factory=dict)  # tu prueba de 4 semanas, tal como se guardó (prueba.py)
     cycle_starts: tuple[str, ...] = ()  # los días en que te llegó la regla, si los anotas (ciclo.py)
 
     @property
@@ -423,6 +428,9 @@ def analyze(conn: sqlite3.Connection, today: date | None = None, now: datetime |
         )
     race_plan = _race_plan(conn)
     since = str((race_plan or {}).get("inicio") or "9999")
+    from . import rendir  # usa este módulo: arriba se importarían en círculo
+    wellness, same = _wellness(conn), same_answers(conn)
+    study = rendir.study(workouts, wellness, out[-1].date, same) if out else None
     return Analysis(
         athlete=athlete,
         model=model,
@@ -432,11 +440,14 @@ def analyze(conn: sqlite3.Connection, today: date | None = None, now: datetime |
         intensity_slope=slope,
         hr_ref=hr_ref,
         warmup_until=start + timedelta(days=load.CTL_DAYS - 1),
-        wellness=_wellness(conn),
+        wellness=wellness,
         elapsed=elapsed,
-        gym=tuple(workouts),
+        gym=rendir.fair(workouts, study),
+        study=study,
+        pilot=saved_json(conn, PILOT_KEY),
+        trial=saved_json(conn, TRIAL_KEY),
         week_plan=_week_plan(conn),
-        same_gear=same_answers(conn),
+        same_gear=same,
         loads=how,
         program=saved_program(conn),
         exercise_list=exercise_rows(conn),
@@ -449,6 +460,15 @@ def analyze(conn: sqlite3.Connection, today: date | None = None, now: datetime |
         tracks={r["activity_id"]: samples[r["activity_id"]] for r in rows
                 if r["date"] >= since and "running" in (r["type_key"] or "") and r["activity_id"] in samples},
     )
+
+
+def saved_json(conn: sqlite3.Connection, key: str) -> dict[str, Any]:
+    """Un ajuste guardado como JSON en la tabla meta. Vacío si no está o se dañó."""
+    try:
+        value = json.loads(db.get_meta(conn, key) or "{}")
+    except ValueError:
+        return {}
+    return value if isinstance(value, dict) else {}
 
 
 def _race_plan(conn: sqlite3.Connection) -> dict[str, Any] | None:

@@ -32,7 +32,7 @@ import time
 from collections import Counter
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -46,7 +46,7 @@ from garminconnect import (
 )
 from plotly.utils import PlotlyJSONEncoder
 
-from . import analysis, avisos, carrera, cifrado, dashboard, db, diario, entrenador, garmin, hevy, iguales, movil, plan_semanal, programa, registro, rutinas, sugerencias
+from . import analysis, avisos, carrera, cifrado, dashboard, db, diario, entrenador, garmin, hevy, iguales, movil, piloto, plan_semanal, programa, registro, rutinas, sugerencias
 from .app import APP_RACES_HINT, PHASES, import_message
 from .github import GitHub, GitHubError
 from .profiles import PLACEHOLDER_NAME, Profile, ProfileStore, masked_email, now_iso
@@ -867,7 +867,7 @@ def program_action(cloud: Cloud, request: Request) -> Outcome:
         return Outcome("error", "No se pudieron leer los datos. Cierra y vuelve a abrir Pulsar.", profile.id)
     conn = db.connect(store.db_path(profile.id))
     try:
-        message = programa.save(conn, data.get("programa"))
+        message = piloto.choose(conn, data.get("programa"))
     except ValueError as exc:
         return Outcome("error", str(exc), profile.id)
     finally:
@@ -1122,6 +1122,25 @@ def phone_pack(store: ProfileStore, profile: Profile, result: analysis.Analysis 
         conn.close()
 
 
+def autopilot(cloud: Cloud, results: dict[str, analysis.Analysis | None]) -> None:
+    """Deja en Hevy la rutina que sigue de quien encendió el piloto (piloto.py). Si algo falla, la actualización sigue igual."""
+    for profile in cloud.store.list():
+        a = results.get(profile.id)
+        if a is None or not piloto.is_on(a):
+            continue
+        conn = db.connect(cloud.store.db_path(profile.id))
+        try:
+            state = piloto.fly(conn, cloud.store.token_dir(profile.id), a, transport=cloud.hevy_transport, sleep=cloud.sleep)
+        except Exception:
+            log.exception("El piloto automático falló")
+            continue
+        finally:
+            conn.close()
+        if state != a.pilot:
+            cloud.say("Piloto automático: " + ("con problemas" if state.get("problema") else "rutina al día en Hevy"))
+            results[profile.id] = replace(a, pilot=state)
+
+
 def draw(cloud: Cloud, results: Mapping[str, analysis.Analysis | None], book: avisos.Book,
          last: tuple[dict[str, Any], dict[str, str]] | None = None) -> tuple[dict[str, bytes], dict[str, str]]:
     """(los archivos de la rama de datos, los que siguen igual). Con ``last`` solo se dibujan los perfiles que están en ``results``."""
@@ -1269,6 +1288,7 @@ def run(cloud: Cloud, request: Request) -> int:
         results = {p.id: analyze(store, p) for p in store.list() if last is None or p.id == request.profile}
     except Exception as exc:  # primero se guarda lo que llegó de Garmin; recién después se reclama
         problem = exc
+    autopilot(cloud, results)
     book, due = due_notices(cloud, results)
     with ThreadPoolExecutor(1) as pool:
         # tus datos suben mientras se dibuja la página; nada se publica hasta que estén guardados

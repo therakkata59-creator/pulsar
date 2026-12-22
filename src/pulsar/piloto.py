@@ -1,0 +1,261 @@
+# Escrito por Matías Hernán
+"""«Piloto automático»: tu próxima rutina, lista en Hevy sin que abras Pulsar.
+
+Encendido, el servidor mira en cada vuelta (una por hora) qué sesión sigue y, si algo cambió desde la última vez (entrenaste, amaneciste cansado,
+cambiaste un ejercicio), la deja en la carpeta «Pulsar» de Hevy con sus pesos, series y descansos (rutinas.py). Si nada cambió, no se toca Hevy.
+Parte apagado, y nunca toca las rutinas que hiciste tú.
+
+Los pesos los pone solo. Cambiar un ejercicio, no: si uno lleva semanas sin subir, propone otro de la misma parte del músculo y decides tú.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import html
+import json
+import re
+import sqlite3
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+from statistics import median
+from typing import Any
+
+from . import avance, db, gym, hevy, musculos, partes, plan_semanal, programa, progresion, prueba, rutinas
+from .analysis import PILOT_KEY, Analysis, saved_json
+from .formats import fmt, join_words
+
+BAD = "No se entendió el cambio. Recarga la página."
+RECENT, OLD = 28, (56, 120)  # días: las sesiones de ahora y aquellas contra las que se comparan
+ENOUGH = 2  # sesiones en cada lado
+GREW = 1.0  # % de fuerza: con menos, no subió
+LEAVE = 42  # días que se deja tranquilo un ejercicio que decidiste mantener
+SHOWN = 3  # ejercicios a la vista; los demás, con un toque
+CALM = {"sube", "repite", "aguanta", "baja", "reps"}  # qué se compara: ni nuevo, ni volviendo de una pausa, ni en descarga
+
+
+def choose(conn: sqlite3.Connection, value: Any, today: date | None = None) -> str:
+    """Lo que eliges en Gimnasio, según de qué se trate: el piloto, la prueba de 4 semanas o tu programa. ValueError si no se puede."""
+    today = today or date.today()
+    if isinstance(value, Mapping) and "piloto" in value:
+        return save(conn, value["piloto"], today)
+    if isinstance(value, Mapping) and "prueba" in value:
+        return prueba.save(conn, value["prueba"], today)
+    return programa.save(conn, value, today)
+
+
+def save(conn: sqlite3.Connection, value: Any, today: date) -> str:
+    """``encendido``: prenderlo o apagarlo. ``dejar``: seguir con un ejercicio que no sube («gimnasio|ejercicio»)."""
+    if not isinstance(value, Mapping):
+        raise ValueError(BAD)
+    now = saved_json(conn, PILOT_KEY)
+    if isinstance(value.get("encendido"), bool):
+        now = {k: v for k, v in now.items() if k == "dejados"} | ({"encendido": True} if value["encendido"] else {})  # al prenderlo de nuevo se manda todo otra vez
+        said = "Piloto encendido: en un momento dejo tu próxima rutina en Hevy." if value["encendido"] else "Piloto apagado: a Hevy mandas tú cuando quieras."
+    elif isinstance(value.get("dejar"), str) and 0 < len(value["dejar"]) <= 200:
+        kept = {k: d for k, d in (now.get("dejados") or {}).items() if _days(d, today) < LEAVE}
+        now, said = {**now, "dejados": {**kept, value["dejar"]: today.isoformat()}}, "Listo: lo dejamos como está."
+    else:
+        raise ValueError(BAD)
+    _store(conn, now)
+    return said
+
+
+def _store(conn: sqlite3.Connection, value: Mapping[str, Any]) -> None:
+    with conn:
+        db.set_meta(conn, PILOT_KEY, json.dumps(value, ensure_ascii=False))
+
+
+def _days(text: Any, today: date) -> int:
+    try:
+        return (today - date.fromisoformat(str(text))).days
+    except ValueError:
+        return 10_000
+
+
+def is_on(a: Analysis) -> bool:
+    return a.pilot.get("encendido") is True
+
+
+# ------------------------------------------------------------------ qué se manda
+
+
+@dataclass(frozen=True)
+class Next:
+    """La sesión que sigue, en uno de tus gimnasios."""
+
+    plan: progresion.RoutinePlan
+    name: str
+    place: str
+
+    @property
+    def print(self) -> str:
+        """La huella de lo que se manda: si es la misma, no hay nada que hacer."""
+        parts = [(x.exercise, x.plan, x.rest, x.why, x.notes, [(s.kind, s.weight, s.reps, s.seconds) for s in x.series]) for x in self.plan.exercises]
+        return hashlib.sha256(repr(parts).encode()).hexdigest()[:16]
+
+
+def coming(a: Analysis, suggested: Sequence[programa.Suggested], now: programa.Now | None, own: Sequence[progresion.RoutinePlan] = ()) -> list[Next]:
+    """La que sigue en tu programa, en cada gimnasio, o la próxima de tu semana si las rutinas las armas tú."""
+    if suggested and now:
+        return [Next(x.plan, x.name, x.place) for x in suggested if x.index == now.index]
+    if not a.week_plan or not a.gym:
+        return []
+    ahead = next((d for d in plan_semanal.week(a).days if d.key and d.date >= a.today.date and d.state in ("hoy", "pendiente")), None)
+    return [Next(p, p.title, "") for p in own if ahead and p.key == ahead.key]
+
+
+def fly(conn: sqlite3.Connection, token_dir: Path, a: Analysis, *, transport: hevy.Transport = hevy.urllib_transport, sleep: Callable[[float], None]) -> dict[str, Any]:
+    """Deja en Hevy lo que cambió y devuelve cómo quedó el piloto. Un problema se guarda para mostrarlo: nunca detiene la actualización."""
+    state = dict(a.pilot)
+    if not is_on(a):
+        return state
+    ready = rutinas.readiness(a)
+    suggested = programa.suggestions(a, ready)
+    now = programa.now(suggested, a, musculos.advice(a)) if suggested else None
+    sent = {k: v for k, v in (state.get("mandadas") or {}).items() if isinstance(v, Mapping)}
+    todo = [x for x in coming(a, suggested, now, () if suggested else avance.plans(a, ready)) if (sent.get(x.plan.key) or {}).get("huella") != x.print]
+    if not todo:
+        return state
+    problem = ""
+    secret = hevy.read_key(token_dir)
+    if secret is None:
+        problem = "Falta tu llave de Hevy: conéctala con el botón «Hevy»."
+    else:
+        api = hevy.HevyApi(secret, transport=transport, sleep=sleep)
+        for x in todo:
+            try:
+                rutinas.send(api, a, x.plan.key)
+            except hevy.HevyError as exc:
+                problem = str(exc)
+                break
+            sent[x.plan.key] = {"huella": x.print, "dia": a.today.date.isoformat()}
+    fresh = {**{k: v for k, v in state.items() if k != "problema"}, "mandadas": sent, **({"problema": problem} if problem else {})}
+    if fresh != state:
+        _store(conn, fresh)
+    return fresh
+
+
+# ------------------------------------------------------------------ lo que decides tú
+
+
+@dataclass(frozen=True)
+class Stall:
+    """Un ejercicio que no sube hace semanas y otro de la misma parte por el que se puede cambiar."""
+
+    place: str
+    exercise: str
+    key: str
+    slot: str
+    weeks: int
+    change: float  # % de fuerza entre entonces y ahora
+    better: programa.Option
+    part: str
+
+
+def stalled(a: Analysis, suggested: Iterable[programa.Suggested], every: Sequence[programa.Program], first: int | None = None) -> dict[str, Stall]:
+    """En cada gimnasio, el que menos ha subido; primero, los de la rutina que sigue. Vacío si todos suben o si no hay por cuál cambiarlos."""
+    today, found = a.today.date, []
+    left = a.pilot.get("dejados") or {}
+    homes = {p.place: p for p in every}
+    for x in suggested:
+        here = homes.get(x.place)
+        if here is None:
+            continue
+        used = {s.chosen.key for r in here.routines for s in r}
+        for slot in x.slots:
+            advice = next((e for e in x.plan.exercises if (gym.plain(e.exercise) or e.exercise) in (slot.chosen.key, x_name(x, slot))), None)
+            if advice is None or advice.kind != "peso" or advice.action not in CALM or _days(left.get(f"{x.place}|{slot.chosen.key}"), today) < LEAVE:
+                continue
+            new = [v for d, v, _ in advice.spark if (today - d).days <= RECENT]
+            old = [(d, v) for d, v, _ in advice.spark if OLD[0] <= (today - d).days <= OLD[1]]
+            if min(len(new), len(old)) < ENOUGH or (change := (median(new) / median(v for _, v in old) - 1) * 100) >= GREW:
+                continue
+            part = partes.label(slot.chosen.name, slot.chosen.muscle)
+            options = [o for o in slot.options if o.key not in used and o.kind == slot.chosen.kind and o.muscle == slot.chosen.muscle and partes.label(o.name, o.muscle) == part]
+            if options:
+                weeks = round(median((today - d).days for d, _ in old) / 7)
+                like = slot.chosen.key.split()[0]  # si hay, uno que ya hiciste o el mismo movimiento con otro agarre o máquina: seguro está en tu gimnasio
+                found.append((x.index == first, Stall(x.place, advice.exercise, slot.chosen.key, slot.key, weeks, change, max(options, key=lambda o: (o.sessions > 0, o.key.split()[0] == like, -o.fatigue, o.sessions)), part)))
+    return {place: max((f for f in found if f[1].place == place), key=lambda f: (f[0], -f[1].change))[1] for place in dict.fromkeys(f[1].place for f in found)}
+
+
+def x_name(x: programa.Suggested, slot: programa.Slot) -> str:
+    """Con qué nombre lo anotas, si Hevy lo tradujo: el identificador es el mismo."""
+    return next((k for k, v in x.templates.items() if v and v == slot.chosen.template), "")
+
+
+# ------------------------------------------------------------------ cómo se ve
+
+
+Face = Callable[[str], str]  # la dirección de una imagen -> cómo se dibuja
+
+
+def _image(name: str, pictures: Mapping[str, str]) -> str:
+    return gym.safe_image(pictures.get(gym.plain(name) or name))
+
+
+def _set(value: Mapping[str, Any]) -> str:
+    return f"data-gym-set='{html.escape(json.dumps(value, ensure_ascii=False, separators=(',', ':')), quote=True)}'"
+
+
+def _why(x: progresion.Advice) -> tuple[str, str]:
+    """(por qué, el peso de antes) en pocas palabras."""
+    low, high = x.reps or (0, 0)
+    before = f"{gym.kg(x.weight / x.scale)} kg" if x.weight and x.scale and abs(x.scale - 1) > 0.001 else ""
+    if x.action == "nuevo":
+        return "Primera vez: elige el peso", ""
+    if x.action == "sube":
+        return (f"Pasas a {low}–{high} repeticiones" if x.why.startswith("Venías") else f"Llegaste a {high}" if x.why.startswith("Llegaste") else "Te sobraron repeticiones"), before
+    if x.action in ("baja", "retoma", "descarga"):
+        return {"baja": f"Para llegar a {low}–{high}", "retoma": "Vuelves de a poco", "descarga": "Semana de descarga"}[x.action], before
+    if x.reps:
+        did = [m[1] for t in x.before if (m := re.search(r"×(\d+)", t))]
+        return (f"Hiciste {join_words(did)}; la meta es {high}" if 0 < len(did) <= 4 else f"Meta: {high} en cada serie"), "Igual"
+    return "Igual que la última vez", "Igual"
+
+
+def _rows(x: Next, face: Face, pictures: Mapping[str, str], hidden: bool) -> str:
+    items = []
+    for e in sorted((e for e in x.plan.exercises if not e.skipped), key=lambda e: _why(e)[1] == "Igual"):  # primero lo que cambió
+        said, before = _why(e)
+        value = f"{gym.kg(e.weight)} kg" if e.weight else e.plan
+        items.append(f"<li>{face(_image(e.exercise, pictures))}<div><b>{html.escape(e.exercise)}</b><small>{html.escape(said)}</small></div>"
+                     f"<p>{f'<s>{before}</s>' if before else ''}<strong class='is-{e.direction}'>{html.escape(value)}</strong></p></li>")
+    gym_ = f" data-note data-gym='{html.escape(x.place, quote=True)}'" if x.place else ""
+    more = (f"<details class='pl-more'><summary>Ver los {len(items)}</summary><ul>{''.join(items[SHOWN:])}</ul></details>" if len(items) > SHOWN + 1 else "")
+    return f"<div class='pl-list'{gym_}{' hidden' if hidden else ''}><ul>{''.join(items[:SHOWN] if more else items)}</ul>{more}</div>"
+
+
+def card(a: Analysis, nexts: Sequence[Next], here: str, stalls: Mapping[str, Stall], face: Face, pictures: Mapping[str, str]) -> str:
+    """En qué va tu próxima rutina, con su interruptor; qué cambió, y lo que te toca decidir."""
+    if not nexts and not is_on(a):
+        return ""
+    on = is_on(a)
+    switch = f"<button type='button' class='pl-switch' role='switch' aria-checked='{str(on).lower()}' aria-label='Piloto automático' {_set({'piloto': {'encendido': not on}})}></button>"
+    if not on:
+        return (f"<section class='pl'><div class='pl-top'><div><b>Piloto automático</b><small>Deja tu próxima rutina lista en Hevy, sin abrir Pulsar</small></div>{switch}</div></section>")
+    sent = a.pilot.get("mandadas") or {}
+    there = bool(nexts) and all((sent.get(x.plan.key) or {}).get("huella") == x.print for x in nexts)
+    problem = str(a.pilot.get("problema") or "")
+    if there:
+        title, small = nexts[0].name, "Ya está en tu Hevy"
+    elif not nexts:
+        title, small = "Piloto automático", "Planifica tu semana en Ajustes y sabré cuál sigue"
+    else:
+        title, small = nexts[0].name, problem or "Va camino a tu Hevy"
+    mark = "<span class='pl-ok' aria-hidden='true'><svg viewBox='0 0 24 24'><path d='m5 12.5 4.5 4.5L19 7.5'/></svg></span>" if there else ""
+    lists = "".join(_rows(x, face, pictures, bool(x.place) and x.place != here) for x in nexts)
+    changes = f"<section class='pl'><h3>Lo que cambió solo</h3>{lists}</section>" if lists else ""
+    return (f"<section class='pl{' is-on' if there else ''}'><div class='pl-top'>{mark}<div><b>{html.escape(title)}</b><small{' class=is-bad' if problem and not there else ''}>{html.escape(small)}</small></div>{switch}</div></section>{changes}"
+            + "".join(_ask(s, face, pictures, s.place != here) for s in stalls.values()))
+
+
+def _ask(s: Stall, face: Face, pictures: Mapping[str, str], hidden: bool) -> str:
+    said = f"Misma parte: {s.part[:1].lower()}{s.part[1:]}" if s.part else "Mismo músculo"
+    leave = _set({"piloto": {"dejar": f"{s.place}|{s.key}"}})
+    change = _set({"editar": {"cambios": {s.place: {s.slot: s.better.key}}}})
+    return (f"<section class='pl pl-ask' data-note data-gym='{html.escape(s.place, quote=True)}'{' hidden' if hidden else ''}><h3>Esto lo decides tú</h3><p class='sub muted'>{html.escape(s.exercise)}: {f'{fmt(-s.change)}% menos en' if s.change <= -2 else 'igual hace'} {s.weeks} semanas</p>"
+            f"<div class='pl-swap'>{face(_image(s.exercise, pictures))}<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M5 12h14m-6-6 6 6-6 6'/></svg>{face(s.better.image)}<div><b>{html.escape(s.better.name)}</b>"
+            f"<small>{html.escape(said)}</small></div></div><div class='pl-btns'><button type='button' {leave}>Dejarlo</button><button type='button' class='is-main' {change}>Cambiarlo</button></div></section>")

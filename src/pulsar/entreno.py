@@ -195,7 +195,7 @@ def compare(now: progresion.Session, before: progresion.Session, kind: str, usua
         step = f"{gym.kg(abs(w1 - w0))} kg {'menos' if w1 < w0 else 'más'}{' de ayuda' if assisted else ''}"
         if assisted:
             return ("mejor" if heavier else "menos"), _sentence(step), (w0 - w1) / max(w0, 1.0) * 100
-        e0, e1 = progresion.session_best(before.sets, usual), progresion.session_best(now.sets, usual)
+        e0, e1 = progresion.session_level(before, usual), progresion.session_level(now, usual)
         change = (e1 / e0 - 1) * 100 if e0 and e1 else (w1 / w0 - 1) * 100
         if heavier:
             if change >= E1RM_DOWN:

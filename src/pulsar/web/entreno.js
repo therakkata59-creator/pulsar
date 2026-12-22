@@ -1154,10 +1154,15 @@
 
   document.addEventListener("click", event => {
     const b = event.target.closest?.("[data-train-start], [data-rt-skip], [data-rt-sort], [data-rt-pin], [data-ex-sort], [data-table-open], [data-train-settings], [data-clock-open], [data-deload], "
-      + "[data-train-send], [data-train-delete], [data-mu-to], [data-mu-save], [data-gy-make], [data-load]");
+      + "[data-gym-set], [data-train-send], [data-train-delete], [data-mu-to], [data-mu-save], [data-gy-make], [data-load]");
     if (!b) return;
     const d = b.dataset, has = k => k in d;
     if (has("trainStart")) return start(d.trainStart);
+    if (has("gymSet")) {  // el piloto automático, la prueba de 4 semanas y el cambio que se te propone
+      if (b.getAttribute("role") === "switch") b.setAttribute("aria-checked", String(b.getAttribute("aria-checked") !== "true"));
+      b.parentElement.querySelectorAll("[data-gym-set]").forEach(x => { x.disabled = true; });
+      return program(JSON.parse(d.gymSet), "Guardando…");
+    }
     if (has("tableOpen")) return openTable();
     if (has("trainSettings")) return openSettings();
     if (has("clockOpen")) return openClock();

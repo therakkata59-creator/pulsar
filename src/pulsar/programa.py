@@ -46,7 +46,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from . import avance, catalogo, db, dosis, gym, insights, musculos, partes, progresion
+from . import avance, catalogo, db, dosis, gym, insights, musculos, partes, progresion, prueba
 from .analysis import PROGRAM_KEY, Analysis, exercise_rows, saved_program
 from .formats import join_words
 
@@ -1321,6 +1321,7 @@ def _suggest(a: Analysis, p: Program, ctx: progresion.Context) -> list[Suggested
             if image := pictures.get(name) or gym.safe_image(x.chosen.image):
                 seen[name] = image
             advice.append(found)
+        advice = list(prueba.mark(a, advice))
         trained, by_muscle = dosis.totals([progresion.item(x) for x in advice])
         done = ctx.history.workouts.get(key, [])
         muscles = tuple(sorted(((g, v, ctx.weekly.get(g, 0.0)) for g, v in trained.items() if g != "otros"), key=lambda m: -m[1]))

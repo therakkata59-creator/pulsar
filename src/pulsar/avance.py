@@ -23,7 +23,7 @@ from datetime import date, timedelta
 from statistics import median
 from typing import Any
 
-from . import dosis, gym, insights, progresion
+from . import dosis, gym, insights, progresion, prueba
 from .analysis import Analysis
 
 MAIN = tuple(k for k, _, _ in gym.GROUPS if k in dosis.MAIN)
@@ -167,7 +167,7 @@ def plans(a: Analysis, ready: progresion.Readiness | None = None) -> list[progre
     """Tus propias rutinas, con las series según cómo va cada músculo y, si es tu semana de descarga, más livianas."""
     found = progresion.plans(without_deloads(a), a.today.date, ready, same=a.same_gear, goals=goals(a), loads=a.loads)
     if not resting(a):
-        return found
+        return [replace(p, exercises=prueba.mark(a, p.exercises)) for p in found] if prueba.current(a) else found
     return [replace(p, exercises=tuple(progresion.lighten(x) for x in p.exercises), minutes=p.minutes * 0.6 if p.minutes else None) for p in found]
 
 

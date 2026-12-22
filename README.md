@@ -76,7 +76,14 @@ Otras cosas que conviene conocer:
 - **Unilaterales y saltos de peso** (Gimnasio → Ajustes, dentro de cada ejercicio y en el menú «⋯» mientras entrenas). Marcas lo que haces de un lado a la vez
   y si en mancuernas anotas la suma de las dos: Pulsar dice cuánto va en cada lado y convierte, solo para calcular, lo que tenías anotado con el doble de
   repeticiones. También dices de a cuánto sube cada máquina en cada gimnasio, o los pesos que hay, y nunca te toca uno que no existe (`pesos.py`).
+- **Piloto automático** (Gimnasio → Entrenar, apagado de partida; necesita tu llave de Hevy). Encendido, tu próxima rutina queda lista en Hevy sin abrir Pulsar, en cada gimnasio, y se
+  pone al día cuando algo cambia. Muestra qué pesos cambió y por qué. Si un ejercicio no sube hace semanas, propone otro de la misma parte del músculo: eso lo decides tú (`piloto.py`).
+- **Lo que te hace rendir** (Gimnasio → Progreso). Busca en tus entrenamientos y noches qué mueve tu fuerza: la hora, partir al fallo, el sueño, el descanso. Solo muestra lo que es claro
+  y también dice lo que no se nota. Si de noche rindes menos, lo descuenta al comparar tus sesiones (`rendir.py`).
+- **Prueba de 4 semanas** (Gimnasio → Progreso). Una semana de una forma y la siguiente de la otra, para saber si te conviene partir al fallo o acostarte antes. Al final dice qué ganó,
+  o si dio lo mismo (`prueba.py`).
 - **Calentamiento**: dos series en el primer ejercicio con peso de cada músculo. No cuentan en la duración de la sesión.
+- **Correr sin un plan.** Tu semana (kilómetros, cómo repartir lo que falta y tus mejores tiempos) y tu avance (ritmos y salidas más largas), en una sola pantalla.
 - **Correr, en ventanas.** Arriba, la portada de tu plan; debajo, *Semana* (tus sesiones y los kilómetros), *Avance* (tu camino a la meta, tus ritmos y
   si corres mejor), *Datos* (cuánto y qué tan fuerte entrenas) y *Ajustes* (reloj, «No me siento bien», cambiar o quitar el plan).
 - **Mandar solas al reloj** (en Correr → Ajustes, apagado de partida). Encendido, las sesiones de las próximas 2 semanas quedan en tu Garmin y se ponen
@@ -417,6 +424,8 @@ Código en `src/pulsar/`:
 | `registro.py`, `entrenar.py`, `web/entreno.js` | Entrenar en Pulsar: lo que se anota, lo que necesita la página y la pantalla. |
 | `movil.py`, `web/nube/motor.js` | El gimnasio calculado en el teléfono, con [Pyodide](https://pyodide.org) (licencia MPL 2.0). |
 | `hevy.py`, `rutinas.py` | Conexión con Hevy: leer tus entrenamientos y mandar tu próxima sesión. |
+| `piloto.py`, `rendir.py`, `prueba.py` | El piloto automático de Hevy, lo que te hace rendir y las pruebas de 4 semanas. |
+| `corredor.py` | La pantalla de Correr de quien corre sin un plan: su semana, sus marcas y cómo mejora. |
 | `musculos.py` | Qué grupos musculares conviene entrenar hoy, según tus series y tu descanso. |
 | `entreno.py` | Cómo te fue en cada entrenamiento: gimnasio, correr y otro cardio. |
 | `plan_semanal.py` | Tu semana de gimnasio: las rutinas que elegiste para cada día y cómo vas. |

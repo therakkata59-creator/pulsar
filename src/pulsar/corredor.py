@@ -1,0 +1,179 @@
+# Escrito por Matías Hernán
+"""Correr sin un plan armado: tu carrera, cuánto llevas esta semana y cómo repartir lo que falta, tus kilómetros y tus mejores tiempos.
+
+La meta de la semana es lo que tú ya corres (``goal``), no un número de tabla. La salida larga nunca pasa del 10% sobre la más larga
+del último mes (insights.run_limit). Con un plan armado, todo esto lo reemplaza carrera_vista.py.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from datetime import date, timedelta
+
+from . import cardio, carrera, gym, insights
+from .analysis import Analysis
+from .formats import WEEKDAYS, fmt, fmt_short, join_words
+
+WEEKS = 12  # las que se muestran, además de la de ahora
+LONG_SHARE = 0.5  # la parte de la semana que se lleva la salida larga
+SHORTEST = 3  # km: menos que esto no se propone
+ENOUGH = 0.92  # con esta parte de tu semana de siempre, ya está hecha
+MARKS = ((1000.0, "1 km"), (5000.0, "5 km"), (10000.0, "10 km"), (21097.5, "Media"), (42195.0, "Maratón"))
+SHOWN = 4
+YEAR = 365
+LONGS = 5
+SAME = 0.15  # % por semana: menos que esto es ir igual
+
+
+@dataclass(frozen=True)
+class Mark:
+    label: str
+    seconds: float
+    day: date
+
+
+def distance_of(name: str) -> float | None:
+    """Los kilómetros que dice el nombre de tu carrera: «Media maratón», «10K», «Corrida 5 km»."""
+    plain = gym.plain(name)
+    if re.search(r"\b(?:media|medio|half)\b", plain):
+        return carrera.HALF
+    if re.search(r"\bmaraton\b", plain):
+        return carrera.MARATHON
+    said = re.search(r"\b(\d{1,2})\s*k(?:m|ms)?\b", plain)
+    km = float(said.group(1)) if said else 0.0
+    return next((k for k in (carrera.HALF, carrera.MARATHON) if km and abs(k - km) < 0.5), km) or None
+
+
+def marks(a: Analysis) -> list[Mark]:
+    """Tu mejor tiempo del último año en cada distancia, según los tramos que mide el reloj."""
+    since, best = (a.today.date - timedelta(days=YEAR)).isoformat(), {}
+    for r in insights.runs(a):
+        if r.date < since:
+            continue
+        for metres, seconds in r.best:
+            if metres not in best or seconds < best[metres].seconds:
+                label = next((name for m, name in MARKS if abs(m - metres) < 1), "")
+                best[metres] = Mark(label, seconds, date.fromisoformat(r.date))
+    return [best[m] for m in sorted(best) if best[m].label]
+
+
+def goal(a: Analysis) -> int:
+    """Lo que corres en una semana tuya, sin contar la de ahora: el promedio de las últimas 4 o, si hubo flojas, el 80% de tus dos mejores de 6."""
+    past = [km for _, km, _ in insights.run_weeks(a, 7)[:-1]]
+    return round(max(sum(past[-4:]) / 4, 0.8 * sum(sorted(past)[-2:]) / 2))
+
+
+def share_out(a: Analysis, left: float) -> dict[date, int]:
+    """Cómo repartir lo que falta en los días en que sueles correr, con la larga en su día. Vacío si ya no quedan días."""
+    today, (days, long_day) = a.today.date, carrera.usual_days(a)
+    ran = carrera.ran_today(a)
+    ahead = [insights.monday(today) + timedelta(days=d) for d in days if d > today.weekday() or (d == today.weekday() and not ran)]
+    if not ahead:
+        return {}
+    limit, wanted = insights.run_limit(a), max(goal(a) * LONG_SHARE, SHORTEST)
+    top = int(min(wanted, limit.limit_km) if limit else wanted) or SHORTEST
+    out: dict[date, int] = {}
+    for n, day in enumerate(sorted(ahead, key=lambda d: d.weekday() != long_day)):
+        km = min(round(left / (len(ahead) - n)) if day.weekday() != long_day else top, top, round(left))
+        if km >= SHORTEST:
+            out[day] = km
+            left -= km
+    return dict(sorted(out.items()))
+
+
+def next_step(a: Analysis, done: float) -> tuple[str, str]:
+    """(lo primero que se lee, cómo llegar a lo de siempre con los días que quedan)."""
+    target = goal(a)
+    if target < SHORTEST:
+        return "Vuelve de a poco", "Dos salidas de 20 min, trote y caminata, bastan para empezar."
+    left = target - done
+    if done >= target * ENOUGH:
+        return "Semana cumplida", f"Llevas {fmt(done, 0)} km, lo tuyo de siempre. Si quieres más, que sea suave."
+    title, plan = f"Te faltan {fmt(left, 0)} km", share_out(a, left)
+    if not plan:
+        return title, "No los recuperes de una vez: el lunes parte una semana nueva."
+    parts = [f"{km}{' km' if n == 0 else ''} {'hoy' if day == a.today.date else 'el ' + WEEKDAYS[day.weekday()]}" for n, (day, km) in enumerate(plan.items())]
+    said = f"{join_words(parts)}, {'suave' if len(plan) == 1 else 'suaves'}."
+    if sum(plan.values()) < left * 0.85:
+        return title, f"No hace falta alcanzarlos todos: {said}"
+    return title, f"Por ejemplo, {said}"
+
+
+def week_card(a: Analysis) -> str:
+    """Esta semana, los kilómetros de las últimas 12 y tus mejores tiempos. Vacío si el reloj no tiene salidas tuyas."""
+    found = insights.run_weeks(a, WEEKS + 1)
+    while found and not found[0][1]:
+        found.pop(0)
+    if not found:
+        return ""
+    today, target, done = a.today.date, goal(a), found[-1][1]
+    title, text = next_step(a, done)
+    share = min(done / target, 1) * 100 if target else 0
+    ring = (f"<section class='card cd-now'><div class='cd-ring' style='--p:{share:.1f}' role='img' aria-label='{done:.0f} de {target} kilómetros esta semana'><b>{done:.0f}</b>"
+            f"<small>de {target} km</small></div><div><h3>{title}</h3><p>{text}</p></div></section>" if target else
+            f"<section class='card cd-now'><div><h3>{title}</h3><p>{text}</p></div></section>")
+    past = found[:-1]
+    reached = sum(km >= target for _, km, _ in past)
+    bars = cardio.bars([("hoy" if n == len(found) - 1 else fmt_short(start, today) if (len(found) - 1 - n) % 4 == 0 else "",
+                         f"Semana del {fmt_short(start, today)}: {km:.0f} km, la más larga de {longest:.0f}", km,
+                         "is-now" if n == len(found) - 1 else "is-ok" if target and km >= target else "") for n, (start, km, longest) in enumerate(found)],
+                       goal=target, top=target, low=True)
+    said = f"{reached} de {len(past)} sobre {target}" if len(past) > 1 and target else ""
+    return f"{ring}<section class='card'><div class='cr-top'><h3>Kilómetros por semana</h3><p class='sub muted'>{said}</p></div>{bars}</section>{marks_card(a)}"
+
+
+def marks_card(a: Analysis) -> str:
+    found = marks(a)[-SHOWN:]
+    if not found:
+        return ""
+    items = "".join(f"<li><span>{m.label}</span><b>{insights.clock(m.seconds)}</b><small>{fmt_short(m.day, a.today.date)}</small></li>" for m in found)
+    return f"<section class='card cr-marks'><h3>Tus mejores tiempos</h3><ul>{items}</ul></section>"
+
+
+def race_line(a: Analysis, name: str) -> str:
+    """Lo que ya hiciste en la distancia de tu carrera, si se sabe cuál es: un dato, no un pronóstico."""
+    km = distance_of(name)
+    mine = next((m for m in marks(a) if km and any(abs(metres / 1000 - km) < 0.35 and m.label == label for metres, label in MARKS)), None)
+    if mine is None:
+        return ""
+    what = {"Media": "tu mejor media", "Maratón": "tu mejor maratón"}.get(mine.label, f"tus mejores {mine.label}")
+    return f"{what[:1].upper()}{what[1:]}: <b>{insights.clock(mine.seconds)}</b>"
+
+
+def _facts(a: Analysis, fit: carrera.Fitness) -> str:
+    rate = fit.rate
+    trend = ("—", "faltan salidas") if rate is None else ("Mejor", f"{fmt(rate)}% por semana") if rate >= SAME else ("Más lento", "el calor también influye") if rate <= -SAME else ("Igual", "que hace dos meses")
+    limit = insights.run_limit(a)
+    rows = [("Hoy harías 10 km en", insights.clock(round(fit.ten_s / 30) * 30), "estimado"), ("Vienes", *trend)]
+    if limit:
+        rows.append(("Tu salida más larga", f"{fmt(limit.longest_km, 0)} km", f"la próxima, hasta {fmt(int(limit.limit_km), 0)}"))
+    return "<dl class='wk-facts cr-facts'>" + "".join(f"<div><dt>{k}</dt><dd>{v}<small>{n}</small></dd></div>" for k, v, n in rows) + "</dl>"
+
+
+def _paces(a: Analysis, fit: carrera.Fitness) -> str:
+    low, high = carrera.easy_hr(a)
+    rows = [("suave", "Suave", fit.easy_speed, f"Pulso de {low} a {high}: puedes conversar"), ("umbral", "Exigente", carrera.threshold_speed(fit.ten_s), "Lo que aguantas una hora"),
+            ("series", "Rápido", carrera.speed(fit.ten_s, 5), "Series de 3 a 5 minutos")]
+    items = "".join(f"<li class='cr-{key}'><i aria-hidden='true'></i><div><b>{name}</b><small>{text}</small></div><strong>{insights.pace(v).replace(' min/km', '')}<small> /km</small></strong></li>"
+                    for key, name, v, text in rows)
+    return f"<section class='card cr-paces'><h3>Tus ritmos</h3><ul>{items}</ul></section>"
+
+
+def _longs(a: Analysis) -> str:
+    rows = [r for r in insights.long_runs(a, LONGS) if insights.is_run(r)]
+    if not rows:
+        return ""
+    items = "".join(f"<li><span>{fmt_short(date.fromisoformat(r.date), a.today.date)}</span><b>{fmt((r.distance_m or 0) / 1000, 0)} km</b>"
+                    + ("<em class='is-ok'>Firme hasta el final</em>" if (r.decoupling or 0) < insights.DURABLE else "<em>Te costó el final</em>") + "</li>" for r in reversed(rows))
+    return (f"<section class='card cr-longs'><h3>Tus salidas largas</h3><ul>{items}</ul><p class='fine'>Te costó el final si, al mismo ritmo, tu pulso subió 5% o más en la segunda mitad. "
+            "El calor y la falta de agua también lo suben.</p></section>")
+
+
+def progress_card(a: Analysis) -> str:
+    """Tu forma de hoy, tus ritmos y cómo terminas las salidas largas."""
+    fit = carrera.fitness(a)
+    if fit is None or not insights.runs(a):
+        return ""
+    return _facts(a, fit) + _paces(a, fit) + _longs(a)
+

@@ -22,11 +22,11 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from . import analysis, dashboard, db, gym, iguales, pesos, plan_semanal, programa, registro
+from . import analysis, dashboard, db, gym, iguales, pesos, piloto, plan_semanal, registro, rendir
 from .analysis import Analysis
 
 TABLES = ("hevy_workouts", "hevy_sets", "hevy_templates", "hevy_images", "pulsar_workouts")
-META = (analysis.PROGRAM_KEY, analysis.SAME_KEY, analysis.PLAN_KEY, pesos.KEY)
+META = (analysis.PROGRAM_KEY, analysis.SAME_KEY, analysis.PLAN_KEY, analysis.PILOT_KEY, analysis.TRIAL_KEY, pesos.KEY)
 ACTIONS = ("programa", "iguales", "plan-semana", "entreno")  # lo que se puede hacer sin servidor
 START, END = "<!--gimnasio-->", "<!--/gimnasio-->"  # dónde va esa pestaña en la página (dashboard.render_parts)
 
@@ -41,7 +41,7 @@ def version() -> str:
 def act(conn: sqlite3.Connection, action: str, data: Mapping[str, Any]) -> str:
     """Aplica un cambio y devuelve qué decir. ValueError, con un mensaje para mostrar, si no se puede. Lo mismo aquí y en el servidor."""
     if action == "programa":
-        return programa.save(conn, data.get("programa"))
+        return piloto.choose(conn, data.get("programa"))
     if action == "iguales":
         return iguales.act(conn, data)
     if action == "plan-semana":
@@ -88,16 +88,17 @@ class Movil:
 
     def apply(self, action: str, data: Mapping[str, Any]) -> str:
         said = act(self.conn, action, data)
-        changes: dict[str, Any] = {"program": analysis.saved_program(self.conn)}
+        changes: dict[str, Any] = {"program": analysis.saved_program(self.conn), "pilot": analysis.saved_json(self.conn, analysis.PILOT_KEY),
+                                   "trial": analysis.saved_json(self.conn, analysis.TRIAL_KEY)}
         if action == "iguales":
             changes["same_gear"] = analysis.same_answers(self.conn)
             if "pesos" in data:
                 loads = pesos.read(self.conn)
-                changes |= {"loads": loads, "gym": tuple(pesos.normal(gym.load_workouts(self.conn), loads))}
+                changes |= {"loads": loads, "gym": rendir.fair(pesos.normal(gym.load_workouts(self.conn), loads), self.a.study)}
         elif action == "plan-semana":
             changes["week_plan"] = analysis._week_plan(self.conn)
         elif action == "entreno":
-            changes |= {"gym": tuple(pesos.normal(gym.load_workouts(self.conn), self.a.loads)), "own_workouts": tuple(registro.mine(self.conn)), "exercise_list": analysis.exercise_rows(self.conn),
+            changes |= {"gym": rendir.fair(pesos.normal(gym.load_workouts(self.conn), self.a.loads), self.a.study), "own_workouts": tuple(registro.mine(self.conn)), "exercise_list": analysis.exercise_rows(self.conn),
                         "same_gear": analysis.same_answers(self.conn)}
         self.a = replace(self.a, **changes)
         return said

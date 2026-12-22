@@ -30,14 +30,15 @@ from . import (
     ajustes,
     anual,
     avance,
-    carrera,
     cardio,
+    carrera,
     carrera_vista,
     catalogo,
     causas,
     charts,
     ciclo,
     coach,
+    corredor,
     cuerpo,
     descanso,
     diario,
@@ -55,9 +56,12 @@ from . import (
     musculos,
     partes,
     pesos,
+    piloto,
     plan_semanal,
     programa,
     progresion,
+    prueba,
+    rendir,
     reposo,
     rutinas,
     salud,
@@ -1151,7 +1155,9 @@ def _gym(a: Analysis, cards: dict[str, str], train: str = "", more: str = "", se
         sub = (f"Lo que anotas en Hevy, serie por serie: importado del archivo, hasta el {fmt_short(last, today)}. "
                "Vuelve a importarlo para sumar lo nuevo.")
     chart = cards.get("c-sets", "")
-    progress = (f"{_report(a, in_app=bool(settings))}{_muscles(a)}{_gy_fold('Tus levantamientos', _lifts(a))}"
+    learned = _gy_fold("Lo que te hace rendir", rendir.card(a.study), said=rendir.headline(a.study) if a.study else "")
+    trial, trial_said = prueba.card(a) if settings else ("", "")
+    progress = (f"{learned}{_gy_fold('Prueba de 4 semanas', trial, said=trial_said)}{_report(a, in_app=bool(settings))}{_muscles(a)}{_gy_fold('Tus levantamientos', _lifts(a))}"
                 f"{_gy_fold('Series y esfuerzo', f'<div class=\'kpis three\'>{''.join(tiles)}</div>' + (_periods(a) if chart else '') + chart)}"
                 f"{_mine(a) if settings else ''}{more}<p class='fine'>{_esc(sub)}</p>")
     return _gy_shell({"entrenar": train, "progreso": progress, "ajustes": settings}, bar, waiting)
@@ -1999,9 +2005,15 @@ def _plan_card(a: Analysis, *, in_app: bool = False, suggested: Sequence[program
     # cómo amaneciste cambia los pesos: se dice solo cuando no es lo normal
     ready_html = (f"<p class='plan-ready'>{_swatch(READY_SCALE[ready.level])}"
                   f"{_esc(READY_TEXT[ready.level].format(reason=ready.reason))}</p>") if ready and ready.level != "bien" else ""
+    pilot = ""
+    if in_app and rutinas.can_send(a.gym):
+        nexts = piloto.coming(a, suggested, now, routines)
+        stalls = piloto.stalled(a, suggested, every, now.index if now else None) if piloto.is_on(a) else {}
+        pilot = piloto.card(a, nexts, here, stalls, _face, pictures | {k: v for x in suggested for k, v in x.pictures.items() if v})
+    piloted = bool(pilot) and piloto.is_on(a)
     return (f"<section class='card plan-card' id='proxima-sesion' data-plan{'' if chosen else ' data-plan-none'}>"
             f"<label class='plan-pick' hidden><span>Rutina</span><select data-plan-pick>{options}</select></label>"
-            f"<div class='rt-all' data-plan-all><h3>{'Tu próxima sesión' if lead else 'Elige tu rutina'}</h3>{chips}{cards}{tools}</div>"
+            f"<div class='rt-all{' is-piloted' if piloted else ''}' data-plan-all>{'' if piloted else f'<h3>{"Tu próxima sesión" if lead else "Elige tu rutina"}</h3>'}{chips}{pilot}{cards}{tools}</div>"
             f"<div class='plan-top' data-plan-top><button type='button' class='plan-back' data-plan-back>Rutinas</button></div>{panels}"
             f"<div class='plan-foot'>{ready_html}{START if in_app else ''}{SEND_TO_HEVY if in_app and rutinas.can_send(a.gym) else ''}</div></section>")
 
@@ -2146,11 +2158,14 @@ def _performance(a: Analysis, cards: dict[str, str]) -> str:
 
 
 def _moving(a: Analysis, race: carrera_vista.View | None, built: dict[str, str], in_app: bool, runner: bool) -> str:
-    """La pestaña Correr o, si no corres seguido, Cardio: primero tu semana y tus meses, y lo de corredor guardado en una línea."""
+    """La pestaña Correr o, si no corres seguido, Cardio: primero tu semana, después cómo vienes, y lo más técnico guardado en una línea."""
     better, week = _performance(a, built), "" if runner or race else cardio.week_card(a)
+    running = corredor.week_card(a) if runner and not race else ""
     if week:
         better = cardio.month_card(a) + _gy_fold("Tus datos al correr", better)
-    return carrera_vista.card(a, race, in_app=in_app, better=better, stats=_training(a, built), cardio=week)
+    elif running:
+        better = corredor.progress_card(a) + _gy_fold("Más datos al correr", better)
+    return carrera_vista.card(a, race, in_app=in_app, better=better, stats=_training(a, built), cardio=week, running=running)
 
 
 def _tabs_nav(tabs: dict[str, str]) -> str:
@@ -2816,6 +2831,17 @@ que ya la cumple. El abdomen no, porque cansarlo primero quita apoyo en los ejer
 menos repeticiones si lo dejas para el final, y la diferencia crece en la última serie [[simao05]]. Con el músculo descansado, además, puedes activar mejor las
 fibras que más fuerza hacen. Lo que no está demostrado es que el orden, por sí solo, haga crecer más: si las series son las mismas y terminan cerca del fallo, el
 músculo creció parecido en cualquier orden [[nunes21]]. Sirve porque así lo que más te importa recibe tus mejores series. Puedes mover los ejercicios como quieras.</p>""")
+    learn = _topic("Lo que te hace rendir, el piloto y las pruebas", f"""
+<p><b>Lo que te hace rendir.</b> Cada ejercicio se compara consigo mismo: tu 1RM estimado de ese día contra tu propia tendencia de las {rendir.NEAR // 7} semanas de alrededor, en el
+mismo gimnasio. Después separo los días por hora, sueño, descanso y carga. Solo muestro una diferencia si su intervalo del 95% deja fuera el cero (99% en lo que miro de paso).
+Lo de partir al fallo compara las dos series siguientes con el mismo ejercicio, gimnasio y peso. Usa lo hecho hasta el domingo pasado y dice qué cosas van juntas en tus datos,
+no cuál causa cuál.</p>
+<p><b>Lo de la noche.</b> Si rindes menos desde las {rendir.NIGHT} h, esa diferencia se suma a tus sesiones de noche al ver tu tendencia y cómo te fue. Los pesos que te tocan no cambian.</p>
+<p><b>Piloto automático.</b> En cada actualización mira qué rutina sigue. Si algo cambió, la deja en la carpeta «Pulsar» de Hevy; las tuyas no se tocan. Propone cambiar un ejercicio
+cuando su fuerza de las últimas {piloto.RECENT // 7} semanas no supera en {fmt(piloto.GREW, 0)}% la de hace {piloto.OLD[0] // 7} a {piloto.OLD[1] // 7} semanas, por otro de la misma parte del músculo. Si lo dejas, no
+vuelvo a preguntar en {piloto.LEAVE // 7} semanas.</p>
+<p><b>Pruebas de {prueba.WEEKS} semanas.</b> Se alterna una semana de cada forma, decidido desde antes: así un día malo no confunde. Solo cuentan las series y las noches en que hiciste lo que tocaba,
+y si la diferencia puede ser casualidad, digo que dio lo mismo.</p>""")
     choice = _topic("Qué ejercicios elegir y cada cuánto cambiarlos", f"""
 <p><b>Los que te sugiero sumar a tus rutinas</b> son opcionales. Aparecen si un músculo que calza con esa rutina hace menos del {sugerencias.SHARE:.0%} de su meta
 y ya descansó. Son ejercicios que ya haces en ese gimnasio, porque ahí se sabe que la máquina está y cuánto peso te toca. Darle un segundo día a
@@ -2838,7 +2864,7 @@ dos). De los nuevos van antes los que ganaron en una comparación directa: curl 
 brazos abajo [[maeo23]] y pantorrillas de pie antes que sentado [[kinoshita23]].</p>""")
     return f"""<section class='topics'><h3>Gimnasio</h3>
 <p>Toca un tema para ver qué hace Pulsar y en qué estudios se apoya. Los números abren cada estudio.</p>
-{load_}{who}{which}{weight}{volume}{effort}{rest}{order}{choice}
+{load_}{who}{which}{weight}{volume}{effort}{rest}{order}{choice}{learn}
 <p class='fine'>Sin Hevy, los dibujos son de <a href='https://github.com/everkinetic/data' target='_blank' rel='noopener noreferrer'>Everkinetic</a> (licencia <a href='https://creativecommons.org/licenses/by-sa/4.0/deed.es' target='_blank' rel='noopener noreferrer'>CC BY-SA 4.0</a>, adaptados) y algunos de Pulsar.</p>
 <p class='fine'>Casi todos estos estudios duran de 6 a 12 semanas y muchos son con principiantes: son promedios, no reglas para cada persona. De algunos
 solo se revisó el resumen, entre ellos Helms (2015) y Costa (2022).</p></section>"""
