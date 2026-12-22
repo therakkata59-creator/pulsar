@@ -1877,7 +1877,7 @@
       const label = d => (d.querySelector("summary b") || d.querySelector("summary"))?.textContent.slice(0, 60);  // solo el título: lo que dice al lado cambia
       const open = $$("#contenido details[open]").map(label), slot = $("#contenido .plan:not([hidden]) .ex-d[open]")?.closest("[data-slot]")?.dataset.slot;
       showView({...viewData, body});
-      $$("#contenido .gy-fold").forEach(d => { if (open.includes(label(d))) d.open = true; });
+      $$("#contenido .gy-fold").forEach(d => { d.open = open.includes(label(d)); });
       if (slot) { const d = $(`#contenido .plan:not([hidden]) [data-slot="${slot}"] .ex-d`); if (d) d.open = true; }
       page.scrollTop = at;
       cachePut(`vista-${id}`, viewData);
