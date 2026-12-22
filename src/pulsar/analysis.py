@@ -93,6 +93,9 @@ class Wellness:
     stress: float | None = None  # estrés promedio del día, de 0 a 100
     skin_temp: float | None = None  # temperatura de la piel de noche: °C sobre o bajo tu nivel de siempre (algunos relojes)
     breath: float | None = None  # respiraciones por minuto mientras dormías
+    deep_h: float | None = None  # cuánto de tu sueño fue profundo, REM y ligero, según estima el reloj (fases.py)
+    rem_h: float | None = None
+    light_h: float | None = None
 
 
 @dataclass(frozen=True)
@@ -263,17 +266,18 @@ def _wellness(conn: sqlite3.Connection) -> dict[str, Wellness]:
     out: dict[str, Wellness] = {}
     for r in conn.execute(
         """SELECT date, resting_hr, hrv_last_night, hrv_weekly_avg, hrv_baseline_low, hrv_baseline_high, hrv_status,
-                  sleep_s, sleep_score, respiration_avg, stress_avg FROM daily ORDER BY date"""
+                  sleep_s, sleep_score, respiration_avg, stress_avg, deep_s, rem_s, light_s FROM daily ORDER BY date"""
     ):
         sleep = _float(r["sleep_s"])
         need, bed, wake, temp, breath = targets.get(r["date"], (None,) * 5)
+        deep, rem, light = (s / 3600 if sleep and (s := _float(r[k])) is not None else None for k in ("deep_s", "rem_s", "light_s"))
         out[r["date"]] = Wellness(
             resting_hr=_float(r["resting_hr"]), hrv=_float(r["hrv_last_night"]), hrv_week=_float(r["hrv_weekly_avg"]),
             hrv_low=_float(r["hrv_baseline_low"]), hrv_high=_float(r["hrv_baseline_high"]),
             hrv_status=r["hrv_status"], sleep_h=sleep / 3600 if sleep else None, sleep_score=_float(r["sleep_score"]),
             sleep_need_h=need if sleep else None, bed_h=bed if sleep else None, wake_h=wake if sleep else None,
             respiration=_float(r["respiration_avg"]) or None, stress=_float(r["stress_avg"]), skin_temp=temp,
-            breath=breath,
+            breath=breath, deep_h=deep, rem_h=rem, light_h=light,
         )
     return out
 

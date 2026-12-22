@@ -48,6 +48,7 @@ from . import (
     ejecucion,
     entrenar,
     entreno,
+    fases,
     gym,
     horarios,
     iguales,
@@ -72,7 +73,7 @@ from . import (
     sugerencias,
     vistazo,
 )
-from .analysis import Analysis, Day, Split
+from .analysis import Analysis, Day, Split, Wellness
 from .charts import comparison, pearson, split_by_sign  # noqa: F401  (se usan desde fuera)
 from .formats import WEEKDAYS, clock, fmt, fmt_date, fmt_long, fmt_short, join_words
 
@@ -821,7 +822,7 @@ def _journal_said(a: Analysis) -> str:
 # ------------------------------------------------------------------ recuperación, de un vistazo
 
 
-# campo, nombre en la tarjeta, nombre completo, qué es, unidad y su gráfico
+# campo, nombre en la pantalla, nombre completo, qué es, unidad y su gráfico
 VITALS = (
     ("sleep_h", "Sueño", "Sueño", "", "", "c-sleep"),
     ("hrv", "VFC", "VFC", "variabilidad del pulso, de noche", "ms", "c-hrv"),
@@ -844,8 +845,49 @@ def _sheet(key: str, title: str, about: str, body: str) -> str:
             f"<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M6 6l12 12M18 6L6 18'/></svg></button></header><div class='vt-in'>{body}</div></dialog>")
 
 
+def _span(h: float) -> str:
+    """Un rato: «34 min», «1 h 25»."""
+    minutes = round(h * 60)
+    return f"{minutes} min" if minutes < 60 else _hours(h)
+
+
+def _sleep_hero(rec: insights.Recovery, wellness: Wellness, chip: str, side: str, usual: tuple[float, float] | None, phases: Sequence[fases.Phase],
+          longer: tuple[float, float] | None) -> str:
+    """Tu noche: cuánto dormiste, de qué fases y cuánto te faltó. Al tocarla se abre su detalle."""
+    slept, need = rec.sleep_h, wellness.sleep_need_h
+    times = f"{clock(wellness.bed_h)} a {clock(wellness.wake_h)}" if wellness.bed_h is not None and wellness.wake_h is not None else ""
+    head = (f"<span class='vt-v'><span class='vt-n'>{_hours(slept)}</span><span class='vt-of'>de sueño<br>{times if slept else 'sin dato'}</span>"
+            f"<span class='vt-s'>{chip}{side}</span></span>")
+    if not slept:
+        return f"<button type='button' class='vt vt-sl' data-sheet='vt-sleep_h'>{head}</button>"
+    top = max(slept, need or 0.0)
+    share = slept / top * 100 / (sum(p.value for p in phases) or 1.0)  # llenan justo lo dormido: lo rayado es solo lo que faltó
+    parts = "".join(f"<i class='f-{p.key[:-2]}' style='width:{p.value * share:.1f}%'></i>" for p in phases) or f"<i class='f-all' style='width:{slept / top * 100:.1f}%'></i>"
+    tick = f"<b style='left:{need / top * 100:.1f}%'></b>" if need and slept > need else ""
+    said = "Dormiste " + _hours(slept) + "".join(f"; {p.name.lower() if p.key != 'rem_h' else 'REM'}, {_span(p.value)}" for p in phases) + (f". Necesitabas {_hours(need)}." if need else ".")
+    missing = "" if not need else f"te faltaron <b>{_span(need - slept)}</b>" if need - slept >= insights.SLEEP_FINE_H else f"necesitabas <b>{_hours(need)}</b>"
+    cells = "".join(f"<span class='f-{p.key[:-2]}'><small>{p.name}</small><b{' class=is-few' if p.few else ''}>{_span(p.value)}</b>"
+                    f"{f'<em>lo tuyo {_span(p.usual)}</em>' if p.usual is not None else ''}</span>" for p in phases)
+    more = f"<span class='vt-learn'>Cuando duermes {_hours(longer[0])} o más, tu REM llega a <b>{_span(longer[1])}</b>.</span>" if longer and phases else ""
+    return (f"<button type='button' class='vt vt-sl' data-sheet='vt-sleep_h'>{head}<span class='vt-bar' role='img' aria-label='{_esc(said)}'>{parts}{tick}</span>"
+            f"<span class='vt-under'><span>{f'lo tuyo {_hours(usual[0])} a {_hours(usual[1])}' if usual else ''}</span><span>{missing}</span></span>"
+            f"{f'<span class=vt-ph>{cells}</span>' if cells else ''}{more}</button>")
+
+
+def _phases_card(phases: Sequence[fases.Phase]) -> str:
+    """Las fases de la noche, cada una con lo normal en ti: van dentro de la hoja del sueño."""
+    if not phases:
+        return ""
+    rows = "".join(
+        f"<li class='f-{p.key[:-2]}'><b class='vt-k'>{p.name}</b><span class='vt-n{' is-bad' if p.few else ''}'>{_span(p.value)}</span>"
+        + (_range(p.name, p.value, p.low, p.high, _span, bad=0 if p.key == "light_h" else -1, out=p.few) if p.low is not None and p.high is not None else "<span></span>")
+        + f"<span class='vt-w'>{f'<span class=vh>7 días</span><b>{_span(p.week)}</b>' if p.week is not None else ''}</span></li>" for p in phases)
+    return (f"<div class='vt-phases'><p class='vt-hd'><b>Fases</b><span>7 días</span></p><ul>{rows}</ul>"
+            "<p class='fine'>Las estima tu reloj y se equivoca seguido: mira la tendencia, no una noche suelta.</p></div>")
+
+
 def _more_row(key: str, name: str, said: str) -> str:
-    """Lo de fondo, bajo las tarjetas: cada cosa en una línea, y entera al tocarla."""
+    """Lo de fondo, bajo tus datos: cada cosa en corto, y entera al tocarla."""
     return f"<button type='button' class='vt-row' data-sheet='vt-{key}'><b>{_esc(name)}</b>{said}</button>"
 
 
@@ -872,7 +914,7 @@ def _dots(a: Analysis, key: str, day: date, value: float, low: float, high: floa
 
 def _vital(a: Analysis, rec: insights.Recovery, spec: tuple[str, str, str, str, str, str], night: Mapping[str, senales.Signal],
            weeks: Mapping[str, senales.Signal], chart: str) -> tuple[str, str]:
-    """Un dato de tu noche: (su tarjeta, su hoja)."""
+    """Un dato de tu noche: (lo que se ve sin tocar nada, su hoja)."""
     key, short, name, about, unit, _ = spec
     wellness, s, week = a.wellness[rec.day.isoformat()], night.get(key), weeks.get(key)
     value, goal, word, more = getattr(wellness, key), None, "", []
@@ -907,14 +949,21 @@ def _vital(a: Analysis, rec: insights.Recovery, spec: tuple[str, str, str, str, 
     average = finer(seven) if seven is not None else ""
     shown = text(value) if value is not None else "—"
     big = f"{shown}{f' <small>{unit}</small>' if unit and value is not None else ''}"
-    side = (f"<span class='vt-w{' is-bad' if off else ''}'>7 días{f', {_esc(state)}' if state not in ('', 'normal') else ''}<b>{average}</b></span>" if average else "")
+    word7 = _esc(state) if state not in ("", "normal") else ""
+    phases = fases.night(a, rec.day) if key == "sleep_h" else ()
     has = value is not None and low is not None and high is not None
 
     def bar(middle: str = "") -> str:
         return _range(name, value, low, high, text, bad=bad, out=out, goal=goal, middle=middle) if has else ""
 
-    tile = (f"<button type='button' class='vt{' is-out' if out or word or off else ''}' data-sheet='vt-{key}'><span class='vt-h'><b>{short}</b>{chip or ('' if value is not None else 'sin dato')}</span>"
-            f"<span class='vt-v'><span class='vt-n'>{big}</span>{side}</span>{bar()}</button>")
+    if key == "sleep_h":
+        side = f"<span class='vt-w{' is-bad' if off else ''}'>7 días{f', {word7}' if word7 else ''} <b>{average}</b></span>" if average else ""
+        front = _sleep_hero(rec, wellness, chip, side, usual, phases, fases.longer(a, rec.day))
+    else:
+        apart = "sin dato" if value is None else s.state.lower() if s and s.beyond else ""
+        front = (f"<button type='button' class='vt vt-l{' is-out' if out else ''}' data-sheet='vt-{key}'><b class='vt-k'>{short}{f'<small>{apart}</small>' if apart else ''}</b>"
+                 f"<span class='vt-n'>{big}</span>{bar() or '<span></span>'}<span class='vt-w{' is-bad' if off else ''}'>"
+                 f"{f'<span class=vh>7 días</span><b>{average}</b>' if average else ''}{f'<small>{word7}</small>' if word7 else ''}</span></button>")
 
     month, before = reposo.months(a, key)
     cells = "".join(f"<li><small>{when}</small><b>{finer(v)}</b>{f'<em>{_esc(note)}</em>' if note else ''}</li>"
@@ -926,19 +975,19 @@ def _vital(a: Analysis, rec: insights.Recovery, spec: tuple[str, str, str, str, 
         fine += "Una noche suelta varía mucho: lo que cuenta es el promedio de 7 días. Si cae bajo su rango, hoy conviene ir suave aunque tu carga diga lo contrario. "
     dots = _dots(a, key, rec.day, value, low, high, bad=bad, goal=goal) if has else ""
     sheet = _sheet(key, name, about, f"<p class='vt-big'><b>{big}</b>{chip or ('' if value is not None else "<span class='chip'>sin dato</span>")}</p>{dots}{bar('lo normal en ti')}"
-                   + (f"<p class='vt-more'>{' '.join(more)}</p>" if more else "") + (f"<ul class='vt-3'>{cells}</ul>" if cells else "") + own
+                   + (f"<p class='vt-more'>{' '.join(more)}</p>" if more else "") + _phases_card(phases) + (f"<ul class='vt-3'>{cells}</ul>" if cells else "") + own
                    + (f"{_periods(a)}{chart}" if chart else "") + f"<p class='fine'>{fine}No es un diagnóstico.</p>")
-    return tile, sheet
+    return front, sheet
 
 
 def _recovery(a: Analysis, cards: dict[str, str], in_app: bool = False) -> str:
-    """Cómo amaneció tu cuerpo, entero en una pantalla: si hay algo raro, cada dato con su rango y lo de fondo. El detalle de cada cosa se abre al tocarla."""
+    """Cómo amaneció tu cuerpo, entero en una pantalla: si hay algo raro, tu noche con sus fases, cada dato con su rango y lo de fondo. El detalle de cada cosa se abre al tocarla."""
     rec = insights.recovery(a)
     blocks = [cards.get(name, "") for name in ("c-hrv", "c-rhr", "c-sleep", "c-resp", "c-temp")]
     if rec is None:  # sin noches recientes quedan los gráficos
         return _group("Recuperación", "Tu reloj no tiene noches recientes: esto es lo que midió antes.", _periods(a) + "".join(blocks), group_id="recuperacion") if any(blocks) else ""
     night, weeks, wellness = senales.night(a, rec.day), senales.week(a, rec.day), a.wellness[rec.day.isoformat()]
-    tiles = sheets = ""
+    hero = lines = sheets = ""
     for spec in VITALS:  # lo que tu reloj no mide no aparece
         key, chart = spec[0], cards.get(spec[5], "")
         if key in ("respiration", "stress"):  # la respiración del día, solo si falta la de noche
@@ -948,15 +997,15 @@ def _recovery(a: Analysis, cards: dict[str, str], in_app: bool = False) -> str:
         else:
             there = bool(chart) or getattr(wellness, key) is not None
         if there and not (key == "breath" and "respiration" in night):
-            tile, sheet = _vital(a, rec, spec, night, weeks, chart)
-            tiles, sheets = tiles + tile, sheets + sheet
+            front, sheet = _vital(a, rec, spec, night, weeks, chart)
+            hero, lines, sheets = hero + front if key == "sleep_h" else hero, lines if key == "sleep_h" else lines + front, sheets + sheet
     rows = ""
     asked, missing, text = _sleep_card(a)
     if text:
-        rows, sheets = rows + _more_row("falta", "Sueño que te falta", f"<span>{_esc(missing)}</span>"), sheets + _sheet("falta", asked, "", text)
+        rows, sheets = rows + _more_row("falta", "Sueño que falta", f"<span>{_esc(missing.removesuffix(' por noche'))}</span>"), sheets + _sheet("falta", asked, "", text)
     regular = horarios.regularity(a)
     if regular is not None:
-        rows += _more_row("regular", "Regularidad del sueño", f"<span>{_swatch(regular.scale)}{fmt(regular.index, 0)} de 100</span>")
+        rows += _more_row("regular", "Regularidad", f"<span>{_swatch(regular.scale)}{fmt(regular.index, 0)} de 100</span>")
         sheets += _sheet("regular", "Regularidad de tu sueño", "", _regularity(a))
     if journal := _journal(a, in_app):
         rows += _more_row("ayer", "¿Algo de ayer?" if in_app else "Lo que te afecta", f"<span data-diary-said data-idle='opcional'>{_esc(_journal_said(a) or 'opcional')}</span>" if in_app else "")
@@ -966,7 +1015,8 @@ def _recovery(a: Analysis, cards: dict[str, str], in_app: bool = False) -> str:
         sheets += _sheet("causas", "A qué se puede deber", "", why)
     old = "" if rec.day == a.today.date else f"<p class='vt-old'>Son datos del {fmt_short(rec.day, a.today.date)}.</p>"
     return (f"<section class='group vt-all{'' if verdict else ' is-bare'}' id='recuperacion'><header class='group-head'><h2>Recuperación</h2></header>{verdict}{old}"
-            f"<div class='vt-g'>{tiles}</div>{f'<div class=vt-rows>{rows}</div>' if rows else ''}{sheets}</section>")
+            f"<div class='vt-g'>{hero}{f'<div class=vt-body><p class=vt-hd><span>Toca un dato para ver su historia</span><span>7 días</span></p>{lines}</div>' if lines else ''}"
+            f"{f'<div class=vt-rows>{rows}</div>' if rows else ''}</div>{sheets}</section>")
 
 
 def _state_chip(s: senales.Signal) -> str:
@@ -2498,6 +2548,8 @@ def _studies() -> str:
         ("Riegel (1981). Récords y resistencia humana. American Scientist 69:285–290.", ""),
         ("Craven y cols. (2022). Efectos de una noche de poco sueño en el rendimiento físico: un metaanálisis. "
          "Sports Med 52:2669–2690.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC9584849/"),
+        ("Miller y cols. (2022). Seis relojes y anillos contra un laboratorio del sueño. Sensors 22:6317.",
+         "https://pmc.ncbi.nlm.nih.gov/articles/PMC9412437/"),
         ("Watson y cols. (2015). Cantidad de sueño recomendada para un adulto sano: consenso. J Clin Sleep Med 11:591–592.",
          "https://pubmed.ncbi.nlm.nih.gov/25979105/"),
         ("Saner y cols. (2020). Dormir poco cinco noches seguidas y la fabricación de proteína muscular en hombres "
@@ -2640,6 +2692,12 @@ toma como buena señal.</p>
 <p>La respiración es la de mientras duermes: casi no cambia de una noche a otra y suele subir al enfermarse (Natarajan y
 cols., 2021); en adultos sanos va de 12 a 19 por minuto. La temperatura de la piel es la diferencia con tu nivel de siempre, según Garmin; no es la temperatura de tu
 cuerpo. Lo normal en ti se calcula igual que con la VFC. Si tu reloj no mide alguna, no aparece en ninguna parte.</p></section>
+<section><h3>Las fases de tu sueño</h3>
+<p>Profundo, REM y ligero los estima tu reloj con tu pulso y tus movimientos. Sabe bien cuándo duermes, pero se equivoca seguido en la fase: contra un
+laboratorio del sueño, un Garmin acertó si la persona dormía o no el 89% del tiempo, y en qué fase estaba, el 50% (Miller y cols., 2022). Por eso
+ninguna fase cambia el aviso de arriba ni el consejo del día.</p>
+<p>«Lo tuyo» es la mediana de tus {fases.BASE} noches anteriores, y la barra, el tramo donde caen 8 de cada 10. El profundo o el REM van en rojo solo si quedan
+bajo ese tramo. «Cuando duermes … o más» compara tus noches más largas, una de cada cinco, con las demás; aparece solo si la diferencia se nota.</p></section>
 <section><h3>Sueño que te falta</h3>
 <p>Cada noche Garmin estima cuánto necesitabas dormir. Pulsar le resta lo que dormiste y promedia las últimas
 {insights.SLEEP_WEEK} noches (con {insights.SLEEP_MIN_NIGHTS} o más con datos). Una noche larga compensa una corta
