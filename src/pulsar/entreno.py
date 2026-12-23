@@ -655,6 +655,16 @@ def _run(a: Analysis, x: ActivityMetrics, spikes: dict[int, insights.Spike], *, 
                   next=following, facts=tuple(facts), zones=x.zones_s, splits=x.splits)
 
 
+def run_reviews(a: Analysis, runs: Sequence[ActivityMetrics]) -> dict[int, Review]:
+    """Lo mismo que dice «Cómo te fue», para las salidas que se piden aunque ya no estén entre tus últimas sesiones."""
+    if not runs:
+        return {}
+    spikes, (planned, coming) = insights.spikes(a), plan_runs(a)
+    last = max(insights.runs(a), key=lambda x: (x.date, x.start), default=None)
+    return {x.activity_id: _run(a, x, spikes, newest=last is not None and x.activity_id == last.activity_id,
+                                planned=planned.get(x.activity_id), coming=coming) for x in runs}
+
+
 def ajustes_state(f: ajustes.Followed) -> str:
     return "la hiciste otro día" if f.state == "otro-dia" else ""
 

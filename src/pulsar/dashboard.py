@@ -74,7 +74,7 @@ from . import (
     sugerencias,
     vistazo,
 )
-from .analysis import Analysis, Day, Split, Wellness
+from .analysis import STILL_SPEED, Analysis, Day, Split, Wellness
 from .charts import comparison, pearson, split_by_sign  # noqa: F401  (se usan desde fuera)
 from .formats import WEEKDAYS, clock, fmt, fmt_date, fmt_long, fmt_short, join_words
 
@@ -2314,6 +2314,12 @@ def _performance(a: Analysis, cards: dict[str, str]) -> str:
                   f"<div class='kpis'>{''.join(tiles)}</div>{blocks}{long_runs}", group_id="correr")
 
 
+def _run_numbers(r: entreno.Review) -> str:
+    """Los números sueltos y las zonas de pulso de una salida."""
+    facts = "".join(f"<div><dt>{_esc(f.label)}</dt><dd>{_esc(f.value)}<small>{_esc(f.note)}</small></dd></div>" for f in r.facts)
+    return f"<dl class='wk-facts'>{facts}</dl>" + (_zone_bars(r.zones) if r.zones and sum(r.zones) else "")
+
+
 def _moving(a: Analysis, race: carrera_vista.View | None, built: dict[str, str], in_app: bool, runner: bool) -> str:
     """La pestaña Correr o, si no corres seguido, Cardio: primero tu semana, después cómo vienes, y lo más técnico guardado en una línea."""
     better, week = _performance(a, built), "" if runner or race else cardio.week_card(a)
@@ -2329,7 +2335,7 @@ def _moving(a: Analysis, race: carrera_vista.View | None, built: dict[str, str],
     # si lo tuyo es el cardio de gimnasio, cuentan los minutos: calificar kilómetros de una carrera antigua no viene al caso
     splits = kilometros.recent(a) if runner or race else []
     return carrera_vista.card(a, race, in_app=in_app, better=better, stats=_training(a, built), cardio=week, running=running, form=form,
-                              kms=kilometros.card(a, splits), last=kilometros.teaser(a, splits))
+                              kms=kilometros.card(a, splits, _run_numbers), last=kilometros.teaser(a, splits))
 
 
 def _tabs_nav(tabs: dict[str, str]) -> str:
@@ -2612,6 +2618,34 @@ def _studies() -> str:
          "en maratón. Med Sci Sports Exerc 52:2637–2645.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC7664951/"),
         ("Smyth y cols. (2022). Durabilidad: desacople del pulso en 82.303 maratonistas. Sports Med 52:3003–3019.",
          "https://link.springer.com/article/10.1007/s40279-022-01680-5"),
+        ("Smyth (2018). Partir rápido y terminar lento: el ritmo de 1,7 millones de maratonistas aficionados. J Sports Anal 4:229–242.",
+         "https://doi.org/10.3233/JSA-170205"),
+        ("Haney y Mercer (2011). Cuánto varía el ritmo en una maratón. Int J Exerc Sci 4:133–140.",
+         "https://pmc.ncbi.nlm.nih.gov/articles/PMC4738997/"),
+        ("Nikolaidis y cols. (2019). El ritmo de mujeres y hombres en media maratón y maratón. Medicina 55:14.",
+         "https://pmc.ncbi.nlm.nih.gov/articles/PMC6358870/"),
+        ("Minetti y cols. (2002). Cuánta energía cuesta caminar y correr en subida y en bajada. J Appl Physiol 93:1039–1046.",
+         "https://pubmed.ncbi.nlm.nih.gov/12183501/"),
+        ("Townshend y cols. (2010). Cómo se regula el ritmo al correr en cerros. Med Sci Sports Exerc 42:160–169.",
+         "https://pubmed.ncbi.nlm.nih.gov/20010117/"),
+        ("Coyle (1998). Por qué sube el pulso en el ejercicio largo y qué hace la falta de agua. Int J Sports Med 19:S121–S124.",
+         "https://pubmed.ncbi.nlm.nih.gov/9694416/"),
+        ("Montain y cols. (2007). El rendimiento en maratón con calor. Sports Med 37:320–323.",
+         "https://pubmed.ncbi.nlm.nih.gov/17465598/"),
+        ("Hottenrott y cols. (2016). Alternar trote y caminata en una maratón. J Sci Med Sport 19:64–68.",
+         "https://pubmed.ncbi.nlm.nih.gov/25467199/"),
+        ("Prigent y cols. (2022). Cómo cambian el pulso y la técnica en una media maratón. Front Physiol 13:814172.",
+         "https://pmc.ncbi.nlm.nih.gov/articles/PMC8874325/"),
+        ("Hunter y cols. (2026). Durabilidad del pulso y de la técnica durante una maratón. J Sports Sci 44:131–145.",
+         "https://pubmed.ncbi.nlm.nih.gov/41102929/"),
+        ("Szymanek y cols. (2020). La cadencia y las lesiones en 381 corredores aficionados. Int J Sports Phys Ther 15:221–228.",
+         "https://pmc.ncbi.nlm.nih.gov/articles/PMC7134352/"),
+        ("Smith y cols. (2022). Qué tan bien miden el rebote los aparatos para correr. PLoS One 17:e0277810.",
+         "https://pmc.ncbi.nlm.nih.gov/articles/PMC9671438/"),
+        ("Trowell y cols. (2024). Cómo cambia la forma de correr con el cansancio: metaanálisis de 16 estudios. Sports Biomech 24:3109–3135.",
+         "https://pubmed.ncbi.nlm.nih.gov/38752790/"),
+        ("Van Hooren y cols. (2024). La técnica y la economía al correr: metaanálisis de 51 estudios. Sports Med 54:1269–1316.",
+         "https://pmc.ncbi.nlm.nih.gov/articles/PMC11127892/"),
         ("Muniz-Pumares y cols. (2024). Distribución de la intensidad en 151.813 maratonistas. Sports Med Open "
          "10:59.", "https://link.springer.com/article/10.1186/s40798-024-00717-5"),
         ("Bok y cols. (2022). Métodos subjetivos para medir la intensidad: la prueba del habla. Sports Med 52:2085–2109.",
@@ -2754,6 +2788,22 @@ desde {fmt(entreno.EF_BAD, 0)}%, peor. Si el nombre de la sesión dice que era s
 {fmt(entreno.EASY_OK * 100, 0)}% del tiempo en zonas 1 y 2; si dice «zona 2», al menos {fmt(entreno.ZONE_IN * 100, 0)}% en ella. Poder conversar
 sin cortarte es una forma probada de saber que vas suave (Bok y cols., 2022). Las zonas son las que tienes en Garmin: si
 están mal puestas, esto también se equivoca.</p></section>
+<section><h3>Tus salidas, a fondo</h3>
+<p>Cada kilómetro se compara con el resto de esa misma salida. «Inicio» y «Final» son el primer y el último tercio. Los estudios dicen qué mirar; los márgenes desde los que se avisa son una regla mía.</p>
+<p><b>Ritmo en plano.</b> Subir cuesta más energía que ir en plano, y bajar menos (Minetti y cols., 2002): ocho corredores con experiencia fueron un 23% más lentos en las subidas y un 14% más rápidos
+en las bajadas (Townshend y cols., 2010). Por eso cada kilómetro se juzga con la pendiente descontada y sin las pausas (menos de {fmt(STILL_SPEED)} m/s).</p>
+<p><b>Partir rápido e ir parejo.</b> En 1,7 millones de maratonistas aficionados, partir demasiado rápido fue de la mano con peores tiempos (Smyth, 2018), y los más rápidos variaron menos su
+ritmo (Haney y Mercer, 2011). En media maratón lo habitual es ir perdiendo ritmo, y se aconseja ir más parejo (Nikolaidis y cols., 2019). Se avisa si el primer tercio fue un 6% más rápido que el último, o si
+los kilómetros se alejan en promedio más de un {fmt(kilometros.UNEVEN * 100, 0)}% de tu ritmo.</p>
+<p><b>El pulso que se despega.</b> En una salida larga el pulso sube aunque el ritmo no cambie, más con calor y con falta de agua (Coyle, 1998). Cuánto sube, y desde qué kilómetro, se relacionó con el tiempo
+final de 82.303 maratonistas (Smyth y cols., 2022). El kilómetro que se nombra es el primero desde el que avanzas un {fmt(kilometros.UNHITCHED * 100, 0)}% menos por latido que al principio y ya no lo recuperas.
+Con calor, además, los corredores más lentos pierden más tiempo que los de élite (Montain y cols., 2007).</p>
+<p><b>La técnica.</b> Con el cansancio, a la misma velocidad cada pie pasa más tiempo en el suelo (Trowell y cols., 2024); también se vio en aficionados durante una media maratón (Prigent y cols., 2022).
+Pero ir más lento ya cambia la técnica por sí solo: en 69 maratonistas, a quienes más se les despegó el pulso también se les deterioró más la técnica, pero esa diferencia desapareció al descontar la velocidad (Hunter y cols., 2026). Por eso primero se calcula cuánto contacto es
+normal en ti a cada ritmo, con tus otras salidas, y solo se avisa si al final pasó {fmt(kilometros.HEAVY_FEET, 0)} milésimas de eso.</p>
+<p><b>Por qué no hay un número ideal.</b> Entre corredores, el contacto y la zancada casi no se relacionan con gastar menos energía, y la cadencia, poco (Van Hooren y cols., 2024). En 381 aficionados, los
+que se lesionaron tenían la misma cadencia que los demás (Szymanek y cols., 2020). El rebote que miden los aparatos sirve para compararte contigo, pero el valor exacto cambia de uno a otro (Smith y cols., 2022).</p>
+<p><b>Caminar a ratos.</b> En una maratón, quienes alternaron trote y caminata llegaron en un tiempo parecido y con menos dolor (Hottenrott y cols., 2016). No se marca como error.</p></section>
 <section><h3>Tu semana</h3>
 <p>De lunes a domingo, contra el promedio de tus {semana.USUAL_WEEKS} semanas anteriores. Solo se nombra lo que cambió lo
 suficiente: {round(semana.SLEEP_STEP_H * 60)} minutos de sueño por noche, {fmt(semana.HRV_STEP * 100, 0)}% de VFC o

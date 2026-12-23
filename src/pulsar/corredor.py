@@ -171,9 +171,12 @@ def _longs(a: Analysis) -> str:
     rows = [r for r in insights.long_runs(a, LONGS) if insights.is_run(r)]
     if not rows:
         return ""
-    items = "".join(f"<li><span>{fmt_short(date.fromisoformat(r.date), a.today.date)}</span><b>{fmt((r.distance_m or 0) / 1000, 0)} km</b>"
-                    + ("<em class='is-ok'>Firme hasta el final</em>" if (r.decoupling or 0) < insights.DURABLE else "<em>Te costó el final</em>") + "</li>" for r in reversed(rows))
-    return (f"<section class='card cr-longs'><h3>Tus salidas largas</h3><ul>{items}</ul><p class='fine'>Te costó el final si, al mismo ritmo, tu pulso subió 5% o más en la segunda mitad. "
+    top = max(r.distance_m or 0 for r in rows) or 1
+    items = "".join(f"<li class='{'is-ok' if (r.decoupling or 0) < insights.DURABLE else ''}'><span>{fmt_short(date.fromisoformat(r.date), a.today.date)}</span>"
+                    f"<span class='cr-bar' role='img' aria-label='{'Firme hasta el final' if (r.decoupling or 0) < insights.DURABLE else 'Te costó el final'}'><i style='--w:{(r.distance_m or 0) / top * 100:.0f}'></i></span>"
+                    f"<b>{fmt((r.distance_m or 0) / 1000, 0)} km</b></li>" for r in reversed(rows))
+    return (f"<section class='card cr-longs'><h3>Tus salidas largas</h3><ul>{items}</ul>"
+            "<ul class='km-legend'><li class='g-bien'>Firme hasta el final</li><li class='g-ojo'>Te costó el final</li></ul><p class='fine'>Te costó el final si, al mismo ritmo, tu pulso subió 5% o más en la segunda mitad. "
             "El calor y la falta de agua también lo suben.</p></section>")
 
 

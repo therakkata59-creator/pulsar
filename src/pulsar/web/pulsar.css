@@ -2597,72 +2597,229 @@ dialog.vt-sheet[open] { display: flex; flex-direction: column; animation: vt-up 
 .pr-done li + li { border-top: 1px solid var(--grid); }
 .pr-done li:last-child { padding-bottom: 0; }
 
-/* --------------------------------------------------------------- Correr · Por km: cada kilómetro calificado.
+/* --------------------------------------------------------------- Correr · Por km: tus salidas, a fondo.
    Verde: bueno; ámbar: regular; rojo: malo (validados para daltonismo); la estrella marca los excelentes. */
 .viz-root { --km-good: #17a78b; --km-warn: #d28e05; --km-bad: #dc3c3d; }
 @media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) .viz-root { --km-good: #1fb598; } }
 :root[data-theme="dark"] .viz-root { --km-good: #1fb598; }
-.g-top, .g-bien { --g: var(--km-good); } .g-ojo { --g: var(--km-warn); } .g-mal { --g: var(--km-bad); }
-.km-card .wk-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
-.km-card .wk-head h3 { margin: 0 0 2px; font-size: 17px; }
+.g-top, .g-bien { --g: var(--km-good); } .g-ojo { --g: var(--km-warn); } .g-mal { --g: var(--km-bad); } .g-dato { --g: var(--ink3); }
+.viz-root .km-card { container-type: inline-size; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.km-card .wk-head { align-items: center; margin: 2px 2px 0; }
+.km-card .wk-head h3 { margin: 0; font-size: 21px; font-weight: 800; letter-spacing: -.025em; }
+.km-card .wk-head p { font-size: 13.5px; line-height: 1.35; }
+.viz-root .km-card .wk-nav button { width: 40px; min-width: 0; height: 40px; min-height: 0; padding: 0; justify-content: center; border-radius: 50%; font-size: 19px; }
 .km-run[hidden] { display: none; }
-.km-top { display: flex; align-items: center; gap: 14px; margin: 12px 0 10px; }
-.km-score { flex: none; display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 14px; border-radius: 16px;
-  background: color-mix(in srgb, var(--g) 16%, transparent); border: 1.5px solid color-mix(in srgb, var(--g) 60%, transparent); }
-.km-score b { font-size: 38px; line-height: 1; font-weight: 750; }
-.km-score span { font-size: 12.5px; line-height: 1.25; color: var(--ink2); }
-.km-headline { margin: 0; font-size: 19px; line-height: 1.2; font-weight: 700; letter-spacing: -.01em; }
-.km-meta { margin: 3px 0 0; color: var(--ink2); font-size: 13px; }
-.km-summary { margin: 4px 0 10px; }
-.km-tip { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); }
+.viz-root .km-b { margin: 0 0 12px; padding: 17px 16px; }
+.viz-root .km-b h4 { margin: 0 0 10px; font-size: 17px; font-weight: 750; letter-spacing: -.015em; }
 
-/* cinco ventanas tienen que caber en el ancho de un teléfono */
-.viz-root .run-group > .rn-nav button { flex: 1 1 auto; padding-left: 4px; padding-right: 4px; }
+/* elegir la salida: una fila que se desliza */
+.km-chips { display: flex; gap: 8px; overflow-x: auto; margin: 12px -14px 12px; padding: 0 14px; scrollbar-width: none; position: relative; }
+.km-chips[hidden] { display: none; }
+.km-chips::-webkit-scrollbar { display: none; }
+.viz-root .km-chips button { flex: none; display: block; min-height: 54px; padding: 8px 14px; border: 1px solid var(--border); border-radius: 17px; background: var(--surface);
+  color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.viz-root .km-chips button[aria-pressed="true"] { border-color: transparent; background: linear-gradient(135deg, #1d4ed8, #4338ca); color: #fff; }
+.km-chips b { display: block; font-size: 14px; font-weight: 700; line-height: 1.3; white-space: nowrap; }
+.km-chips small { display: flex; align-items: center; gap: 6px; color: var(--ink2); font-size: 12.5px; line-height: 1.35; white-space: nowrap; }
+.km-chips [aria-pressed="true"] small { color: rgba(255, 255, 255, .85); }
+.km-chips small i { width: 9px; height: 9px; border-radius: 50%; background: var(--g); }
+.km-chips [aria-pressed="true"] small i { box-shadow: 0 0 0 1.5px #fff; }
+
+/* el resultado: un anillo con un tramo por kilómetro */
+.viz-root .km-hero { position: relative; overflow: hidden; isolation: isolate; padding: 18px 16px 16px;
+  background: linear-gradient(158deg, color-mix(in srgb, var(--g) 25%, var(--surface)), var(--surface) 66%); border-color: color-mix(in srgb, var(--g) 24%, var(--border)); }
+.km-hero::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: repeating-radial-gradient(circle at 104% -34%, transparent 0 17px, color-mix(in srgb, var(--g) 17%, transparent) 17px 18.5px);
+  -webkit-mask-image: linear-gradient(210deg, #000, transparent 58%); mask-image: linear-gradient(210deg, #000, transparent 58%); }
+.km-top { display: flex; align-items: center; gap: 16px; }
+.km-top > div:last-child { min-width: 0; }
+.km-ring { flex: none; position: relative; display: grid; place-items: center; width: 122px; height: 122px; }
+.viz-root .km-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.km-ring circle { fill: none; stroke: var(--g); stroke-width: 9; }
+.km-score { margin: 0; text-align: center; }
+.km-score b { display: block; font-size: 40px; line-height: .98; font-weight: 800; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.km-score span { display: block; margin-top: 2px; font-size: 12px; line-height: 1.2; color: var(--ink2); }
+.km-kind { display: inline-block; margin: 0 0 6px; padding: 2px 10px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 9%, transparent); font-size: 12.5px; font-weight: 650; }
+.km-headline { margin: 0; font-size: 22px; line-height: 1.16; font-weight: 800; letter-spacing: -.025em; text-wrap: balance; }
+.km-stats { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; margin: 16px 0 0; padding: 13px 0 0; border-top: 1px solid color-mix(in srgb, var(--ink) 11%, transparent); }
+.km-stats div { display: flex; flex-direction: column-reverse; }
+.km-stats dt { color: var(--ink2); font-size: 12.5px; }
+.km-stats dd { margin: 0; font-size: 22px; font-weight: 750; line-height: 1.2; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.km-stats dd small { font-size: 13px; font-weight: 550; letter-spacing: 0; color: var(--ink2); }
+.km-text { margin: 13px 0 0; line-height: 1.45; }
+.km-summary { margin: 0; }
+.km-tip { display: flex; gap: 12px; margin: 0 0 12px; padding: 14px 16px; border-radius: 22px; background: linear-gradient(135deg, #1d4ed8, #4338ca); color: #fff; font-size: 15px; line-height: 1.4; }
+.km-tip svg { flex: none; width: 24px; height: 24px; margin-top: 1px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.km-tip b { display: block; font-size: 13px; font-weight: 650; color: rgba(255, 255, 255, .85); }
+
+/* lo que pasó en la salida */
+.km-found { list-style: none; margin: -4px 0 -8px; padding: 0; }
+.km-found li + li { border-top: 1px solid var(--grid); }
+.km-f > summary { display: flex; align-items: center; gap: 12px; min-height: 50px; list-style: none; cursor: pointer; }
+.km-f > summary::-webkit-details-marker { display: none; }
+.km-f > summary::after { content: ""; flex: none; width: 7px; height: 7px; margin: -3px 3px 0 0; border: solid var(--ink3); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .18s; }
+.km-f[open] > summary::after { transform: rotate(-135deg); margin-top: 4px; }
+.km-f > summary > i { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 10px; font-style: normal; font-size: 14px; font-weight: 800;
+  color: color-mix(in srgb, var(--g) 72%, var(--ink)); background: color-mix(in srgb, var(--g) 20%, transparent); }
+.km-f > summary > span { margin-left: auto; font-size: 14.5px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.km-f b { font-size: 15px; font-weight: 600; line-height: 1.25; }
+.km-f p { margin: -2px 20px 13px 40px; color: var(--ink2); font-size: 14px; line-height: 1.45; }
+
+/* qué medida se ve en el gráfico */
+.km-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; padding: 3px; border-radius: 15px; background: var(--surface2); }
+.viz-root .km-metrics button { display: grid; place-items: center; min-height: 40px; padding: 4px 2px; border: 0; border-radius: 12px; background: none; color: var(--ink2);
+  font: inherit; font-size: 13.5px; font-weight: 550; cursor: pointer; }
+.viz-root .km-metrics button[aria-pressed="true"] { background: #1b64be; color: #fff; font-weight: 700; }
+.km-graph.is-dots > .km-chart:not(.km-dots), .km-graph.is-dots > .km-caption:not(.km-said), .km-graph.is-dots > .km-legend,
+.km-graph:not(.is-dots) > .km-dots, .km-graph:not(.is-dots) > .km-said { display: none; }
 
 /* una columna por kilómetro: arriba, más rápido que tu ritmo típico; abajo, más lento */
-.km-chart { display: flex; gap: 2px; height: 132px; margin: 20px 0 24px; position: relative; }
-.km-chart::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid var(--ink3); opacity: .55; }
-.viz-root .km-col { position: relative; flex: 1 1 0; min-width: 0; height: 100%; margin: 0; padding: 0; border: 0; border-radius: 6px;
+.km-chart { display: flex; gap: 2px; height: 172px; margin: 22px 0 28px; position: relative; }
+.km-chart::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1.5px solid var(--ink3); opacity: .5; }
+.viz-root .km-col { position: relative; flex: 1 1 0; min-width: 0; height: 100%; margin: 0; padding: 0; border: 0; border-radius: 9px;
   background: none; font: inherit; color: var(--ink2); cursor: pointer; }
-.viz-root .km-col.is-on { background: var(--surface2); }
-.km-col i { position: absolute; left: 12%; right: 12%; height: calc(var(--h) * .36%); min-height: 3px; background: var(--g); }
-.km-up i { bottom: 50%; border-radius: 4px 4px 0 0; } .km-down i { top: 50%; border-radius: 0 0 4px 4px; }
-.km-col b { position: absolute; left: 50%; transform: translateX(-50%); font-size: 11px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.km-up b { bottom: calc(50% + var(--h) * .36% + 3px); } .km-down b { top: calc(50% + var(--h) * .36% + 3px); }
-.km-col em { position: absolute; left: 50%; transform: translateX(-50%); font-style: normal; font-size: 12px; line-height: 1; color: var(--km-good); }
-.km-up em { bottom: calc(50% + var(--h) * .36% + 3px); } .km-up b + em { bottom: calc(50% + var(--h) * .36% + 18px); } .km-down em { bottom: calc(50% + 4px); }
-.km-col small { position: absolute; left: 50%; bottom: -19px; transform: translateX(-50%); font-size: 11.5px; font-variant-numeric: tabular-nums; }
-.km-caption { margin: 0 0 6px; color: var(--ink2); font-size: 12px; line-height: 1.45; }
-.km-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; list-style: none; margin: 0 0 6px; padding: 0; font-size: 12.5px; color: var(--ink2); }
+.viz-root .km-col.is-on { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.km-col i { position: absolute; left: 11%; right: 11%; max-width: 34px; margin: 0 auto; height: calc(var(--h) * .38%); min-height: 4px; }
+.km-up i { bottom: calc(50% + 1px); border-radius: 7px 7px 2px 2px; background: linear-gradient(var(--g), color-mix(in srgb, var(--g) 62%, var(--surface))); }
+.km-down i { top: calc(50% + 1px); border-radius: 2px 2px 7px 7px; background: linear-gradient(color-mix(in srgb, var(--g) 62%, var(--surface)), var(--g)); }
+.km-col b { position: absolute; left: 50%; transform: translateX(-50%); color: var(--ink); font-size: 12px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.km-col:first-child b { left: 0; transform: none; } .km-col:last-child b { left: auto; right: 0; transform: none; }
+.km-up b { bottom: calc(50% + var(--h) * .38% + 4px); } .km-down b { top: calc(50% + var(--h) * .38% + 4px); }
+.km-col em { position: absolute; left: 50%; transform: translateX(-50%); font-style: normal; font-size: 13px; line-height: 1; color: var(--km-good); }
+.km-up em { bottom: calc(50% + var(--h) * .38% + 4px); } .km-up b + em { bottom: calc(50% + var(--h) * .38% + 21px); } .km-down em { bottom: calc(50% + 5px); }
+.km-col small { position: absolute; left: 50%; bottom: -21px; transform: translateX(-50%); font-size: 12px; font-variant-numeric: tabular-nums; }
+.km-col.is-on small { color: var(--ink); font-weight: 700; }
+.km-dots::before { display: none; }
+.km-dots svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.km-dots polyline { fill: none; stroke: var(--ctl); stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.km-dots polygon { fill: var(--ctl); opacity: .13; }
+.km-dots .km-col i { left: 50%; right: auto; bottom: calc(var(--y) * 1%); width: 10px; height: 10px; min-height: 0; border-radius: 50%; background: var(--ctl);
+  box-shadow: 0 0 0 2.5px var(--surface); transform: translate(-50%, 50%); }
+.km-dots .km-col.is-on i { width: 14px; height: 14px; }
+.km-dots .km-col b { bottom: calc(var(--y) * 1% + 10px); }
+.km-limit { position: absolute; left: 0; right: 0; border-bottom: 1.5px dashed var(--ink3); color: var(--ink2); font-size: 12px; line-height: 1.35; pointer-events: none; }
+.km-caption { margin: 0 0 8px; color: var(--ink2); font-size: 13px; line-height: 1.45; }
+.km-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; list-style: none; margin: 0; padding: 0; font-size: 13px; color: var(--ink2); }
 .km-legend li::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 3px; background: var(--g); }
 .km-legend li.g-top::before { display: none; }
 
-/* cada kilómetro */
+/* el kilómetro elegido y los demás */
+.km-pick { margin-top: 14px; }
+.km-pick[hidden] { display: none; }
+.km-pick .km-row { padding: 14px; border: 0; border-radius: 18px; background: color-mix(in srgb, var(--g) 13%, var(--surface2)); }
 .km-list { list-style: none; margin: 0; padding: 0; }
-.km-row { display: flex; gap: 11px; padding: 11px 6px; border-top: 1px solid var(--grid); border-radius: 10px;
-  scroll-margin: calc(env(safe-area-inset-top) + 90px) 0 90px; transition: background .2s; }
-.km-row.is-on { background: color-mix(in srgb, var(--g) 13%, transparent); }
-.km-n { flex: none; display: grid; place-items: center; width: 34px; height: 34px; margin-top: 2px; border-radius: 50%; font-weight: 700;
-  font-size: 14px; border: 2.5px solid var(--g); background: color-mix(in srgb, var(--g) 14%, transparent); font-variant-numeric: tabular-nums; }
+.km-row { display: flex; gap: 12px; padding: 13px 0; border-top: 1px solid var(--grid); }
+.km-n { flex: none; display: grid; place-items: center; width: 38px; height: 38px; margin-top: 1px; border-radius: 13px; font-weight: 800; font-size: 16px;
+  color: color-mix(in srgb, var(--g) 60%, var(--ink)); background: color-mix(in srgb, var(--g) 22%, transparent); font-variant-numeric: tabular-nums; }
 .km-say { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .km-row > div { flex: 1; min-width: 0; }
 .km-line { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 0; }
-.km-grade { font-size: 12.5px; font-weight: 750; text-transform: uppercase; letter-spacing: .04em; }
-.km-grade i { font-style: normal; color: var(--g); margin-right: 5px; }
-.km-pace { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.km-pace small { font-size: 11.5px; font-weight: 500; color: var(--ink2); }
-.km-title { margin: 1px 0 0; font-weight: 650; }
-.km-why { margin: 1px 0 0; color: var(--ink2); font-size: 13.5px; line-height: 1.45; }
-.km-facts { margin: 3px 0 0; color: var(--ink3); font-size: 12px; }
-.km-how { margin-top: 6px; border-top: 1px solid var(--grid); }
-.km-how summary { min-height: 40px; display: flex; align-items: center; color: var(--ink2); font-size: 13px; cursor: pointer; }
-.km-how p { margin: 0 0 8px; color: var(--ink2); font-size: 12.5px; line-height: 1.5; }
+.km-grade { font-size: 13px; font-weight: 700; color: color-mix(in srgb, var(--g) 62%, var(--ink)); }
+.km-grade i { font-style: normal; margin-right: 5px; }
+.km-pace { font-size: 20px; font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.km-pace small { font-size: 12.5px; font-weight: 500; letter-spacing: 0; color: var(--ink2); }
+.km-title { margin: 0; font-size: 15.5px; font-weight: 700; line-height: 1.3; }
+.km-why { margin: 2px 0 0; color: var(--ink2); font-size: 14px; line-height: 1.42; }
+.km-facts { margin: 6px 0 0; color: var(--ink2); font-size: 12.5px; line-height: 1.45; }
+.km-all summary { min-height: 44px; display: flex; align-items: center; color: var(--accent); font-size: 14.5px; font-weight: 650; list-style: none; cursor: pointer; }
+.km-all summary::-webkit-details-marker { display: none; }
+.km-all summary::after { content: ""; width: 7px; height: 7px; margin: -3px 3px 0 auto; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.km-all[open] > summary::after { transform: rotate(-135deg); margin-top: 4px; }
+.km-b > .km-all { margin: 8px 0 -8px; }
+.viz-root .km-more { padding: 5px 16px; } .km-more > .km-all { margin: 0; }
+
+/* de cómo partiste a cómo terminaste: hueco, el inicio; lleno, el final; la raya, lo tuyo */
+.km-ends { list-style: none; margin: 0; padding: 0; }
+.km-ends li { padding: 11px 0 13px; border-top: 1px solid var(--grid); }
+.km-ends p { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 0; font-size: 15px; }
+.km-ends p b { font-weight: 600; } .km-ends p small { margin-left: 5px; color: var(--ink2); font-size: 12.5px; font-weight: 400; }
+.km-ends p span { color: var(--ink2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.km-ends strong { color: var(--ink); font-size: 18px; font-weight: 800; letter-spacing: -.03em; }
+.km-track { position: relative; height: 14px; margin: 7px 8px 0; }
+.km-track::before { content: ""; position: absolute; left: -8px; right: -8px; top: 5px; height: 4px; border-radius: 2px; background: var(--surface2); }
+.km-track u { position: absolute; top: 5px; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--ctl) 55%, var(--surface)); }
+.km-track i { position: absolute; top: 0; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; box-sizing: border-box; border: 3px solid var(--ctl); background: var(--surface); }
+.km-track i + i { background: var(--ctl); }
+.km-track s { position: absolute; top: -1px; width: 3px; height: 16px; margin-left: -1.5px; border-radius: 2px; background: var(--ink2); }
+.km-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 4px; color: var(--ink2); font-size: 13px; }
+.km-key span { display: inline-flex; align-items: center; gap: 6px; }
+.km-key i { width: 11px; height: 11px; border-radius: 50%; box-sizing: border-box; border: 2.5px solid var(--ctl); } .km-key i.on { background: var(--ctl); }
+.km-key s { width: 3px; height: 13px; border-radius: 2px; background: var(--ink2); }
+.km-ends + .km-caption { margin: 2px 0 0; }
+
+.km-coming { margin: 0 4px 12px; }
+.km-how { margin: 0 4px; }
+.km-how summary { min-height: 44px; display: flex; align-items: center; color: var(--ink2); font-size: 13.5px; cursor: pointer; }
+.km-how p { margin: 0 0 8px; color: var(--ink2); font-size: 13px; line-height: 1.5; }
 
 /* tu última salida en un renglón, en la primera ventana de Correr */
-.viz-root .km-teaser { display: block; width: 100%; text-align: left; font: inherit; color: var(--ink); cursor: pointer; }
-.km-teaser-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
-.km-teaser-head b { font-size: 16px; }
-.km-teaser-head small { flex: none; color: var(--accent); font-size: 13px; font-weight: 600; }
-.km-teaser-sub { display: block; margin: 1px 0 9px; color: var(--ink2); font-size: 12.5px; }
-.km-strip { display: flex; gap: 2px; }
-.km-strip i { flex: 1; height: 9px; border-radius: 3px; background: var(--g); }
+.viz-root .km-teaser { display: flex; align-items: center; gap: 14px; width: 100%; margin-bottom: 12px; padding: 12px 16px 12px 13px; border-radius: 24px; text-align: left; font: inherit; color: var(--ink); cursor: pointer; }
+.km-teaser > span:last-child { flex: 1; min-width: 0; }
+.km-teaser b { display: block; font-size: 16px; line-height: 1.25; letter-spacing: -.01em; }
+.km-teaser small { display: block; margin-top: 2px; color: var(--ink2); font-size: 13px; line-height: 1.35; }
+.km-teaser::after { content: ""; flex: none; width: 8px; height: 8px; border: solid var(--ink3); border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+.km-teaser .km-ring { width: 52px; height: 52px; font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.km-teaser .km-ring circle { stroke-width: 11; }
+
+/* --------------------------------------------------------------- Correr entero: su propio aire. Solo esta sección (.is-run).
+   Los arcos son los carriles de una pista de atletismo. */
+.viz-root .run-group > .rn-nav button { flex: 1 1 auto; padding-left: 4px; padding-right: 4px; }  /* cinco ventanas tienen que caber en un teléfono */
+.viz-root .is-run { --radius: 24px; }
+.viz-root .is-run > .rn-nav { padding: 4px; border-radius: 18px; background: var(--surface); }
+.viz-root .is-run > .rn-nav button { min-height: 42px; border-radius: 14px; font-size: 14.5px; }
+.viz-root .is-run > .rn-nav button[aria-pressed="true"] { background: #1b64be; color: #fff; box-shadow: none; }
+.is-run [data-rn] > .card { margin-bottom: 12px; }
+.viz-root .is-run .race-card > h3, .viz-root .is-run .cr-top h3, .viz-root .is-run .cr-longs h3, .viz-root .is-run .cr-paces h3, .viz-root .is-run .rc-road h4, .viz-root .is-run .chart-head h3 {
+  font-size: 17px; font-weight: 750; letter-spacing: -.015em; }
+
+.viz-root .is-run .rc-cover { overflow: hidden; border: 0; }
+.is-run .rc-cover .rc-hero { padding: 18px 18px 20px; background: linear-gradient(128deg, #2563eb 0%, #4338ca 62%, #6d28d9 100%); }
+.is-run .rc-cover .rc-hero::before { opacity: 1; background: repeating-radial-gradient(circle at 103% 128%, transparent 0 19px, rgba(255, 255, 255, .15) 19px 20.5px);
+  -webkit-mask-image: linear-gradient(300deg, #000 10%, transparent 66%); mask-image: linear-gradient(300deg, #000 10%, transparent 66%); }
+.is-run .rc-cover .rc-head h3 { font-size: 25px; }
+.is-run .rc-cover .rc-left b { font-size: 42px; letter-spacing: -.05em; }
+.is-run .rc-cover .rc-progress > i { height: 8px; }
+
+/* Semana */
+.is-run .rw .rc-week-head h4 { font-size: 21px; font-weight: 800; letter-spacing: -.025em; }
+.viz-root .is-run .rw > .rc-nav { top: 14px; } .viz-root .is-run .rw > .rc-nav .pill { border-radius: 50%; }
+.is-run .rw-km { margin-top: 10px; font-size: 16px; }
+.is-run .rw-km b { font-size: 46px; letter-spacing: -.05em; line-height: 1; }
+.is-run .rw-bar { height: 14px; margin: 10px 0 12px; } .is-run .rw-bar i { border-radius: 7px; }
+.is-run .rw-list > .rc-s > summary, .is-run .rw-list > .rc-g { min-height: 62px; }
+.is-run .rw-list :is(.rc-s, .rc-g) .rc-ico { width: 42px; height: 42px; border-radius: 14px; }
+.is-run .rw-list .rc-day { width: 34px; } .is-run .rw-list .rc-day b { font-size: 19px; font-weight: 750; }
+.is-run .rw-list .rc-what { padding-left: 0; border: 0; } .is-run .rw-list .rc-what b { font-size: 15.5px; line-height: 1.25; }
+.is-run .rw-list > .is-hoy.rc-s { margin: 4px -6px 6px; padding: 5px 10px; border-radius: 18px; background: linear-gradient(120deg, color-mix(in srgb, var(--k) 32%, var(--surface)), color-mix(in srgb, var(--k) 11%, var(--surface))); }
+.is-run .rw-list > .is-hoy.rc-s .rc-what b { font-size: 17px; font-weight: 750; }
+.is-run .rc-cols { height: 124px; gap: 5px; }
+.is-run .rc-col span, .is-run .rc-col i { border-radius: 8px 8px 3px 3px; } .is-run .rc-col span { border: 0; opacity: .85; background: color-mix(in srgb, var(--ctl) 26%, var(--surface2)); }
+.is-run .rc-col i { background: linear-gradient(var(--ctl), color-mix(in srgb, var(--ctl) 62%, var(--surface))) !important; }
+.is-run .rc-key i { border: 0; background: color-mix(in srgb, var(--ctl) 26%, var(--surface2)); } .is-run .rc-key i.on { background: var(--ctl); } .is-run .rc-key i.rc-dash { background: none; border-top: 2px dashed var(--atl); }
+
+/* Avance */
+.viz-root .is-run .rw-aim .rc-facts { gap: 0; margin-bottom: 18px; }
+.is-run .rw-aim .rc-facts div { padding: 0 6px 0 12px; border-radius: 0; background: none; border-left: 1px solid var(--grid); } .is-run .rw-aim .rc-facts div:first-child { padding-left: 0; border: 0; }
+.is-run .rw-aim .rc-facts dd { font-size: 23px; font-weight: 800; letter-spacing: -.04em; } .is-run .rw-aim .rc-facts dd small { font-size: 12px; letter-spacing: 0; }
+.is-run .rc-road-plot { height: 158px; margin-top: 14px; }
+.viz-root .is-run .cr-facts { margin-bottom: 12px; } .viz-root .is-run .cr-facts > div:nth-child(n) { padding: 13px 11px; border-radius: 20px; }
+.is-run .cr-facts dd { font-size: 22px; font-weight: 800; letter-spacing: -.035em; line-height: 1.2; } .is-run .cr-facts dd small { margin-top: 3px; letter-spacing: 0; }
+.cr-longs .cr-bar { display: block; width: auto; flex: 1; height: 12px; border-radius: 6px; background: var(--surface2); }
+.cr-longs .cr-bar i { display: block; width: calc(var(--w) * 1%); height: 100%; border-radius: inherit; background: var(--km-warn); } .cr-longs .is-ok .cr-bar i { background: var(--km-good); }
+.cr-longs li > b { flex: none; width: 52px; text-align: right; font-size: 16px; font-variant-numeric: tabular-nums; }
+.viz-root .cr-longs .km-legend li { padding: 8px 0 0; border: 0; gap: 0; font-size: 13px; }
+
+/* Datos */
+.viz-root .is-run .kpis > .tile { border-radius: 20px; } .viz-root .is-run .kpis > .tile::before { height: 4px; opacity: 1; }
+.is-run .tile .value { font-size: 28px; font-weight: 800; letter-spacing: -.04em; }
+
+/* Ajustes */
+.viz-root .is-run .rc-switch { display: inline-flex; align-items: center; gap: 9px; padding: 0; border: 0; background: none; color: var(--ink2); font-size: 13.5px; }
+.is-run .rc-switch::after { content: ""; flex: none; width: 50px; height: 30px; border-radius: 15px; background: radial-gradient(circle at 15px 15px, #fff 12.5px, transparent 13.2px) var(--ink3); }
+.is-run .rc-switch[aria-checked="true"]::after { background: radial-gradient(circle at 35px 15px, #fff 12.5px, transparent 13.2px) #1b64be; }
+
+@container (min-width: 760px) {
+  .km-run:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; align-items: start; }
+  .km-run > .km-tip, .km-run > .km-coming { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) { .km-f > summary::after { transition: none; } }

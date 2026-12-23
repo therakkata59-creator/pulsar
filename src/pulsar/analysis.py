@@ -3,12 +3,14 @@
 
 from __future__ import annotations
 
+import gzip
 import json
 import sqlite3
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
+from functools import lru_cache
 from statistics import median
 from typing import Any
 
@@ -45,6 +47,14 @@ class Split:
     hr: float | None
     climb: float | None  # metros de diferencia entre su inicio y su final
     flat: float | None = None  # cuánto habría tardado en plano (con la pendiente descontada por Garmin)
+    still: float = 0.0  # segundos sin avanzar (un semáforo, tomar agua)
+    walk: float = 0.0  # segundos caminando
+    # lo que sigue, solo mientras corrías
+    cadence: float | None = None  # pasos por minuto
+    stride: float | None = None  # centímetros por paso
+    contact: float | None = None  # milésimas de segundo de cada pie en el suelo
+    bounce: float | None = None  # centímetros que subes y bajas en cada paso
+    power: float | None = None  # vatios que estima el reloj
 
 
 @dataclass(frozen=True)
@@ -199,6 +209,9 @@ def _floors(text: str | None) -> tuple[float, ...]:
 
 SPLIT_RUNS = 14  # de cuántas salidas se calcula el kilómetro a kilómetro
 SPLIT_M, SPLIT_LAST_M = 1000.0, 100.0
+STILL_SPEED = 0.5  # m/s: más lento que esto es estar parado
+WALK_SPEED, WALK_CADENCE = 2.2, 130  # caminar: lento y con pocos pasos (un trote lento sigue teniendo más pasos)
+MIN_RUNNING_S = 30  # corriendo menos que esto en un kilómetro, su técnica no se mide
 
 
 def splits(samples: Sequence[tuple[float | None, float | None, float | None, float | None]]) -> tuple[Split, ...]:
@@ -238,10 +251,61 @@ def _run_splits(conn: sqlite3.Connection) -> dict[int, tuple[Split, ...]]:
                                          "distance_m >= 1000 ORDER BY start_gmt DESC LIMIT ?", (SPLIT_RUNS,))]
     out: dict[int, tuple[Split, ...]] = {}
     for i in recent:
-        rows = conn.execute("SELECT t_s, hr, altitude, distance_m, speed, gap_speed FROM activity_samples WHERE activity_id = ? "
-                            "ORDER BY idx", (i,)).fetchall()
-        out[i] = on_flat(splits([tuple(r)[:4] for r in rows]), [(r[0], r[3], r[4], r[5]) for r in rows])
+        rows = conn.execute("SELECT t_s, hr, altitude, distance_m, speed, gap_speed, cadence, power, idx FROM activity_samples "
+                            "WHERE activity_id = ? ORDER BY idx", (i,)).fetchall()
+        raw = conn.execute("SELECT raw_gz FROM activity_details WHERE activity_id = ?", (i,)).fetchone()
+        feet = _feet(raw[0]) if raw and raw[0] else {}
+        parts = on_flat(splits([tuple(r)[:4] for r in rows]), [(r[0], r[3], r[4], r[5]) for r in rows])
+        out[i] = with_technique(parts, [(r[0], r[3], r[4], r[6], r[7], *feet.get(r[8], (None, None))) for r in rows])
     return out
+
+
+@lru_cache(maxsize=64)
+def _feet(raw_gz: bytes) -> dict[int, tuple[float | None, float | None]]:
+    """(contacto con el suelo, rebote) de cada muestra. Solo están en la respuesta original de Garmin, no en ``activity_samples``."""
+    try:
+        rows = parsers.detail_rows(json.loads(gzip.decompress(raw_gz)))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {}
+    return {i: (parsers.num(r.get("directGroundContactTime")), parsers.num(r.get("directVerticalOscillation"))) for i, r in enumerate(rows)}
+
+
+Step = tuple[float | None, float | None, float | None, float | None, float | None, float | None, float | None]
+
+
+def with_technique(parts: tuple[Split, ...], samples: Sequence[Step]) -> tuple[Split, ...]:
+    """A cada kilómetro, cuánto estuviste sin avanzar o caminando y cómo corriste el resto, con muestras (segundos, metros, velocidad,
+    cadencia, vatios, contacto, rebote)."""
+    valid = [(t, v, *rest) for t, m, v, *rest in samples if t is not None and m is not None]
+    if not parts or not valid:
+        return parts
+    beats = [c for _, v, c, *_ in valid if c and v and v >= WALK_SPEED]
+    twice = 2.0 if beats and median(beats) < 110 else 1.0  # algunos relojes cuentan los pasos de un solo pie
+    out, start, j = [], valid[0][0], 0
+    for part in parts:
+        end, still, walk, metres = start + part.seconds, 0.0, 0.0, 0.0
+        sums = {k: [0.0, 0.0] for k in ("cadence", "contact", "bounce", "power")}
+        while j + 1 < len(valid) and valid[j][0] < end:
+            (t0, v, cadence, power, contact, bounce), t1 = valid[j], valid[j + 1][0]
+            step = max(0.0, min(t1, end) - max(t0, start))
+            cadence = cadence * twice if cadence else cadence
+            if v is not None and v < STILL_SPEED:
+                still += step
+            elif v is not None and cadence is not None and v < WALK_SPEED and cadence < WALK_CADENCE:
+                walk += step
+            elif v and cadence:
+                metres += v * step
+                for k, value in (("cadence", cadence), ("contact", contact), ("bounce", bounce), ("power", power)):
+                    if value:
+                        sums[k][0], sums[k][1] = sums[k][0] + value * step, sums[k][1] + step
+            if t1 > end:
+                break
+            j += 1
+        start = end
+        means = {k: total / timed if timed >= MIN_RUNNING_S else None for k, (total, timed) in sums.items()}
+        steps = sums["cadence"][0] / 60
+        out.append(replace(part, still=still, walk=walk, stride=metres / steps * 100 if means["cadence"] else None, **means))
+    return tuple(out)
 
 
 def on_flat(parts: tuple[Split, ...], samples: Sequence[tuple[float | None, float | None, float | None, float | None]]) -> tuple[Split, ...]:

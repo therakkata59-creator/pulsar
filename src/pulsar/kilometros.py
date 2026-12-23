@@ -3,11 +3,16 @@
 
 Cada kilómetro se compara con el resto de la misma salida, con la pendiente descontada (así una subida no cuenta como un kilómetro malo),
 y con tu pulso: en una salida suave lo bueno es no pasar tu pulso suave; en una carrera, ir parejo; en series o umbral, los tramos
-rápidos son el trabajo. Son reglas simples de entrenamiento: orientan, no diagnostican."""
+rápidos son el trabajo. Las pausas no cuentan como ir lento.
+
+Además, de cada salida se dice qué pasó: el resultado (el mismo de «Cómo te fue», entreno.py), si partiste rápido, si tu pulso se despegó
+del ritmo y si tu técnica aguantó. La técnica se compara solo contigo: no hay una cadencia ni un contacto con el suelo ideales para todos.
+Son reglas simples de entrenamiento: orientan, no diagnostican. Los estudios que respaldan cada regla están en «Cómo se calcula» (dashboard._explain y _studies)."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+import json
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from html import escape
@@ -16,7 +21,7 @@ from typing import Any
 
 from . import carrera, entreno, insights
 from .analysis import ActivityMetrics, Analysis
-from .formats import fmt
+from .formats import fmt, fmt_short, join_words
 
 SHOWN = 14  # las mismas salidas que tienen su kilómetro a kilómetro (analysis.SPLIT_RUNS)
 MIN_LAST = 0.3  # un tramo final más corto que esto no se califica
@@ -30,15 +35,24 @@ MARGIN = 2  # pulsaciones sobre tu pulso suave que todavía no cuentan como pasa
 SLOWEST = 15 * 60  # s por km: más lento que esto no es correr (o el reloj midió mal la distancia, típico de la cinta)
 FAST_START = ("Partiste muy rápido", "Saliste muy rápido")
 PULSE_UP = ("El pulso fue subiendo",)
-FADED = ("Se te fue el ritmo", "Perdiste algo de ritmo", "Aflojaste", "Te costó mucho")
+FADED = ("Se te fue el ritmo", "Perdiste algo de ritmo", "Aflojaste", "Te costó mucho", "Te costó más")
+MIN_THIRDS = 5  # kilómetros enteros para comparar cómo partiste con cómo terminaste
+LOST = 0.04  # perder más de esta parte del ritmo en plano entre el principio y el final ya se nota
+HEAVY_FEET = 5.0  # milésimas de más en el suelo que no explica ir más lento
+FIT_KMS = 20  # kilómetros de otras salidas para saber cuánto contacto con el suelo es normal en ti a cada ritmo
+STOPPED_S, WALKED_S = 45, 60  # desde cuánto se menciona una parada o haber caminado
+FINDINGS = 6
+WALKED_KM_S = 30  # caminar más que esto en un kilómetro explica que haya salido más lento
+UNEVEN = 0.06  # kilómetros que varían más que esto (en promedio) ya no son un ritmo parejo
+UNHITCHED = 0.05  # avanzar esta parte menos por latido que al principio: el pulso se despegó del ritmo
 
 
 @dataclass(frozen=True)
 class Km:
     n: int
     length: float  # en km: el último puede ser una parte
-    pace: float  # segundos por km
-    flat: float  # segundos por km en plano
+    pace: float  # segundos por km mientras avanzabas (sin las pausas)
+    flat: float  # lo mismo, en plano
     hr: float | None
     zone: int | None  # zona de pulso de 1 a 5 (0: bajo la 1)
     climb: float | None  # metros entre su inicio y su final
@@ -46,6 +60,33 @@ class Km:
     title: str = ""
     why: str = ""
     note: str = ""  # el terreno, cuando explica el ritmo
+    still: float = 0.0  # segundos sin avanzar
+    walk: float = 0.0  # segundos caminando
+    cadence: float | None = None
+    stride: float | None = None
+    contact: float | None = None
+    bounce: float | None = None
+    power: float | None = None
+
+    @property
+    def reach(self) -> float | None:
+        """Metros que avanzas por cada latido, en plano."""
+        return 60000 / self.flat / self.hr if self.hr else None
+
+    @property
+    def speed(self) -> float | None:
+        """m/s mientras corrías."""
+        return self.stride * self.cadence / 6000 if self.stride and self.cadence else None
+
+
+@dataclass(frozen=True)
+class Finding:
+    """Algo que pasó en la salida: ``mood`` es bien, ojo o dato (ni bueno ni malo)."""
+
+    mood: str
+    title: str
+    text: str
+    figure: str = ""  # el dato que se ve sin abrirlo
 
 
 @dataclass(frozen=True)
@@ -62,6 +103,16 @@ class Run:
     headline: str = ""
     summary: str = ""
     tip: str = ""
+    text: str = ""
+    findings: tuple[Finding, ...] = ()
+    review: entreno.Review | None = None
+
+    @property
+    def level(self) -> str:
+        """El color de la salida entera."""
+        if self.review is not None and self.review.scale >= 2:
+            return "ojo"
+        return "bien" if self.good >= len(self.kms) * 0.7 else "ojo" if self.good >= len(self.kms) * 0.4 else "mal"
 
     @property
     def good(self) -> int:
@@ -113,7 +164,11 @@ def _parts(a: Analysis, x: ActivityMetrics) -> list[Km]:
         if length <= 0 or s.seconds <= 0 or (length < MIN_LAST and n > 1):  # sin tiempo: un salto del GPS
             continue
         zone = sum(s.hr >= f for f in floors) if s.hr else None
-        out.append(Km(n, length, s.seconds / length, (s.flat or s.seconds) / length, s.hr, zone, s.climb))
+        moving = s.seconds - s.still
+        if moving < s.seconds * 0.3:  # el reloj casi no midió velocidad: no son pausas
+            moving = s.seconds
+        out.append(Km(n, length, moving / length, (s.flat or s.seconds) * moving / s.seconds / length, s.hr, zone, s.climb,
+                      still=s.seconds - moving, walk=s.walk, cadence=s.cadence, stride=s.stride, contact=s.contact, bounce=s.bounce, power=s.power))
     return out
 
 
@@ -221,6 +276,8 @@ def _judge(i: int, k: Km, x: _Around) -> tuple[str, str, str]:
         return "ojo", "Partiste muy rápido", f"El primero salió {gap} s por km más veloz que tu ritmo y después no lo sostuviste."
     if i < x.early and change <= -0.05:
         return "ojo", "Rápido para empezar", f"{gap} s por km más veloz que tu ritmo típico, y después no lo sostuviste."
+    if k.walk >= WALKED_KM_S and not first and change >= 0.04:
+        return "bien", "Con un tramo caminando", f"Caminaste {_span(k.walk)}: por eso salió más lento. Alternar también suma."
     if drift >= 10 and change >= -0.02:
         return "ojo", "El pulso fue subiendo", f"{drift} pulsaciones más sin ir más rápido: calor, sed o cansancio."
     if x.kind == "libre" and not first and change >= 0.12:
@@ -231,8 +288,8 @@ def _judge(i: int, k: Km, x: _Around) -> tuple[str, str, str]:
         return "top", "Gran final", f"Cerraste {gap} s por km más rápido que tu ritmo típico."
     if x.kind == "libre" and gain <= -0.15:
         return "mal", "Te costó mucho", "Bastante más pulso para ir más lento que en el resto."
-    if x.kind == "libre" and gain <= -0.08:
-        return "ojo", "Costó un poco más", "Más pulso para el mismo ritmo que antes."
+    if x.kind in ("suave", "libre") and gain <= -0.08:
+        return "ojo", "Te costó más", "Avanzaste menos por cada latido que en el resto de la salida."
     if over > 0:
         return "bien", "En el límite", f"Justo en el borde de tu pulso suave (hasta {x.ceiling} pulsaciones)."
     if x.kind == "libre" and change <= -0.04:
@@ -245,13 +302,13 @@ def _judge(i: int, k: Km, x: _Around) -> tuple[str, str, str]:
     return "bien", "En tu ritmo", "Parejo con el resto de la salida."
 
 
-def _headline(kind: str, kms: Sequence[Km], ceiling: int | None) -> str:
+def _headline(kind: str, kms: Sequence[Km], ceiling: int | None, findings: Sequence[Finding] = ()) -> str:
     good, n = sum(k.grade in ("top", "bien") for k in kms), len(kms)
     if kind == "suave" and sum(1 for k in kms if _over(k, ceiling) > MARGIN) > n / 2:
         return "Más fuerte de lo que tocaba"
     if _too_fast_early(kind, kms):
         return "Bien, pero partiste fuerte" if good >= n * 0.6 else "Partiste demasiado fuerte"
-    if good == n:
+    if good == n and not any(f.mood == "ojo" for f in findings):
         return "Salida redonda"
     return "Buena salida" if good >= n * 0.7 else "Con altibajos" if good >= n * 0.4 else "Salida difícil"
 
@@ -271,10 +328,10 @@ def _summary(kind: str, kms: Sequence[Km], ceiling: int | None) -> str:
     return " ".join(said)
 
 
-def _tip(kind: str, kms: Sequence[Km], ceiling: int | None) -> str:
+def _tip(kind: str, kms: Sequence[Km], ceiling: int | None, typical: float, drift: float | None = None, findings: Sequence[Finding] = ()) -> str:
     """Una sola cosa para la próxima vez: lo que más importa primero."""
-    if early := _too_fast_early(kind, kms):
-        return f"Empieza más tranquilo: tus primeros kilómetros fueron {early} s por km más rápidos que los últimos."
+    if _too_fast_early(kind, kms):
+        return f"Parte cerca de {clock(typical)} por km: lo que guardas al principio rinde al final."
     if kms[0].title in FAST_START:
         return "Parte más lento: lo que guardas al principio rinde al final."
     if kind == "suave" and any(_over(k, ceiling) > MARGIN for k in kms):
@@ -283,11 +340,154 @@ def _tip(kind: str, kms: Sequence[Km], ceiling: int | None) -> str:
         return "Toma agua antes y, si hace calor, baja un poco el ritmo."
     if any(k.title in FADED for k in kms):
         return "Empieza un poco más lento que el ritmo con el que quieres terminar."
-    return "Vuelve a correr así: salió muy bien." if all(k.grade in ("top", "bien") for k in kms) else ""
+    if drift is not None and drift >= entreno.DRIFT_HIGH:
+        return "Toma agua antes y parte un poco más lento: así tu pulso no se despega del ritmo al final."
+    fine = all(k.grade in ("top", "bien") for k in kms) and not any(f.mood == "ojo" for f in findings)
+    return "Vuelve a correr así: salió muy bien." if fine else ""
 
 
-def analyze(a: Analysis, x: ActivityMetrics, planned: Any = None) -> Run | None:
-    """El análisis de una salida, o None si no tiene kilómetros que mirar."""
+def _thirds(kms: Sequence[Km], of: Callable[[Km], float | None]) -> tuple[float, float] | None:
+    """El promedio del primer y del último tercio de los kilómetros enteros."""
+    full = _full(kms)
+    if len(full) < MIN_THIRDS:
+        return None
+    n = max(1, len(full) // 3)
+    first, last = ([v for v in map(of, part) if v is not None] for part in (full[:n], full[-n:]))
+    return (mean(first), mean(last)) if first and last else None
+
+
+def _usual_contact(others: Sequence[Km]) -> tuple[float, float] | None:
+    """Tu contacto con el suelo según tu velocidad (una recta sobre tus otras salidas): más lento siempre es más rato en el suelo."""
+    points = [(k.speed, k.contact) for k in others if k.speed and k.contact]
+    if len(points) < FIT_KMS:
+        return None
+    x, y = mean(p[0] for p in points), mean(p[1] for p in points)
+    spread = sum((p[0] - x) ** 2 for p in points)
+    slope = sum((p[0] - x) * (p[1] - y) for p in points) / spread if spread else 0.0
+    return y - slope * x, slope
+
+
+def _technique(kms: Sequence[Km], others: Sequence[Km]) -> Finding | None:
+    """Si tu forma de correr aguantó hasta el final: zancada, cadencia y contacto con el suelo, contra cómo partiste."""
+    stride, cadence, contact = (_thirds(kms, lambda k, name=name: getattr(k, name)) for name in ("stride", "cadence", "contact"))
+    pace = _thirds(kms, lambda k: k.flat)
+    if stride is None or cadence is None or pace is None:
+        return None
+    steps = f"la cadencia, de {fmt(cadence[0], 0)} a {fmt(cadence[1], 0)} pasos por minuto"
+    heavy = 0.0
+    line = _usual_contact(others)
+    if contact is not None and line is not None:
+        rest = _thirds(kms, lambda k: k.contact - line[0] - line[1] * k.speed if k.contact and k.speed else None)
+        heavy = rest[1] - rest[0] if rest else 0.0
+    if contact is not None and heavy >= HEAVY_FEET:
+        return Finding("ojo", "Tus piernas llegaron cansadas", f"Al final cada pie pasó más tiempo en el suelo ({fmt(contact[0], 0)} → {fmt(contact[1], 0)} "
+                       "milésimas), más de lo que explica ir más lento.", f"+{fmt(contact[1] - contact[0], 0)} ms")
+    if pace[1] >= pace[0] * (1 + LOST):
+        shorter, slower = 1 - stride[1] / stride[0], 1 - cadence[1] / cadence[0]
+        if shorter >= 0.03 and shorter >= slower:
+            return Finding("ojo", "Se te acortó la zancada", f"Pasó de {fmt(stride[0], 0)} a {fmt(stride[1], 0)} cm; {steps}. "
+                           "Ahí se te fue el ritmo.", f"{fmt(stride[1] - stride[0], 0, signed=True)} cm")
+        if slower >= 0.03:
+            return Finding("ojo", "Se te cayó la cadencia", f"Bajó de {fmt(cadence[0], 0)} a {fmt(cadence[1], 0)} pasos por minuto. Ahí se te fue el ritmo.",
+                           f"{fmt(cadence[1] - cadence[0], 0, signed=True)} pasos")
+        return None
+    if stride[1] >= stride[0] * 1.03:
+        return Finding("bien", "Cerraste con más zancada", f"Pasó de {fmt(stride[0], 0)} a {fmt(stride[1], 0)} cm; {steps}.",
+                       f"{fmt(stride[1] - stride[0], 0, signed=True)} cm")
+    return Finding("bien", "Técnica firme hasta el final", f"Tu zancada casi no cambió ({fmt(stride[0], 0)} → {fmt(stride[1], 0)} cm); {steps}.")
+
+
+def _unhitched(kms: Sequence[Km]) -> int | None:
+    """Desde qué kilómetro avanzaste bastante menos por latido que al principio, y ya no lo recuperaste."""
+    known = [(k.n, k.reach) for k in _full(kms)[1:] if k.reach]  # el primero no cuenta: el pulso todavía sube
+    start = max(2, len(known) // 3)
+    if len(known) < MIN_THIRDS:
+        return None
+    limit = median(r for _, r in known[:start]) * (1 - UNHITCHED)
+    return next((n for i, (n, r) in enumerate(known) if i >= start and r <= limit and mean(v for _, v in known[i:]) <= limit), None)
+
+
+def _uneven(kms: Sequence[Km], typical: float) -> float:
+    """Cuánto se alejan en promedio tus kilómetros de tu ritmo típico, como parte de ese ritmo."""
+    full = _full(kms)
+    return mean(abs(k.flat - typical) for k in full) / typical if full else 0.0
+
+
+def _span(seconds: float) -> str:
+    return insights.clock(seconds) + " min" if seconds >= 60 else f"{round(seconds)} s"
+
+
+def _named(said: str, usual: str) -> str:
+    """Un título que se entienda sin abrir el renglón, según de qué habla «Cómo te fue»."""
+    return next((title for start, title in (("La sesión era de", "Más larga que lo planeado"), ("Fueron ", "Mucho más larga que las otras"),
+                                            ("Con el mismo pulso fuiste", "Más lento con el mismo pulso"),
+                                            ("Con el mismo pulso corriste", "Más rápido con el mismo pulso"),
+                                            ("Tu salida más larga", "Tu salida más larga del mes"), ("Tus ", "Nuevo récord"), ("Tu ", "Nuevo récord"))
+                 if said.startswith(start)), usual)
+
+
+def _findings(a: Analysis, x: ActivityMetrics, kind: str, kms: Sequence[Km], ceiling: int | None, others: Sequence[Km],
+              review: entreno.Review | None, check: Any = None) -> tuple[Finding, ...]:
+    """Lo que pasó en la salida, primero lo que conviene mirar."""
+    out: list[Finding] = []
+    pulsed = [k for k in kms if k.hr]
+    if check is not None and check.paces and check.asked:
+        each = " · ".join(clock(1000 / v) for v in check.paces)
+        out.append(Finding("bien" if check.level in ("cumplida", "mejor") else "ojo", "Tus tramos rápidos",
+                           f"{each} por km. El plan pedía entre {clock(1000 / check.asked[1])} y {clock(1000 / check.asked[0])}.",
+                           f"{len(check.paces)}"))
+    if kind == "suave" and ceiling and pulsed:
+        inside, n = sum(1 for k in pulsed if _over(k, ceiling) <= MARGIN), len(pulsed)
+        out.append(Finding("bien", "Pulso suave, como tocaba", f"{inside} de {n} km sin pasar de {ceiling} pulsaciones.", f"{inside} de {n} km") if inside >= n * 0.8 else
+                   Finding("ojo", "Pulso alto para una suave", f"{n - inside} de {n} km sobre {ceiling} pulsaciones, tu pulso suave.", f"{n - inside} de {n} km"))
+    ends = _ends(kms, 3)
+    if early := _too_fast_early(kind, kms):
+        out.append(Finding("ojo", "Partiste rápido", f"Tus primeros kilómetros fueron {early} s por km más rápidos que los últimos, sin contar pausas ni pendientes.",
+                           f"{early} s/km"))
+    elif kind != "fuerte" and ends:
+        change = ends[1] / ends[0] - 1
+        if change <= -0.02:
+            out.append(Finding("bien", "Terminaste más rápido", f"Tus últimos kilómetros fueron {round(ends[0] - ends[1])} s por km más rápidos que los primeros.",
+                               f"{round(ends[0] - ends[1])} s/km"))
+        elif change < LOST:
+            typical = median(k.flat for k in _full(kms))
+            apart, wide = round(_uneven(kms, typical) * typical), _uneven(kms, typical) > UNEVEN
+            out.append(Finding("ojo" if kind == "carrera" else "dato", "Ritmo con altibajos", f"Tus kilómetros variaron unos {apart} s entre sí. "
+                               "Ir más parejo suele dar mejores tiempos.", f"± {apart} s") if wide else
+                       Finding("bien", "Ritmo parejo", f"Tus kilómetros variaron solo unos {apart} s, sin contar pausas ni pendientes.", f"± {apart} s"))
+        else:
+            out.append(Finding("ojo", "Fuiste perdiendo ritmo", f"Los últimos kilómetros fueron {round(ends[1] - ends[0])} s por km más lentos que los primeros.",
+                               f"{round(ends[1] - ends[0])} s/km"))
+    if x.decoupling is not None:
+        share = f"{fmt(abs(x.decoupling))}%"
+        if x.decoupling >= entreno.DRIFT_HIGH:
+            out.append(Finding("ojo", "Tu pulso se despegó del ritmo", (f"Desde el km {since}, " if (since := _unhitched(kms)) else "En la segunda mitad, ")
+                               + f"el mismo ritmo te costó más pulso: un {share} más entre una mitad y la otra. Bajo 5% es buena señal.", f"+{share}"))
+        else:
+            out.append(Finding("bien", "Buen aguante", f"En la segunda mitad, el mismo ritmo te costó {'solo un ' + share + ' más' if x.decoupling > 0 else 'lo mismo o menos'} de pulso.",
+                               f"+{share}" if x.decoupling > 0 else ""))
+    if kind != "fuerte" and (found := _technique(kms, others)):
+        out.append(found)
+    if review is not None:
+        if review.best and not review.best.startswith("Aguantaste bien"):
+            out.insert(0, Finding("bien", _named(review.best, "Lo mejor"), review.best))
+        # lo que ya dice otro hallazgo no se repite
+        if review.improve and not review.improve.startswith(("En la segunda mitad", "Baja el ritmo")) and review.text not in review.improve:
+            out.insert(0, Finding("ojo", _named(review.improve, "Para cuidar"), review.improve))
+    still, walked = sum(k.still for k in kms), sum(k.walk for k in kms)
+    context = []
+    told = review is not None and "Puede ser porque" in review.improve
+    if not told and (why := entreno.reasons(a, date.fromisoformat(x.date))) and (any(f.mood == "ojo" for f in out) or (review is not None and review.scale >= 2)):
+        context.append(Finding("dato", "Cómo llegabas ese día", join_words(why[:3])[:1].upper() + join_words(why[:3])[1:] + ". Eso también pesa."))
+    if still >= STOPPED_S or walked >= WALKED_S:
+        said = " y ".join(([f"paraste {_span(still)}"] if still >= STOPPED_S else []) + ([f"caminaste {_span(walked)}"] if walked >= WALKED_S else []))
+        context.append(Finding("dato", "Pausas y caminata" if still >= STOPPED_S and walked >= WALKED_S else "Pausas" if still >= STOPPED_S else "Caminaste un rato", f"{said[:1].upper() + said[1:]} en total. " + ("Las paradas no cuentan como ir lento." if still >= STOPPED_S else "Caminar a ratos no es un error.")))
+    order = {"ojo": 0, "bien": 1, "dato": 2}
+    return tuple(sorted(out, key=lambda f: order[f.mood])[:FINDINGS - len(context)] + [replace(f, text=f.text.strip()) for f in context])
+
+
+def analyze(a: Analysis, x: ActivityMetrics, planned: Any = None, *, others: Sequence[Km] = (), review: entreno.Review | None = None) -> Run | None:
+    """El análisis de una salida, o None si no tiene kilómetros que mirar. ``others``: los kilómetros de tus otras salidas."""
     parts = _parts(a, x)
     if not parts:
         return None
@@ -313,16 +513,24 @@ def analyze(a: Analysis, x: ActivityMetrics, planned: Any = None) -> Run | None:
     for i, k in enumerate(parts):
         grade, title, why = _judge(i, k, around)
         judged.append(replace(k, grade=grade, title=title, why=why, note=_terrain(k)))
+    # el resultado es el mismo de «Cómo te fue»; si ahí todo salió normal, manda lo que se ve kilómetro a kilómetro
+    notable = review is not None and (review.scale != 1 or kind == "carrera")
+    findings = _findings(a, x, kind, judged, ceiling, others, review, planned.check if planned is not None else None)
     return Run(x.activity_id, date.fromisoformat(x.date), entreno.clean_name(x.name) or "Correr", (x.distance_m or 0) / 1000,
-               x.duration_s or 0, kind, typical, ceiling, tuple(judged), _headline(kind, judged, ceiling),
-               _summary(kind, judged, ceiling), _tip(kind, judged, ceiling))
+               x.duration_s or 0, kind, typical, ceiling, tuple(judged), review.headline if notable else _headline(kind, judged, ceiling, findings),
+               _summary(kind, judged, ceiling), _tip(kind, judged, ceiling, typical, x.decoupling, findings), text=review.text if notable or (kind == "fuerte" and review) else "",
+               findings=findings, review=review)
 
 
 def recent(a: Analysis) -> list[Run]:
     """Tus últimas salidas, de la más nueva a la más antigua."""
     found = sorted((x for x in a.activities if insights.is_run(x) and x.splits), key=lambda x: (x.date, x.start), reverse=True)[:SHOWN]
-    planned = entreno.plan_runs(a)[0] if found else {}
-    return [r for x in found if (r := analyze(a, x, planned.get(x.activity_id)))]
+    if not found:
+        return []
+    planned, reviews = entreno.plan_runs(a)[0], entreno.run_reviews(a, [x for x in found if x.distance_m])
+    kms = {x.activity_id: _parts(a, x) for x in found if insights.is_run(x) and "treadmill" not in x.type_key}  # en la cinta el ritmo no es exacto
+    return [r for x in found if (r := analyze(a, x, planned.get(x.activity_id), review=reviews.get(x.activity_id),
+                                              others=[k for i, ks in kms.items() if i != x.activity_id for k in ks]))]
 
 
 # ------------------------------------------------------------------ cómo se ve
@@ -336,9 +544,26 @@ def _label(r: Run, today: date) -> str:
     return f"{entreno.day_label(r.day, today)} · {r.name}"
 
 
+def _values(r: Run) -> str:
+    """Los números de cada kilómetro para los otros gráficos (graficos.js): solo las medidas que tu reloj trae."""
+    def row(of: Callable[[Km], float | None], digits: int = 0) -> list[float | None]:
+        return [None if (v := of(k)) is None else round(v, digits) if digits else round(v) for k in r.kms]
+
+    found = {"pulso": row(lambda k: k.hr), "latido": row(lambda k: k.reach, 2), "cadencia": row(lambda k: k.cadence), "zancada": row(lambda k: k.stride),
+             "contacto": row(lambda k: k.contact), "rebote": row(lambda k: k.bounce, 1),
+             "desnivel": row(lambda k: k.climb)}
+    return json.dumps({k: v for k, v in found.items() if sum(x is not None for x in v) >= 2 and any(v)}, separators=(",", ":"))
+
+
+def _telling(r: Run) -> int:
+    """El kilómetro que se abre solo: el que peor salió o, si no hubo, el mejor."""
+    rank = {"mal": 0, "ojo": 1, "top": 2, "bien": 3}
+    return min(r.kms, key=lambda k: (rank[k.grade], -abs(r.typical - k.flat))).n
+
+
 def _chart(r: Run) -> str:
     """Una columna por kilómetro: hacia arriba si fue más rápido que tu ritmo típico, hacia abajo si fue más lento (en plano). El color
-    dice cómo estuvo; la estrella, que fue excelente."""
+    dice cómo estuvo; la estrella, que fue excelente. Con los botones de arriba (los pone graficos.js) se ven las otras medidas."""
     diffs = [r.typical - k.flat for k in r.kms]
     scale = max(30.0, *(abs(d) for d in diffs))
     n = len(r.kms)
@@ -352,11 +577,12 @@ def _chart(r: Run) -> str:
                     f"title='Km {k.n}: {pace} por km · {GRADES[k.grade]}' aria-label='Kilómetro {k.n}: {GRADES[k.grade]}, {pace} por kilómetro'>"
                     f"<i></i>{f'<b>{pace}</b>' if i in named else ''}{'<em aria-hidden=true>★</em>' if k.grade == 'top' else ''}"
                     f"<small>{k.n if k.n == 1 or k.n % step == 0 else ''}</small></button>")
-    return (f"<div class='km-chart'>{''.join(cols)}</div>"
-            f"<p class='km-caption'>La línea es tu ritmo típico de esta salida ({clock(r.typical)} por km, sin contar las pendientes). "
-            "Hacia arriba, más rápido. Toca una columna para ver su kilómetro.</p>"
+    top = f" data-km-top='{r.ceiling}'" if r.ceiling else ""
+    return (f"<div class='km-graph' data-km-vals='{_esc(_values(r))}'{top} data-km-first='{_telling(r)}'><div class='km-chart'>{''.join(cols)}</div>"
+            f"<p class='km-caption'>La línea es tu ritmo típico de esta salida ({clock(r.typical)} por km, sin contar pausas ni pendientes). "
+            "Hacia arriba, más rápido.</p>"
             "<ul class='km-legend'><li class='g-top'>★ Excelente</li><li class='g-bien'>Bueno</li><li class='g-ojo'>Regular</li>"
-            "<li class='g-mal'>Malo</li></ul>")
+            "<li class='g-mal'>Malo</li></ul></div>")
 
 
 def _row(k: Km, kind: str) -> str:
@@ -366,8 +592,16 @@ def _row(k: Km, kind: str) -> str:
     if k.hr:
         # en una salida suave manda el límite de arriba: un número de zona de Garmin al lado solo confundiría
         facts.append(f"{fmt(k.hr, 0)} pulsaciones" + (f", zona {k.zone}" if k.zone and kind != "suave" else ""))
+    if k.cadence:
+        facts.append(f"{fmt(k.cadence, 0)} pasos por minuto")
+    if k.stride:
+        facts.append(f"zancada de {fmt(k.stride, 0)} cm")
     if k.climb is not None and abs(k.climb) >= 3:
         facts.append(f"{fmt(k.climb, 0, signed=True)} m de desnivel")
+    if k.still >= 5:
+        facts.append(f"parada de {_span(k.still)}")
+    if k.walk >= 10:
+        facts.append(f"{_span(k.walk)} caminando")
     return (f"<li class='km-row g-{k.grade}' data-km-item='{k.n}'><span class='km-n'><span class='km-say'>Kilómetro </span>{k.n}</span><div>"
             f"<p class='km-line'><b class='km-grade'><i aria-hidden='true'>{MARKS[k.grade]}</i>{GRADES[k.grade]}</b>"
             f"<span class='km-pace'>{clock(k.pace)}<small> /km</small></span></p>"
@@ -375,48 +609,128 @@ def _row(k: Km, kind: str) -> str:
             + (f"<p class='km-facts'>{_esc(' · '.join(facts))}</p>" if facts else "") + "</div></li>")
 
 
-def _panel(r: Run, index: int, today: date) -> str:
+def _finding(f: Finding) -> str:
+    mark = {"ojo": "!", "bien": "✓", "dato": "i"}[f.mood]
+    return (f"<li><details class='km-f g-{f.mood}'><summary><i aria-hidden='true'>{mark}</i><b>{_esc(f.title)}</b><span>{_esc(f.figure)}</span></summary>"
+            f"<p>{_esc(f.text)}</p></details></li>")
+
+
+MEASURES: tuple[tuple[str, str, Callable[[Km], float | None], Callable[[float], str]], ...] = (
+    ("Ritmo en plano", "por km", lambda k: k.flat, clock),
+    ("Pulso", "lpm", lambda k: k.hr, lambda v: fmt(v, 0)),
+    ("Avance por latido", "metros", lambda k: k.reach, lambda v: fmt(v, 2)),
+    ("Cadencia", "pasos/min", lambda k: k.cadence, lambda v: fmt(v, 0)),
+    ("Zancada", "cm", lambda k: k.stride, lambda v: fmt(v, 0)),
+    ("Contacto", "milésimas", lambda k: k.contact, lambda v: fmt(v, 0)),
+    ("Rebote", "cm", lambda k: k.bounce, lambda v: fmt(v, 1)),
+)
+
+
+def _ring(r: Run, inside: str, tag: str = "div") -> str:
+    """Un anillo con un tramo por kilómetro, en orden desde arriba, del color de cómo salió."""
+    total = sum(k.length for k in r.kms)
+    gap = min(1.3, 30 / len(r.kms))
+    parts, at = [], 0.0
+    for k in r.kms:
+        size = k.length / total * 100
+        parts.append(f"<circle class='g-{k.grade}' cx='50' cy='50' r='44' pathLength='100' stroke-dasharray='{max(size - gap, 0.4):.2f} 100' stroke-dashoffset='{-at:.2f}'/>")
+        at += size
+    return f"<{tag} class='km-ring'><svg viewBox='0 0 100 100' aria-hidden='true'>{''.join(parts)}</svg>{inside}</{tag}>"
+
+
+def _then_and_now(r: Run, others: Sequence[Run]) -> str:
+    """Cómo partiste, cómo terminaste y cómo sueles ir: en salidas del mismo tipo, si hay suficientes."""
+    alike = [o for o in others if o.kind == r.kind]
+    pool = [k for o in (alike if len(alike) >= 3 else others) for k in _full(o.kms)]
+    rows, compared = [], False
+    for name, unit, of, say in MEASURES:
+        ends = _thirds(r.kms, of)
+        if ends is None:
+            continue
+        found = [v for v in map(of, pool) if v is not None]
+        usual = median(found) if len(found) >= 8 else None
+        compared |= usual is not None
+        seen = [*ends, *([usual] if usual is not None else [])]
+        # la escala de cada medida: lo que se ve, con aire a los lados; un cambio mínimo no puede parecer enorme
+        middle, wide = (min(seen) + max(seen)) / 2, max(max(seen) - min(seen), abs(ends[0]) * 0.06) * 1.25
+        x0, x1, *rest = (50 + (v - middle) / wide * 100 for v in seen)
+        tick = f"<s style='left:{rest[0]:.1f}%'></s>" if rest else ""
+        rows.append(f"<li><p><b>{name}<small>{unit}</small></b><span>{say(ends[0])} → <strong>{say(ends[1])}</strong></span></p>"
+                    f"<div class='km-track' aria-hidden='true'><u style='left:{min(x0, x1):.1f}%;width:{abs(x1 - x0):.1f}%'></u>{tick}<i style='left:{x0:.1f}%'></i><i style='left:{x1:.1f}%'></i></div>"
+                    + (f"<span class='km-say'>Lo tuyo: {say(usual)}</span>" if usual is not None else "") + "</li>")
+    if not rows:
+        return ""
+    return ("<section class='card km-b'><h4>Cómo partiste y cómo terminaste</h4><p class='km-key'><span><i></i>Inicio</span><span><i class='on'></i>Final</span>"
+            + ("<span><s></s>Lo tuyo</span>" if compared else "") + f"</p><ul class='km-ends'>{''.join(rows)}</ul><p class='km-caption'>El primer y el último tercio."
+            + (f" «Lo tuyo» es lo que sueles hacer en tus otras salidas{' del mismo tipo' if len(alike) >= 3 else ''}." if compared else "") + "</p></section>")
+
+
+TIP_ICON = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M5 21V4M5 5h11l-2.5 4L16 13H5'/></svg>"  # una bandera: adónde ir
+
+
+def _panel(r: Run, index: int, today: date, others: Sequence[Run], numbers: Callable[[entreno.Review], str] | None) -> str:
     good, n = r.good, len(r.kms)
-    mood = "bien" if good >= n * 0.7 else "ojo" if good >= n * 0.4 else "mal"
+    moving = r.seconds - sum(k.still for k in r.kms)
+    pace = f"<div><dt>Ritmo</dt><dd>{clock(moving / r.km)}<small> /km</small></dd></div>" if r.km and moving > 0 else ""
+    more = numbers(r.review) if numbers and r.review is not None else ""
+    coming = r.review.next if r.review is not None else ""
+    score = f"<p class='km-score'><b>{good}</b><span>{'bueno' if good == 1 else 'buenos'}<br>de {n} km</span></p>"
+    found = (f"<section class='card km-b'><h4>Lo que pasó</h4><ul class='km-found'>{''.join(map(_finding, r.findings))}</ul></section>" if r.findings else
+             f"<section class='card km-b'><p class='km-summary'>{_esc(r.summary)}</p></section>" if r.summary else "")
     return (f"<div class='km-run' data-km='{index}' data-km-label='{_esc(_label(r, today))}'{' hidden' if index else ''}>"
-            f"<div class='km-top'><p class='km-score g-{mood}'><b>{good}</b><span>{'bueno' if good == 1 else 'buenos'}<br>de {n} km</span></p>"
-            f"<div><p class='km-headline'>{_esc(r.headline)}</p><p class='km-meta'>{KINDS[r.kind]} · {fmt(r.km, 1)} km · "
-            f"{insights.clock(r.seconds)}</p></div></div>"
-            + (f"<p class='km-tip'><b>La próxima vez:</b> {_esc(r.tip)}</p>" if r.tip else "")
-            + _chart(r)
-            + (f"<p class='km-summary'>{_esc(r.summary)}</p>" if r.summary else "")
-            + f"<ol class='km-list'>{''.join(_row(k, r.kind) for k in r.kms)}</ol></div>")
+            f"<section class='card km-b km-hero g-{r.level}'><div class='km-top'>{_ring(r, score)}<div><span class='km-kind'>{KINDS[r.kind]}</span>"
+            f"<p class='km-headline'>{_esc(r.headline)}</p></div></div>"
+            f"<dl class='km-stats'><div><dt>Distancia</dt><dd>{fmt(r.km, 1)}<small> km</small></dd></div><div><dt>Tiempo</dt><dd>{insights.clock(r.seconds)}</dd></div>{pace}</dl>"
+            + (f"<p class='km-text'>{_esc(r.text)}</p>" if r.text else "") + "</section>"
+            + (f"<p class='km-tip'>{TIP_ICON}<span><b>La próxima vez</b>{_esc(r.tip)}</span></p>" if r.tip else "") + found
+            + f"<section class='card km-b'><h4>Kilómetro por kilómetro</h4>{_chart(r)}<div class='km-pick' aria-live='polite' hidden></div>"
+            + f"<details class='km-all'><summary>Ver los {n} kilómetros, uno por uno</summary><ol class='km-list'>{''.join(_row(k, r.kind) for k in r.kms)}</ol></details></section>"
+            + _then_and_now(r, others)
+            + (f"<section class='card km-b km-more'><details class='km-all'><summary>Zonas de pulso, carga y más números</summary>{more}</details></section>" if more else "")
+            + (f"<p class='km-caption km-coming'>{_esc(coming)}</p>" if coming else "") + "</div>")
 
 
-HOW = ("<details class='km-how'><summary>Cómo se califica cada kilómetro</summary>"
-       "<p>Se compara con el resto de la misma salida, con la pendiente descontada (la corrige Garmin), y con tu pulso.</p>"
+HOW = ("<details class='km-how'><summary>Cómo se analiza cada salida</summary>"
+       "<p>Cada kilómetro se compara con el resto de la misma salida, sin las pausas y con la pendiente descontada (la corrige Garmin), y con tu pulso.</p>"
        "<p><b>Suave:</b> lo bueno es no partir rápido ni pasar tu pulso suave: el que pide tu plan o, si la salida no es de un plan, "
        "el que Pulsar calcula con tu pulso de umbral. "
        "<b>Carrera:</b> ir parejo y, si puedes, cerrar más rápido. <b>Series o umbral:</b> los tramos rápidos son el trabajo; los lentos, "
        "recuperación. <b>Libre:</b> cuánto avanzas por cada latido, comparado contigo.</p>"
+       "<p><b>Tu técnica</b> (cadencia, zancada, contacto con el suelo y rebote) se compara solo contigo: no hay un número ideal para todos.</p>"
+       "<p><b>Caminar o parar</b> no cuenta como error.</p>"
        "<p>Son reglas de entrenamiento para orientarte, no un diagnóstico.</p></details>")
 
 
-def card(a: Analysis, runs: Sequence[Run] | None = None) -> str:
-    """La ventana «Por km» de Correr."""
+def card(a: Analysis, runs: Sequence[Run] | None = None, numbers: Callable[[entreno.Review], str] | None = None) -> str:
+    """La ventana «Por km» de Correr. ``numbers``: cómo se muestran las zonas y los números sueltos de una salida (dashboard.py)."""
     found = recent(a) if runs is None else list(runs)
     if not found:
         return ""
     today = a.today.date
     nav = ("<div class='wk-nav' data-km-nav hidden><button type='button' class='db-btn' data-km-step='1' aria-label='Salida anterior'>‹</button>"
            "<button type='button' class='db-btn' data-km-step='-1' aria-label='Salida siguiente' disabled>›</button></div>" if len(found) > 1 else "")
-    return (f"<section class='card race-card km-card' aria-labelledby='km-titulo'><div class='wk-head'><div><h3 id='km-titulo'>Kilómetro a kilómetro</h3>"
-            f"<p class='sub muted' data-km-title aria-live='polite'>{_esc(_label(found[0], today))}</p></div>{nav}</div>"
-            + "".join(_panel(r, i, today) for i, r in enumerate(found)) + HOW + "</section>")
+    chips = "".join(f"<button type='button' class='g-{r.level}' data-km-go='{i}' aria-pressed='{'false' if i else 'true'}' aria-label='{_esc(_label(r, today))}'>"
+                    f"<b>{'Hoy' if r.day == today else fmt_short(r.day, today)}</b><small><i></i>{fmt(r.km, 0 if r.km >= 9.95 else 1)} km</small></button>"
+                    for i, r in enumerate(found))
+    pick = f"<div class='km-chips' role='group' aria-label='Elige una salida' data-km-chips hidden>{chips}</div>" if len(found) > 1 else ""
+    return (f"<section class='card race-card km-card' aria-labelledby='km-titulo'><div class='wk-head'><div><h3 id='km-titulo'>Tus salidas, a fondo</h3>"
+            f"<p class='sub muted' data-km-title aria-live='polite'>{_esc(_label(found[0], today))}</p></div>{nav}</div>{pick}"
+            + "".join(_panel(r, i, today, [o for o in found if o is not r], numbers) for i, r in enumerate(found)) + HOW + "</section>")
 
 
 def teaser(a: Analysis, runs: Sequence[Run] | None = None) -> str:
-    """Un renglón en la primera ventana de Correr: tu última salida, si es reciente, en colores. Al tocarlo se abre «Por km»."""
+    """Un renglón en la primera ventana de Correr: tu última salida, si es reciente, en colores. Al tocarlo se abre «Por km». Si una salida
+    anterior dejó algo que mirar, no se pierde al salir de nuevo: queda en otro renglón."""
     found = recent(a) if runs is None else list(runs)
-    if not found or (a.today.date - found[0].day).days > RECENT_DAYS:
+    fresh = [(i, r) for i, r in enumerate(found) if (a.today.date - r.day).days <= RECENT_DAYS]
+    if not fresh:
         return ""
+
+    def line(i: int, r: Run, said: str) -> str:
+        return (f"<button type='button' class='card race-card km-teaser' data-rn-to='km' data-km-go='{i}'>{_ring(r, str(r.good), 'span')}"
+                f"<span><b>{_esc(r.headline)}</b><small>{_esc(_label(r, a.today.date))}<br>{said}</small></span></button>")
+
     r = found[0]
-    strip = "".join(f"<i class='g-{k.grade}'></i>" for k in r.kms)
-    return (f"<button type='button' class='card race-card km-teaser' data-rn-to='km'><span class='km-teaser-head'><b>{_esc(r.headline)}</b>"
-            f"<small>{r.good} {'bueno' if r.good == 1 else 'buenos'} de {len(r.kms)} km ›</small></span><span class='km-teaser-sub'>{_esc(_label(r, a.today.date))}, km por km</span>"
-            f"<span class='km-strip' aria-hidden='true'>{strip}</span></button>")
+    pending = next(((i, o) for i, o in fresh[1:] if o.level != "bien"), None)
+    return (line(0, r, f"{r.good} {'bueno' if r.good == 1 else 'buenos'} de {len(r.kms)} km")
+            + (line(*pending, "Ver por qué") if pending else ""))

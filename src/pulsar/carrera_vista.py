@@ -573,7 +573,7 @@ def windows(top: str, inside: Mapping[str, str], attrs: str = "", *, name: str =
     """Una pestaña en ventanas: ``top`` se ve siempre y, debajo, una parte a la vez (graficos.js). Sin JavaScript se ven todas."""
     shown = {k: x for k, x in inside.items() if x}
     nav = "".join(f"<button type='button' data-rn-to='{k}' aria-pressed='false'>{WINDOWS[k]}</button>" for k in shown)
-    return (f"<div class='run-group' data-rn-group='{name}'{attrs}>{top}<div class='seg gy-nav rn-nav' role='group' aria-label='Partes de {label}' data-rn-nav hidden>{nav}</div>"
+    return (f"<div class='run-group{' is-run' if label == 'Correr' else ''}' data-rn-group='{name}'{attrs}>{top}<div class='seg gy-nav rn-nav' role='group' aria-label='Partes de {label}' data-rn-nav hidden>{nav}</div>"
             + "".join(f"<div data-rn='{k}'>{x}</div>" for k, x in shown.items()) + "</div>")
 
 
