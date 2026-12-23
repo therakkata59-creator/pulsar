@@ -1861,6 +1861,102 @@ window.PulsarGraficos = (() => {
       on(twoColumns, "change", () => arrange(null));
     }
     // Tu semana y cómo te fue en cada entrenamiento: las flechas pasan por los anteriores.
+    // Las medidas de cada kilómetro, una a la vez: ritmo (barras, viene hecho) y las demás como puntos unidos. Tocar una columna abre su kilómetro.
+    const KM_MEASURES = {
+      ritmo: ["Ritmo"],
+      pulso: ["Pulso", 0, "Pulsaciones por minuto en cada kilómetro."],
+      latido: ["Por latido", 2, "Metros que avanzas con cada latido, en plano. Si baja, el mismo ritmo te está costando más."],
+      cadencia: ["Cadencia", 0, "Pasos por minuto mientras corrías. No hay un número ideal: importa que no se caiga al final."],
+      zancada: ["Zancada", 0, "Centímetros de cada paso. Se acorta en subida y también al cansarte."],
+      contacto: ["Contacto", 0, "Milésimas de segundo de cada pie en el suelo. Sube al ir más lento y al cansarte."],
+      rebote: ["Rebote", 1, "Centímetros que subes y bajas en cada paso."],
+      desnivel: ["Desnivel", 0, "Metros que subiste o bajaste entre el inicio y el final de cada kilómetro."],
+    };
+    const kmCharts = card => {
+      const choose = (panel, n) => {
+        const item = panel.querySelector(`[data-km-item="${n}"]`), pick = panel.querySelector(".km-pick");
+        if (!item || !pick) return;
+        panel.querySelectorAll("[data-km-row]").forEach(b => b.classList.toggle("is-on", b.dataset.kmRow === String(n)));
+        const row = document.createElement("div");
+        row.className = item.className;
+        row.append(...Array.from(item.cloneNode(true).childNodes));
+        pick.replaceChildren(row);
+        pick.hidden = false;
+      };
+      const draw = (graph, bars, key) => {
+        const [name, digits, says] = KM_MEASURES[key];
+        const said = v => v.toFixed(digits).replace(".", ",").replace("-", "−");
+        const values = JSON.parse(graph.dataset.kmVals)[key], known = values.filter(v => v !== null);
+        const limit = key === "pulso" && graph.dataset.kmTop ? Number(graph.dataset.kmTop) : null;
+        const all = limit === null ? known : known.concat(limit);
+        const low = Math.min(...all), high = Math.max(...all), span = high - low || 1;
+        const at = v => 14 + (v - low) / span * 68;  // en % del alto: deja lugar arriba para las cifras
+        const plot = document.createElement("div");
+        plot.className = "km-chart km-dots";
+        const NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg"), line = document.createElementNS(NS, "polyline");
+        svg.setAttribute("viewBox", "0 0 100 100");
+        svg.setAttribute("preserveAspectRatio", "none");
+        svg.setAttribute("aria-hidden", "true");
+        line.setAttribute("points", values.map((v, i) => v === null ? "" : `${((i + .5) / values.length * 100).toFixed(2)},${(100 - at(v)).toFixed(2)}`).join(" ").trim());
+        const spots = values.map((v, i) => v === null ? null : [((i + .5) / values.length * 100).toFixed(2), (100 - at(v)).toFixed(2)]).filter(Boolean);
+        const area = document.createElementNS(NS, "polygon");
+        area.setAttribute("points", [...spots.map(p => p.join(",")), `${spots[spots.length - 1][0]},100`, `${spots[0][0]},100`].join(" "));
+        svg.append(area, line);
+        plot.append(svg);
+        if (limit !== null) {
+          const top = document.createElement("span");
+          top.className = "km-limit";
+          top.style.bottom = `${at(limit)}%`;
+          top.textContent = `tu pulso suave: ${limit}`;
+          plot.append(top);
+        }
+        const most = values.indexOf(Math.max(...known)), least = values.indexOf(Math.min(...known));
+        Array.from(bars.children).forEach((bar, i) => {
+          const b = document.createElement("button"), v = values[i];
+          b.type = "button";
+          b.className = "km-col" + (bar.classList.contains("is-on") ? " is-on" : "");
+          b.dataset.kmRow = bar.dataset.kmRow;
+          b.setAttribute("aria-label", `Kilómetro ${bar.dataset.kmRow}: ${v === null ? "sin dato" : said(v)}`);
+          b.append(...(v === null ? [] : [document.createElement("i")]), bar.querySelector("small").cloneNode(true));
+          if (v !== null) b.style.setProperty("--y", at(v).toFixed(1));
+          if (v !== null && (i === most || i === least || (i === values.length - 1 && Math.min(Math.abs(i - most), Math.abs(i - least)) > 2))) {
+            const label = document.createElement("b");
+            label.textContent = said(v);
+            b.append(label);
+          }
+          plot.append(b);
+        });
+        graph.querySelector(".km-dots")?.remove();
+        bars.after(plot);
+        const text = graph.querySelector(".km-said") || graph.appendChild(Object.assign(document.createElement("p"), {className: "km-caption km-said"}));
+        text.textContent = says;
+        return name;
+      };
+      card.querySelectorAll(".km-graph").forEach(graph => {
+        const panel = graph.closest("[data-km]"), bars = graph.querySelector(".km-chart");
+        const own = JSON.parse(graph.dataset.kmVals);
+        const nav = document.createElement("div");
+        nav.className = "km-metrics";
+        nav.setAttribute("role", "group");
+        nav.setAttribute("aria-label", "Qué medida ver");
+        Object.keys(KM_MEASURES).filter(k => k === "ritmo" || own[k]).forEach(key => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.textContent = KM_MEASURES[key][0];
+          b.setAttribute("aria-pressed", String(key === "ritmo"));
+          on(b, "click", () => {
+            nav.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+            const pace = key === "ritmo";
+            graph.classList.toggle("is-dots", !pace);
+            if (!pace) draw(graph, bars, key);
+          });
+          nav.append(b);
+        });
+        if (nav.children.length > 1) graph.prepend(nav);
+        on(graph, "click", e => { const b = e.target.closest("[data-km-row]"); if (b) choose(panel, b.dataset.kmRow); });
+        choose(panel, graph.dataset.kmFirst);
+      });
+    };
     const pages = (card, name) => {
       const nav = card && card.querySelector(`[data-${name}-nav]`);
       if (!nav) return null;
@@ -1878,19 +1974,22 @@ window.PulsarGraficos = (() => {
       return show;
     };
     pages($(".week-card"), "week");
-    // Kilómetro a kilómetro: las flechas pasan por tus salidas; al tocar una columna se marca su kilómetro abajo.
+    // Tus salidas a fondo: se elige una arriba (o con las flechas) y se ve entera.
     const kms = $(".km-card");
     const showKm = pages(kms, "km");
-    if (showKm) $$(".km-teaser").forEach(b => on(b, "click", () => showKm(0)));  // el aviso habla de tu última salida
-    if (kms) {
-      kms.querySelectorAll("[data-km-row]").forEach(b => on(b, "click", () => {
-        const panel = b.closest("[data-km]");
-        const item = panel.querySelector(`[data-km-item="${b.dataset.kmRow}"]`);
-        panel.querySelectorAll(".is-on").forEach(x => x.classList.remove("is-on"));
-        b.classList.add("is-on");
-        item?.classList.add("is-on");
-        item?.scrollIntoView({behavior: "smooth", block: "nearest"});
-      }));
+    if (kms) kmCharts(kms);
+    if (showKm) {
+      const chips = kms.querySelector("[data-km-chips]");
+      const marks = Array.from(chips.querySelectorAll("[data-km-go]"));
+      const mark = () => {  // la salida que se ve, marcada también en la fila de arriba
+        const now = kms.querySelector("[data-km]:not([hidden])").dataset.km;
+        marks.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.kmGo === now)));
+        const chosen = marks.find(b => b.dataset.kmGo === now);
+        chips.scrollTo({left: chosen.offsetLeft - chips.clientWidth / 2 + chosen.offsetWidth / 2, behavior: "smooth"});
+      };
+      chips.hidden = false;
+      $$("[data-km-go]").forEach(b => on(b, "click", () => { showKm(Number(b.dataset.kmGo)); mark(); }));
+      kms.querySelectorAll("[data-km-step]").forEach(b => on(b, "click", mark));
     }
     const training = $(".training-card");
     const showTraining = pages(training, "training");
