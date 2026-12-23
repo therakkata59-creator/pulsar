@@ -1760,6 +1760,7 @@ window.PulsarGraficos = (() => {
     };
     if (window.PulsarEntreno) window.PulsarEntreno.mount(root);  // entrenar, el orden y la tabla de ejercicios (entreno.js)
     if (window.PulsarCarrera) window.PulsarCarrera.mount(root);  // tu plan de carrera (carrera.js)
+    if (window.PulsarFuturo) window.PulsarFuturo.mount(root);  // si paras unos días y el día de la carrera (futuro.js)
     // «Tu semana de gimnasio»: eliges la rutina de cada día y las series por músculo se suman al momento. Guardar es
     // de cada app (app.js en el PC, nube.js en el iPhone).
     const weekPlan = $("[data-wp]");

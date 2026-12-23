@@ -13,7 +13,7 @@ from datetime import date, timedelta
 from html import escape
 from typing import Any
 
-from . import ajustes, carrera, charts, corredor, insights, plan_semanal, reloj, traer
+from . import ajustes, carrera, charts, corredor, futuro, insights, plan_semanal, reloj, traer
 from .ajustes import Followed, Proposal
 from .analysis import Analysis
 from .carrera import Plan, Session
@@ -565,6 +565,7 @@ def _verdict(v: View, a: Analysis) -> tuple[str, str]:
     return facts, f"<p class='rc-said'>{said.strip()}</p>" if said else ""
 
 
+NEAR_DAYS = 7  # desde cuándo «El día de la carrera» pasa a la ventana Semana
 WINDOWS = {"plan": "Plan", "semana": "Semana", "km": "Por km", "avance": "Avance", "datos": "Datos", "ajustes": "Ajustes",  # las ventanas de Correr
            "cuerpo": "Cuerpo", "ciclo": "Ciclo"}  # y las de Recuperación
 
@@ -628,10 +629,11 @@ def card(a: Analysis, v: View | None, *, in_app: bool, better: str = "", stats: 
     # Avance: primero la meta, después tu forma; en qué se basa y lo técnico, guardado
     aim = f"{facts}{said}{_road(v, a)}"
     rest = [f"<section class='card race-card'>{x}</section>" for x in (pace_card(v, in_app), _opinions(v, a), _basis(v, a)) if x]
-    ahead = (f"<section class='card race-card rw-aim'>{aim}</section>" if aim else "") + form + "".join(rest)
+    close, day = left <= NEAR_DAYS, futuro.race_day(a, plan, v.seen)  # la última semana, lo de ese día va primero
+    ahead = ((f"<section class='card race-card rw-aim'>{aim}</section>" if aim else "") + futuro.arrival_card(a, plan, v.seen) + ("" if close else day) + form + "".join(rest))
     top = (f"<section class='card race-card rc-cover'><div class='rc-hero'><div class='rc-head'><div><h3>{_esc(goal.name)}</h3><p class='sub muted'>{_when(goal, km)}</p></div>"
            f"<p class='rc-left'><b>{left}</b> {'día' if left == 1 else 'días'}</p></div>{progress}</div></section>")
-    return windows(top, {"semana": week, "km": kms, "avance": ahead + better, "datos": stats, "ajustes": settings},
+    return windows(top, {"semana": (day if close else "") + week, "km": kms, "avance": ahead + better, "datos": stats, "ajustes": settings},
                    f" id='plan-carrera' data-race data-rc-here='{here}'")
 
 

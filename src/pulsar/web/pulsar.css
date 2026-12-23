@@ -2876,3 +2876,81 @@ dialog.vt-sheet[open] { display: flex; flex-direction: column; animation: vt-up 
   .km-run > .km-tip, .km-run > .km-coming { grid-column: 1 / -1; }
 }
 @media (prefers-reduced-motion: reduce) { .km-f > summary::after { transition: none; } }
+
+/* --------------------------------------------------------------- Lo que viene (futuro.py)
+   «¿Y si paro unos días?», dentro de Fitness. */
+.fu-stop { margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--grid); }
+.glance[open]:has(.fu-stop) :is(.gl-plot, .gl-when, .gl-note) { display: none; }  /* adentro está la misma curva, con lo que viene */
+.viz-root .fu-stop h4 { margin: 0 0 10px; font-size: 17px; font-weight: 700; color: var(--ink); }
+.fu-days { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.viz-root .fu-days label { display: flex; flex-direction: row; align-items: baseline; margin: 0; justify-content: center; gap: 7px; min-width: 0; color: var(--ink2); font-size: 16px; }
+.viz-root .fu-days input { width: 2.1em; padding: 0; border: 0; border-bottom: 2px dashed var(--ink3); border-radius: 0; background: none; color: var(--ink); font: inherit; font-size: 40px; font-weight: 750;
+  line-height: 1.1; letter-spacing: -.03em; text-align: center; font-variant-numeric: tabular-nums; -moz-appearance: textfield; appearance: textfield; }
+.viz-root .fu-days input:focus { outline: none; border: 0; border-bottom: 2px solid var(--accent); box-shadow: none; }
+.fu-days input::-webkit-inner-spin-button, .fu-days input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.viz-root :is(.fu-days, .fd-time, .fd-every) button { display: grid; place-items: center; flex: none; box-sizing: border-box; width: 46px; height: 46px; min-height: 0; padding: 0 0 2px; border: 1px solid var(--border); border-radius: 50%; background: var(--surface2); color: var(--ink);
+  font: inherit; font-size: 25px; line-height: 1; cursor: pointer; }
+.viz-root :is(.fu-days, .fd-every) button:disabled { opacity: .35; cursor: default; }
+.viz-root .fu-stop input[type="range"] { display: block; box-sizing: border-box; width: 100%; height: 34px; margin: 6px 0 0; padding: 0; border: 0; border-radius: 17px; background: none; -webkit-appearance: none; appearance: none; touch-action: pan-y; cursor: pointer; }
+.fu-stop input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, #1b64be var(--at, 20%), var(--grid) var(--at, 20%)); }
+.fu-stop input[type="range"]::-moz-range-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, #1b64be var(--at, 20%), var(--grid) var(--at, 20%)); }
+.fu-stop input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -10px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 1px 5px rgba(0, 0, 0, .4), 0 0 0 1px rgba(0, 0, 0, .06); }
+.fu-stop input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 1px 5px rgba(0, 0, 0, .4); }
+.viz-root .fu-stop .fu-back { margin: 0; color: var(--ink2); font-size: 13.5px; text-align: center; }
+.fu-plot { position: relative; height: 170px; margin: 14px 38px 28px 0; border-bottom: 1px solid var(--grid); }
+.fu-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.fu-plot :is(polyline, line) { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.fu-area { fill: var(--ctl); opacity: .2; } .fu-plot .fu-past { stroke: var(--ctl); }
+.fu-plot .fu-now { stroke: var(--ink3); stroke-width: 1; stroke-dasharray: 2 4; }
+.fu-igual { --k: var(--cardio); } .fu-mitad { --k: var(--strength); } .fu-paras { --k: var(--bad); }
+.fu-plot polyline:is(.fu-igual, .fu-mitad, .fu-paras) { stroke: var(--k); stroke-dasharray: 5 5; }
+.fu-dot { position: absolute; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border-radius: 50%; background: var(--k, var(--ctl)); box-shadow: 0 0 0 3px var(--surface2); }
+.fu-plot u { position: absolute; left: calc(100% + 12px); transform: translateY(-50%); color: var(--ink); font-size: 14px; font-weight: 700; line-height: 1; text-decoration: none; font-variant-numeric: tabular-nums; }
+.fu-plot small { position: absolute; top: calc(100% + 7px); color: var(--ink2); font-size: 12px; line-height: 1; white-space: nowrap; } .fu-plot .fu-mid { transform: translateX(-50%); }
+.fu-ends { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.fu-ends div { padding: 12px 10px 9px; border-radius: 13px; background: linear-gradient(var(--k) 0 4px, var(--surface) 4px); }
+.fu-ends dt { color: var(--ink2); font-size: 12px; line-height: 1.3; } .fu-ends dd { margin: 2px 0 0; font-size: 23px; font-weight: 750; line-height: 1.1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.viz-root .fu-stop .fu-said { margin: 12px 0 0; color: var(--ink); font-size: 14.5px; line-height: 1.45; } .fu-said b { display: block; margin-bottom: 1px; font-size: 16px; }
+.gl-area summary { position: relative; } .gl-area .gl-note { position: absolute; top: 14px; right: 14px; margin: 0; color: var(--accent); font-size: 12.5px; font-weight: 600; line-height: 1.3; }  /* arriba, para no alargar la tarjeta */
+
+/* Cómo llegas a tu carrera */
+.fu-road .rc-road-plot { margin-right: 34px; } .fu-road .rc-road-plot u { left: calc(100% + 14px); color: var(--ink); font-size: 14px; font-weight: 700; }
+.fu-road .rc-road-plot .fu-top { width: 8px; height: 8px; margin: -4px 0 0 -4px; box-shadow: 0 0 0 2px var(--surface); }
+.fu-topped { position: absolute; transform: translateY(-50%); padding: 1px 5px; border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 650; white-space: nowrap; }
+.fu-road .fu-when { position: relative; margin: 9px 34px 14px 0; } .fu-when span:nth-child(2) { position: absolute; transform: translateX(-50%); }
+.viz-root .is-run .fu-road .rc-facts { margin: 0; padding-top: 14px; border-top: 1px solid var(--grid); }
+.viz-root .is-run .fu-road .rc-facts dd { white-space: nowrap; font-size: 20px; }
+.viz-root .fu-road > .rc-said { margin: 14px 0 0; }
+
+/* El día de la carrera */
+.viz-root .is-run .fd .fd-hero { padding: 18px 18px 16px; background: linear-gradient(128deg, #2563eb 0%, #4338ca 100%); text-align: center; }
+.viz-root .fd .fd-hero h3 { margin: 0; color: #fff; font-size: 21px; font-weight: 800; letter-spacing: -.02em; }
+.fd-time { display: flex; align-items: center; justify-content: space-between; margin: 12px 0 14px; }
+.viz-root .fd-time p { margin: 0; color: rgba(255, 255, 255, .85); font-size: 13.5px; line-height: 1.3; }
+.fd-time p b { display: block; color: #fff; font-size: 46px; font-weight: 800; line-height: 1.05; letter-spacing: -.045em; font-variant-numeric: tabular-nums; }
+.viz-root .fd-time button { border-color: rgba(255, 255, 255, .28); background: rgba(255, 255, 255, .14); color: #fff; }
+.fd-picks { display: flex; gap: 7px; }
+.viz-root .fd-picks button { display: block; flex: 1; min-width: 0; text-align: center; padding: 7px 4px 8px; border: 1px solid rgba(255, 255, 255, .22); border-radius: 14px; background: rgba(255, 255, 255, .1); color: #fff; font: inherit; line-height: 1.25; cursor: pointer; }
+.fd-picks b { display: block; font-size: 15.5px; font-weight: 750; font-variant-numeric: tabular-nums; } .fd-picks small { color: rgba(255, 255, 255, .85); font-size: 12px; }
+.viz-root .fd-hero :is(.fd-time, .fd-picks) button:not([aria-pressed="true"]):hover { background: rgba(255, 255, 255, .2); }  /* en el iPhone queda así después de tocar */
+.viz-root .fd-picks button[aria-pressed="true"] { border-color: #fff; background: #fff; color: #1e3a8a; } .fd-picks [aria-pressed="true"] small { color: #1e3a8a; }
+.fd-p1 { --k: #7db8ff; } .fd-p2 { --k: var(--ctl); } .fd-p3 { --k: var(--atl); }
+.fd-road svg { display: block; width: 100%; max-width: 470px; margin: 0 auto; overflow: visible; }
+.fd-road path { fill: none; } .fd-road .fd-edge { stroke: var(--surface2); stroke-width: 24; stroke-linecap: round; }
+.fd-road .fd-part { stroke: var(--k); stroke-width: 16; } .fd-road .fd-lane { stroke: #fff; stroke-width: 1.5; stroke-dasharray: 6 9; opacity: .6; }
+.fd-road .fd-stop, .fd-road .fd-start { fill: #fff; } .fd-road .fd-start { stroke: #1e3a8a; stroke-width: 3; } .fd-road .fd-end { fill: var(--atl); }
+.fd-road text { font-size: 12px; font-variant-numeric: tabular-nums; } .fd-km { fill: var(--ink); font-weight: 700; } .fd-at { fill: var(--ink2); }
+.fd-road .fd-pin circle { fill: #fff; stroke: #f59e0b; stroke-width: 2.5; } .fd-road .fd-pin path { fill: #f59e0b; } .fd-road .fd-pin text { fill: #16181d; font-size: 10px; font-weight: 800; }
+.fd-road .fd-flag path { stroke: var(--ink); stroke-width: 2; stroke-linecap: round; } .fd-road .fd-flag .fd-cloth { fill: #fff; stroke-width: 1; } .fd-road .fd-flag .fd-check { fill: #16181d; stroke: none; }
+.fd-paces { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 6px; }
+.fd-paces div { padding: 13px 10px 10px; border-radius: 15px; background: linear-gradient(var(--k) 0 5px, var(--surface2) 5px); }
+.fd-paces small, .fd-paces span { display: block; color: var(--ink2); font-size: 12.5px; line-height: 1.3; } .fd-paces b { display: block; font-size: 24px; font-weight: 800; line-height: 1.2; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+.viz-root .fd-word { margin: 12px 2px 0; color: var(--ink); font-size: 14.5px; line-height: 1.4; }
+.fd-gels { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--grid); } .fd-gels-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.viz-root .fd-gels h4 { margin: 0; font-size: 17px; font-weight: 750; letter-spacing: -.015em; }
+.fd-every { display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: 14.5px; font-weight: 600; font-variant-numeric: tabular-nums; } .viz-root .fd-every button { width: 44px; height: 44px; font-size: 21px; }
+.fd-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)); gap: 10px; margin: 14px 0 0; padding: 0; list-style: none; text-align: center; } .fd-list.is-many { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.fd-list b { display: block; margin-top: 7px; font-size: 16.5px; font-weight: 750; line-height: 1.2; } .fd-list small { color: var(--ink2); font-size: 13px; }
+.fd-gel { width: 50px; height: auto; filter: drop-shadow(0 5px 9px rgba(0, 0, 0, .28)); transform: rotate(-5deg); } .fd-list li:nth-child(even) .fd-gel { transform: rotate(5deg); }
+.fd-gel-top { fill: #b45309; } .fd-gel-body { fill: #f59e0b; } .fd-gel-shine { fill: #fff; opacity: .35; } .fd-gel text { fill: #16181d; font-size: 21px; font-weight: 800; }
+.viz-root .fd .cta { max-width: none; }

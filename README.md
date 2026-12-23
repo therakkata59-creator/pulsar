@@ -91,7 +91,7 @@ Otras cosas que conviene conocer:
 - **Correr sin un plan.** Tu semana (kilómetros, cómo repartir lo que falta y tus mejores tiempos) y tu avance (ritmos y salidas más largas), en una sola pantalla.
 - **Correr, en ventanas.** Arriba, tu carrera y los días que faltan; debajo, *Semana* (cuánto llevas y cada salida en una línea, con la de hoy destacada:
   cabe en una pantalla), *Por km* (tus últimas 14 salidas a fondo: un anillo con cada kilómetro calificado, qué pasó y qué hacer la próxima vez; el ritmo, el pulso, la cadencia, la zancada, el contacto con el suelo, el rebote y el desnivel de cada kilómetro, y cómo partiste contra cómo terminaste. Las pausas no cuentan como ir lento, y los estudios de cada regla están en «Cómo se calcula»; no aparece si lo tuyo es el cardio de gimnasio),
-  *Avance* (tu meta, tu mejor tiempo en esa distancia, tus ritmos, tus salidas largas y, guardado, lo más técnico), *Datos* (cuánto y qué tan fuerte entrenas) y *Ajustes* (reloj, «No me siento bien», cambiar o quitar el plan).
+  *Avance* (tu meta, cómo llegas a la carrera, el día de la carrera, tu mejor tiempo en esa distancia, tus ritmos, tus salidas largas y, guardado, lo más técnico), *Datos* (cuánto y qué tan fuerte entrenas) y *Ajustes* (reloj, «No me siento bien», cambiar o quitar el plan).
   Si saliste a correr hace poco, *Semana* lo resume arriba en un renglón.
 - **Mandar solas al reloj** (en Correr → Ajustes, apagado de partida). Encendido, las sesiones de las próximas 2 semanas quedan en tu Garmin y se ponen
   al día solas en cada actualización y cada vez que cambias algo del plan. Apagado, nada llega a tu Garmin sin que lo pidas.
@@ -106,6 +106,10 @@ Otras cosas que conviene conocer:
 - **Planes sin carrera.** Al armar el plan eliges qué quieres: una carrera, bajar tu tiempo en 5 o 10 km (termina en una prueba contra el reloj),
   mantenerte (los mismos kilómetros cada semana) o volver a correr (trote y caminata, todo suave, subiendo de a poco). Sin carrera eliges las
   semanas y el plan termina el domingo de la última.
+- **Cómo llegas a tu carrera.** Tu Fitness desde hoy hasta ese día, si cumples lo que queda del plan, y con qué Frescura amaneces.
+- **El día de la carrera.** Eliges tu tiempo y ves el camino con tus ritmos, en cuánto pasar por cada marca y cuándo tomar cada gel (tú decides cada cuántos
+  minutos). Se guarda como imagen para llevarlo contigo. La última semana aparece primero, en *Semana*.
+- **¿Y si paro unos días?** Al tocar *Fitness*, en Hoy, escribes cuántos días quieres parar y ves cómo quedarías si sigues igual, haces la mitad o paras.
 - **Carrera de preparación.** En un plan de carrera puedes agregar una más corta, desde una semana desde hoy y hasta dos antes de la tuya: los dos
   días de antes y de después quedan suaves.
 - **Después de la carrera.** Te dice hasta cuándo ir solo suave según la distancia (3 días en 5 km, 5 en 10 km, 10 en media maratón y 21 en
@@ -444,6 +448,7 @@ Código en `src/pulsar/`:
 | `kilometros.py` | Cómo te fue en cada kilómetro de tus últimas salidas, y por qué. |
 | `musculos.py` | Qué grupos musculares conviene entrenar hoy, según tus series y tu descanso. |
 | `entreno.py` | Cómo te fue en cada entrenamiento: gimnasio, correr y otro cardio. |
+| `futuro.py`, `web/futuro.js` | Lo que viene: si paras los días que tú digas, cómo llegas a tu carrera y cómo correr ese día, con sus geles. |
 | `franja.py` | Tu franja: cuánta Fatiga aguanta hoy tu Fitness, y dónde quedarías con tus sesiones de siempre. |
 | `columnas.py` | Las columnas de «Cómo te fue»: qué se dibuja en cada deporte. |
 | `plan_semanal.py` | Tu semana de gimnasio: las rutinas que elegiste para cada día y cómo vas. |

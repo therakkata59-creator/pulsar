@@ -51,6 +51,7 @@ from . import (
     entreno,
     fases,
     franja,
+    futuro,
     gym,
     horarios,
     iguales,
@@ -86,7 +87,7 @@ STYLESHEET = f"/* Escrito por Matías Hernán */\n{CSS}"  # la hoja de estilos q
 STYLE = hashlib.sha256(STYLESHEET.encode("utf-8")).hexdigest()[:10]  # con cuál se dibujó: si no calza, la app se renueva
 # Gráficos, día elegido, vista ampliada, guía y tu plan de carrera: el mismo archivo lo usan la app del PC, el HTML
 # exportado y el iPhone.
-CHARTS_JS = "\n".join((WEB / name).read_text(encoding="utf-8") for name in ("graficos.js", "carrera.js", "entreno.js"))
+CHARTS_JS = "\n".join((WEB / name).read_text(encoding="utf-8") for name in ("graficos.js", "carrera.js", "futuro.js", "entreno.js"))
 
 THEME_BOOT = """try { const t = localStorage.getItem("pulsar-theme");
   if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
@@ -289,6 +290,7 @@ def _freshness_story(a: Analysis) -> str:
     return f"<h4>Qué la movió hoy</h4><ul class='fs'>{''.join(rows)}</ul>"
 
 
+FITNESS_ASKS = "¿Y si paras?"  # la pregunta que se responde al abrir la tarjeta
 BAND_WORDS = {"dentro": "En tu franja", "sobre": "Sobre tu franja", "bajo": "Bajo tu franja"}
 BAND_SAID = {
     "alto": "Hoy estás en la <b>parte alta de tu franja</b>: llevas algo más que de costumbre y tu cuerpo todavía lo aguanta. Por eso conviene algo suave.",
@@ -313,17 +315,18 @@ def _band_story(a: Analysis) -> str:
     return f"{text}<h4>Si {next_.when} toca…</h4><ul class='fs'>{rows}</ul>"
 
 
-def _number_cards(a: Analysis, found: dict[str, coach.Answer], tabs: dict[str, str]) -> dict[str, str]:
+def _number_cards(a: Analysis, found: dict[str, coach.Answer], tabs: dict[str, str], race: carrera_vista.View | None = None) -> dict[str, str]:
     """Tus números con su gráfico de 6 semanas: Fitness, Fatiga, Frescura, Fuerza, Fase y cómo corres. Por la respuesta que explica cada uno."""
     d, week = a.today, a.day(a.today.date - timedelta(days=7))
     out = {}
     if body := _body_card(a, found["recuperacion"], tabs) if "recuperacion" in found else "":
         out["recuperacion"] = body
     if drawing := vistazo.area(vistazo.recent(a, "ctl"), "@ctl", least=8):
+        stop = futuro.pause(a, [f.session.date for f in race.seen if not f.done and f.session.kind != "descanso"] if race and not race.over else ())
         out["fitness"] = _card(
             "area", "@ctl", "Fitness", fmt(d.ctl), drawing, help_text="tu base de 6 semanas", sub=_moved(d.ctl, week.ctl if week else None, good_when_up=True),
-            inside="<p>Es tu forma física: lo que has entrenado en las últimas 6 semanas. Se construye de a poco y también se pierde de a poco, así que unos "
-                   "días de descanso la bajan apenas. Hacia dónde va lo dice «Fase».</p>")
+            note=FITNESS_ASKS if stop else "",
+            inside=stop + "<p>Es tu forma física: lo que has entrenado en las últimas 6 semanas. Se construye de a poco y también se pierde de a poco. Hacia dónde va lo dice «Fase».</p>")
     recent = a.days[-vistazo.DAYS:]
     if drawing := vistazo.band([x.atl for x in recent], [franja.limits(x.ctl) for x in recent], name="franja"):
         now = franja.place(d.atl, d.ctl)
@@ -387,7 +390,7 @@ def _today_panel(r: coach.Reading, tabs: dict[str, str], *, a: Analysis | None =
     if done and done.rest:
         rest = done.rest.removeprefix("Deja descansar ").rstrip(".").replace("; ", ", ")
         coming.append(_row("Deja descansar", rest[:1].upper() + rest[1:]))
-    drawn = _number_cards(a, found, tabs) if a is not None else {}
+    drawn = _number_cards(a, found, tabs, race) if a is not None else {}
     cards = "".join(drawn[k] for k in SEEN if k in drawn)
     listed = [_answer_row(found[k], tabs) for k in (*(k for k in SEEN if k not in drawn), *LISTED) if k in found]
     if race and not race.over and not planned and race.coming and "correr" in tabs:
@@ -2741,6 +2744,7 @@ def _studies() -> str:
          "https://doi.org/10.1007/s40279-021-01483-0"),
         ("Impellizzeri y cols. (2020). Problemas de medir la carga para prevenir lesiones. J Athl Train 55:893–901.",
          "https://pmc.ncbi.nlm.nih.gov/articles/PMC7534938/"),
+        *futuro.REFS,
     ]
     items = "".join(
         f"<li>{_esc(text)}" + (f" <a href='{url}' target='_blank' rel='noopener noreferrer'>Ver</a>" if url else "")
@@ -2797,6 +2801,7 @@ corredores, pasarse no se asoció a más lesiones, sino a menos (Nakaoka y cols.
 franja dice si haces más o menos que de costumbre; no calcula tu riesgo de lesión. Al correr, lo que sí pesó fue una salida mucho más larga que las del último mes, y eso se mira aparte.</p>
 <p>«Si mañana toca…» suma a tu Fatiga y a tu Fitness, con las fórmulas de arriba, una sesión como las tuyas: la del medio de tus últimas {franja.WINDOW // 7} semanas de cada tipo y tu salida más larga del mes.
 Si hoy todavía no entrenas, lo calcula para hoy.</p></section>
+{futuro.explain()["pausa"]}
 <section><h3>Tu salud a largo plazo</h3>
 <p>Mes a mes, el último año. El <b>VO2max</b> es el que estima Garmin: más alto se asoció a menos mortalidad, un 13% menos por cada 3,5 ml/kg/min (Kodama y cols., 2009).
 El <b>pulso en reposo</b> es tu promedio de 4 semanas: más bajo suele ir con mejor forma, y más alto se asoció a más riesgo (Zhang y cols., 2016). En el <b>sueño</b>
@@ -2979,6 +2984,7 @@ no correr. La vuelta es de dos semanas (al 60% y al 80%), de una (al 80%) o ning
 y esos días no cuentan como pausa. Para un resfrío se usa la regla práctica de «cuello para arriba»: con nariz o garganta, sin fiebre, se puede trotar suave; con fiebre, tos de
 pecho, dolor de cuerpo o de estómago, no. Es una costumbre de los entrenadores, no un resultado de estudios. Con una molestia, en personas con dolor del tendón de Aquiles,
 seguir corriendo con dolor de hasta 5 de 10, y sin estar peor a la mañana siguiente, dio el mismo resultado que parar seis semanas (Silbernagel y cols., 2007).</p>
+{futuro.explain()["carrera"]}
 <p><b>Un plan que ya tenías en Garmin.</b> Pulsar lee los entrenamientos de correr de tu calendario, una vez al día, y tú eliges cuáles son de tu carrera. Se usan tal como están: sus pasos, ritmos y zonas.
 Lo ya corrido se reconoce porque Garmin guarda qué entrenamiento seguiste; si no, por el día y los kilómetros. Se siguen con las mismas reglas de arriba, salvo después de una pausa: se vuelve con el
 {fmt(ajustes.BACK[0][1] * 100, 0)}% y el {fmt(ajustes.BACK[1][1] * 100, 0)}% de los kilómetros en las dos primeras semanas y luego sigue el plan original. Los entrenamientos originales nunca se cambian ni se borran: si aceptas un cambio, se sacan de ese

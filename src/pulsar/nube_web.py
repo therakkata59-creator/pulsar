@@ -133,7 +133,7 @@ def phone_code() -> bytes:
     """El código de Pulsar que corre en el teléfono, comprimido. Siempre igual si no cambió nada: así no se baja de nuevo."""
     buffer = io.BytesIO()
     here = Path(__file__).parent
-    files = [*sorted(here.glob("*.py")), *(WEB / name for name in ("pulsar.css", "graficos.js", "carrera.js", "entreno.js"))]
+    files = [*sorted(here.glob("*.py")), *(WEB / name for name in ("pulsar.css", "graficos.js", "carrera.js", "futuro.js", "entreno.js"))]
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as z:
         for path in files:
             z.writestr(zipfile.ZipInfo(f"pulsar/{path.relative_to(here).as_posix()}"), path.read_bytes(), zipfile.ZIP_DEFLATED)
