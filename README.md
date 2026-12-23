@@ -92,7 +92,7 @@ Otras cosas que conviene conocer:
 - **Correr, en ventanas.** Arriba, tu carrera y los días que faltan; debajo, *Semana* (cuánto llevas y cada salida en una línea, con la de hoy destacada:
   cabe en una pantalla), *Por km* (tus últimas 14 salidas a fondo: un anillo con cada kilómetro calificado, qué pasó y qué hacer la próxima vez; el ritmo, el pulso, la cadencia, la zancada, el contacto con el suelo, el rebote y el desnivel de cada kilómetro, y cómo partiste contra cómo terminaste. Las pausas no cuentan como ir lento, y los estudios de cada regla están en «Cómo se calcula»; no aparece si lo tuyo es el cardio de gimnasio),
   *Avance* (tu meta, cómo llegas a la carrera, el día de la carrera, tu mejor tiempo en esa distancia, tus ritmos, tus salidas largas y, guardado, lo más técnico), *Datos* (cuánto y qué tan fuerte entrenas) y *Ajustes* (reloj, «No me siento bien», cambiar o quitar el plan).
-  Si saliste a correr hace poco, *Semana* lo resume arriba en un renglón.
+  Si saliste a correr hace poco, *Semana* lo resume arriba en un renglón: al tocarlo se abre entero ahí mismo y, al tocar otra vez el círculo, se cierra.
 - **Mandar solas al reloj** (en Correr → Ajustes, apagado de partida). Encendido, las sesiones de las próximas 2 semanas quedan en tu Garmin y se ponen
   al día solas en cada actualización y cada vez que cambias algo del plan. Apagado, nada llega a tu Garmin sin que lo pidas.
 - **Tu gimnasio en el calendario de correr.** Cada semana del plan muestra también tus días de gimnasio: los que hiciste y, si planificaste tu semana

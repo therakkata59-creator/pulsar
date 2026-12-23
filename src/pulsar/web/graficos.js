@@ -1273,10 +1273,12 @@ window.PulsarGraficos = (() => {
       showPart(remember.get(KEYS.part));
     }
     // Correr (Semana, Avance, Datos, Ajustes) y Recuperación (Cuerpo, Ciclo) en ventanas: igual que Gimnasio, una a la vez
+    let shutKm = () => {};  // cierra la salida abierta en la primera ventana de Correr
     const showRun = (group, key) => {
       const parts = Array.from(group.querySelectorAll("[data-rn-to]"));
       if (!parts.length) return;
       if (!parts.some(b => b.dataset.rnTo === key)) key = parts[0].dataset.rnTo;
+      if (key === "km") shutKm();  // ahí se ve entera
       group.dataset.rnNow = key;
       remember.set(`pulsar-ventana-${group.dataset.rnGroup}`, key);
       // el renglón de tu última salida también abre una ventana, pero no es un botón de la barra
@@ -1994,6 +1996,56 @@ window.PulsarGraficos = (() => {
       new ResizeObserver(() => { if (!wide && chips.clientWidth) mark("instant"); wide = chips.clientWidth; }).observe(chips);
       $$("[data-km-go]").forEach(b => on(b, "click", () => { showKm(Number(b.dataset.kmGo)); mark(); }));
       kms.querySelectorAll("[data-km-step]").forEach(b => on(b, "click", () => mark()));
+    }
+    // La tarjeta del círculo se abre y se cierra al tocarla. En la primera ventana de Correr el renglón de tu última salida se
+    // despliega ahí mismo (su detalle viene prestado de «Por km») y, al tocar otra vez el círculo, vuelve a ser un renglón.
+    if (kms) {
+      let opened = null;
+      const at = x => x.getBoundingClientRect().top;
+      const stay = (x, y) => { scroller().scrollTop += at(x) - y; };  // lo que tocaste no se mueve de su lugar en la pantalla
+      const roof = () => { const bar = bottomTabs.matches ? document.querySelector(".sidebar") : $("[data-tabs]"); return (bar ? bar.offsetHeight : 0) + 10; };  // la barra fija de arriba
+      const fold = (panel, shut) => {
+        panel.classList.toggle("is-shut", shut);
+        panel.querySelector("[data-km-fold]")?.setAttribute("aria-expanded", String(!shut));
+      };
+      shutKm = () => {
+        if (!opened) return;
+        const {line, panel, box, place, hid} = opened;
+        opened = null;
+        line.hidden = false;
+        place.replaceWith(panel);
+        panel.hidden = hid;
+        box.remove();
+      };
+      $$("[data-km-open]").forEach(line => on(line, "click", e => {
+        const y = at(line);
+        shutKm();
+        const panel = kms.querySelector(`[data-km="${line.dataset.kmOpen}"]`);
+        if (!panel) return;
+        const box = Object.assign(document.createElement("div"), {className: "km-card km-here"}), place = document.createComment("");
+        opened = {line, panel, box, place, hid: panel.hidden};
+        panel.before(place);
+        box.append(panel);
+        line.before(box);
+        line.hidden = true;
+        panel.hidden = false;
+        fold(panel, false);
+        stay(box, y);
+        if (!e.detail) panel.querySelector("[data-km-fold]")?.focus({preventScroll: true});  // con el teclado, se puede cerrar con la misma tecla
+      }));
+      kms.querySelectorAll("[data-km]").forEach(panel => {
+        const hero = panel.querySelector(".km-hero"), mark = hero && hero.querySelector("[data-km-fold]");
+        if (!mark) return;  // una página guardada de antes no lo trae
+        mark.hidden = false;
+        hero.classList.add("is-live");
+        on(hero, "click", e => {
+          if (!opened || opened.panel !== panel) return fold(panel, !panel.classList.contains("is-shut"));
+          const {line, box} = opened, y = Math.max(at(box), roof());
+          shutKm();
+          stay(line, y);
+          if (!e.detail) line.focus({preventScroll: true});
+        });
+      });
     }
     const training = $(".training-card");
     const showTraining = pages(training, "training");

@@ -682,8 +682,8 @@ def _panel(r: Run, index: int, today: date, others: Sequence[Run], numbers: Call
     found = (f"<section class='card km-b'><h4>Lo que pasó</h4><ul class='km-found'>{''.join(map(_finding, r.findings))}</ul></section>" if r.findings else
              f"<section class='card km-b'><p class='km-summary'>{_esc(r.summary)}</p></section>" if r.summary else "")
     return (f"<div class='km-run' data-km='{index}' data-km-label='{_esc(_label(r, today))}'{' hidden' if index else ''}>"
-            f"<section class='card km-b km-hero g-{r.level}'><div class='km-top'>{_ring(r, score)}<div><span class='km-kind'>{KINDS[r.kind]}</span>"
-            f"<p class='km-headline'>{_esc(r.headline)}</p></div></div>"
+            f"<section class='card km-b km-hero g-{r.level}'><p class='km-when'>{_esc(_label(r, today))}</p><div class='km-top'>{_ring(r, score)}<div><span class='km-kind'>{KINDS[r.kind]}</span>"
+            f"<p class='km-headline'>{_esc(r.headline)}</p></div><button type='button' class='km-fold' data-km-fold aria-expanded='true' aria-label='Abrir o cerrar el detalle' hidden></button></div>"
             f"<dl class='km-stats'><div><dt>Distancia</dt><dd>{fmt(r.km, 1)}<small> km</small></dd></div><div><dt>Tiempo</dt><dd>{insights.clock(r.seconds)}</dd></div>{pace}</dl>"
             + (f"<p class='km-text'>{_esc(r.text)}</p>" if r.text else "") + "</section>"
             + (f"<p class='km-tip'>{TIP_ICON}<span><b>La próxima vez</b>{_esc(r.tip)}</span></p>" if r.tip else "") + found
@@ -723,7 +723,8 @@ def card(a: Analysis, runs: Sequence[Run] | None = None, numbers: Callable[[entr
 
 
 def teaser(a: Analysis, runs: Sequence[Run] | None = None) -> str:
-    """Un renglón en la primera ventana de Correr: tu última salida, si es reciente, en colores. Al tocarlo se abre «Por km». Si una salida
+    """Un renglón en la primera ventana de Correr: tu última salida, si es reciente, en colores. Al tocarlo se abre entera ahí mismo, y al tocar
+    otra vez el círculo se cierra (graficos.js). Si una salida
     anterior dejó algo que mirar, no se pierde al salir de nuevo: queda en otro renglón."""
     found = recent(a) if runs is None else list(runs)
     fresh = [(i, r) for i, r in enumerate(found) if (a.today.date - r.day).days <= RECENT_DAYS]
@@ -731,7 +732,7 @@ def teaser(a: Analysis, runs: Sequence[Run] | None = None) -> str:
         return ""
 
     def line(i: int, r: Run, said: str) -> str:
-        return (f"<button type='button' class='card race-card km-teaser' data-rn-to='km' data-km-go='{i}'>{_ring(r, str(r.good), 'span')}"
+        return (f"<button type='button' class='card race-card km-teaser' data-km-open='{i}' aria-expanded='false'>{_ring(r, str(r.good), 'span')}"
                 f"<span><b>{_esc(r.headline)}</b><small>{_esc(_label(r, a.today.date))}<br>{said}</small></span></button>")
 
     r = found[0]
