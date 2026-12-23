@@ -711,7 +711,7 @@ def card(a: Analysis, runs: Sequence[Run] | None = None, numbers: Callable[[entr
            "<button type='button' class='db-btn' data-km-step='-1' aria-label='Salida siguiente' disabled>›</button></div>" if len(found) > 1 else "")
     chips = "".join(f"<button type='button' class='g-{r.level}' data-km-go='{i}' aria-pressed='{'false' if i else 'true'}' aria-label='{_esc(_label(r, today))}'>"
                     f"<b>{'Hoy' if r.day == today else fmt_short(r.day, today)}</b><small><i></i>{fmt(r.km, 0 if r.km >= 9.95 else 1)} km</small></button>"
-                    for i, r in enumerate(found))
+                    for i, r in reversed(list(enumerate(found))))  # como en los gráficos y las flechas: lo nuevo, a la derecha
     pick = f"<div class='km-chips' role='group' aria-label='Elige una salida' data-km-chips hidden>{chips}</div>" if len(found) > 1 else ""
     return (f"<section class='card race-card km-card' aria-labelledby='km-titulo'><div class='wk-head'><div><h3 id='km-titulo'>Tus salidas, a fondo</h3>"
             f"<p class='sub muted' data-km-title aria-live='polite'>{_esc(_label(found[0], today))}</p></div>{nav}</div>{pick}"

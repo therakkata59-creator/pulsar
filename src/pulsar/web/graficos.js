@@ -1981,15 +1981,18 @@ window.PulsarGraficos = (() => {
     if (showKm) {
       const chips = kms.querySelector("[data-km-chips]");
       const marks = Array.from(chips.querySelectorAll("[data-km-go]"));
-      const mark = () => {  // la salida que se ve, marcada también en la fila de arriba
+      const mark = (behavior = "smooth") => {  // la salida que se ve, marcada también en la fila de arriba
         const now = kms.querySelector("[data-km]:not([hidden])").dataset.km;
         marks.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.kmGo === now)));
         const chosen = marks.find(b => b.dataset.kmGo === now);
-        chips.scrollTo({left: chosen.offsetLeft - chips.clientWidth / 2 + chosen.offsetWidth / 2, behavior: "smooth"});
+        chips.scrollTo({left: chosen.offsetLeft - chips.clientWidth / 2 + chosen.offsetWidth / 2, behavior});
       };
       chips.hidden = false;
+      // lo nuevo está a la derecha: al abrirse la ventana, la fila parte en la salida que se ve
+      let wide = 0;
+      new ResizeObserver(() => { if (!wide && chips.clientWidth) mark("instant"); wide = chips.clientWidth; }).observe(chips);
       $$("[data-km-go]").forEach(b => on(b, "click", () => { showKm(Number(b.dataset.kmGo)); mark(); }));
-      kms.querySelectorAll("[data-km-step]").forEach(b => on(b, "click", mark));
+      kms.querySelectorAll("[data-km-step]").forEach(b => on(b, "click", () => mark()));
     }
     const training = $(".training-card");
     const showTraining = pages(training, "training");
