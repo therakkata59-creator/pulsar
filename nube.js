@@ -1552,6 +1552,15 @@
     }
   }
 
+  // «No la voy a correr», en la tarjeta de la carrera (carrera.js)
+  window.PulsarQuitarCarrera = async (fecha, label) => {
+    const result = await runTask("quitar-carrera", {perfil: currentId, datos: {fecha}, label});
+    if (!result) return null;
+    const ok = result.estado === "listo";
+    toast(ok ? "Carrera quitada" : result.mensaje || "No se pudo.", 7000);
+    return {ok, message: result.mensaje};
+  };
+
   // El plan de una carrera (carrera.js): crearlo, cambiarlo, mandarlo al reloj o quitarlo
   window.PulsarPlanCarrera = async (datos, label, quiet) => {
     const result = await runTask("plan-carrera", {perfil: currentId, datos, label});
