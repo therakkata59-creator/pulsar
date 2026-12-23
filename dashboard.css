@@ -2605,7 +2605,7 @@ dialog.vt-sheet[open] { display: flex; flex-direction: column; animation: vt-up 
 :root[data-theme="dark"] .viz-root { --km-good: #1fb598; }
 .g-top, .g-bien { --g: var(--km-good); } .g-ojo { --g: var(--km-warn); } .g-mal { --g: var(--km-bad); } .g-dato { --g: var(--ink3); }
 .viz-root .km-card { container-type: inline-size; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
-.km-card .wk-head { align-items: center; margin: 2px 2px 0; }
+.km-card .wk-head { align-items: center; margin: 2px 2px 12px; }
 .km-card .wk-head h3 { margin: 0; font-size: 21px; font-weight: 800; letter-spacing: -.025em; }
 .km-card .wk-head p { font-size: 13.5px; line-height: 1.35; }
 .viz-root .km-card .wk-nav button { width: 40px; min-width: 0; height: 40px; min-height: 0; padding: 0; justify-content: center; border-radius: 50%; font-size: 19px; }
@@ -2614,7 +2614,7 @@ dialog.vt-sheet[open] { display: flex; flex-direction: column; animation: vt-up 
 .viz-root .km-b h4 { margin: 0 0 10px; font-size: 17px; font-weight: 750; letter-spacing: -.015em; }
 
 /* elegir la salida: una fila que se desliza */
-.km-chips { display: flex; gap: 8px; overflow-x: auto; margin: 12px -14px 12px; padding: 0 14px; scrollbar-width: none; position: relative; }
+.km-chips { display: flex; gap: 8px; overflow-x: auto; margin: 0 -14px 12px; padding: 0 14px; scrollbar-width: none; position: relative; }
 .km-chips[hidden] { display: none; }
 .km-chips::-webkit-scrollbar { display: none; }
 .viz-root .km-chips button { flex: none; display: block; min-height: 54px; padding: 8px 14px; border: 1px solid var(--border); border-radius: 17px; background: var(--surface);
