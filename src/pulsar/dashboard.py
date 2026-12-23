@@ -39,6 +39,7 @@ from . import (
     charts,
     ciclo,
     coach,
+    columnas,
     corredor,
     cuerpo,
     descanso,
@@ -49,6 +50,7 @@ from . import (
     entrenar,
     entreno,
     fases,
+    franja,
     gym,
     horarios,
     iguales,
@@ -287,6 +289,30 @@ def _freshness_story(a: Analysis) -> str:
     return f"<h4>Qué la movió hoy</h4><ul class='fs'>{''.join(rows)}</ul>"
 
 
+BAND_WORDS = {"dentro": "En tu franja", "sobre": "Sobre tu franja", "bajo": "Bajo tu franja"}
+BAND_SAID = {
+    "alto": "Hoy estás en la <b>parte alta de tu franja</b>: llevas algo más que de costumbre y tu cuerpo todavía lo aguanta. Por eso conviene algo suave.",
+    "dentro": "Hoy estás <b>dentro de tu franja</b>: lo que entrenas calza con lo que ya aguantas.",
+    "sobre": "Hoy estás <b>sobre tu franja</b>: llevas bastante más que de costumbre.",
+    "bajo": "Hoy estás <b>bajo tu franja</b>: llevas menos que de costumbre. Sirve para descansar o para llegar bien a una carrera; varias semanas así hacen perder forma.",
+}
+
+
+def _band_story(a: Analysis) -> str:
+    """Dónde estás en tu franja y dónde quedarías con cada sesión de las que sueles hacer."""
+    now, (low, high) = franja.place(a.today.atl, a.today.ctl), franja.limits(a.today.ctl)
+    said = BAND_SAID["alto" if a.today.fatigue == "cargado" else now]
+    if now == "sobre":
+        days = franja.streak(a.days)
+        said += (" Uno o dos días así son normales; si sigue, toca bajar el ritmo." if days <= 2
+                 else f" Van {days} días seguidos: toca bajar el ritmo.")
+    text = f"<p>{said} La franja va de {fmt(low, 0)} a {fmt(high, 0)} y sale de tu Fitness: se mueve contigo.</p>"
+    if (next_ := franja.ahead(a)) is None:
+        return text
+    rows = "".join(f"<li><span><i class='fr-dot fr-{x.place}' aria-hidden='true'></i>{_esc(x.label)}</span><b>{franja.outcome(now, x.place)}</b></li>" for x in next_.options)
+    return f"{text}<h4>Si {next_.when} toca…</h4><ul class='fs'>{rows}</ul>"
+
+
 def _number_cards(a: Analysis, found: dict[str, coach.Answer], tabs: dict[str, str]) -> dict[str, str]:
     """Tus números con su gráfico de 6 semanas: Fitness, Fatiga, Frescura, Fuerza, Fase y cómo corres. Por la respuesta que explica cada uno."""
     d, week = a.today, a.day(a.today.date - timedelta(days=7))
@@ -298,12 +324,11 @@ def _number_cards(a: Analysis, found: dict[str, coach.Answer], tabs: dict[str, s
             "area", "@ctl", "Fitness", fmt(d.ctl), drawing, help_text="tu base de 6 semanas", sub=_moved(d.ctl, week.ctl if week else None, good_when_up=True),
             inside="<p>Es tu forma física: lo que has entrenado en las últimas 6 semanas. Se construye de a poco y también se pierde de a poco, así que unos "
                    "días de descanso la bajan apenas. Hacia dónde va lo dice «Fase».</p>")
-    if drawing := vistazo.area(vistazo.recent(a, "atl"), "@atl", least=8):
-        tired = d.atl > d.ctl
-        out["fatiga"] = _card(
-            "area", "@atl", "Fatiga", fmt(d.atl), drawing, help_text="tu última semana", sub=_moved(d.atl, week.atl if week else None),
-            inside=f"<p>Es lo que pesa lo que entrenaste estos días. Hoy está {'sobre' if tired else 'bajo'} tu Fitness ({fmt(d.atl, 0)} contra {fmt(d.ctl, 0)}): "
-                   f"{'vienes con cansancio encima' if tired else 'tu cuerpo tiene margen'}. Baja mientras descansas. Si sube mucho y de golpe, conviene una semana más suave.</p>")
+    recent = a.days[-vistazo.DAYS:]
+    if drawing := vistazo.band([x.atl for x in recent], [franja.limits(x.ctl) for x in recent], name="franja"):
+        now = franja.place(d.atl, d.ctl)
+        out["fatiga"] = _card("franja", "@atl", "Fatiga", fmt(d.atl), drawing, help_text="tu carga de estos días", sub=f"<span class='chip'><i class='fr-dot fr-{now}' aria-hidden='true'></i>{BAND_WORDS[now]}</span>",
+                              inside=_band_story(a) + (f"<p class='figures'>{_moved(d.atl, week.atl)}</p>" if week else ""))
     if drawing := vistazo.sides(vistazo.recent(a, "tsb"), "descansado", "cansado", least=8, name="frescura"):
         out["hoy"] = _card("lados", "@pos", "Frescura", fmt(d.tsb, signed=True), drawing, inside=_freshness_story(a) + _told(found["hoy"], tabs), help_text="Fitness − Fatiga",
                            sub=_chip(d.fatigue, states.FATIGUE_STATES))
@@ -495,33 +520,88 @@ def _zone_bars(zones: Sequence[float]) -> str:
 
 
 def _split_table(splits: Sequence[Split]) -> str:
-    """Kilómetro a kilómetro. El último puede ser una parte: su ritmo también va en min/km."""
+    """Kilómetro a kilómetro, sin las pausas, como en las columnas. El último puede ser una parte: su ritmo también va en min/km."""
     rows, done = [], 0.0
     climbs = any(s.climb is not None for s in splits)
     for s in splits:
         length = s.km - done
         done = s.km
         label = fmt(s.km, 0) if abs(length - 1) < 0.01 else f"{fmt(s.km, 2)}"
-        rows.append(f"<tr><td>{label}</td><td>{insights.clock(s.seconds / length)}</td><td>{fmt(s.hr, 0)}</td>"
+        rows.append(f"<tr><td>{label}</td><td>{kilometros.clock(kilometros.moving_s(s) / length)}</td><td>{fmt(s.hr, 0)}</td>"
                     + (f"<td>{fmt(s.climb, 0, signed=True)} m</td>" if climbs else "") + "</tr>")
     return ("<h4>Kilómetro a kilómetro</h4><div class='table-wrap'><table class='tr-splits'><thead><tr><th>Km</th>"
             f"<th>Ritmo</th><th>Pulso</th>{'<th>Desnivel</th>' if climbs else ''}</tr></thead><tbody>{''.join(rows)}</tbody>"
             "</table></div>")
 
 
-def _coming(r: entreno.Review, today: date) -> str:
-    """«La próxima vez». El día que entrenaste, qué dejar descansar va aparte, en «Para mañana»."""
-    return r.next.replace(r.rest, "").strip() if r.rest and r.day == today else r.next
+CARD_ICONS = {
+    "win": '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 5H4.5c0 3 1.2 4.5 3.5 5M16 5h3.5c0 3-1.2 4.5-3.5 5M12 13v4M8.5 20h7M10 17h4"/></svg>',
+    "tip": kilometros.TIP_ICON,
+}
+MOODS = {"gimnasio": ("bien", "bien", "azul"), "cardio": ("bien", "bien", "ojo"), "correr": ("bien", "bien", "ojo")}
+MOVES_SHOWN = 5
+
+
+def _mood(r: entreno.Review) -> str:
+    """El color de la portada: verde si salió bien, ámbar si hay algo que mirar y azul si no hay nada que calificar."""
+    if r.kind == "fuerza" or (r.kind == "cardio" and not r.zones):
+        return "azul"
+    return MOODS[r.kind][r.scale] if r.scale < 3 else "ojo"
+
+
+def _session_title(title: str) -> str:
+    """El nombre sin el código que le ponen Garmin Coach y los planes: «01 · Zona 2 (45') · Escaladora» → «Zona 2 · Escaladora»."""
+    short = re.sub(r"^(?:Pulsar\s+|S?\d{1,2}(?: (?:Lun|Mar|Mié|Jue|Vie|Sáb|Dom))?\s*[·•-]\s+)", "", title)
+    return re.sub(r"\s*\(\d+['’′]?\)", "", short).strip() or title
+
+
+def _columns(chart: columnas.Chart) -> str:
+    """Las columnas. Lo que bajó cuelga de la línea, y la meta es una línea punteada."""
+    low = any(b.height < 0 for b in chart.bars)
+    cells = []
+    for at, b in enumerate(chart.bars, 1):
+        value = f"<b>{_esc(b.value).replace(' ', '<br>') if chart.kind == 'nombres' else _esc(b.value)}</b>" if b.value else ""
+        bar, css = f"<i style='--h:{abs(b.height):.3f}'></i>" if b.height else "", f"t-{b.tone}{' is-now' if b.now else ''}"
+        cells.append(f"<div class='tc-{'up' if b.height >= 0 else 'low'} {css}' style='--c:{at}'>{value + bar if b.height >= 0 else bar + value}</div>"
+                     f"<span class='{css}' style='--c:{at}'>{_esc(b.label)}</span>")
+    goal = ""
+    if chart.goal is not None:
+        # el cartel de la meta va donde no tape el número de una columna
+        clash = [chart.goal - 0.18 < b.height < chart.goal + 0.14 for b in (chart.bars[-1], chart.bars[0])]
+        goal = f"<u class='tc-goal{' is-left' if clash[0] and not clash[1] else ''}' style='--h:{chart.goal:.3f}'><em>{_esc(chart.goal_said)}</em></u>"
+    said = f"{chart.title}. " + "; ".join(b.said for b in chart.bars) + (f". {chart.goal_said}" if chart.goal_said else "")
+    return (f"<div class='tc-cols tc-{chart.kind}{' has-low' if low else ''}' role='img' aria-label='{_esc(said)}' style='--n:{len(chart.bars)}'>"
+            f"{''.join(cells)}{goal}</div>")
+
+
+def _ahead(r: entreno.Review, today: date, tip: str) -> str:
+    """«La próxima vez»: los pesos que cambian o el consejo. El día que entrenaste, qué dejar descansar va aparte, en «Para mañana»."""
+    def without_rest(text: str) -> str:
+        return text.replace(r.rest, "").strip() if r.rest and r.day == today else text
+
+    if r.moves:
+        names = [columnas.bare(m.exercise) for m in r.moves]
+        rows = "".join(f"<li><em class='km-say'>{'Sube' if m.way == 'sube' else 'Baja'}</em><i aria-hidden='true'>{'↑' if m.way == 'sube' else '↓'}</i>"
+                       f"<span>{_esc(m.exercise if names.count(short) > 1 else short)}</span><b>{_esc(_tight(m.weight))}</b></li>"
+                       for m, short in list(zip(r.moves, names))[:MOVES_SHOWN])
+        more, tail = len(r.moves) - MOVES_SHOWN, without_rest(r.tail)
+        said = " ".join(x for x in (f"Y {more} más: están en el detalle." if more > 0 else "", tail) if x)
+        inside = f"<ul>{rows}</ul>" + (f"<p class='tc-tail'>{_esc(_tight(said))}</p>" if said else "")
+    else:
+        lines = [x for x in (tip, without_rest(r.next)) if x]
+        inside = "".join(f"<p>{_esc(_tight(x))}</p>" for x in lines)
+    return f"<div class='tc-tip'>{CARD_ICONS['tip']}<div><h4>La próxima vez</h4>{inside}</div></div>" if inside else ""
 
 
 def _training_panel(r: entreno.Review, index: int, siblings: Sequence[tuple[int, entreno.Review]], today: date,
-                    pictures: dict[str, str]) -> str:
-    """Una sesión: lo importante a la vista y todo lo demás al abrir el detalle."""
-    lines = "".join(
-        f"<li class='tr-{css}'><b>{title}</b><span>{_esc(_tight(text))}</span></li>"
-        for css, title, text in (("best", "Lo mejor", r.best), ("next", "La próxima vez", _coming(r, today))) if text)
+                    pictures: dict[str, str], chart: columnas.Chart | None = None, tip: str = "") -> str:
+    """Una sesión: la portada con sus columnas, el récord y la próxima vez a la vista; todo lo demás, al abrir el detalle."""
+    advice = tip or (r.improve if r.kind != "gimnasio" else "")
     facts = "".join(f"<div><dt>{_esc(f.label)}</dt><dd>{_esc(f.value)}<small>{_esc(f.note)}</small></dd></div>" for f in r.facts)
-    inside = [f"<ul class='tr-lines'><li class='tr-improve'><b>Para mejorar</b><span>{_esc(_tight(r.improve))}</span></li></ul>"] if r.improve else []
+    lines = "".join(f"<li class='tr-{css}'><b>{title}</b><span>{_esc(_tight(said))}</span></li>" for css, title, said in (
+        ("best", "Lo mejor", r.best), ("improve", "Para mejorar", r.improve if r.improve != advice else "")) if said)
+    inside = [f"<p class='tr-text'>{_esc(_tight(r.text))}</p>"] if r.text and chart else []
+    inside += [f"<ul class='tr-lines'>{lines}</ul>"] if lines else []
     if r.exercises:
         inside.append(f"<h4>Ejercicio por ejercicio</h4><ul class='tr-list'>{''.join(_ex_result(e, today, pictures) for e in r.exercises)}</ul>")
     if r.skipped:
@@ -529,40 +609,45 @@ def _training_panel(r: entreno.Review, index: int, siblings: Sequence[tuple[int,
     if r.muscles:
         said = " · ".join(f"{gym.GROUP_LABELS[k]} {_number(v)}" for k, v in r.muscles)
         inside.append(f"<h4>Series duras por músculo</h4><p>{_esc(said)}</p>")
+    if r.splits:
+        inside.append(_split_table(r.splits))
     if facts:
         inside.append(f"<h4>Los números</h4><dl class='wk-facts'>{facts}</dl>")
     if r.zones:
         inside.append(_zone_bars(r.zones))
-    if r.splits:
-        inside.append(_split_table(r.splits))
-    other = "".join(f"<button type='button' class='tr-other' data-training-to='{i}'>{_esc(s.title)}</button>"
-                    for i, s in siblings)
-    return (f"<div class='tr-panel' data-training='{index}' data-training-label='{_esc(entreno.day_label(r.day, today))} · "
-            f"{_esc(r.title)}'{' hidden' if index else ''}><p class='tr-headline'>{_swatch(r.scale)}{_esc(r.headline)}</p>"
-            f"<p class='tr-numbers'>{_esc(r.numbers)}</p>" + (f"<p class='tr-text'>{_esc(_tight(r.text))}</p>" if r.text else "")
-            + (f"<ul class='tr-lines'>{lines}</ul>" if lines else "")
-            + f"<details class='tr-more'><summary>{'Ver ejercicio por ejercicio' if r.exercises else 'Ver todos los datos'}"
-              f"</summary><div class='tr-inside'>{''.join(inside)}</div></details>"
-            + (f"<p class='tr-same' data-training-same hidden>Ese día también: {other}</p>" if other else "") + "</div>")
+    day, name = entreno.day_label(r.day, today), _session_title(r.title)
+    tabs = "".join(f"<button type='button' data-training-to='{i}' aria-pressed='{'true' if i == index else 'false'}'>{_esc(columnas.bare(_session_title(s.title)))}</button>"
+                   for i, s in sorted([(index, r), *siblings], key=lambda x: x[1].end)) if siblings else ""
+    stats = "".join(f"<div><dt>{_esc(s.label)}</dt><dd>{_esc(s.value)}{f'<small> {_esc(s.note)}</small>' if s.note else ''}</dd></div>" for s in r.stats)
+    more = "Ver ejercicio por ejercicio" if r.exercises else "Ver kilómetro por kilómetro" if r.splits and (chart is None or chart.kind == "km") else "Ver todos los datos"
+    win = (f"<div class='tc-win'>{CARD_ICONS['win']}<p><span>{_esc(r.record.label)}</span><b>{_esc(r.record.value)}</b> <small>{_esc(r.record.note)}</small></p></div>"
+           if r.record else "")
+    return (f"<div class='tr-panel' data-training='{index}' data-training-label='{_esc(day)} · {_esc(name)}'{' hidden' if index else ''}>"
+            + (f"<div class='tc-tabs' role='group' aria-label='Lo que hiciste ese día' data-training-same hidden>{tabs}</div>" if tabs else "")
+            + f"<section class='tc-hero m-{_mood(r)}'><p class='tr-headline'>{_esc(r.headline)}</p>"
+            + (f"<p class='tc-sub'>{_esc(chart.title)}</p>{_columns(chart)}" if chart else f"<p class='tc-sub'>{_esc(_tight(r.text))}</p>" if r.text else "")
+            + f"<dl class='tc-stats'>{stats}</dl></section>{win}{_ahead(r, today, advice)}"
+            + f"<details class='tr-more'><summary>{more}</summary><div class='tr-inside'>{''.join(inside)}</div></details></div>")
 
 
-def _training_card(found: Sequence[entreno.Review], today: date, pictures: dict[str, str]) -> str:
+def _training_card(found: Sequence[entreno.Review], today: date, pictures: dict[str, str], charts: dict[str, columnas.Chart] | None = None,
+                   tips: dict[str, str] | None = None) -> str:
     """Cómo te fue en tu último entrenamiento. Si fue hoy, va abierta y primero; si no, cerrada y en un renglón. Con las flechas se ven
-    los anteriores."""
+    los anteriores. ``charts`` y ``tips``: las columnas (columnas.py) y el consejo de «Por km» de cada sesión, por su clave."""
     if not found:
         return ""
     last, fresh = found[0], found[0].day == today
-    panels = "".join(_training_panel(r, i, [(j, s) for j, s in enumerate(found) if s.day == r.day and j != i], today, pictures)
-                     for i, r in enumerate(found))
+    panels = "".join(_training_panel(r, i, [(j, s) for j, s in enumerate(found) if s.day == r.day and j != i], today, pictures,
+                                     (charts or {}).get(r.key), (tips or {}).get(r.key, "")) for i, r in enumerate(found))
     nav = (f"<div class='wk-nav' data-training-nav hidden><button type='button' class='db-btn' data-training-step='1' "
            f"aria-label='Entrenamiento anterior'>{ICONS['prev']}</button><button type='button' class='db-btn' "
            f"data-training-step='-1' aria-label='Entrenamiento siguiente' disabled>{ICONS['next']}</button></div>"
            if len(found) > 1 else "")
     inside = (f"<div class='wk-head'><div><h2 id='entreno-titulo'>Cómo te fue</h2><p class='sub muted' data-training-title aria-live='polite'>"
-              f"{_esc(entreno.day_label(last.day, today))} · {_esc(last.title)}</p></div>{nav}</div>{panels}")
+              f"{_esc(entreno.day_label(last.day, today))} · {_esc(_session_title(last.title))}</p></div>{nav}</div>{panels}")
     if not fresh:
         return _fold("training-card", "ultimo-entreno", f"Tu última sesión · {entreno.day_label(last.day, today)}", last.headline,
-                     f"<div class='fold-in'>{inside}</div>", scale=last.scale, note=last.title)
+                     f"<div class='fold-in'>{inside}</div>", scale=last.scale, note=_session_title(last.title))
     return f"<section class='card training-card' id='ultimo-entreno' aria-labelledby='entreno-titulo'>{inside}</section>"
 
 
@@ -584,7 +669,7 @@ salida más larga del último mes.</li>""" if who.runner else "")
 <ol>
 <li><b>Cada día, 10 segundos.</b> Lee la frase de arriba: te dice si hoy toca entrenar fuerte, suave o
 descansar. Debajo, cada renglón dice cómo está una cosa; tócalo y verás el porqué.</li>
-<li><b>Después de entrenar.</b> «Cómo te fue» te dice en qué mejoraste, qué corregir y qué hacer la próxima vez. Con las
+<li><b>Después de entrenar.</b> «Cómo te fue» te muestra en columnas cómo estuvo la sesión, tu récord si lo hubo y qué hacer la próxima vez. Con las
 flechas ves tus entrenamientos anteriores y al abrir el detalle están todos los datos.</li>
 <li><b>El detalle, en las pestañas.</b> Gimnasio, Recuperación y las demás tienen sus propios números y gráficos. Los
 renglones de Hoy cambian según lo que más entrenas.</li>{long_run}
@@ -2320,7 +2405,7 @@ def _run_numbers(r: entreno.Review) -> str:
     return f"<dl class='wk-facts'>{facts}</dl>" + (_zone_bars(r.zones) if r.zones and sum(r.zones) else "")
 
 
-def _moving(a: Analysis, race: carrera_vista.View | None, built: dict[str, str], in_app: bool, runner: bool) -> str:
+def _moving(a: Analysis, race: carrera_vista.View | None, built: dict[str, str], in_app: bool, runner: bool, splits: Sequence[kilometros.Run]) -> str:
     """La pestaña Correr o, si no corres seguido, Cardio: primero tu semana, después cómo vienes, y lo más técnico guardado en una línea."""
     better, week = _performance(a, built), "" if runner or race else cardio.week_card(a)
     running = corredor.week_card(a) if runner and not race else ""
@@ -2332,8 +2417,6 @@ def _moving(a: Analysis, race: carrera_vista.View | None, built: dict[str, str],
     if race and not race.over:  # con un plan: tu forma en Avance, y lo más técnico guardado
         form = corredor.progress_card(a, race.plan.goal.km if race.plan.goal.race else None, paces=race.plan.origin == "garmin")
         better = _gy_fold("Más datos al correr", better)
-    # si lo tuyo es el cardio de gimnasio, cuentan los minutos: calificar kilómetros de una carrera antigua no viene al caso
-    splits = kilometros.recent(a) if runner or race else []
     return carrera_vista.card(a, race, in_app=in_app, better=better, stats=_training(a, built), cardio=week, running=running, form=form,
                               kms=kilometros.card(a, splits, _run_numbers), last=kilometros.teaser(a, splits))
 
@@ -2652,6 +2735,12 @@ def _studies() -> str:
          "https://pubmed.ncbi.nlm.nih.gov/35507232/"),
         ("Foster (1998). Monitoreo del entrenamiento: monotonía y tensión. Med Sci Sports Exerc 30:1164–1168.", ""),
         ("Banister (1991). Modelo de impulso-respuesta del entrenamiento (Fitness y Fatiga).", ""),
+        ("Qin y cols. (2025). La carga reciente contra la habitual y las lesiones: metaanálisis de 22 estudios. BMC Sports Sci Med Rehabil 17:285.",
+         "https://doi.org/10.1186/s13102-025-01332-x"),
+        ("Nakaoka y cols. (2021). La carga reciente contra la habitual y las lesiones en 435 corredores. Sports Med 51:2437–2447.",
+         "https://doi.org/10.1007/s40279-021-01483-0"),
+        ("Impellizzeri y cols. (2020). Problemas de medir la carga para prevenir lesiones. J Athl Train 55:893–901.",
+         "https://pmc.ncbi.nlm.nih.gov/articles/PMC7534938/"),
     ]
     items = "".join(
         f"<li>{_esc(text)}" + (f" <a href='{url}' target='_blank' rel='noopener noreferrer'>Ver</a>" if url else "")
@@ -2700,6 +2789,14 @@ atenuada si hay pocas carreras recientes. Ojo: no está corregida por calor, que
 −4 a +4% mantenimiento, −10 a −4% descarga, &lt; −10% desentrenamiento.</p>
 <p><b>Fatiga</b>, según la Frescura en % del Fitness: &gt; +20% muy fresco, +5 a +20% fresco, −10 a +5% neutral,
 −30 a −10% cargado (carga productiva) y &lt; −30% sobrecarga.</p></section>
+<section><h3>Tu franja</h3>
+<p>Va desde un {fmt(states.VERY_FRESH, 0)}% bajo tu Fitness hasta un {fmt(-states.OVERLOAD, 0)}% sobre él: son los mismos límites con que tu Frescura pasa a «muy fresco» y a «sobrecarga». Garmin hace
+algo parecido con su carga aguda, que se queda en lo óptimo entre 0,8 y 1,5 veces su carga crónica, pero le da muy poca carga a la fuerza.</p>
+<p>Al juntar 22 estudios de varios deportes, las lesiones fueron menos frecuentes con una carga reciente de 0,8 a 1,3 veces la de costumbre, aunque sus autores piden usarlo con cautela (Qin y cols., 2025). En
+corredores, pasarse no se asoció a más lesiones, sino a menos (Nakaoka y cols., 2021; Frandsen y cols., 2025), y hay críticas de fondo a esta forma de comparar (Impellizzeri y cols., 2020). Por eso la
+franja dice si haces más o menos que de costumbre; no calcula tu riesgo de lesión. Al correr, lo que sí pesó fue una salida mucho más larga que las del último mes, y eso se mira aparte.</p>
+<p>«Si mañana toca…» suma a tu Fatiga y a tu Fitness, con las fórmulas de arriba, una sesión como las tuyas: la del medio de tus últimas {franja.WINDOW // 7} semanas de cada tipo y tu salida más larga del mes.
+Si hoy todavía no entrenas, lo calcula para hoy.</p></section>
 <section><h3>Tu salud a largo plazo</h3>
 <p>Mes a mes, el último año. El <b>VO2max</b> es el que estima Garmin: más alto se asoció a menos mortalidad, un 13% menos por cada 3,5 ml/kg/min (Kodama y cols., 2009).
 El <b>pulso en reposo</b> es tu promedio de 4 semanas: más bajo suele ir con mejor forma, y más alto se asoció a más riesgo (Zhang y cols., 2016). En el <b>sueño</b>
@@ -2783,6 +2880,9 @@ propósito: un aviso que suena siempre se ignora.</p>
 <p>No es un diagnóstico. En un estudio con relojes y avisos parecidos, solo entre 4 y 10% terminó siendo una infección
 (Esmaeilpour y cols., 2024): casi siempre hay otra explicación.</p></section>
 <section><h3>Cómo te fue</h3>
+<p>Las columnas cambian con lo que hiciste. En el gimnasio, cuánto cambió cada ejercicio desde la vez anterior: lo que bajó cuelga hacia abajo. Al correr, el ritmo de cada kilómetro: más alto es más
+rápido, y el color es el de «Por km». En el cardio con una zona en el nombre, qué parte del tiempo estuviste en ella, con tus sesiones anteriores a la izquierda. Si no hay con qué comparar, los
+minutos en cada zona de pulso.</p>
 {lifts}<p>Al correr, tu eficiencia se compara con tu nivel del día anterior: desde +{fmt(entreno.EF_GOOD, 0)}% fue mejor que lo habitual y
 desde {fmt(entreno.EF_BAD, 0)}%, peor. Si el nombre de la sesión dice que era suave (rodaje, largo, zona 2…), se espera al menos
 {fmt(entreno.EASY_OK * 100, 0)}% del tiempo en zonas 1 y 2; si dice «zona 2», al menos {fmt(entreno.ZONE_IN * 100, 0)}% en ella. Poder conversar
@@ -3231,17 +3331,19 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
     )
     reading = coach.read(a, races_hint="con el botón «Carreras»" if in_app else "con .\\pulsar.cmd carrera AAAA-MM-DD")
     form = _group("Tu forma física", "Tu base, tu cansancio y cómo se combinan, día a día.",
-                  _periods(a) + built["c-ctl"] + built["c-tsb"] + built["c-states"] + built["c-load"], group_id="forma")
+                  _periods(a) + built["c-ctl"] + built["c-band"] + built["c-tsb"] + built["c-states"] + built["c-load"], group_id="forma")
     garmin = "".join(built.get(k, "") for k in ("c-cmp-ctl", "c-cmp-atl", "c-cmp-level", "c-scatter"))
     part = gym_part(a, built, in_app=in_app)
     suggested, now, plan = part.suggested, part.now, part.plan
     who = insights.focus(a)
     race = carrera_vista.view(a)
+    # si lo tuyo es el cardio de gimnasio, cuentan los minutos: calificar kilómetros de una carrera antigua no viene al caso
+    splits = kilometros.recent(a) if who.runner or race else []
     inside = {
         "hoy": form,
         "gimnasio": part.html,
         "recuperacion": _body_windows(_recovery(a, built, in_app), _cycle(a, in_app)),
-        "correr": _moving(a, race, built, in_app, who.runner),
+        "correr": _moving(a, race, built, in_app, who.runner, splits),
         "mas": f"""{anual.card(a, functools.partial(_picture, gym.pictures(a.gym)))}{_health(a, in_app)}<details class="group garmin" data-lazy-group><summary><h2>¿Cuadra con Garmin?</h2>
 <p>Garmin calcula su carga con otro método, así que importa que se muevan juntas, no que valgan lo mismo.</p></summary>
 {_periods(a)}{garmin}</details>
@@ -3262,7 +3364,7 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
     name = chosen.title if chosen else next((x.name for x in suggested if now and x.index == now.index), "")
     session = f"Ver mi sesión: {name}" if name else "Elegir mi rutina" if plan else ""
     done = entreno.reviews(a)
-    training = _training_card(done, a.today.date, gym.pictures(a.gym))
+    training = _training_card(done, a.today.date, gym.pictures(a.gym), columnas.charts(a, done, splits), {str(r.activity_id): r.tip for r in splits if r.tip})
     fresh = done[0] if done and done[0].day == a.today.date else None  # hoy ya entrenaste: lo primero es saber cómo te fue
     head = f"""{_sync_note(a) if in_app else ''}{training if fresh else ''}
 {_today_panel(reading, tabs, a=a, gym_plan=session, done=fresh, race=race, in_app=in_app)}

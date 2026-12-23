@@ -2000,7 +2000,8 @@ window.PulsarGraficos = (() => {
       training.querySelectorAll("[data-training-same]").forEach(p => { p.hidden = false; });
       training.querySelectorAll("[data-training-to]").forEach(b => on(b, "click", () => {
         showTraining(Number(b.dataset.trainingTo));
-        training.scrollIntoView({behavior: "smooth", block: "start"});
+        // el botón que tocaste quedó en la sesión que se fue: el foco pasa al mismo botón de la que llegó
+        training.querySelector(".tr-panel:not([hidden]) [data-training-to][aria-pressed='true']")?.focus({preventScroll: true});
       }));
     }
     // Tus noches: al tocar una barra se leen sus horas.

@@ -20,7 +20,7 @@ from datetime import date, datetime, timedelta
 from statistics import mean
 from typing import Any
 
-from . import analysis, gym, insights, load, reposo, senales, states
+from . import analysis, franja, gym, insights, load, reposo, senales, states
 from .analysis import Analysis
 
 FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif'
@@ -284,6 +284,26 @@ def _fitness(a: Analysis, xs: list[str]) -> Chart:
         data, layout,
         [item("Fitness", "ctl", "@ctl", trace=0), item("Fatiga", "atl", "@atl", trace=1),
          item("Aeróbico", "ctla", "@aerobic", mark="dot", trace=2), item("Fuerza", "ctls", "@strength", mark="dot", trace=3)],
+    )
+
+
+def _band_load(a: Analysis, xs: list[str]) -> Chart:
+    limits = [franja.limits(d.ctl) for d in a.days]
+    band_x, band_y = _band(xs, [low for low, _ in limits], [high for _, high in limits], 1)
+    layout = _layout(190, y={"rangemode": "tozero"})
+    layout["shapes"] = _marks(a, warmup=True)
+    return Chart(
+        "c-band", "Tu carga y tu franja", "Tu Fatiga de cada día. La franja es lo que tu cuerpo ya aguanta",
+        "La franja sale de tu Fitness: sube si entrenas constante y baja si paras. Con la línea adentro, lo que entrenas calza con lo que "
+        "acostumbras. Si la pasa por arriba, llevas bastante más que de costumbre: uno o dos días son normales, pero si sigue, toca bajar el "
+        "ritmo. Si queda por debajo, llevas menos: sirve para descansar o para llegar bien a una carrera, y varias semanas así hacen perder "
+        "forma. Es la misma idea que la carga aguda de Garmin, con una diferencia: aquí el gimnasio sí cuenta. Salirse un día no quiere decir que te "
+        "vayas a lesionar.",
+        [{"type": "scatter", "x": band_x, "y": band_y, "name": "Tu franja", "mode": "lines", "fill": "toself",
+          "fillcolor": "@ctl@0.14", "line": {"width": 0, "color": "@ctl@0"}, "connectgaps": False},
+         _line(xs, clean((d.atl for d in a.days), 2), "Fatiga", "@atl", width=2.25)], layout,
+        [item("Fatiga", "atl", "@atl", trace=1), item("Tu franja", ["bandl", "bandh"], "@ctl@0.3", d=0, mark="band", kind="range", trace=0),
+         item("Estado", "fatigue", "@ink2", kind="state")],
     )
 
 
@@ -675,7 +695,7 @@ def charts(a: Analysis) -> list[Chart]:
     xs = [d.isoformat() for d in days]
     weeks = weekly(a)
     built = [
-        _fitness(a, xs), _freshness(a, days), _strips(a, xs), _daily_load(a, xs), _trend(a, days), _level(a, xs),
+        _fitness(a, xs), _band_load(a, xs), _freshness(a, days), _strips(a, xs), _daily_load(a, xs), _trend(a, days), _level(a, xs),
         _hrv(a, xs), _resting(a, xs), _sleep(a, xs), _respiration(a, xs), _temperature(a, xs),
         _volume(a, weeks), _zones(a, weeks), _sets(a, weeks),
         _versus(a, xs, "c-cmp-atl", "atl", "garmin_acute", "Fatiga", "Garmin aguda", "@atl", ("ia", "iga")),
@@ -744,6 +764,8 @@ def day_payload(a: Analysis) -> dict[str, Any]:
         "sleeps": clean((v.sleep_score if v else None for v in w), 0),
         "need": clean((v.sleep_need_h if v else None for v in w), 2),
     }
+    limits = [franja.limits(d.ctl) for d in days]
+    columns["bandl"], columns["bandh"] = clean((x for x, _ in limits), 0), clean((x for _, x in limits), 0)
     beyond = [senales.night(a, d.date) for d in days]  # 1 o −1 si esa noche se salió de lo normal en ti
     columns["hrvx"] = [n["hrv"].beyond if "hrv" in n else None for n in beyond]
     for key, name in NIGHTLY.items():

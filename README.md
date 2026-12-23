@@ -47,7 +47,9 @@ de fuerza o más; 4 salidas a correr o más):
 - **Cuerpo.** Tu sueño de anoche, tu VFC y tu pulso en reposo. Una noche solo cuenta como mala si fue peor que las tuyas de siempre; el
   sueño que te falta en la semana está en Recuperación y no cambia el consejo de hoy.
 - **Fatiga** y **Frescura.** Cuánto te pesa lo que entrenaste estos días. Miran solo tu entrenamiento, no cómo dormiste. Cambian
-  hora a hora: mejoran mientras descansas, también de noche, y empeoran al entrenar. Al tocar Frescura ves qué la movió hoy.
+  hora a hora: mejoran mientras descansas, también de noche, y empeoran al entrenar. Al tocar Frescura ves qué la movió hoy. La Fatiga va
+  sobre **tu franja**, lo que tu cuerpo ya aguanta según tu Fitness: es la idea de la carga aguda de Garmin, pero contando el gimnasio.
+  Al tocarla ves dónde quedarías con cada sesión de las que sueles hacer.
 - **Te conviene entrenar.** Los grupos musculares que más lo necesitan. La rutina la eliges tú.
 - **Fuerza.** Cómo cambia tu 1RM estimado en 6 semanas, con Hevy. Si entrenas en varios gimnasios, los kilos de uno nunca se comparan con los
   de otro: termina el nombre de cada rutina con el gimnasio, como «Tirón (Centro)», y Pulsar lo reconoce. Sin Hevy, tus sesiones por semana
@@ -122,8 +124,9 @@ Otras cosas que conviene conocer:
   juntando datos), los 10 km con que se calculan tus ritmos y botones para hacerlos 20 segundos más rápidos o más lentos. Cada cambio, tuyo o
   propuesto por Pulsar, queda en un historial y el último se puede deshacer.
 
-- **Cómo te fue** (en Hoy). Tus últimos 12 entrenamientos: en qué mejoraste, qué corregir y la próxima vez. En el gimnasio,
-  cada ejercicio contra la vez anterior en la misma rutina; corriendo, tu eficiencia, tus zonas y la distancia. Si era una sesión de tu plan
+- **Cómo te fue** (en Hoy). Tus últimos 12 entrenamientos, cada uno con sus columnas, tu récord si lo hubo y qué hacer la próxima vez.
+  En el gimnasio, cada ejercicio contra la vez anterior en la misma rutina; corriendo, el ritmo de cada kilómetro; en el cardio, el
+  tiempo en la zona que tocaba. Si era una sesión de tu plan
   de carrera, se mide contra lo que pedía y dice qué sigue. El detalle
   (series, kilómetro a kilómetro, zonas) se abre solo si lo quieres.
 - **Tu semana** (en Hoy). De lunes a domingo, contra tus 4 semanas anteriores: qué mejoró, qué faltó, tus récords y un
@@ -316,6 +319,7 @@ grande: ahí puedes acercar con dos dedos y elegir el período.
 | Gráfico | En una frase |
 |---|---|
 | **Fitness y Fatiga** | Tu base de 6 semanas (Fitness) y tu cansancio de la última semana (Fatiga). |
+| **Tu carga y tu franja** | Tu Fatiga sobre lo que tu cuerpo ya aguanta. Arriba de la franja, llevas más que de costumbre; abajo, menos. |
 | **Frescura** | Fitness − Fatiga. Arriba: descansado de entrenar. Abajo: cargado. No incluye el sueño. Se mueve durante el día: sube de a poco mientras descansas, también de noche, y baja cuando entrenas. |
 | **Fase y Fatiga, día a día** | Hacia dónde va tu Fitness (construcción, mantenimiento, descarga) y cómo amaneciste. |
 | **Carga de cada día** | El esfuerzo de cada día (TRIMP): minutos ponderados por la intensidad del pulso. |
@@ -440,6 +444,8 @@ Código en `src/pulsar/`:
 | `kilometros.py` | Cómo te fue en cada kilómetro de tus últimas salidas, y por qué. |
 | `musculos.py` | Qué grupos musculares conviene entrenar hoy, según tus series y tu descanso. |
 | `entreno.py` | Cómo te fue en cada entrenamiento: gimnasio, correr y otro cardio. |
+| `franja.py` | Tu franja: cuánta Fatiga aguanta hoy tu Fitness, y dónde quedarías con tus sesiones de siempre. |
+| `columnas.py` | Las columnas de «Cómo te fue»: qué se dibuja en cada deporte. |
 | `plan_semanal.py` | Tu semana de gimnasio: las rutinas que elegiste para cada día y cómo vas. |
 | `charts.py`, `dashboard.py`, `web/graficos.js` | Los gráficos, la página que los ordena y cómo se recorren (día elegido, zoom). |
 | `cli.py`, `config.py`, `formats.py` | Comandos, rutas y formato de números y fechas. |

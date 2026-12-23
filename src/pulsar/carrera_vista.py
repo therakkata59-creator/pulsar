@@ -691,12 +691,19 @@ def _coming(a: Analysis) -> list[tuple[str, str]]:
     return sorted((day, name) for day, name, _ in a.races if day > a.today.date.isoformat())
 
 
+def _drop(a: Analysis, day: str) -> str:
+    """Para quitar una carrera que ya no vas a correr, donde se ve la cuenta de días. Las de Garmin se quitan allá."""
+    if not any(when == day and source != "garmin" for when, _, source in a.races):
+        return ""
+    return f"<button type='button' class='link rc-drop' data-race-drop='{_esc(day)}'><span class='label'>No la voy a correr</span></button>"
+
+
 def _race_strip(a: Analysis) -> str:
     """Tu próxima carrera en una franja, con el botón para armar el plan: arriba de tu semana (corredor.py)."""
     day, name = _coming(a)[0]
     when = date.fromisoformat(day)
     left = (when - a.today.date).days
-    return (f"<section class='card cr-race' id='plan-carrera'><div><small>{fmt_long(when)}</small><h3>{_esc(name)}</h3><p>{corredor.race_line(a, name) or 'Aún no tienes plan.'}</p></div>"
+    return (f"<section class='card cr-race' id='plan-carrera'><div><small>{fmt_long(when)}</small><h3>{_esc(name)}</h3><p>{corredor.race_line(a, name) or 'Aún no tienes plan.'}</p>{_drop(a, day)}</div>"
             f"<div><p><b>{left}</b> {'día' if left == 1 else 'días'}</p><button type='button' class='cta' data-race-open data-race-date='{_esc(day)}' data-race-name='{_esc(name)}'>Armar plan</button></div></section>")
 
 
@@ -710,15 +717,16 @@ def _invite(a: Analysis, in_app: bool) -> str:
         left = (when - a.today.date).days
         title, text = name, corredor.race_line(a, name) or "Aún no tienes plan."
         start = f" data-race-date='{_esc(day)}' data-race-name='{_esc(name)}'"
+        drop = _drop(a, day)
         lead, count = f"<p class='rc-eyebrow'>{fmt_long(when)}</p>", f"<p class='rc-left'><b>{left}</b> {'día' if left == 1 else 'días'}</p>"
     else:
         title, text, start = "¿Tienes una carrera?", "Te armo un plan a tu medida: según lo que corres hoy, los días que puedes y el tiempo que buscas.", ""
-        lead = count = ""
+        lead = count = drop = ""
     found = _bring_card(a)
     ready = found.startswith("<section")  # ya hay un plan empezado: eso va primero
     anchor = "" if ready else " id='plan-carrera'"
     own = (f"<section class='card race-card rc-invite'{anchor}><div class='rc-head'><div>{lead}<h3>{_esc(title)}</h3></div>{count}</div><p class='sub muted'>{text}</p>"
-            f"<button type='button' class='cta' data-race-open{start}>Armar mi plan</button></section>")
+            f"<button type='button' class='cta' data-race-open{start}>Armar mi plan</button>{drop}</section>")
     return found + own if ready else own + found
 
 

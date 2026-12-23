@@ -14,6 +14,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 CTL_FLOOR = 10.0  # evita porcentajes enormes cuando el Fitness es casi cero
+VERY_FRESH, OVERLOAD = 20.0, -30.0  # entre los dos está tu franja (franja.py)
 
 PHASES = (
     ("construccion_fuerte", "Construcción fuerte"),
@@ -59,12 +60,12 @@ def form_pct(tsb: float, ctl: float) -> float:
 
 
 def fatigue(form: float) -> str:
-    if form > 20:
+    if form > VERY_FRESH:
         return "muy_fresco"
     if form > 5:
         return "fresco"
     if form >= -10:
         return "neutral"
-    if form >= -30:
+    if form >= OVERLOAD:
         return "cargado"
     return "sobrecarga"

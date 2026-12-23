@@ -6,7 +6,8 @@ Cada dato usa el dibujo que mejor lo explica, y ninguno necesita leer un eje de 
 * un arco, para lo que se mueve dentro de un rango (tu VFC): dónde estás y cuál es tu rango;
 * dos lados, para lo que es distinto según el lado (tu Frescura, tu Fase, cómo corres): el cero al medio, un color arriba y otro abajo, y
   en palabras qué significa cada lado;
-* un área con su máximo y su mínimo escritos, para lo que sube y baja (tu Fitness y tu Fatiga);
+* un área con su máximo y su mínimo escritos, para lo que sube y baja (tu Fitness);
+* una línea sobre tu franja, para lo que tiene un tramo que te conviene (tu Fatiga): azul si baja de ella y rojo si la pasa, como en Frescura;
 * columnas, para lo que se va sumando semana a semana (tu fuerza).
 
 Los valores día a día están en los gráficos grandes.
@@ -128,6 +129,32 @@ def area(values: Sequence[float | None], token: str, *, least: float) -> str:
                  f"<stop class='gl-stop' offset='1' stop-color='{plain}' stop-opacity='.03'/></linearGradient></defs>{grid}"
                  f"<path fill='url(#{shade})' d='{path} L{line[-1][0]:.1f},100 L{line[0][0]:.1f},100 Z'/>"
                  f"<path class='gl-line' stroke='{plain}' stroke-width='2.5' d='{path}'/>") + _dot(line[-1]) + "".join(words))
+
+
+def band(values: Sequence[float], limits: Sequence[tuple[float, float]], *, name: str) -> str:
+    """Una línea sobre su franja, que se mueve contigo. A la derecha, dónde empieza y dónde termina hoy."""
+    if len(values) < 3:
+        return ""
+    lows, highs = [x for x, _ in limits], [x for _, x in limits]
+    top, bottom, last = max(*values, *highs), min(*values, *lows), len(values) - 1
+    span = max(top - bottom, 1e-6)
+
+    def xy(i: float, v: float) -> tuple[float, float]:
+        return i / last * 100, 8 + (top - v) / span * 84
+
+    line, over, under = ([xy(i, v) for i, v in enumerate(x)] for x in (values, highs, lows))
+    path, roof, floor = _line(line), _line(over), _line(under)
+    good, bad, blue = (charts.resolve(x, "dark") for x in ("@pos", "@neg", "@ctl"))
+    back = " ".join(f"L{x:.1f},{y:.1f}" for x, y in reversed(line))
+    outside = "".join(
+        f"<clipPath id='gl-{name}-{side}'><path d='{edge} L100,{end} L0,{end} Z'/></clipPath><g clip-path='url(#gl-{name}-{side})'>"
+        f"<path class='gl-fill {side}' fill='{colour}' opacity='.26' d='{edge} {back} Z'/><path class='gl-line {side}' stroke='{colour}' stroke-width='2.5' d='{path}'/></g>"
+        for side, colour, edge, end in (("gl-good", good, floor, 100), ("gl-bad", bad, roof, 0)))
+    now = " gl-bad" if values[-1] > highs[-1] else " gl-good" if values[-1] < lows[-1] else ""
+    ticks = [(over[-1][1], highs[-1]), (under[-1][1], lows[-1])]
+    return (_svg(f"<path class='gl-band' fill='{blue}' opacity='.2' d='{roof} {' '.join(f'L{x:.1f},{y:.1f}' for x, y in reversed(under))} Z'/>"
+                 f"<path class='gl-line' stroke='{charts.resolve('@atl', 'dark')}' stroke-width='2.5' d='{path}'/>{outside}") + _dot(line[-1], now)
+            + "".join(f"<u class='gl-tick' style='top:{y:.1f}%'>{fmt(v, 0)}</u>" for y, v in ticks))
 
 
 def columns(values: Sequence[float], *, least: float, labels: Sequence[str] = ()) -> str:

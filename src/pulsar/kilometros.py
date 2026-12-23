@@ -157,6 +157,12 @@ def _kind(a: Analysis, x: ActivityMetrics, planned: Any) -> tuple[str, int | Non
     return kind, asked or carrera.easy_hr(a)[1]
 
 
+def moving_s(s: Split) -> float:
+    """Los segundos de ese kilómetro sin las pausas."""
+    moving = s.seconds - s.still
+    return moving if moving >= s.seconds * 0.3 else s.seconds  # si el reloj casi no midió velocidad, no son pausas
+
+
 def _parts(a: Analysis, x: ActivityMetrics) -> list[Km]:
     floors, out, done = _floors(a), [], 0.0
     for n, s in enumerate(x.splits, 1):
@@ -164,9 +170,7 @@ def _parts(a: Analysis, x: ActivityMetrics) -> list[Km]:
         if length <= 0 or s.seconds <= 0 or (length < MIN_LAST and n > 1):  # sin tiempo: un salto del GPS
             continue
         zone = sum(s.hr >= f for f in floors) if s.hr else None
-        moving = s.seconds - s.still
-        if moving < s.seconds * 0.3:  # el reloj casi no midió velocidad: no son pausas
-            moving = s.seconds
+        moving = moving_s(s)
         out.append(Km(n, length, moving / length, (s.flat or s.seconds) * moving / s.seconds / length, s.hr, zone, s.climb,
                       still=s.seconds - moving, walk=s.walk, cadence=s.cadence, stride=s.stride, contact=s.contact, bounce=s.bounce, power=s.power))
     return out

@@ -315,6 +315,14 @@
     else showError($(".form-error", racesDialog), result.message);
   }));
 
+  // «No la voy a correr», en la tarjeta de la carrera (carrera.js)
+  if (base) window.PulsarQuitarCarrera = async date => {
+    const result = await api(`${base}/carreras/borrar`, {date});
+    toast(result.ok ? "Carrera quitada" : result.message || "No se pudo.", 7000);
+    if (result.ok) setTimeout(() => location.reload(), 900);
+    return result;
+  };
+
   // El plan de una carrera (carrera.js): crearlo, cambiarlo, mandarlo al reloj o quitarlo
   if (base) window.PulsarPlanCarrera = async (datos, label, quiet) => {
     const result = await api(`${base}/plan-carrera`, datos);

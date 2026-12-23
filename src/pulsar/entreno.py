@@ -62,6 +62,15 @@ class Fact:
 
 
 @dataclass(frozen=True)
+class Move:
+    """Un peso que cambia la próxima vez."""
+
+    way: str  # sube | baja
+    exercise: str
+    weight: str  # «110 kg»
+
+
+@dataclass(frozen=True)
 class Exercise:
     """Un ejercicio de la sesión contra la vez anterior en esa rutina."""
 
@@ -86,7 +95,7 @@ class Review:
     day: date
     end: datetime
     title: str
-    numbers: str  # «6,0 km · 44:46 · 7:27/km»
+    stats: tuple[Fact, ...]  # los tres números grandes; en ``note``, la unidad
     scale: int  # color del titular: 0 muy bien … 4 ojo
     headline: str
     text: str
@@ -100,6 +109,9 @@ class Review:
     zones: tuple[float, ...] | None = None
     splits: tuple[Split, ...] = ()
     rest: str = ""  # la parte de ``next`` que dice qué músculos dejar descansar
+    record: Fact | None = None  # lo mismo que ``best``, si fue un récord: qué, cuánto y cuánto era antes
+    moves: tuple[Move, ...] = ()  # los pesos que cambian la próxima vez
+    tail: str = ""  # lo que ``next`` dice además de esos pesos
 
 
 def _plural(n: int, one: str, many: str) -> str:
@@ -113,6 +125,21 @@ def _sentence(text: str) -> str:
 def _minutes(seconds: float | None) -> str:
     total = round((seconds or 0) / 60)
     return f"{total} min" if total < 60 else f"{total // 60} h {total % 60:02d}"
+
+
+def _long(seconds: float | None) -> Fact:
+    """Cuánto duró, como número grande: «45 min» o «1:47 h»."""
+    total = round((seconds or 0) / 60)
+    return Fact("Duración", str(total), "min") if total < 60 else Fact("Duración", f"{total // 60}:{total % 60:02d}", "h")
+
+
+def _record(what: str, said: str, more: int = 0) -> Fact:
+    """«105 kg × 12 (antes, 105 kg × 10)» → 105 kg × 12, antes × 10."""
+    now, _, before = said.partition(" (antes, ")
+    before = before.rstrip(")").replace("\u00a0", " ")
+    same = now.replace("\u00a0", " ").split(" × ")[0] + " × "
+    before = f"× {before[len(same):]}" if " × " in before and before.startswith(same) else before
+    return Fact(what + (f" y {_plural(more, 'récord', 'récords')} más" if more else ""), now, f"antes {before}" if before else "")
 
 
 def ago(day: date, other: date) -> str:
@@ -330,7 +357,8 @@ def _gym(a: Analysis, x: ActivityMetrics, w: gym.GymWorkout, *, upcoming: dict[s
 
     # lo mejor: un récord o, si no, lo que más subió
     names = {r.name for r in rows}
-    records = [f"{r.exercise}: {r.sets}" for r in semana.strength_records(h, day, day) if r.exercise in names]
+    beaten = [r for r in semana.strength_records(h, day, day) if r.exercise in names]
+    records = [f"{r.exercise}: {r.sets}" for r in beaten]
     up = sorted((r for r in rows if r.tag == "mejor"), key=lambda r: -r.gain)
     if records:
         best = f"Récord en {records[0]}" + (f" y {_plural(len(records) - 1, 'récord', 'récords')} más" if len(records) > 1
@@ -344,12 +372,17 @@ def _gym(a: Analysis, x: ActivityMetrics, w: gym.GymWorkout, *, upcoming: dict[s
                "con ellas calculo tu próxima meta." if copied else _gym_improve(w, summary, rows))
 
     # la próxima vez: solo mientras esta sea tu última sesión de la rutina
-    steps = []
+    steps: list[str] = []
+    tail: list[str] = []
+    changes: tuple[Move, ...] = ()
     if plan:
         active = [e for e in plan.exercises if e.weight and not e.skipped]
         rises = _moves([e for e in active if e.action == "sube"])
         lowers = _moves([e for e in active if e.action == "baja"])
         helps = [e for e in active if e.action in ("menos_ayuda", "mas_ayuda")]
+        changes = tuple(Move("sube" if e.action in ("sube", "mas_ayuda") else "baja", e.exercise,
+                             f"{gym.kg(e.weight or 0)} kg{' de ayuda' if e in helps else ''}")
+                        for action in ("sube", "baja", "menos_ayuda", "mas_ayuda") for e in active if e.action == action)
         repeats = any(e.action == "repite" for e in active)
         if rises:
             steps.append(f"Sube {rises}.")
@@ -358,7 +391,8 @@ def _gym(a: Analysis, x: ActivityMetrics, w: gym.GymWorkout, *, upcoming: dict[s
         if helps:
             steps.append(f"{helps[0].exercise}: cambia la ayuda a {gym.kg(helps[0].weight or 0)} kg.")
         if steps and repeats:
-            steps.append("En el resto, repite los pesos.")
+            tail.append("En el resto, repite los pesos.")
+            steps += tail
         elif not steps and plan.exercises:
             steps.append("Repite los pesos y busca llegar a tu meta de repeticiones.")
     sets = gym.group_sets([w], day, day)
@@ -375,16 +409,20 @@ def _gym(a: Analysis, x: ActivityMetrics, w: gym.GymWorkout, *, upcoming: dict[s
         facts.append(Fact("Kilos movidos", f"{fmt(summary.volume_kg, 0)}", f"la última vez: {fmt(old.volume_kg, 0)}"
                           if old and old.volume_kg else ""))
     facts += _load_fact(a, x, insights.is_strength) + _pulse_fact(x)
-    numbers = [_minutes(x.duration_s), _plural(summary.hard_sets, "serie dura", "series duras")]
+    stats = [_long(x.duration_s), Fact("Serie dura" if summary.hard_sets == 1 else "Series duras", str(summary.hard_sets))]
     if summary.effort is not None:
-        numbers.append(f"RPE {fmt(summary.effort)}")
+        stats.append(Fact("RPE", fmt(summary.effort)))
+    elif summary.volume_kg:
+        stats.append(Fact("Movidos", fmt(summary.volume_kg, 0), "kg"))
     done_keys = set(h.order[routine][-1])
     skipped = tuple(h.names[k] for k, left in progresion._exercises_of(h.order[routine]) if left and k not in done_keys)
     end = datetime.fromisoformat(x.start) + timedelta(seconds=x.duration_s or 0) if x.start else w.start
     return Review(
         key=w.workout_id, kind="gimnasio", day=day, end=end, title=" ".join(w.title.split()) or "Gimnasio",
-        numbers=" · ".join(numbers), scale=scale, headline=headline, text=text, best=best, improve=improve,
+        stats=tuple(stats), scale=scale, headline=headline, text=text, best=best, improve=improve,
         next=" ".join(steps), facts=tuple(facts), exercises=tuple(rows), skipped=skipped, rest=" ".join(resting),
+        record=_record(f"Récord en {beaten[0].exercise}", beaten[0].sets, len(beaten) - 1) if beaten else None,
+        moves=changes, tail=" ".join(tail + resting),
         muscles=tuple(sorted(((k, v) for k, v in sets.items() if k != "otros"), key=lambda kv: -kv[1])),
         zones=None)
 
@@ -521,6 +559,12 @@ def _share(zones: Sequence[float], first: int, last: int) -> float:
     return sum(zones[first - 1:last]) / total if total else 0.0
 
 
+def moving_s(x: ActivityMetrics) -> float:
+    """Los segundos que de verdad corriste: sin semáforos ni paradas. Si el reloj casi no midió velocidad, eso no son pausas."""
+    still = sum(s.still for s in x.splits if s.still <= s.seconds * 0.7)
+    return max((x.duration_s or 0.0) - still, 0.0)
+
+
 def _ceiling(a: Analysis, zone: int) -> str:
     """Hasta qué pulso llega una zona, si Garmin tiene tus zonas: « (bajo 172 lpm)»."""
     floors = a.athlete.zone_floors
@@ -633,11 +677,14 @@ def _run(a: Analysis, x: ActivityMetrics, spikes: dict[int, insights.Spike], *, 
     facts = [Fact("Sesión del plan", planned.session.name, ajustes_state(planned))] if planned is not None else []
     facts += [Fact("Distancia", f"{fmt(km, 2)} km", f"esa semana llevabas {fmt(sum(y.distance_m or 0 for y in week) / 1000)} km"),
              Fact("Tiempo", insights.clock(x.duration_s or 0))]
+    ran = (x.distance_m or 0.0) / moving_s(x) if moving_s(x) else speed  # el mismo ritmo de «Por km»
     if speed:
         note = ""
-        if x.gap_speed and abs(1000 / x.gap_speed - 1000 / speed) >= 5:
+        if 1000 / speed - 1000 / ran >= 5:
+            note = f"con las pausas: {insights.pace(speed)}"
+        elif x.gap_speed and abs(1000 / x.gap_speed - 1000 / speed) >= 5:
             note = f"sin los cerros: {insights.pace(x.gap_speed)}"
-        facts.append(Fact("Ritmo", insights.pace(speed), note))
+        facts.append(Fact("Ritmo", insights.pace(ran), note))
     facts += _pulse_fact(x)
     if ef is not None:
         facts.append(Fact("Eficiencia", f"{fmt(ef, 1, signed=True)}%", "contra tu nivel de esas semanas"))
@@ -648,11 +695,13 @@ def _run(a: Analysis, x: ActivityMetrics, spikes: dict[int, insights.Spike], *, 
         facts.append(Fact("Subida", f"{fmt(x.elev_gain, 0)} m"))
     if x.cadence and x.cadence > 100:
         facts.append(Fact("Cadencia", f"{fmt(x.cadence, 0)}", "pasos por minuto"))
-    numbers = [f"{fmt(km)} km", insights.clock(x.duration_s or 0)] + (
-        [insights.pace(speed)] if speed else []) + ([f"{fmt(x.avg_hr, 0)} lpm"] if x.avg_hr else [])
+    stats = [Fact("Distancia", fmt(km), "km"), Fact("Tiempo", insights.clock(x.duration_s or 0))]
+    if speed:
+        stats.append(Fact("Ritmo", insights.pace(ran).split()[0], "/km"))
     return Review(key=str(x.activity_id), kind="correr", day=day, end=_end(x), title=clean_name(x.name) or "Correr",
-                  numbers=" · ".join(numbers), scale=scale, headline=headline, text=text, best=best, improve=improve,
-                  next=following, facts=tuple(facts), zones=x.zones_s, splits=x.splits)
+                  stats=tuple(stats), scale=scale, headline=headline, text=text, best=best, improve=improve,
+                  next=following, facts=tuple(facts), zones=x.zones_s, splits=x.splits,
+                  record=_record(*records[0].split(": ", 1), len(records) - 1) if records else None)  # type: ignore[arg-type]
 
 
 def run_reviews(a: Analysis, runs: Sequence[ActivityMetrics]) -> dict[int, Review]:
@@ -688,10 +737,20 @@ def _end(x: ActivityMetrics) -> datetime:
 # ------------------------------------------------------------------ el resto
 
 
+def target_zone(name: str) -> int | None:
+    """La zona que pide el nombre de la sesión: «Zona 2 (45')» → 2."""
+    found = re.search(r"\b(?:zona|z) ?([1-5])\b", gym.plain(name))
+    return int(found.group(1)) if found else None
+
+
+def is_cardio(x: ActivityMetrics) -> bool:
+    """Cardio que no es una salida con distancia ni fuerza: escaladora, bici, la cinta sin kilómetros…"""
+    return not insights.is_strength(x) and not (insights.is_run(x) and x.distance_m)
+
+
 def _cardio(a: Analysis, x: ActivityMetrics) -> Review:
     day = date.fromisoformat(x.date)
-    found = re.search(r"\b(?:zona|z) ?([1-5])\b", gym.plain(x.name))
-    target = int(found.group(1)) if found else None
+    target = target_zone(x.name)
     improve = ""
     if x.zones_s and target:
         inside, over = _share(x.zones_s, target, target), _share(x.zones_s, target + 1, 5)
@@ -707,8 +766,9 @@ def _cardio(a: Analysis, x: ActivityMetrics) -> Review:
             scale, headline = 2, f"Quedaste bajo la zona {target}"
             text = f"Solo el {share} del tiempo estuviste en zona {target}."
             floors = a.athlete.zone_floors
-            improve = "Sube un poco la intensidad" + (f": tu zona {target} parte en {fmt(floors[target - 1], 0)} lpm."
-                                                      if floors and len(floors) >= target else ".")
+            # Garmin puede tener otras zonas para este deporte: si tu pulso medio ya pasaba esa cifra, no es la de esta sesión y no se dice
+            known = len(floors) >= target and (x.avg_hr is None or x.avg_hr < floors[target - 1])
+            improve = "Sube un poco la intensidad" + (f": tu zona {target} parte en {fmt(floors[target - 1], 0)} lpm." if known else ".")
     elif x.zones_s:
         easy, hard = _share(x.zones_s, 1, 2), _share(x.zones_s, 4, 5)
         scale = 1
@@ -733,10 +793,13 @@ def _cardio(a: Analysis, x: ActivityMetrics) -> Review:
     start = insights.monday(day).isoformat()
     week = [y for y in a.activities if start <= y.date <= x.date and not insights.is_strength(y) and not insights.is_run(y)]
     facts.append(Fact("Cardio esa semana", _minutes(sum(y.duration_s or 0 for y in week)), _plural(len(week), "sesión", "sesiones")))
-    numbers = [_minutes(x.duration_s)] + ([f"{fmt(x.distance_m / 1000)} km"] if x.distance_m and x.distance_m >= 100 else []) + (
-        [f"{fmt(x.avg_hr, 0)} lpm"] if x.avg_hr else [])
+    stats = [_long(x.duration_s)] + ([Fact("Pulso medio", fmt(x.avg_hr, 0), "lpm")] if x.avg_hr else [])
+    if x.zones_s and target:
+        stats.append(Fact(f"En zona {target}", fmt(_share(x.zones_s, target, target) * 100, 0), "%"))
+    elif x.distance_m and x.distance_m >= 100:
+        stats.append(Fact("Distancia", fmt(x.distance_m / 1000), "km"))
     return Review(key=str(x.activity_id), kind="cardio", day=day, end=_end(x), title=clean_name(x.name) or "Cardio",
-                  numbers=" · ".join(numbers), scale=scale, headline=headline, text=text, improve=improve,
+                  stats=tuple(stats), scale=scale, headline=headline, text=text, improve=improve,
                   facts=tuple(facts), zones=x.zones_s)
 
 
@@ -752,7 +815,8 @@ def _watch_strength(a: Analysis, x: ActivityMetrics) -> Review:
     facts = [Fact("Duración", _minutes(x.duration_s), f"tu promedio: {_minutes(mean(usual))}" if len(usual) >= 3 else "")]
     facts += _pulse_fact(x) + _load_fact(a, x, insights.is_strength)
     return Review(key=str(x.activity_id), kind="fuerza", day=day, end=_end(x), title=clean_name(x.name) or "Fuerza",
-                  numbers=" · ".join([_minutes(x.duration_s)] + ([f"{fmt(x.avg_hr, 0)} lpm"] if x.avg_hr else [])),
+                  stats=(_long(x.duration_s), *([Fact("Pulso medio", fmt(x.avg_hr, 0), "lpm")] if x.avg_hr else []),
+                         Fact("De la semana", f"{n}ª")),
                   scale=1, headline="Fuerza hecha", text=text, facts=tuple(facts), zones=x.zones_s)
 
 

@@ -98,8 +98,7 @@ window.PulsarCarrera = (() => {
     }
 
     // ---- pedirle algo al servidor
-    async function ask(button, datos, text, note) {
-      const run = window.PulsarPlanCarrera;
+    async function ask(button, datos, text, note, run = window.PulsarPlanCarrera) {
       if (!run) return null;
       const label = button.querySelector(".label") || button, idle = label.textContent;
       label.textContent = text;
@@ -169,6 +168,17 @@ window.PulsarCarrera = (() => {
       }
       ask(remove, {hacer: "quitar"}, "Quitando el plan…");
     });
+
+    $$("[data-race-drop]").forEach(b => b.addEventListener("click", () => {
+      if (b.dataset.armed !== "1") {  // quitar la carrera también pide un segundo toque
+        const label = b.querySelector(".label"), idle = label.textContent;
+        b.dataset.armed = "1";
+        label.textContent = "Toca de nuevo para quitarla";
+        setTimeout(() => { b.dataset.armed = "0"; if (!b.disabled) label.textContent = idle; }, 4000);
+        return;
+      }
+      ask(b, b.dataset.raceDrop, "Quitando la carrera…", undefined, window.PulsarQuitarCarrera);
+    }));
 
     // ---- el formulario. Vive fuera de las pestañas: si los datos se refrescan mientras lo llenas, no se cierra
     for (const [mark, wire] of [["[data-race-dialog]", form], ["[data-bring-dialog]", bring]]) {
