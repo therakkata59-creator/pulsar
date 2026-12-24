@@ -2205,6 +2205,18 @@ window.PulsarGraficos = (() => {
         training.querySelector(".tr-panel:not([hidden]) [data-training-to][aria-pressed='true']")?.focus({preventScroll: true});
       }));
     }
+    // Los ejercicios de la sesión: al tocar uno se abre bajo su fila; al volver a tocarlo se cierra.
+    if (training) {
+      const tiles = Array.from(training.querySelectorAll("[data-ex-open]"));
+      const open = (b, yes) => { b.setAttribute("aria-expanded", String(yes)); $("#" + b.getAttribute("aria-controls")).hidden = !yes; };
+      tiles.forEach(b => on(b, "click", () => {
+        const yes = b.getAttribute("aria-expanded") !== "true", y = b.getBoundingClientRect().top;
+        tiles.forEach(x => { if (x !== b && x.getAttribute("aria-expanded") === "true") open(x, false); });
+        open(b, yes);
+        const moved = b.getBoundingClientRect().top - y;  // si se cerró otro más arriba, el que tocaste no se mueve de su lugar
+        if (moved) (document.scrollingElement || document.documentElement).scrollTop += moved;
+      }));
+    }
     // Tus noches: al tocar una barra se leen sus horas.
     const nights = $(".nights");
     const nightDetail = $("[data-night-detail]");

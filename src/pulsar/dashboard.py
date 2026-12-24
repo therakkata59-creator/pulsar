@@ -479,10 +479,10 @@ def _week_label(w: semana.Week, today: date) -> str:
     return f"{start} al {fmt_short(w.end, today)}" + (" (hasta hoy)" if w.open else "")
 
 
-def _fold(css: str, anchor: str, label: str, value: str, inside: str, *, scale: int | None = None, note: str = "") -> str:
-    """Una tarjeta cerrada, con lo esencial en un renglón. Se abre al tocarla."""
+def _fold(css: str, anchor: str, label: str, value: str, inside: str, *, scale: int | None = None, note: str = "", under: str = "") -> str:
+    """Una tarjeta cerrada, con lo esencial en un renglón. Se abre al tocarla. ``under``: algo más que se ve bajo ese renglón mientras está cerrada."""
     return (f"<details class='card fold {css}' id='{anchor}'><summary>{_swatch(scale)}<span class='row-said'><small>{_esc(label)}</small>"
-            f"<b>{_esc(value)}</b>{f'<em>{_esc(note)}</em>' if note else ''}</span></summary>{inside}</details>")
+            f"<b>{_esc(value)}</b>{f'<em>{_esc(note)}</em>' if note else ''}{under}</span></summary>{inside}</details>")
 
 
 def _week_card(a: Analysis) -> str:
@@ -507,17 +507,40 @@ def _tight(text: str) -> str:
     return UNITS.sub("\\1\u00a0\\2", text)
 
 
-def _ex_result(e: entreno.Exercise, today: date, pictures: dict[str, str]) -> str:
-    """Un ejercicio de la sesión: qué cambió, lo que hiciste, lo de antes y lo que viene."""
-    lines = [f"<p>Esta vez: {_esc(e.done)}</p>"]
+EX_TONES = {"mejor": "bien", "igual": "igual", "nuevo": "hoy", "menos": "ojo"}
+
+
+def _ex_tile(e: entreno.Exercise, name: str, key: str, today: date, pictures: dict[str, str]) -> str:
+    """Un ejercicio de la sesión: su imagen y qué cambió desde la vez anterior. Al tocarla se abre, ahí mismo, lo que hiciste, lo de antes y lo que viene."""
+    def sets(text: str) -> str:
+        return "".join("<span>" + re.sub(r" (@[\d,]+)", r" <small>\1</small>", _esc(x)) + "</span>" for x in text.split(" · "))
+
+    before = ""
     if e.before and e.before_day:
-        lines.append(f"<p>Antes ({fmt_short(e.before_day, today)}{f' en {_esc(e.before_at)}' if e.before_at else f', en {_esc(e.before_in)}' if e.before_in else ''}): {_esc(e.before)}</p>")
-    if e.goal:
-        lines.append(f"<p>Tocaba {_esc(e.goal)}{' <b class=tr-ok>✓ Lo lograste</b>' if e.reached else ''}</p>")
-    if e.next:
-        lines.append(f"<p>La próxima vez: <b>{_esc(e.next)}</b></p>")
-    return (f"<li><div class='tr-ex'>{_picture(pictures, e.name)}<b>{_esc(e.name)}</b><span class='tr-tag tr-{e.tag}'>{entreno.TAGS[e.tag]}</span></div>"
-            f"<p class='tr-change'>{_esc(e.change)}</p>{''.join(lines)}</li>")
+        where = f" en {_esc(e.before_at)}" if e.before_at else f", en {_esc(e.before_in)}" if e.before_in else ""
+        before = f"<h5>Antes <small>{fmt_short(e.before_day, today)}{where}</small></h5><p class='tx-sets'>{sets(e.before)}</p>"
+    goal = f"<p>Tocaba {_esc(e.goal)}{' <b class=tr-ok>✓ Lo lograste</b>' if e.reached else ''}</p>" if e.goal else ""
+    ahead = f"<p class='tx-next'>La próxima vez <b>{_esc(_tight(e.next))}</b></p>" if e.next else ""
+    return (f"<button type='button' class='tx-tile t-{EX_TONES[e.tag]}' data-ex-open aria-expanded='false' aria-controls='{key}'>"
+            f"{_face(gym.safe_image(pictures.get(gym.plain(e.name) or e.name)))}<em>{_esc(_tight(columnas.short_change(e)))}</em><b>{_esc(name)}</b></button>"
+            f"<div class='tx-open t-{EX_TONES[e.tag]}' id='{key}' hidden><h4>{_esc(e.name)}</h4><p class='tx-change'>{_esc(e.change)}</p>"
+            f"<h5>Esta vez</h5><p class='tx-sets'>{sets(e.done)}</p>{before}{goal}{ahead}</div>")
+
+
+def _ex_tiles(r: entreno.Review, index: int, today: date, pictures: dict[str, str]) -> str:
+    """Los ejercicios de la sesión con sus imágenes, en el orden en que los hiciste."""
+    names = [columnas.bare(e.name) for e in r.exercises]
+    tiles = "".join(_ex_tile(e, e.name if names.count(short) > 1 else short, f"ej-{index}-{n}", today, pictures)
+                    for n, (e, short) in enumerate(zip(r.exercises, names)))
+    return f"<div class='tx-grid'{' data-four' if len(names) == 4 else ''}>{tiles}</div>"
+
+
+def _ex_strip(r: entreno.Review, pictures: dict[str, str]) -> str:
+    """Las imágenes de tu última sesión en su renglón cerrado, con el color de cómo te fue en cada una."""
+    shown = r.exercises if len(r.exercises) <= STRIP else r.exercises[:STRIP - 1]
+    left = len(r.exercises) - len(shown)
+    faces = "".join(f"<span class='t-{EX_TONES[e.tag]}'>{_face(gym.safe_image(pictures.get(gym.plain(e.name) or e.name)))}</span>" for e in shown)
+    return f"<span class='tx-strip' aria-hidden='true'>{faces}{f'<b>+{left}</b>' if left else ''}</span>" if faces else ""
 
 
 def _zone_bars(zones: Sequence[float]) -> str:
@@ -549,6 +572,7 @@ CARD_ICONS = {
 }
 MOODS = {"gimnasio": ("bien", "bien", "azul"), "cardio": ("bien", "bien", "ojo"), "correr": ("bien", "bien", "ojo")}
 MOVES_SHOWN = 5
+STRIP = 6  # imágenes que caben en el renglón cerrado
 
 
 def _mood(r: entreno.Review) -> str:
@@ -569,7 +593,7 @@ def _columns(chart: columnas.Chart) -> str:
     low = any(b.height < 0 for b in chart.bars)
     cells = []
     for at, b in enumerate(chart.bars, 1):
-        value = f"<b>{_esc(b.value).replace(' ', '<br>') if chart.kind == 'nombres' else _esc(b.value)}</b>" if b.value else ""
+        value = f"<b>{_esc(b.value)}</b>" if b.value else ""
         bar, css = f"<i style='--h:{abs(b.height):.3f}'></i>" if b.height else "", f"t-{b.tone}{' is-now' if b.now else ''}"
         cells.append(f"<div class='tc-{'up' if b.height >= 0 else 'low'} {css}' style='--c:{at}'>{value + bar if b.height >= 0 else bar + value}</div>"
                      f"<span class='{css}' style='--c:{at}'>{_esc(b.label)}</span>")
@@ -583,15 +607,15 @@ def _columns(chart: columnas.Chart) -> str:
             f"{''.join(cells)}{goal}</div>")
 
 
-def _ahead(r: entreno.Review, today: date, tip: str) -> str:
+def _ahead(r: entreno.Review, today: date, tip: str, pictures: dict[str, str]) -> str:
     """«La próxima vez»: los pesos que cambian o el consejo. El día que entrenaste, qué dejar descansar va aparte, en «Para mañana»."""
     def without_rest(text: str) -> str:
         return text.replace(r.rest, "").strip() if r.rest and r.day == today else text
 
     if r.moves:
         names = [columnas.bare(m.exercise) for m in r.moves]
-        rows = "".join(f"<li><em class='km-say'>{'Sube' if m.way == 'sube' else 'Baja'}</em><i aria-hidden='true'>{'↑' if m.way == 'sube' else '↓'}</i>"
-                       f"<span>{_esc(m.exercise if names.count(short) > 1 else short)}</span><b>{_esc(_tight(m.weight))}</b></li>"
+        rows = "".join(f"<li>{_face(gym.safe_image(pictures.get(gym.plain(m.exercise) or m.exercise)))}<span>{_esc(m.exercise if names.count(short) > 1 else short)}</span>"
+                       f"<em class='km-say'>{'Sube' if m.way == 'sube' else 'Baja'} a</em><i aria-hidden='true'>{'↑' if m.way == 'sube' else '↓'}</i><b>{_esc(_tight(m.weight))}</b></li>"
                        for m, short in list(zip(r.moves, names))[:MOVES_SHOWN])
         more, tail = len(r.moves) - MOVES_SHOWN, without_rest(r.tail)
         said = " ".join(x for x in (f"Y {more} más: están en el detalle." if more > 0 else "", tail) if x)
@@ -599,20 +623,19 @@ def _ahead(r: entreno.Review, today: date, tip: str) -> str:
     else:
         lines = [x for x in (tip, without_rest(r.next)) if x]
         inside = "".join(f"<p>{_esc(_tight(x))}</p>" for x in lines)
-    return f"<div class='tc-tip'>{CARD_ICONS['tip']}<div><h4>La próxima vez</h4>{inside}</div></div>" if inside else ""
+    return f"<div class='tc-tip'>{'' if r.moves else CARD_ICONS['tip']}<div><h4>La próxima vez</h4>{inside}</div></div>" if inside else ""
 
 
 def _training_panel(r: entreno.Review, index: int, siblings: Sequence[tuple[int, entreno.Review]], today: date,
                     pictures: dict[str, str], chart: columnas.Chart | None = None, tip: str = "") -> str:
-    """Una sesión: la portada con sus columnas, el récord y la próxima vez a la vista; todo lo demás, al abrir el detalle."""
+    """Una sesión: la portada con sus ejercicios (o sus columnas), el récord y la próxima vez a la vista; todo lo demás, al abrir el detalle."""
+    compared = any(e.tag != "nuevo" for e in r.exercises)
     advice = tip or (r.improve if r.kind != "gimnasio" else "")
     facts = "".join(f"<div><dt>{_esc(f.label)}</dt><dd>{_esc(f.value)}<small>{_esc(f.note)}</small></dd></div>" for f in r.facts)
     lines = "".join(f"<li class='tr-{css}'><b>{title}</b><span>{_esc(_tight(said))}</span></li>" for css, title, said in (
         ("best", "Lo mejor", r.best), ("improve", "Para mejorar", r.improve if r.improve != advice else "")) if said)
-    inside = [f"<p class='tr-text'>{_esc(_tight(r.text))}</p>"] if r.text and chart else []
+    inside = [f"<p class='tr-text'>{_esc(_tight(r.text))}</p>"] if r.text and (chart or compared) else []
     inside += [f"<ul class='tr-lines'>{lines}</ul>"] if lines else []
-    if r.exercises:
-        inside.append(f"<h4>Ejercicio por ejercicio</h4><ul class='tr-list'>{''.join(_ex_result(e, today, pictures) for e in r.exercises)}</ul>")
     if r.skipped:
         inside.append(f"<p class='fine'>Esta vez no hiciste: {_esc(join_words(r.skipped))}.</p>")
     if r.muscles:
@@ -628,14 +651,18 @@ def _training_panel(r: entreno.Review, index: int, siblings: Sequence[tuple[int,
     tabs = "".join(f"<button type='button' data-training-to='{i}' aria-pressed='{'true' if i == index else 'false'}'>{_esc(columnas.bare(_session_title(s.title)))}</button>"
                    for i, s in sorted([(index, r), *siblings], key=lambda x: x[1].end)) if siblings else ""
     stats = "".join(f"<div><dt>{_esc(s.label)}</dt><dd>{_esc(s.value)}{f'<small> {_esc(s.note)}</small>' if s.note else ''}</dd></div>" for s in r.stats)
-    more = "Ver ejercicio por ejercicio" if r.exercises else "Ver kilómetro por kilómetro" if r.splits and (chart is None or chart.kind == "km") else "Ver todos los datos"
+    more = "Ver kilómetro por kilómetro" if r.splits and (chart is None or chart.kind == "km") else "Ver todos los datos"
     win = (f"<div class='tc-win'>{CARD_ICONS['win']}<p><span>{_esc(r.record.label)}</span><b>{_esc(r.record.value)}</b> <small>{_esc(r.record.note)}</small></p></div>"
            if r.record else "")
+    if r.exercises:
+        hero = (f"<p class='tc-sub'>{'Contra la vez anterior' if compared else _esc(_tight(r.text))}</p>{_ex_tiles(r, index, today, pictures)}"
+                "<p class='tx-hint'>Toca un ejercicio para ver sus series</p>")
+    else:
+        hero = f"<p class='tc-sub'>{_esc(chart.title)}</p>{_columns(chart)}" if chart else f"<p class='tc-sub'>{_esc(_tight(r.text))}</p>" if r.text else ""
     return (f"<div class='tr-panel' data-training='{index}' data-training-label='{_esc(day)} · {_esc(name)}'{' hidden' if index else ''}>"
             + (f"<div class='tc-tabs' role='group' aria-label='Lo que hiciste ese día' data-training-same hidden>{tabs}</div>" if tabs else "")
             + f"<section class='tc-hero m-{_mood(r)}'><p class='tr-headline'>{_esc(r.headline)}</p>"
-            + (f"<p class='tc-sub'>{_esc(chart.title)}</p>{_columns(chart)}" if chart else f"<p class='tc-sub'>{_esc(_tight(r.text))}</p>" if r.text else "")
-            + f"<dl class='tc-stats'>{stats}</dl></section>{win}{_ahead(r, today, advice)}"
+            + f"{hero}<dl class='tc-stats'>{stats}</dl></section>{win}{_ahead(r, today, advice, pictures)}"
             + f"<details class='tr-more'><summary>{more}</summary><div class='tr-inside'>{''.join(inside)}</div></details></div>")
 
 
@@ -656,7 +683,7 @@ def _training_card(found: Sequence[entreno.Review], today: date, pictures: dict[
               f"{_esc(entreno.day_label(last.day, today))} · {_esc(_session_title(last.title))}</p></div>{nav}</div>{panels}")
     if not fresh:
         return _fold("training-card", "ultimo-entreno", f"Tu última sesión · {entreno.day_label(last.day, today)}", last.headline,
-                     f"<div class='fold-in'>{inside}</div>", scale=last.scale, note=_session_title(last.title))
+                     f"<div class='fold-in'>{inside}</div>", scale=last.scale, note=_session_title(last.title), under=_ex_strip(last, pictures))
     return f"<section class='card training-card' id='ultimo-entreno' aria-labelledby='entreno-titulo'>{inside}</section>"
 
 
@@ -678,7 +705,7 @@ salida más larga del último mes.</li>""" if who.runner else "")
 <ol>
 <li><b>Cada día, 10 segundos.</b> Lee la frase de arriba: te dice si hoy toca entrenar fuerte, suave o
 descansar. Debajo, cada renglón dice cómo está una cosa; tócalo y verás el porqué.</li>
-<li><b>Después de entrenar.</b> «Cómo te fue» te muestra en columnas cómo estuvo la sesión, tu récord si lo hubo y qué hacer la próxima vez. Con las
+<li><b>Después de entrenar.</b> «Cómo te fue» te muestra cómo estuvo la sesión (en el gimnasio, con la imagen de cada ejercicio), tu récord si lo hubo y qué hacer la próxima vez. Con las
 flechas ves tus entrenamientos anteriores y al abrir el detalle están todos los datos.</li>
 <li><b>El detalle, en las pestañas.</b> Gimnasio, Recuperación y las demás tienen sus propios números y gráficos. Los
 renglones de Hoy cambian según lo que más entrenas.</li>{long_run}
@@ -2908,7 +2935,7 @@ propósito: un aviso que suena siempre se ignora.</p>
 <p>No es un diagnóstico. En un estudio con relojes y avisos parecidos, solo entre 4 y 10% terminó siendo una infección
 (Esmaeilpour y cols., 2024): casi siempre hay otra explicación.</p></section>
 <section><h3>Cómo te fue</h3>
-<p>Las columnas cambian con lo que hiciste. En el gimnasio, cuánto cambió cada ejercicio desde la vez anterior: lo que bajó cuelga hacia abajo. Al correr, el ritmo de cada kilómetro: más alto es más
+<p>Lo que ves cambia con lo que hiciste. En el gimnasio, la imagen de cada ejercicio con cuánto cambió desde la vez anterior: verde si subió, ámbar si bajó y azul si es nuevo. Al tocarlo se abren sus series. En el resto hay columnas. Al correr, el ritmo de cada kilómetro: más alto es más
 rápido, y el color es el de «Por km». En el cardio con una zona en el nombre, qué parte del tiempo estuviste en ella, con tus sesiones anteriores a la izquierda. Si no hay con qué comparar, los
 minutos en cada zona de pulso.</p>
 {lifts}<p>Al correr, tu eficiencia se compara con tu nivel del día anterior: desde +{fmt(entreno.EF_GOOD, 0)}% fue mejor que lo habitual y

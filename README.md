@@ -142,7 +142,7 @@ Otras cosas que conviene conocer:
   juntando datos), los 10 km con que se calculan tus ritmos y botones para hacerlos 20 segundos más rápidos o más lentos. Cada cambio, tuyo o
   propuesto por Pulsar, queda en un historial y el último se puede deshacer.
 
-- **Cómo te fue** (en Hoy). Tus últimos 12 entrenamientos, cada uno con sus columnas, tu récord si lo hubo y qué hacer la próxima vez.
+- **Cómo te fue** (en Hoy). Tus últimos 12 entrenamientos: los de gimnasio, con la imagen de cada ejercicio (al tocarla se abren sus series); el resto, con sus columnas. En todos, tu récord si lo hubo y qué hacer la próxima vez.
   En el gimnasio, cada ejercicio contra la vez anterior en la misma rutina; corriendo, el ritmo de cada kilómetro; en el cardio, el
   tiempo en la zona que tocaba. Si era una sesión de tu plan
   de carrera, se mide contra lo que pedía y dice qué sigue. El detalle
@@ -467,7 +467,7 @@ Código en `src/pulsar/`:
 | `entreno.py` | Cómo te fue en cada entrenamiento: gimnasio, correr y otro cardio. |
 | `futuro.py`, `web/futuro.js` | Lo que viene: si paras los días que tú digas, cómo llegas a tu carrera y cómo correr ese día, con sus geles. |
 | `franja.py` | Tu franja: cuánta Fatiga aguanta hoy tu Fitness, y dónde quedarías con tus sesiones de siempre. |
-| `columnas.py` | Las columnas de «Cómo te fue»: qué se dibuja en cada deporte. |
+| `columnas.py` | Las columnas de «Cómo te fue»: qué se dibuja en cada deporte; el gimnasio lleva las imágenes de sus ejercicios. |
 | `plan_semanal.py` | Tu semana de gimnasio: las rutinas que elegiste para cada día y cómo vas. |
 | `charts.py`, `dashboard.py`, `web/graficos.js` | Los gráficos, la página que los ordena y cómo se recorren (día elegido, zoom). |
 | `cli.py`, `config.py`, `formats.py` | Comandos, rutas y formato de números y fechas. |
