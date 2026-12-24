@@ -96,6 +96,7 @@ TAGS = {  # acción -> (etiqueta, sentido)
     "mas_ayuda": ("▼ Más ayuda", "down"), "reps": ("▲ Suma repeticiones", "up"), "tiempo": ("▲ +5 s", "up"),
     "descarga": ("Descarga", "same"),
     "cuida": ("▼ Más liviano", "care"), "pausa": ("En pausa", "care"),  # por una molestia (molestia.py)
+    "fuerza": ("Fuerza", "force"),  # el del foco (fuerza.py)
     "nuevo": ("★ Nuevo", "up"),  # solo en las rutinas que sugiere Pulsar (programa.py)
 }
 
@@ -809,6 +810,7 @@ class Advice:
     sides: int = 1  # 2: el peso es la suma de los dos lados (pesos.py)
     hands: bool = False  # con mancuernas
     care: str = ""  # la zona por la que baja o se pausa: «la rodilla izquierda» (molestia.py)
+    force: str = ""  # es el del foco de fuerza: pesado | medio | suave | prueba | espera (fuerza.py)
 
     @property
     def each(self) -> str:
@@ -1423,10 +1425,12 @@ def _minutes(done: Sequence[gym.GymWorkout], advice: Sequence[Advice]) -> float:
 
 def plans(workouts: Sequence[gym.GymWorkout], today: date, ready: Readiness | None = None, *,
           only: str | None = None, same: Same | None = None, goals: Mapping[str, float] | None = None,
-          loads: Any = None, keep: Collection[str] = ()) -> list[RoutinePlan]:
+          loads: Any = None, keep: Collection[str] = (), aims: Mapping[str, tuple[int, int]] | None = None) -> list[RoutinePlan]:
     """Tu próxima sesión de cada rutina que hiciste en los últimos 6 meses, de la más reciente a la más antigua.
 
-    ``only``: solo esa rutina. ``goals``: la meta semanal de cada músculo según cómo va (avance.py)."""
+    ``only``: solo esa rutina. ``goals``: la meta semanal de cada músculo según cómo va (avance.py). ``aims``: el rango de un ejercicio,
+    si no es el de tus últimas sesiones (fuerza.py)."""
+    aims = aims or {}
     ctx = context(workouts, today, ready, same, loads, goals)
     h = ctx.history
     out = []
@@ -1437,7 +1441,7 @@ def plans(workouts: Sequence[gym.GymWorkout], today: date, ready: Readiness | No
         if (today - last_day).days > ROUTINE_DAYS or not h.order[routine]:
             continue
         found = [(ex, skipped, x) for ex, skipped in _exercises_of(h.order[routine], keep)
-                 if (x := _advise(ex, routine, ctx, skipped=skipped))]
+                 if (x := _advise(ex, routine, ctx, skipped=skipped, aim=aims.get(ex)))]
         if not found:
             continue
         change = dosis.changes([item(x) for _, skipped, x in found if not skipped], ctx.weekly, ctx.often, rested=not (ready and ready.level == "baja"),
@@ -1446,7 +1450,7 @@ def plans(workouts: Sequence[gym.GymWorkout], today: date, ready: Readiness | No
         raised: set[str] = set()
         for ex, skipped, x in found:
             if n := change.get(item(x).key, 0):
-                x = _advise(ex, routine, ctx, skipped=skipped, change=n, told=x.group in raised) or x
+                x = _advise(ex, routine, ctx, skipped=skipped, change=n, told=x.group in raised, aim=aims.get(ex)) or x
                 raised.update([x.group] if n > 0 else [])
             advice.append(x)
         advice = _first(advice, ctx.weekly, goals)

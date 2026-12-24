@@ -52,6 +52,8 @@ from . import (
     entreno,
     fases,
     franja,
+    fuerza,
+    fuerza_vista,
     futuro,
     gym,
     horarios,
@@ -72,12 +74,12 @@ from . import (
     prueba,
     rendir,
     reposo,
+    resfrio,
     rutinas,
     salud,
     semana,
     senales,
     states,
-    resfrio,
     sugerencias,
     trote,
     vistazo,
@@ -92,7 +94,7 @@ STYLESHEET = f"/* Escrito por Matías Hernán */\n{CSS}"  # la hoja de estilos q
 STYLE = hashlib.sha256(STYLESHEET.encode("utf-8")).hexdigest()[:10]  # con cuál se dibujó: si no calza, la app se renueva
 # Gráficos, día elegido, vista ampliada, guía y tu plan de carrera: el mismo archivo lo usan la app del PC, el HTML
 # exportado y el iPhone.
-CHARTS_JS = "\n".join((WEB / name).read_text(encoding="utf-8") for name in ("graficos.js", "carrera.js", "futuro.js", "entreno.js", "molestia.js"))
+CHARTS_JS = "\n".join((WEB / name).read_text(encoding="utf-8") for name in ("graficos.js", "carrera.js", "futuro.js", "entreno.js", "molestia.js", "fuerza.js"))
 
 THEME_BOOT = """try { const t = localStorage.getItem("pulsar-theme");
   if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
@@ -1347,8 +1349,9 @@ def _mine(a: Analysis) -> str:
     return _gy_fold("Hechos en Pulsar", f"{every}<ul class='mine'>{rows}</ul>", said=str(len(a.own_workouts)))
 
 
-def _gym(a: Analysis, cards: dict[str, str], train: str = "", more: str = "", settings: str = "", waiting: int = 0, bar: str = "") -> str:
-    """Gimnasio anotado en Hevy, en tres partes para ver una cosa a la vez: qué toca hoy (``train``), cómo vas (series, esfuerzo,
+def _gym(a: Analysis, cards: dict[str, str], train: str = "", more: str = "", settings: str = "", waiting: int = 0, bar: str = "",
+         strong: str = "") -> str:
+    """Gimnasio anotado en Hevy, en tres partes para ver una cosa a la vez: qué toca hoy (``train``), cómo vas (``strong``: tu foco de fuerza, series, esfuerzo,
     músculos y levantamientos, con ``more`` al final) y lo que eliges tú (``settings``; ``waiting``: cuántas respuestas faltan)."""
     if not a.gym:
         return _gy_shell({"entrenar": train, "ajustes": settings}, bar) if train or settings else ""
@@ -1387,7 +1390,7 @@ def _gym(a: Analysis, cards: dict[str, str], train: str = "", more: str = "", se
     chart = cards.get("c-sets", "")
     learned = _gy_fold("Lo que te hace rendir", rendir.card(a.study), said=rendir.headline(a.study) if a.study else "", opened=True)
     trial, trial_said = prueba.card(a) if settings else ("", "")
-    progress = (f"{learned}{_gy_fold('Prueba de 4 semanas', trial, said=trial_said)}{_report(a, in_app=bool(settings))}{_muscles(a)}{_gy_fold('Tus levantamientos', _lifts(a))}"
+    progress = (f"{strong}{learned}{_gy_fold('Prueba de 4 semanas', trial, said=trial_said)}{_report(a, in_app=bool(settings))}{_muscles(a)}{_gy_fold('Tus levantamientos', _lifts(a))}"
                 f"{_gy_fold('Series y esfuerzo', f'<div class=\'kpis three\'>{''.join(tiles)}</div>' + (_periods(a) if chart else '') + chart)}"
                 f"{_mine(a) if settings else ''}{more}<p class='fine'>{_esc(sub)}</p>")
     return _gy_shell({"entrenar": train, "progreso": progress, "ajustes": settings}, bar, waiting)
@@ -2007,7 +2010,7 @@ def _suggested_panel(a: Analysis, x: programa.Suggested, every: Sequence[program
     p = x.plan
     said = " · ".join([*([label] if label else []), f"la hiciste {_ago(x.last, today)}" if x.last else "primera vez"])
     rows = "".join(_exercise_row(e, today, {**pictures, **x.pictures}, warm=programa.warmup_sets(e, x.warmups.get(gym.plain(e.exercise) or e.exercise, 0)),
-                                 tools=_load_button(e) + _slot_tools(a, slot, x, label, every) if in_app else "", ban=slot.chosen.key, slot=slot) for slot, e in zip(x.slots, p.exercises))
+                                 tools=_load_button(e) + ("" if slot.force else _slot_tools(a, slot, x, label, every)) if in_app else "", ban=slot.chosen.key, slot=slot) for slot, e in zip(x.slots, p.exercises))
     hero = _hero(x.name, {g: n for g, n, _ in p.muscles}, _facts(p), said)
     return (f"<div class='plan' data-plan-id='{_esc(p.key)}'{' hidden' if hidden else ''}{_at_gym(x.place)}>{hero}"
             f"<ol class='plan-list'>{rows}</ol>"
@@ -2100,6 +2103,11 @@ def _exercise_row(x: progresion.Advice, today: date, pictures: dict[str, str], *
     trend = ""
     if x.change is not None and abs(x.change) >= progresion.STRENGTH_STEP:
         trend = f"<span class='ex-trend {'up' if x.change > 0 else 'down'}'>{'▲' if x.change > 0 else '▼'} {fmt(abs(x.change), 0)}%</span>"
+    if x.force:  # el del foco de fuerza: sus series se ven sin abrir nada
+        inside = "" if x.force == fuerza.WAIT else (f"<div class='ex-in'>{_sets_table(x, warm)}<p class='ex-effort'>{_esc(x.effort)}</p><p class='ex-why'>{_esc(x.why)}</p>{cost}"
+                                                     + (f"<details class='ex-more'><summary>Cómo vas</summary>{last}{chart}{hist}</details>" if x.sessions else "") + f"{tools}</div>")
+        return (f"<li class='ex is-force'{f' data-ban-item={chr(39)}{_esc(ban)}{chr(39)}' if ban else ''}{f' data-slot={chr(39)}{slot.key}{chr(39)}' if slot else ''}><details class='ex-d'>"
+                f"<summary class='ex-top'>{fuerza_vista.head(x, _face(image))}</summary>{inside}</details>{fuerza_vista.after(x, slot)}</li>")
     mark = (f" data-ban-item='{_esc(ban)}'" if ban else "") + (f" data-slot='{slot.key}'" if slot else "")
     tag = f"<span class='ex-tag {x.direction}'>{_esc(x.tag)}</span>" if x.action != "repite" else ""  # repetir el peso es lo normal: no se anuncia
     effort = " · ".join([*([f"Descansa {_rest_text(x.rest)}"] if x.rest else []), x.effort])
@@ -2524,6 +2532,36 @@ GYM_REFS: dict[str, tuple[str, str]] = {
     "helms16": (
         "Helms y cols. (2016). La escala RPE de repeticiones en reserva en el entrenamiento de fuerza. Strength Cond J 38:42–49.",
         "https://pubmed.ncbi.nlm.nih.gov/27531969/"),
+    "androulakis21": (
+        "Androulakis-Korakakis y cols. (2021). La dosis mínima para ganar fuerza en powerlifters. Front Sports Act Living 3:713655.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC8435792/"),
+    "helms18": (
+        "Helms y cols. (2018). Elegir el peso por esfuerzo o por porcentaje, con las mismas series. Front Physiol 9:247.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC5877330/"),
+    "johnsen21": (
+        "Johnsen y van den Tillaar (2021). Dos o cuatro días por semana con las mismas series, en press de banca. PeerJ 9:e10781.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC7897409/"),
+    "grgic18f": (
+        "Grgic y cols. (2018). Cuántos días por semana para ganar fuerza: un metaanálisis. Sports Med 48:1207–1220.",
+        "https://doi.org/10.1007/s40279-018-0872-x"),
+    "grgic20": (
+        "Grgic y cols. (2020). Cuánto varía una prueba de fuerza máxima al repetirla. Sports Med Open 6:31.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC7367986/"),
+    "grgic22": (
+        "Grgic y cols. (2022). Llegar o no al fallo: fuerza e hipertrofia, un metaanálisis. J Sport Health Sci 11:202–211.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC9068575/"),
+    "badillo14": (
+        "González-Badillo y cols. (2014). Subir la barra lo más rápido posible en press de banca. Eur J Sport Sci 14:772–781.",
+        "https://doi.org/10.1080/17461391.2014.905987"),
+    "travis20": (
+        "Travis y cols. (2020). Cómo llegar en tu mejor día a una prueba de fuerza. Sports 8:125.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC7552788/"),
+    "sch14": (
+        "Schoenfeld y cols. (2014). Siete series de 3 o tres de 10, en gente entrenada. J Strength Cond Res 28:2909–2918.",
+        "https://doi.org/10.1519/JSC.0000000000000480"),
+    "saeter16": (
+        "Saeterbakken y cols. (2016). Press con barra, mancuernas o máquina Smith: cuánto pasa de uno a otro. Eur J Appl Physiol 116:2247–2256.",
+        "https://doi.org/10.1007/s00421-016-3470-3"),
     "remmert26": (
         "Remmert y cols. (2026). Series por sesión, hipertrofia y fuerza: metarregresiones. Sports Med, publicado en línea.",
         "https://pubmed.ncbi.nlm.nih.gov/43155272/"),
@@ -3280,6 +3318,27 @@ curl que con un ejercicio de varias articulaciones [[soares15]].</p>
 [[plotkin23]]. Por eso, si tu meta es músculo, entre dos que sirven prefiero el que cansa menos, y en una sesión no junto dos de los que más cansan (para fuerza, hasta
 dos). De los nuevos van antes los que ganaron en una comparación directa: curl femoral sentado antes que acostado [[maeo21]], tríceps sobre la cabeza antes que con los
 brazos abajo [[maeo23]] y pantorrillas de pie antes que sentado [[kinoshita23]].</p>""")
+    focus = _topic("El foco de fuerza", f"""
+<p>Eliges un ejercicio grande, de 1 a 3 días por semana y {", ".join(str(w) for w in fuerza.WEEKS[:-1])} o {fuerza.WEEKS[-1]} semanas. Pulsar lo pone primero esos días y saca, mientras dura, un ejercicio parecido para que no sumes series de más.
+Lo demás de tu rutina sigue igual. Solo sirven los que mueven varias articulaciones: en los de una sola, entrenar más días no dio más fuerza [[grgic18f]].</p>
+<p><b>El día pesado.</b> Una serie de 5, 4 o 3 repeticiones a la que le sobran 2 y dos más con {fuerza.BACK:.0%} de ese peso. Sale de un estudio con gente que compite levantando pesos: una serie muy pesada más dos livianas
+subió mucho más que la pesada sola en 6 semanas, aunque eran 4 a 8 personas por grupo [[androulakis21]]. Con el mismo volumen, los pesos altos subieron más el press de banca que los medianos [[sch14]], y desde 5 series por semana ya no es seguro que más series
+sumen fuerza [[pelland26]].</p>
+<p><b>Sin llegar al fallo.</b> Para la fuerza, llegar al fallo no dio más que quedarse antes [[grgic22]], ni importó qué tan cerca se quedara cada uno [[robinson24]]. Además, con todo al fallo y muy pesado, 2 de 10 personas dejaron un
+estudio por dolor en una articulación [[sch14]].</p>
+<p><b>Cuántos días.</b> Pasar de uno a dos días por semana sube más la fuerza; después cada día suma menos [[pelland26]]. Con las mismas series, dos y cuatro días dieron lo mismo [[johnsen21]]. Por eso parte en 2: uno pesado y otro liviano, de {fuerza.SETS} × {fuerza.MEDIUM_REPS}.</p>
+<p><b>Cuánto peso.</b> No es un porcentaje fijo: sale de cómo te fue la última vez. Elegir el peso por esfuerzo rindió al menos igual que seguir porcentajes [[helms18]]. De ahí viene la cuenta: cada repetición que faltó, o cada punto de RPE de más,
+baja el peso un {fuerza.PER_POINT:.0%}. Si te sobraron 2, sube un salto. Por eso ayuda que anotes el RPE de la serie pesada. Los kilos de cada gimnasio van aparte.</p>
+<p><b>Sube rápido.</b> En press de banca, subir la barra lo más rápido posible casi duplicó la ganancia frente a subirla a la mitad de velocidad [[badillo14]]. Vale solo para la subida: la bajada, con control.</p>
+<p><b>El descanso</b> parte en 4 minutos: quienes ya entrenan ganan más fuerza con más de 2 [[grgic18]]. Si en tus respuestas pediste descansos cortos son 3, y si los pediste largos, 5.</p>
+<p><b>La semana suave</b> lleva 2 series livianas, pero no se para: una semana entera sin entrenar a mitad de camino no ayudó a la fuerza [[coleman24]].</p>
+<p><b>La prueba.</b> Es una serie de 3 repeticiones a la que le sobra 1, no tu máximo. Para llegar con fuerzas, la semana anterior tiene una serie menos y son {fuerza.FREE_DAYS} días sin hacer el ejercicio: lo que mejor resultó fue bajar las series entre un
+30 y un 50%, mantener el peso y parar de 2 a 7 días [[travis20]].</p>
+<p><b>Qué cuenta como avance.</b> Se comparan tus series pesadas con su 1RM estimado y se dice solo el cambio en %; los kilos que ves son siempre de series que hiciste. Repetir la misma prueba ya varía cerca de un {fuerza.NOISE:.0f}% [[grgic20]]: un cambio menor puede ser solo un
+buen día. Al terminar, tu rutina vuelve a ser la de antes.</p>
+<p><b>Otros ejercicios.</b> Se gana sobre todo en el que entrenas: lo ganado con mancuernas pasó solo en parte a la barra, y lo ganado en la máquina Smith, bastante más [[saeter16]].</p>
+<p><b>Qué es regla mía.</b> El orden de las semanas, el {fuerza.BACK:.0%} de las series livianas, el peso del día liviano, el calentamiento de tres series y que una semana sin hacer el ejercicio no cuente. Están dentro de lo que muestran esos estudios, pero ninguno probó
+este plan completo. Casi todos se hicieron con hombres jóvenes, así que en tu caso puede ser distinto.</p>""")
     sore = _topic("Entrenar con una molestia", f"""
 <p><b>Por qué no te hago parar.</b> En molestias que duran, hacer ejercicio con algo de dolor o sin nada de dolor dio resultados parecidos, aunque la evidencia es débil
 [[tran25]]. En el tendón de Aquiles, seguir corriendo y saltando con dolor de hasta 5 de 10, que se fuera a la mañana siguiente, no dio peores resultados que parar 6 semanas; todos hacían además ejercicios de pantorrilla a diario [[silbernagel07]].</p>
@@ -3301,7 +3360,7 @@ pasar un día entero sin eso, y vuelves con {resfrio.EASIER} días al {resfrio.p
 haces más liviano no cuenta para tu fuerza, y si en {resfrio.LONG} días no dices nada, un resfrío sin fiebre se da por pasado. No entrenes y consulta si {resfrio.SIGNS}.</p>""")
     return f"""<section class='topics'><h3>Gimnasio</h3>
 <p>Toca un tema para ver qué hace Pulsar y en qué estudios se apoya. Los números abren cada estudio.</p>
-{load_}{who}{which}{weight}{volume}{effort}{rest}{order}{choice}{sore}{learn}
+{load_}{who}{which}{weight}{focus}{volume}{effort}{rest}{order}{choice}{sore}{learn}
 <p class='fine'>Sin Hevy, los dibujos son de <a href='https://github.com/everkinetic/data' target='_blank' rel='noopener noreferrer'>Everkinetic</a> (licencia <a href='https://creativecommons.org/licenses/by-sa/4.0/deed.es' target='_blank' rel='noopener noreferrer'>CC BY-SA 4.0</a>, adaptados) y algunos de Pulsar.</p>
 <p class='fine'>Casi todos estos estudios duran de 6 a 12 semanas y muchos son con principiantes: son promedios, no reglas para cada persona. Donde dice
 «solo el resumen» no tuve el estudio completo.</p></section>"""
@@ -3392,6 +3451,17 @@ def _first_up(a: Analysis, suggested: Sequence[programa.Suggested], now: program
     return replace(found, planned=True) if found and planned else found
 
 
+def _focus_card(a: Analysis, suggested: Sequence[programa.Suggested], routines: Sequence[progresion.RoutinePlan]) -> str:
+    """Cómo va tu foco de fuerza: lo primero de Progreso mientras lo llevas."""
+    now = fuerza.now(a)
+    if now is None:
+        return ""
+    lifts = [e for p in (*(x.plan for x in suggested), *routines) for e in p.exercises if now.focus.key == (gym.plain(e.exercise) or e.exercise) and e.kind == "peso"]
+    heavy = next((e for e in lifts if e.force == fuerza.HEAVY), None)
+    inner, said = fuerza_vista.progress(a, _face, (heavy or lifts[0]).step if lifts else progresion.DEFAULT_STEP, heavy, routines)
+    return _gy_fold("Foco de fuerza", inner, said=said, opened=True)
+
+
 def gym_part(a: Analysis, cards: dict[str, str], *, in_app: bool) -> GymPart:
     """La pestaña Gimnasio entera. También se dibuja en el teléfono, después de cada cambio (movil.py)."""
     suggested = programa.suggestions(a, rutinas.readiness(a))
@@ -3421,7 +3491,8 @@ def gym_part(a: Analysis, cards: dict[str, str], *, in_app: bool) -> GymPart:
         if in_app and data:
             card, pending = _same_card(a) if a.gym else ("", False)
             waiting = sum(q.pending for q in iguales.questions(a)) if pending else 0
-            settings = (_program_card(a) + _exercise_table(a, data) + _gy_fold("Qué músculos quiero trabajar", _muscle_choice(a))
+            focus, focus_said = fuerza_vista.settings(a, _face, routines)
+            settings = (_gy_fold("Foco de fuerza", focus, said=_esc(focus_said)) + _program_card(a) + _exercise_table(a, data) + _gy_fold("Qué músculos quiero trabajar", _muscle_choice(a))
                         + _gy_fold("Series por músculo en una semana", _program_weeks(every) if every else "")
                         + _gy_fold("Ejercicios iguales en tus gimnasios", card, said=f"faltan {waiting}" if waiting else "")
                         + _gy_fold("Unilaterales y saltos de peso", _loads_list(a))
@@ -3435,7 +3506,8 @@ def gym_part(a: Analysis, cards: dict[str, str], *, in_app: bool) -> GymPart:
         bar = _gym_data(data)
     elif a.gym:
         more = _muscle_card(a)
-    shell = _gym(a, cards, train, more, settings, waiting, bar)
+    strong = _focus_card(a, suggested, routines) if a.focus and settings else ""
+    shell = _gym(a, cards, train, more, settings, waiting, bar, strong)
     first = _first_up(a, suggested, now, routines, where) if plan else None
     return GymPart(shell + ("" if a.gym else _gym_by_watch(a, below=bool(shell))), suggested, now, plan, first)
 

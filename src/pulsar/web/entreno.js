@@ -1419,6 +1419,7 @@
       paintPending();
       tick();
       later(1500);
+      window.PulsarFuerza?.mount();
       window.PulsarMolestia?.refresh();  // la hoja de la molestia, si está abierta
     },
     kit: {el, button, face, sheet, program},  // las piezas de las hojas, para molestia.js

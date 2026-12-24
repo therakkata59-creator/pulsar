@@ -90,6 +90,10 @@ Otras cosas que conviene conocer:
   pausar. Lo que levantas cuidándote no cuenta para tu fuerza, y al volver partes de tu peso de antes. No es un diagnóstico (`molestia.py`, `web/molestia.js`).
 - **Piloto automático** (Gimnasio → Entrenar; necesita tu llave de Hevy). Tu próxima rutina va en una sola tarjeta: cuál es, si ya está en Hevy, qué pesos cambian y por qué. Encendido (parte apagado), queda lista en Hevy sin abrir
   Pulsar, en cada gimnasio, y se pone al día cuando algo cambia; apagado, la mandas con «Mandar a Hevy». Si un ejercicio no sube hace semanas, propone otro de la misma parte del músculo: eso lo decides tú (`piloto.py`).
+- **Foco de fuerza** (Gimnasio → Ajustes). Eliges un ejercicio grande (un press, un remo, una sentadilla, un peso muerto…), de 1 a 3 días por semana y 6, 8 o 12 semanas. Esos días va primero: un día
+  pesado (una serie de 5, 4 o 3 a la que le sobran 2 y dos más livianas) y uno liviano. Sale un ejercicio parecido para que no sumes series de más; lo demás de tu rutina sigue igual. Hay una semana
+  suave, una prueba al final y, en Progreso, cuánto subiste con los kilos que de verdad levantaste. Si cuidas una zona que ese ejercicio carga, queda en pausa. Cada regla y su estudio están en
+  «Cómo se calcula» (`fuerza.py`, `fuerza_vista.py`, `web/fuerza.js`).
 - **Lo que te hace rendir** (Gimnasio → Progreso). Busca en tus entrenamientos y noches qué mueve tu fuerza: la hora, partir al fallo, el sueño, el descanso. Solo muestra lo que es claro
   y también dice lo que no se nota. Si de noche rindes menos, lo descuenta al comparar tus sesiones (`rendir.py`).
 - **Prueba de 4 semanas** (Gimnasio → Progreso). Una semana de una forma y la siguiente de la otra, para saber si te conviene partir al fallo o acostarte antes. Al final dice qué ganó,

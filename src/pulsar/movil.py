@@ -28,7 +28,7 @@ from . import analysis, ciclo, dashboard, db, gym, iguales, molestia, pesos, pil
 from .analysis import Analysis
 
 TABLES = ("hevy_workouts", "hevy_sets", "hevy_templates", "hevy_images", "pulsar_workouts")
-META = (analysis.PROGRAM_KEY, analysis.SAME_KEY, analysis.PLAN_KEY, analysis.PILOT_KEY, analysis.TRIAL_KEY, pesos.KEY, molestia.KEY)
+META = (analysis.PROGRAM_KEY, analysis.SAME_KEY, analysis.PLAN_KEY, analysis.PILOT_KEY, analysis.TRIAL_KEY, analysis.FOCUS_KEY, pesos.KEY, molestia.KEY)
 ACTIONS = ("programa", "iguales", "plan-semana", "entreno")  # lo que se puede hacer sin servidor
 START, END = "<!--gimnasio-->", "<!--/gimnasio-->"  # dónde va esa pestaña en la página (dashboard.render_parts)
 # lo único que se reconstruye al abrir el paquete, además de las fichas (dataclass) de Pulsar
@@ -109,7 +109,8 @@ class Movil:
     def apply(self, action: str, data: Mapping[str, Any]) -> str:
         said = act(self.conn, action, data)
         changes: dict[str, Any] = {"program": analysis.saved_program(self.conn), "pilot": analysis.saved_json(self.conn, analysis.PILOT_KEY),
-                                   "trial": analysis.saved_json(self.conn, analysis.TRIAL_KEY), "ache": molestia.saved(self.conn)}
+                                   "trial": analysis.saved_json(self.conn, analysis.TRIAL_KEY),
+                                   "focus": analysis.saved_json(self.conn, analysis.FOCUS_KEY), "ache": molestia.saved(self.conn)}
         if changes["ache"] != self.a.ache:
             changes["gym"] = self._workouts(self.a.loads)
         if action == "iguales":

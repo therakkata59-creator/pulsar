@@ -46,7 +46,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from . import avance, catalogo, db, dosis, gym, insights, molestia, musculos, partes, progresion, prueba
+from . import avance, catalogo, db, dosis, fuerza, gym, insights, molestia, musculos, partes, progresion, prueba
 from .analysis import PROGRAM_KEY, Analysis, exercise_rows, saved_program
 from .formats import join_words
 from .memoria import once
@@ -98,6 +98,7 @@ SET_S, SETUP_S = 45, 60  # lo que dura una serie y cambiar de ejercicio
 SPARE_S = 90  # lo que se deja libre al repartir las series, por cada una de las primeras de los ejercicios grandes; después solo se suma
 TOLERANCE = 1.08  # cuánto se puede pasar del tiempo que dijiste
 WARMUPS = ((0.4, 8), (0.6, 5))  # (parte del peso de trabajo, repeticiones)
+LAST_WARMUP = (0.8, 2)  # una más, antes de la serie pesada del foco de fuerza
 FIRST_WARMUPS = 2  # las del primer ejercicio de cada músculo
 KINDS = frozenset({"weight_reps", "bodyweight_reps", "reps_only", "bodyweight_assisted_reps"})  # los que se proponen solos
 VERSION = 2  # 2: las mismas rutinas en todos tus gimnasios
@@ -811,11 +812,14 @@ class Slot:
     chosen: Option
     options: tuple[Option, ...]
     yours: bool  # lo elegiste tú
+    force: str = ""  # el del foco de fuerza: pesado | medio (fuerza.py)
+    sets: int = 0  # las series, si van fijas
+    instead: str = ""  # el ejercicio que sale mientras dura el foco
 
     @property
     def work(self) -> str:
         """Cómo se entrena: si lo elegiste tú, según lo que es el ejercicio y no según lo que pedía el hueco."""
-        return self.chosen.category if self.yours else self.kind
+        return COMPOUND if self.force else self.chosen.category if self.yours else self.kind
 
 
 @dataclass(frozen=True)
@@ -1062,9 +1066,118 @@ def saved(a: Analysis) -> list[Program]:
     return [replace(p, aims=aims) for p in found]
 
 
+@once()
 def programs(a: Analysis) -> list[Program]:
-    """Lo mismo, pero solo si las rutinas las sugiere Pulsar. Vacío si las armas tú."""
-    return saved(a) if a.program and a.program.get("modo") == "pulsar" else []
+    """Lo mismo, pero solo si las rutinas las sugiere Pulsar, y con tu foco de fuerza puesto. Vacío si las armas tú."""
+    found = saved(a) if a.program and a.program.get("modo") == "pulsar" else []
+    x = fuerza.going(a) if found else None
+    return with_focus(found, x.focus, a.program) if x else found
+
+
+# ------------------------------------------------------------------ el foco de fuerza (fuerza.py): dónde va y qué sale
+
+
+def _hinge(x: Option) -> bool:
+    """El peso muerto es de glúteos en Hevy y el rumano, de isquios: en tu rutina ocupan el mismo lugar."""
+    return bool(re.search(r"\b(deadlift|peso muerto)\b", x.key))
+
+
+def _is(x: Option, lift: Option) -> bool:
+    return x.key == lift.key or bool(lift.template) and x.template == lift.template
+
+
+def _place_for(day: Sequence[Slot], lift: Option, *, near: bool = False) -> int | None:
+    """Qué ejercicio de ese día deja su lugar: el mismo, si ya está; si no, uno que trabaje lo mismo, primero los grandes. None: ese día no le toca.
+    ``near``: no vale sacar uno chico que trabaja otra parte (un vuelo posterior por un press de hombros)."""
+    parts, groups = set(partes.of(lift.name, lift.muscle)), {gym.group_of(lift.muscle), *(("isquios", "gluteos") if _hinge(lift) else ())}
+
+    def rank(x: Option) -> int:
+        if _is(x, lift):
+            return 0
+        alike = bool(parts & set(partes.of(x.name, x.muscle))) or _hinge(x) and _hinge(lift)
+        big = x.category == COMPOUND or _hinge(x)
+        return 1 if alike and big else 2 if alike else 3 if big else 4
+
+    found = [(rank(x.chosen), x.yours, i) for i, x in enumerate(day) if gym.group_of(x.chosen.muscle) in groups or _is(x.chosen, lift)]
+    return min(found)[2] if found and (min(found)[0] < 4 or not near) else None
+
+
+def _can_go(p: Program, lift: Option) -> set[int]:
+    """Los días en que cabe sin desarmar la rutina. Si no hay ninguno así, los que tengan algo de ese músculo."""
+    return {d for d, day in enumerate(p.routines) if _place_for(day, lift, near=True) is not None} or {d for d, day in enumerate(p.routines) if _place_for(day, lift) is not None}
+
+
+def _focus_days(found: Sequence[Program], lift: Option, days: int) -> dict[int, str]:
+    """El día pesado y los medios, iguales en todos tus gimnasios: el pesado donde ya lo haces y los otros, lo más lejos posible."""
+    can = [_can_go(p, lift) for p in found]
+    free = set.intersection(*can) or set.union(*can) if can else set()
+    if not free:
+        return {}
+    order = [d for d in found[0].order if d in free]
+    has = {d: sum(any(_is(x.chosen, lift) for x in p.routines[d]) for p in found) for d in order}
+    out = [max(order, key=lambda d: (has[d], -order.index(d)))]
+    turn = found[0].order
+
+    def apart(d: int) -> int:
+        return min(min(n := abs(turn.index(d) - turn.index(o)), len(turn) - n) for o in out)
+
+    while len(out) < min(days, len(order)):
+        out.append(max((d for d in order if d not in out), key=lambda d: (apart(d), has[d], -order.index(d))))
+    return {d: fuerza.HEAVY if i == 0 else fuerza.MEDIUM for i, d in enumerate(out)}
+
+
+def _lift(f: fuerza.Focus) -> Option:
+    return Option(f.key, f.name, f.muscle, f.also, f.equipment, "peso", f.template, f.image)
+
+
+def with_focus(found: Sequence[Program], f: fuerza.Focus, raw: Any) -> list[Program]:
+    """Tus rutinas con el foco: ese ejercicio va primero, y el que hacía lo mismo sale mientras tanto. Lo guardado no cambia: al terminar, todo vuelve solo.
+    En un gimnasio sin ese equipo, o donde lo vetaste, la rutina queda como siempre."""
+    lift = _lift(f)
+    able = [_allowed(lift, p.settings, _refused(_as_bans(raw), p.place)) for p in found]
+    here = [p for p, ok in zip(found, able) if ok]
+    saved_days = {d: f.where[k] for p in here for d, k in enumerate(p.keys) if k in f.where and _place_for(p.routines[d], lift) is not None}
+    days = saved_days if fuerza.HEAVY in saved_days.values() else _focus_days(here, lift, f.days)
+    return [replace(p, routines=tuple(_focused(day, lift, days.get(d, "")) for d, day in enumerate(p.routines))) if ok else p for p, ok in zip(found, able)]
+
+
+def _focused(day: tuple[Slot, ...], lift: Option, kind: str) -> tuple[Slot, ...]:
+    if not kind:  # otro día: si también tocaba ahí, va su alternativa
+        return tuple(replace(x, chosen=other) if _is(x.chosen, lift) and (other := _other(x, day, lift)) else x for x in day)
+    at = _place_for(day, lift)
+    if at is None:
+        return day
+    was = day[at]
+    fresh = replace(was, muscle=lift.muscle, kind=COMPOUND, chosen=was.chosen if _is(was.chosen, lift) else lift, options=(lift,), yours=False, force=kind, sets=fuerza.SETS,
+                    instead="" if _is(was.chosen, lift) else was.chosen.name)
+    return fresh, *(x for i, x in enumerate(day) if i != at and not _is(x.chosen, lift))
+
+
+def _other(x: Slot, day: Sequence[Slot], lift: Option) -> Option | None:
+    here = {y.chosen.key for y in day}
+    return next((o for o in x.options if o.key not in here and not _is(o, lift)), None)
+
+
+def focus_options(a: Analysis, fit: Sequence[Option]) -> list[tuple[Option, int]]:
+    """(ejercicio, en cuántos días de tu semana cabe, hasta 3) de los que se pueden hacer en alguno de tus gimnasios."""
+    found, out = saved(a), []
+    no = [_refused(_as_bans(a.program), p.place) for p in found]
+    for x in fit:
+        days = [len(_can_go(p, x)) for p, refused_ in zip(found, no) if _allowed(replace(x, sessions=0), p.settings, refused_)]
+        if days and max(days):
+            out.append((x, min(max(days), 3)))
+    return out
+
+
+def focus_routines(raw: Any, workouts: Sequence[gym.GymWorkout], lift: Option, days: int, today: date) -> tuple[dict[str, str], str]:
+    """Al empezar un foco: (rutina -> pesado o medio, el nombre del día pesado). ValueError, con un mensaje, si en ninguno de tus gimnasios se puede."""
+    found = _programs(raw, today)
+    here = [p for p in found if _allowed(replace(lift, sessions=0), p.settings, _refused(_as_bans(raw), p.place))]
+    if found and not here:
+        raise ValueError(f"{lift.name} no calza con tu equipo o lo vetaste. Cámbialo en Ajustes o elige otro.")
+    picked = _focus_days(here, lift, days)
+    where = {p.keys[d]: kind for p in here for d, kind in picked.items()}
+    return where, next((here[0].names[d] for d, kind in picked.items() if kind == fuerza.HEAVY), "")
 
 
 @dataclass(frozen=True)
@@ -1130,9 +1243,13 @@ def rest_for(x: Option, reps: tuple[int, int], s: Settings) -> int:
     return min(seconds + 60, 300) if s.rest == "largo" else seconds
 
 
+def _rest(x: Slot, reps: tuple[int, int], s: Settings) -> int:
+    return fuerza.REST.get(s.rest, 240) if x.force else rest_for(x.chosen, reps, s)
+
+
 def _seconds(day: Sequence[Slot], counts: Sequence[int], s: Settings) -> float:
     """Cuánto dura una sesión. Solo cuentan las series efectivas: el calentamiento va aparte."""
-    rests = [rest_for(x.chosen, REPS[s.goal][x.work], s) for x in day]
+    rests = [_rest(x, REPS[s.goal][x.work], s) for x in day]
     return sum(n * (SET_S + r) + SETUP_S for n, r in zip(counts, rests))
 
 
@@ -1178,7 +1295,7 @@ def _allocated(p: Program) -> list[list[int]]:
     suma: el calentamiento nunca le quita una serie a un ejercicio."""
     s, limit = p.settings, p.settings.minutes * 60 * TOLERANCE
     top = MAX_SETS - 1 if s.level == "principiante" else MAX_SETS
-    counts = [[MIN_SETS + (s.level != "principiante")] * len(day) for day in p.routines]
+    counts = [[x.sets or MIN_SETS + (s.level != "principiante") for x in day] for day in p.routines]  # las del foco de fuerza van fijas
 
     known: dict[tuple[tuple[int, ...], ...], dict[str, float]] = {}  # con las mismas series se pregunta por cada ejercicio: se suma una vez
 
@@ -1201,15 +1318,19 @@ def _allocated(p: Program) -> list[list[int]]:
         x = p.routines[d][i].chosen
         return min((sum(share(e, k, z) for e, day in enumerate(p.routines) for k in range(len(day))) for z in partes.of(x.name, x.muscle)), default=99)
 
+    def more(d: int, i: int) -> bool:
+        """¿Le sobra una serie que se le pueda quitar?"""
+        return counts[d][i] > MIN_SETS and not p.routines[d][i].sets
+
     for d, day in enumerate(p.routines):  # primero, que quepa: se quita donde menos falta hace
-        while _seconds(day, counts[d], s) + _spare(day) > limit and max(counts[d], default=0) > MIN_SETS:
-            i = max((i for i in range(len(day)) if counts[d][i] > MIN_SETS), key=lambda i: (part(group(d, i)), day[i].kind != COMPOUND, i))
+        while _seconds(day, counts[d], s) + _spare(day) > limit and any(more(d, i) for i in range(len(day))):
+            i = max((i for i in range(len(day)) if more(d, i)), key=lambda i: (part(group(d, i)), day[i].kind != COMPOUND, i))
             counts[d][i] -= 1
 
     def fits(d: int, i: int, less: int | None = None, spare: bool = True) -> bool:
         tried = [n + (k == i) - (k == less) for k, n in enumerate(counts[d])]
         muscle = p.routines[d][i].chosen.muscle
-        return tried[i] <= top and _seconds(p.routines[d], tried, s) + spare * _spare(p.routines[d]) <= limit and _totals(p.routines[d], tried)[1].get(muscle, 0.0) <= gym.SESSION_MAX
+        return not p.routines[d][i].sets and tried[i] <= top and _seconds(p.routines[d], tried, s) + spare * _spare(p.routines[d]) <= limit and _totals(p.routines[d], tried)[1].get(muscle, 0.0) <= gym.SESSION_MAX
 
     for _ in range(80):
         places = [(part(group(d, i)), counts[d][i], zone(d, i), d, i) for d, day in enumerate(p.routines) for i in range(len(day))]
@@ -1221,7 +1342,7 @@ def _allocated(p: Program) -> list[list[int]]:
                 counts[d][i] += 1
                 done = True
                 break
-            spare = [k for k in range(len(counts[d])) if k != i and counts[d][k] > MIN_SETS and group(d, k) != group(d, i)
+            spare = [k for k in range(len(counts[d])) if k != i and more(d, k) and group(d, k) != group(d, i)
                      and part(group(d, k)) - 1 / (p.goal(group(d, k)) or 1) >= max(value + 0.1, 0.9)]
             swap = next((k for k in sorted(spare, key=lambda k: -part(group(d, k))) if fits(d, i, k)), None)
             if swap is not None:
@@ -1233,7 +1354,7 @@ def _allocated(p: Program) -> list[list[int]]:
             break
     for key in dosis.MAIN:  # desde unas 20 por semana, otra serie casi no suma: mejor una sesión más corta
         while weekly(p, counts).get(key, 0.0) > max(dosis.WEEK_MAX, p.goal(key)):
-            places = [(counts[d][i], d, i) for d, day in enumerate(p.routines) for i in range(len(day)) if group(d, i) == key and counts[d][i] > MIN_SETS]
+            places = [(counts[d][i], d, i) for d, day in enumerate(p.routines) for i in range(len(day)) if group(d, i) == key and more(d, i)]
             if not places:
                 break
             _, d, i = max(places)
@@ -1248,11 +1369,11 @@ def _allocated(p: Program) -> list[list[int]]:
     return counts
 
 
-def _reps(x: Slot, s: Settings, sessions: Sequence[progresion.Session]) -> tuple[int, int]:
-    """El rango de tu meta. Si buscas músculo y ya tienes el tuyo, el tuyo: crecer, se crece con casi cualquiera."""
+def _reps(x: Slot, s: Settings, sessions: Sequence[progresion.Session], kept: tuple[int, int] | None = None) -> tuple[int, int]:
+    """El rango de tu meta. Si buscas músculo y ya tienes el tuyo, el tuyo: crecer, se crece con casi cualquiera. ``kept``: el de antes de un foco de fuerza."""
     aim = REPS[s.goal][x.work]
     if s.goal not in STRAIGHT and len(sessions) >= 3:
-        low, high, _ = progresion.rep_range(sessions, x.chosen.kind)
+        low, high = kept or progresion.rep_range(sessions, x.chosen.kind)[:2]
         if OWN_RANGE[0] <= low and high <= OWN_RANGE[1]:
             return low, high
     return aim
@@ -1316,7 +1437,7 @@ def _suggest(a: Analysis, p: Program, ctx: progresion.Context) -> list[Suggested
     today, s = ctx.today, p.settings
     there, names, counts = progresion.known_at(ctx, s.place, days=10_000), _aliases(a.gym), allocate(p)
     tired = ctx.ready is not None and ctx.ready.level == "baja"
-    pictures = gym.pictures(a.gym)
+    pictures, kept = gym.pictures(a.gym), fuerza.usual(a)
     out = []
     for at, (title, key, day, sets) in enumerate(zip(p.titles, p.keys, p.routines, counts)):
         advice, warm, ids, seen = [], {}, {}, {}
@@ -1326,8 +1447,15 @@ def _suggest(a: Analysis, p: Program, ctx: progresion.Context) -> list[Suggested
             source = there.get(mine)
             n = max(n - 1, MIN_SETS) if tired else n  # amaneciste mal: una serie menos
             found = None
+            if x.force:
+                advice.append(it := _forced(a, p, ctx, x, mine, source, key, tired))
+                name = gym.plain(it.exercise) or it.exercise
+                warm[name], ids[name] = ready[i] + (it.force in (fuerza.HEAVY, fuerza.TEST)), x.chosen.template
+                if image := pictures.get(name) or gym.safe_image(x.chosen.image):
+                    seen[name] = image
+                continue
             if source:
-                reps = _reps(x, s, ctx.history.sessions(mine, source))
+                reps = _reps(x, s, ctx.history.sessions(mine, source), kept.get(mine))
                 found = progresion._advise(mine, source, ctx, sets=n, aim=reps)
                 if found and source != key and not found.shared:
                     found = replace(found, shared=f"«{ctx.history.titles.get(source, source)}»")  # de dónde sale su historial
@@ -1349,6 +1477,22 @@ def _suggest(a: Analysis, p: Program, ctx: progresion.Context) -> list[Suggested
             minutes=_seconds(day, [x.sets for x in advice], s) / 60, exercises=tuple(advice), muscles=muscles,
             load=tuple(sorted(by_muscle.items(), key=lambda m: -m[1]))), p.place, at, p.names[at], day, warm, ids, seen, len(done), last))
     return out
+
+
+def _forced(a: Analysis, p: Program, ctx: progresion.Context, x: Slot, mine: str, source: str | None, routine: str, tired: bool) -> progresion.Advice:
+    """El ejercicio del foco de fuerza, con lo que toca hoy en ese gimnasio."""
+    f, h, reps = fuerza.now(a), ctx.history, REPS["fuerza"][COMPOUND]
+    away = source is None and x.chosen.equipment in fuerza.FREE_WEIGHT  # una barra pesa lo mismo en todas partes: sirve para partir
+    if away:
+        source = max((r for r, found in h.exercises.get(mine, {}).items() if found), key=lambda r: h.exercises[mine][r][-1].order, default=None)
+    base = progresion._advise(mine, source, ctx, sets=x.sets, aim=reps) if source else None
+    if base is None or base.kind != "peso":
+        need = f.focus.reps(f.week) if x.force == fuerza.HEAVY else fuerza.MEDIUM_REPS
+        return fuerza.fresh(f, _first_time(x, (need, need), x.sets, ctx.today), x.force, x.chosen.equipment, p.settings.rest)
+    if source != routine and not base.shared:
+        base = replace(base, shared=f"«{h.titles.get(source, source)}»")
+    return fuerza.advise(f, base, x.force, fuerza.home_of(a, f.focus, p.settings.place, routine), h.sessions(mine, source)[-1], equipment=x.chosen.equipment, usual=ctx.usual_rpe,
+                         today=ctx.today, trained=ctx.weekly.get(base.group, 0.0), tired=tired, deload=p.deload, rest=p.settings.rest, elsewhere=away)
 
 
 @dataclass(frozen=True)
@@ -1448,10 +1592,11 @@ def warmup_sets(x: progresion.Advice, count: int) -> list[tuple[float | None, in
     ejercicio nuevo), el peso lo pones tú."""
     if count < 1:
         return []
+    ladder = (*WARMUPS, LAST_WARMUP)[-count:] if x.force in (fuerza.HEAVY, fuerza.TEST) else WARMUPS[-count:]
     if not x.weight:
-        return [(None, reps) for _, reps in WARMUPS[-count:]] if x.kind == "peso" else []
+        return [(None, reps) for _, reps in ladder] if x.kind == "peso" else []
     found = []
-    for part, reps in WARMUPS[-count:]:
+    for part, reps in ladder:
         weight = progresion.snap(x.weight * part, x.weight, x.step)
         if 0 < weight < x.weight:
             found.append((weight, reps))

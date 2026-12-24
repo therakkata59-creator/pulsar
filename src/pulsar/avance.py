@@ -23,7 +23,7 @@ from datetime import date, timedelta
 from statistics import median
 from typing import Any
 
-from . import dosis, gym, insights, molestia, progresion, prueba
+from . import dosis, fuerza, gym, insights, molestia, progresion, prueba
 from .analysis import Analysis
 from .memoria import once
 
@@ -101,8 +101,8 @@ def deload_weeks(raw: Any, today: date) -> frozenset[date]:
 @once()
 def without_deloads(a: Analysis) -> tuple[gym.GymWorkout, ...]:
     """Tus entrenamientos sin las semanas de descarga: ahí se levanta menos a propósito y no dice nada de tu fuerza."""
-    weeks = deload_weeks(a.program, a.today.date)
-    return tuple(w for w in a.gym if insights.monday(date.fromisoformat(w.date)) not in weeks) if weeks else tuple(a.gym)
+    weeks, workouts = deload_weeks(a.program, a.today.date), fuerza.without_light(a)
+    return tuple(w for w in workouts if insights.monday(date.fromisoformat(w.date)) not in weeks) if weeks else workouts
 
 
 def trends(a: Analysis) -> list[Trend]:
@@ -170,10 +170,12 @@ def resting(a: Analysis) -> bool:
 
 def plans(a: Analysis, ready: progresion.Readiness | None = None) -> list[progresion.RoutinePlan]:
     """Tus propias rutinas, con las series según cómo va cada músculo y, si es tu semana de descarga, más livianas."""
-    found = progresion.plans(without_deloads(a), a.today.date, ready, same=a.same_gear, goals=goals(a), loads=a.loads, keep=molestia.remember(a))
-    if not resting(a):
-        return [molestia.care(a, replace(p, exercises=prueba.mark(a, p.exercises)) if prueba.current(a) else p) for p in found]
-    return [molestia.care(a, replace(p, exercises=tuple(progresion.lighten(x) for x in p.exercises), minutes=p.minutes * 0.6 if p.minutes else None)) for p in found]
+    found = progresion.plans(without_deloads(a), a.today.date, ready, same=a.same_gear, goals=goals(a), loads=a.loads, keep=molestia.remember(a), aims=fuerza.usual(a))
+    if resting(a):
+        found = [replace(p, exercises=tuple(progresion.lighten(x) for x in p.exercises), minutes=p.minutes * 0.6 if p.minutes else None) for p in found]
+    elif prueba.current(a):
+        found = [replace(p, exercises=prueba.mark(a, p.exercises)) for p in found]
+    return [molestia.care(a, p) for p in fuerza.own(a, found, ready, deload=resting(a))]
 
 
 @once()

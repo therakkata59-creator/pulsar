@@ -1702,7 +1702,7 @@ window.PulsarGraficos = (() => {
       const taken = row => { finder.close(); ask.take(row); };
       const draw = () => {
         const gym = gymData.g[ask.gym] || Object.values(gymData.g)[0] || {s: {}, v: [], e: []}, here = new Set(ask.here || []);
-        const found = hunt(text.value, zone.where(), gear.value).filter(r => ask.cardio || r.row[6] !== "distance_duration" && r.group !== "cardio");
+        const found = hunt(text.value, zone.where(), gear.value).filter(r => (!ask.only || ask.only.includes(r.key)) && (ask.cardio || r.row[6] !== "distance_duration" && r.group !== "cardio"));
         const parted = split(zone.where()), like = rows.find(r => r.key === ask.like)?.part || "";  // al cambiar uno, primero los de su misma parte
         found.sort((a, b) => (parted ? (b.part === like && like !== "") - (a.part === like && like !== "") || rank(a) - rank(b) : 0) || (gym.s[b.key] || 0) - (gym.s[a.key] || 0) || a.name.localeCompare(b.name));
         let last = null;

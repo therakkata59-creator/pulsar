@@ -21,6 +21,7 @@ HEVY_ONLY = "hevy"  # método de la carga: esfuerzo anotado en Hevy
 TYPICAL = "esfuerzo_tipico"  # sesión de fuerza del reloj sin Hevy: tu esfuerzo típico en Hevy
 SAME_KEY = "ejercicios_iguales"  # qué ejercicios son iguales en tus gimnasios, en la tabla meta (iguales.py)
 PILOT_KEY = "piloto_hevy"  # «Piloto automático»: si está encendido y lo último que dejó en Hevy, en la tabla meta (piloto.py)
+FOCUS_KEY = "foco_fuerza"  # el foco de fuerza, en la tabla meta (fuerza.py)
 TRIAL_KEY = "prueba_gimnasio"  # la prueba de 4 semanas, en la tabla meta (prueba.py)
 PROGRAM_KEY = "programa_gimnasio"  # las rutinas que te sugiere Pulsar, si lo pediste, en la tabla meta (programa.py)
 PLAN_KEY = "plan_semana"  # tu semana de gimnasio, en la tabla meta (plan_semanal.py)
@@ -160,6 +161,7 @@ class Analysis:
     study: Any = None  # lo que te hace rendir (rendir.Study)
     pilot: dict[str, Any] = field(default_factory=dict)  # el piloto automático, tal como se guardó (piloto.py)
     trial: dict[str, Any] = field(default_factory=dict)  # tu prueba de 4 semanas, tal como se guardó (prueba.py)
+    focus: dict[str, Any] = field(default_factory=dict)  # el ejercicio que quieres subir, tal como se guardó (fuerza.py)
     ache: dict[str, Any] = field(default_factory=dict)  # la zona que cuidas en el gimnasio, tal como se guardó (molestia.py)
     run_ache: dict[str, Any] = field(default_factory=dict)  # la que cuidas al correr (trote.py)
     cycle_starts: tuple[str, ...] = ()  # los días en que te llegó la regla, si los anotas (ciclo.py)
@@ -550,6 +552,7 @@ def analyze(conn: sqlite3.Connection, today: date | None = None, now: datetime |
         study=study,
         pilot=saved_json(conn, PILOT_KEY),
         trial=saved_json(conn, TRIAL_KEY),
+        focus=saved_json(conn, FOCUS_KEY),
         ache=ache,
         run_ache=run_ache,
         week_plan=_week_plan(conn),

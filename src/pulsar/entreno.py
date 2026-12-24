@@ -24,7 +24,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from statistics import mean, median
 
-from . import ajustes, avance, carrera, gym, insights, molestia, musculos, programa, progresion, semana, trote
+from . import ajustes, avance, carrera, fuerza, gym, insights, molestia, musculos, programa, progresion, semana, trote
 from .analysis import ActivityMetrics, Analysis, Split
 from .formats import fmt, fmt_short, join_words
 
@@ -336,6 +336,14 @@ def _gym(a: Analysis, x: ActivityMetrics, w: gym.GymWorkout, *, upcoming: dict[s
             continue
         sessions = _comparable(h, key, routine)
         now, before = sessions[-1], sessions[-2] if len(sessions) > 1 else None
+        if said := fuerza.review(a, w, key, before.day if before else None):  # el foco de fuerza: lo pesado se compara con lo pesado
+            tag, change, gain, old = said
+            then = next((y for y in h.exercises[key].get(old.routine, ()) if y.day == old.day), None) if old else None
+            same.append(0)
+            rows.append(Exercise(h.names[key], tag, change, gym.sets_text(now.sets), gym.sets_text(then.sets) if then else "", then.day if then else None,
+                                 gain=gain, before_at=there if then and (there := h.gyms.get(then.routine, "")) != h.gyms.get(routine, "") else "",
+                                 before_in=h.titles[then.routine] if then and then.routine != routine else "", next=coming[key].plan if key in coming else ""))
+            continue
         kind = progresion._kind([s for y in sessions[-3:] for s in y.sets], h.names[key]) or "peso"
         done = gym.sets_text(now.sets)
         goal, after = goals.get(key), coming.get(key)
