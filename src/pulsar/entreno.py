@@ -24,7 +24,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from statistics import mean, median
 
-from . import ajustes, avance, carrera, gym, insights, musculos, programa, progresion, semana
+from . import ajustes, avance, carrera, gym, insights, molestia, musculos, programa, progresion, semana
 from .analysis import ActivityMetrics, Analysis, Split
 from .formats import fmt, fmt_short, join_words
 
@@ -331,6 +331,10 @@ def _gym(a: Analysis, x: ActivityMetrics, w: gym.GymWorkout, *, upcoming: dict[s
     rows: list[Exercise] = []
     same: list[int] = []  # series idénticas a las de la vez anterior, por ejercicio
     for key in h.order[routine][-1]:
+        if light_sets := [s for s in w.sets if s.cared and (gym.plain(s.exercise) or s.exercise) == key]:  # más liviano a propósito: no se compara
+            same.append(0)
+            rows.append(Exercise(h.names[key], "igual", "Más liviano, para cuidarte", gym.sets_text(light_sets), next=coming[key].plan if key in coming else ""))
+            continue
         sessions = _comparable(h, key, routine)
         now, before = sessions[-1], sessions[-2] if len(sessions) > 1 else None
         kind = progresion._kind([s for y in sessions[-3:] for s in y.sets], h.names[key]) or "peso"
@@ -839,7 +843,7 @@ def reviews(a: Analysis, count: int = SHOWN) -> list[Review]:
     if not shown:
         return []
     by_id = {w.workout_id: w for w in a.gym}
-    upcoming = {p.key: p for p in progresion.plans(a.gym, a.today.date, None, same=a.same_gear, loads=a.loads)} if any(x.gym for x in shown) else {}
+    upcoming = {p.key: molestia.care(a, p) for p in progresion.plans(a.gym, a.today.date, None, same=a.same_gear, loads=a.loads, keep=molestia.remember(a))} if any(x.gym for x in shown) else {}
     upcoming.update({x.plan.key: x.plan for x in programa.suggestions(a)} if upcoming else {})
     spikes = insights.spikes(a)
     last_gym = max((w.start for w in a.gym if w.working_sets), default=None)

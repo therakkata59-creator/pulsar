@@ -23,7 +23,7 @@ from datetime import date, timedelta
 from statistics import median
 from typing import Any
 
-from . import dosis, gym, insights, progresion, prueba
+from . import dosis, gym, insights, molestia, progresion, prueba
 from .analysis import Analysis
 
 MAIN = tuple(k for k, _, _ in gym.GROUPS if k in dosis.MAIN)
@@ -132,7 +132,8 @@ def aims(a: Analysis, base: Mapping[str, float] | None = None) -> dict[str, Aim]
     more, no = muscles(a.program)
     found = trends(a)
     general = tired(found)
-    behind = [t.key for t in found if t.state in (FLAT, LESS) and t.key not in no]
+    cared = molestia.groups(a)
+    behind = [t.key for t in found if t.state in (FLAT, LESS) and t.key not in no and t.key not in cared]
     out = {}
     for t in found:
         goal = float((base or {}).get(t.key, gym.target(t.key)))
@@ -142,7 +143,9 @@ def aims(a: Analysis, base: Mapping[str, float] | None = None) -> dict[str, Aim]
         if t.key in more:
             goal *= FOCUS_MORE
         delta, why = 0.0, "Lo quieres potenciar." if t.key in more else ""
-        if t.state == FLAT:
+        if t.key in cared:
+            why = "Lo estás cuidando: no le sumo series."
+        elif t.state == FLAT:
             delta = max(STEP, round(t.usual * 0.2)) if t.usual >= goal - 0.5 else STEP
             why = "Tu fuerza sigue igual hace 6 semanas."
         elif t.state == LESS and general:
@@ -165,10 +168,10 @@ def resting(a: Analysis) -> bool:
 
 def plans(a: Analysis, ready: progresion.Readiness | None = None) -> list[progresion.RoutinePlan]:
     """Tus propias rutinas, con las series según cómo va cada músculo y, si es tu semana de descarga, más livianas."""
-    found = progresion.plans(without_deloads(a), a.today.date, ready, same=a.same_gear, goals=goals(a), loads=a.loads)
+    found = progresion.plans(without_deloads(a), a.today.date, ready, same=a.same_gear, goals=goals(a), loads=a.loads, keep=molestia.remember(a))
     if not resting(a):
-        return [replace(p, exercises=prueba.mark(a, p.exercises)) for p in found] if prueba.current(a) else found
-    return [replace(p, exercises=tuple(progresion.lighten(x) for x in p.exercises), minutes=p.minutes * 0.6 if p.minutes else None) for p in found]
+        return [molestia.care(a, replace(p, exercises=prueba.mark(a, p.exercises)) if prueba.current(a) else p) for p in found]
+    return [molestia.care(a, replace(p, exercises=tuple(progresion.lighten(x) for x in p.exercises), minutes=p.minutes * 0.6 if p.minutes else None)) for p in found]
 
 
 def goals(a: Analysis) -> dict[str, float]:

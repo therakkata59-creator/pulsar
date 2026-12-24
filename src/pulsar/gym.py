@@ -213,6 +213,7 @@ class GymSet:
     kind: str | None = None  # tipo de ejercicio en Hevy: weight_reps, bodyweight_reps, duration...
     template_id: str | None = None  # el ejercicio en Hevy (solo con la llave): para mandarle una rutina
     image: str | None = None  # la dirección de su miniatura en Hevy (solo con la llave)
+    cared: bool = False  # la hiciste más liviana por cuidar una zona: no dice nada de tu fuerza (molestia.py)
 
     @property
     def working(self) -> bool:

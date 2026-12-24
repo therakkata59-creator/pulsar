@@ -81,6 +81,12 @@ Otras cosas que conviene conocer:
 - **Los pesos de cada máquina** (en la misma hoja). Parte con los que ya usaste en ese gimnasio; con «+ Más liviano» y «+ Más pesado» agregas los demás. Aparte van los pesos intermedios (2,3 o 5 kilos), que se
   suman a cualquier disco. El salto que dices es un punto de
   partida: si anotas otro peso, Pulsar lo aprende.
+- **Mancuernas y poleas, una sola vez.** En cada gimnasio, todas las mancuernas comparten sus pesos y todas las poleas (la torre, no las máquinas con
+  cable) los suyos: «Todas las poleas» cambia los de todas y «Solo este» deja pesos propios en un ejercicio. En las máquinas, «Copiar de otro» y
+  «Copiar a otros» llevan los discos y los intermedios de una a varias de una vez.
+- **Tengo una molestia** (Gimnasio → Entrenar, dentro de tu próxima rutina). Tocas dónde molesta, de qué lado y cuánto de 0 a 10. Solo los ejercicios que cargan esa zona bajan al 50, 60, 70, 80 o 90% de tu
+  peso, o descansan, en Pulsar y en Hevy; los demás siguen igual. Después de entrenar y a la mañana siguiente dices cómo estuvo, y con eso subes, te quedas o bajas un paso. Cada ejercicio se puede dejar igual o
+  pausar. Lo que levantas cuidándote no cuenta para tu fuerza, y al volver partes de tu peso de antes. No es un diagnóstico (`molestia.py`, `web/molestia.js`).
 - **Piloto automático** (Gimnasio → Entrenar; necesita tu llave de Hevy). Tu próxima rutina va en una sola tarjeta: cuál es, si ya está en Hevy, qué pesos cambian y por qué. Encendido (parte apagado), queda lista en Hevy sin abrir
   Pulsar, en cada gimnasio, y se pone al día cuando algo cambia; apagado, la mandas con «Mandar a Hevy». Si un ejercicio no sube hace semanas, propone otro de la misma parte del músculo: eso lo decides tú (`piloto.py`).
 - **Lo que te hace rendir** (Gimnasio → Progreso). Busca en tus entrenamientos y noches qué mueve tu fuerza: la hora, partir al fallo, el sueño, el descanso. Solo muestra lo que es claro

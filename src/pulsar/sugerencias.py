@@ -15,7 +15,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-from . import avance, dosis, gym, musculos, programa, progresion
+from . import avance, dosis, gym, molestia, musculos, programa, progresion
 from .analysis import Analysis
 
 LOWER = frozenset({"cuadriceps", "isquios", "gluteos", "pantorrillas"})
@@ -57,15 +57,15 @@ def ideas(a: Analysis, plan: progresion.RoutinePlan, ctx: progresion.Context, fo
     no = programa.refused(a, ctx.history.gyms.get(plan.key, ""))  # los que vetaste no se proponen tampoco aquí
     there = [ex for ex in progresion.known(ctx, plan.key) if ex not in no]
     out: list[Idea] = []
-    regions, goals = _regions(plan), avance.goals(a)
-    for group in sorted(regions - waiting - avance.skipped(a), key=lambda g: (ctx.weekly.get(g, 0.0) / dosis.goal_of(g, goals), g)):
+    regions, goals, cared = _regions(plan), avance.goals(a), molestia.current(a)
+    for group in sorted(regions - waiting - avance.skipped(a) - molestia.groups(a), key=lambda g: (ctx.weekly.get(g, 0.0) / dosis.goal_of(g, goals), g)):
         weekly, goal = ctx.weekly.get(group, 0.0), dosis.goal_of(group, goals)
         room = min(goal - weekly, dosis.share(group, ctx.often, goals) - today.get(group, 0.0))
         if weekly >= SHARE * goal or room < SETS[0]:
             continue
         options = []
         for ex in there:
-            if ex in mine:
+            if ex in mine or cared and cared.how_is(ex, next(iter(ctx.history.exercises[ex].values()))[-1].sets[0].muscle):
                 continue
             x = progresion.extra(ctx, plan.key, ex, SETS[1] if room >= SETS[1] else SETS[0])
             if x and x.group == group and x.kind in ("peso", "reps") and x.action != "retoma":  # uno que dejaste no vuelve solo

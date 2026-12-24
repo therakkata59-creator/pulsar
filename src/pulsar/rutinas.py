@@ -98,7 +98,7 @@ def warmups(plan: Sequence[progresion.Advice], workouts: Sequence[gym.GymWorkout
     for x in plan:
         key = gym.plain(x.exercise) or x.exercise
         found[key] = [_warmup(s, x) for s in last.get(key, [])]
-        if x.skipped or x.kind != "peso" or x.group in seen:
+        if x.skipped or x.kind != "peso" or x.action == "pausa" or x.group in seen:
             continue
         seen.add(x.group)
         if len(found[key]) < programa.FIRST_WARMUPS:
@@ -188,6 +188,8 @@ def build(plan: progresion.RoutinePlan, workouts: Sequence[gym.GymWorkout], toda
     warm = warmups([advice[k] for k in order if k in advice], workouts, plan.key)
     for key in order:
         x, sets = advice.get(key), last.get(key, [])
+        if x and x.action == "pausa":  # lo que cuidas no va
+            continue
         name, template = x.exercise if x else sets[0].exercise, ids.get(key)
         if not template:
             missing.append(name)
@@ -219,6 +221,8 @@ def build_suggested(found: programa.Suggested, workouts: Sequence[gym.GymWorkout
     ids, sent = templates(workouts), _by_template(ours)
     exercises, missing = [], []
     for x in found.plan.exercises:
+        if x.action == "pausa":
+            continue
         key = gym.plain(x.exercise) or x.exercise
         template = found.templates.get(key) or ids.get(key)
         if not template:

@@ -59,6 +59,7 @@ from . import (
     insights,
     kilometros,
     load,
+    molestia,
     musculos,
     partes,
     pesos,
@@ -87,7 +88,7 @@ STYLESHEET = f"/* Escrito por Matías Hernán */\n{CSS}"  # la hoja de estilos q
 STYLE = hashlib.sha256(STYLESHEET.encode("utf-8")).hexdigest()[:10]  # con cuál se dibujó: si no calza, la app se renueva
 # Gráficos, día elegido, vista ampliada, guía y tu plan de carrera: el mismo archivo lo usan la app del PC, el HTML
 # exportado y el iPhone.
-CHARTS_JS = "\n".join((WEB / name).read_text(encoding="utf-8") for name in ("graficos.js", "carrera.js", "futuro.js", "entreno.js"))
+CHARTS_JS = "\n".join((WEB / name).read_text(encoding="utf-8") for name in ("graficos.js", "carrera.js", "futuro.js", "entreno.js", "molestia.js"))
 
 THEME_BOOT = """try { const t = localStorage.getItem("pulsar-theme");
   if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
@@ -1935,16 +1936,22 @@ def _loads_list(a: Analysis) -> str:
     if not found:
         return ""
     pictures = gym.pictures(a.gym)
-    both = a.loads.dumbbells.get("lados") == 2
-    steps = list((a.loads.dumbbells.get("saltos") or {}).values())
-    said = [*(["Anotas el peso de las dos"] if both else []), *([pesos.step_text(steps[0], 1) + " cada una"] if len(steps) == 1 and not isinstance(steps[0], list)
-            else ["pesos anotados"] if steps else [])]
-    general = " · ".join(said) or "Dime si anotas el peso de una o de las dos"
+    names = {gym.plain(p): p for p in programa.places_of(a.gym)}
+
+    def general(entry: Mapping[str, Any], first: str, none: str) -> str:
+        said = [first] if entry.get("lados") == 2 else []
+        for place, step in (entry.get("saltos") or {}).items():
+            said.append(" ".join(filter(None, [names.get(place, ""), f"{gym.kg(step[0])} a {gym.kg(step[-1])} kg" if isinstance(step, list) else f"de a {gym.kg(step)} kg"])))
+        return " · ".join(said) or none
+
+    shared = [("*", "Todas las mancuernas", general(a.loads.dumbbells, "Anotas las dos sumadas", "Dime si anotas el peso de una o de las dos"))]
+    if a.loads.pulleys or any(x.family == "poleas" for x in found):
+        shared.append(("*p", "Todas las poleas", general(a.loads.pulleys, "Los de un brazo, sumados", "La torre, no las máquinas con cable")))
     rows = "".join(f"<li><button type='button' data-load='{_esc(x.key)}'>{_picture(pictures, x.exercise)}<span><b>{_esc(x.exercise)}</b>"
                    f"<small>{_esc(x.said) or 'Automático'}</small></span></button></li>" for x in found)
     return ("<p class='sub muted'>Marca los que haces de un lado a la vez y pon el salto más parecido al de cada máquina. Si después anotas otro peso, Pulsar lo aprende.</p>"
-            f"<ul class='ld-list'><li class='ld-all'><button type='button' data-load='*'><span><b>Todas las mancuernas</b><small>{_esc(general)}</small></span></button></li>"
-            f"{rows}</ul>")
+            "<ul class='ld-list'>" + "".join(f"<li class='ld-all'><button type='button' data-load='{key}'><span><b>{name}</b><small>{_esc(said)}</small></span></button></li>"
+                                             for key, name, said in shared) + f"{rows}</ul>")
 
 
 def _slot_tools(a: Analysis, slot: programa.Slot, x: programa.Suggested, place: str, every: Sequence[programa.Program]) -> str:
@@ -1976,7 +1983,7 @@ def _faces(found: Sequence[tuple[str, str]], most: int = 5) -> str:
 
 
 def _lead_card(key: str, name: str, place: str, sets: Mapping[str, float], said: str, *, tag: str, why: str = "", hidden: bool = False, index: int | None = None,
-               faces: str = "", in_app: bool = False, pilot: str = "") -> str:
+               faces: str = "", in_app: bool = False, pilot: str = "", care: str = "") -> str:
     """La rutina que toca: lo primero, y lo único grande. Desde aquí se empieza o se omite; con Hevy, también se ve qué cambia y si ya está allá (``pilot``)."""
     muscles_ = join_words([gym.GROUP_LABELS[g].lower() if i else gym.GROUP_LABELS[g] for i, (g, _) in enumerate(sorted(sets.items(), key=lambda x: -x[1])[:3]) if g in gym.GROUP_LABELS])
     skip = "<button type='button' class='rt-skip' data-rt-skip>Omitir</button>" if index is not None else ""
@@ -1984,7 +1991,7 @@ def _lead_card(key: str, name: str, place: str, sets: Mapping[str, float], said:
     at = f" data-rt-i='{index}'" if index is not None else ""
     return (f"<article class='rt-lead' data-rt='{_esc(key)}'{at} data-next{_at_gym(place)}{' hidden' if hidden else ''}><button type='button' class='rt-open' data-rt-open>"
             f"<span><em data-rt-tag>{_esc(tag)}</em><b>{_esc(name)}</b><small>{_esc(muscles_)}</small><small>{_esc(said)}</small>"
-            f"<small data-rt-why>{_esc(why)}</small></span>{cuerpo.mini(sets)}</button>{pilot or faces + do}</article>")
+            f"<small data-rt-why>{_esc(why)}</small></span>{cuerpo.mini(sets)}</button>{care}{pilot or faces + do}</article>")
 
 
 def _row_card(key: str, name: str, place: str, said: str, *, tag: str = "", hidden: bool = False, index: int | None = None) -> str:
@@ -2020,7 +2027,7 @@ def _suggested_panel(a: Analysis, x: programa.Suggested, every: Sequence[program
 
 
 def _facts(p: progresion.RoutinePlan) -> list[str]:
-    done = [x for x in p.exercises if not x.skipped]
+    done = [x for x in p.exercises if not x.skipped and x.action != "pausa"]
     sets = sum(len(x.series) for x in done)
     return [*([f"{fmt(max(round(p.minutes / 5) * 5, 5), 0)} min"] if p.minutes else []), f"{len(done)} ejercicio{'s' if len(done) != 1 else ''}",
             f"{sets} serie{'s' if sets != 1 else ''}"]
@@ -2200,7 +2207,7 @@ def _plan_card(a: Analysis, *, in_app: bool = False, suggested: Sequence[program
         return len(places) > 1 and bool(place) and place != here
 
     def said_of(p: progresion.RoutinePlan) -> str:
-        done = [x for x in p.exercises if not x.skipped]
+        done = [x for x in p.exercises if not x.skipped and x.action != "pausa"]
         return f"{len(done)} ejercicio{'s' if len(done) != 1 else ''}" + (f" · {fmt(max(round(p.minutes / 5) * 5, 5), 0)} min" if p.minutes else "")
 
     pictures = gym.pictures(a.gym)
@@ -2208,6 +2215,7 @@ def _plan_card(a: Analysis, *, in_app: bool = False, suggested: Sequence[program
     with_hevy = in_app and rutinas.can_send(a.gym)
     nexts = {x.plan.key for x in piloto.coming(a, suggested, now, routines)} if with_hevy else set()
     drawn = pictures | {k: v for x in suggested for k, v in x.pictures.items() if v}
+    care = molestia.strip(a) if in_app else ""  # va dentro de la tarjeta de la que sigue: en qué paso vas y lo que falta saber
 
     def pilot(plan: progresion.RoutinePlan, name: str, place: str, *, skip: bool) -> str:
         return piloto.inside(a, piloto.Next(plan, name, place), _face, drawn, skip=skip) if nexts else ""
@@ -2217,7 +2225,7 @@ def _plan_card(a: Analysis, *, in_app: bool = False, suggested: Sequence[program
         key, sets, off = x.plan.key, {g: n for g, n, _ in x.plan.muscles}, away(x.place)
         follow = key in follows.values()
         faces = "" if nexts else _faces([(e.exercise, x.pictures.get(gym.plain(e.exercise) or e.exercise, "")) for e in x.plan.exercises])
-        lead += _lead_card(key, x.name, x.place, sets, said_of(x.plan), tag="Tu plan de hoy" if key == planned else "Sigue", index=x.index, faces=faces, in_app=in_app, pilot=pilot(x.plan, x.name, x.place, skip=True),
+        lead += _lead_card(key, x.name, x.place, sets, said_of(x.plan), tag="Tu plan de hoy" if key == planned else "Sigue", index=x.index, faces=faces, in_app=in_app, pilot=pilot(x.plan, x.name, x.place, skip=True), care=care,
                            why=now.why if follow and now and now.why.startswith(("Va antes", "Es la que elegiste.")) else "", hidden=off or not follow)
         done = now.week.get(x.index) if now else None
         tag = "Tu plan de hoy" if key == planned else ""
@@ -2230,7 +2238,7 @@ def _plan_card(a: Analysis, *, in_app: bool = False, suggested: Sequence[program
         if p.key == planned or p.key in nexts:
             faces = _faces([(e.exercise, gym.safe_image(pictures.get(gym.plain(e.exercise) or e.exercise))) for e in p.exercises if not e.skipped])
             lead = _lead_card(p.key, title, gym.plain(place), {g: n for g, n, _ in p.muscles}, said_of(p), tag="Tu plan de hoy" if p.key == planned else "Sigue", hidden=off, faces=faces,
-                              in_app=in_app, pilot=pilot(p, title, "", skip=False) if p.key in nexts else "") + lead
+                              in_app=in_app, pilot=pilot(p, title, "", skip=False) if p.key in nexts else "", care=care) + lead
         else:
             own_rows += _row_card(p.key, title, gym.plain(place), f"{said_of(p)} · {_ago(p.last, today)}", hidden=off)
     notes = "".join(f"<p class='rt-none' data-note data-gym='{_esc(k)}'{' hidden' if k != here else ''}>No tengo rutinas para {_esc(v)}. Súmalo en Ajustes, "
@@ -2258,7 +2266,7 @@ def _plan_card(a: Analysis, *, in_app: bool = False, suggested: Sequence[program
     piloted = bool(nexts) or with_hevy and piloto.is_on(a)  # sin nada que mandar, solo el interruptor
     return (f"<section class='card plan-card' id='proxima-sesion' data-plan{'' if chosen else ' data-plan-none'}>"
             f"<label class='plan-pick' hidden><span>Rutina</span><select data-plan-pick>{options}</select></label>"
-            f"<div class='rt-all{' is-piloted' if piloted else ''}' data-plan-all>{'' if piloted else f'<h3>{"Tu próxima sesión" if lead else "Elige tu rutina"}</h3>'}{chips}{piloto.waiting(a) if piloted and not nexts else ''}{cards}{tools}</div>"
+            f"<div class='rt-all{' is-piloted' if piloted else ''}' data-plan-all>{'' if piloted else f'<h3>{"Tu próxima sesión" if lead else "Elige tu rutina"}</h3>'}{chips}{piloto.waiting(a) if piloted and not nexts else ''}{cards}{'' if lead else care}{tools}</div>"
             f"<div class='plan-top' data-plan-top><button type='button' class='plan-back' data-plan-back>Rutinas</button></div>{panels}"
             f"<div class='plan-foot'>{ready_html}{START if in_app else ''}{SEND_TO_HEVY if with_hevy else ''}</div></section>")
 
@@ -2456,6 +2464,15 @@ def _long_runs(a: Analysis) -> str:
 
 # Los estudios del gimnasio. En los textos de «Cómo se calcula» se citan por su clave: [[pelland26]].
 GYM_REFS: dict[str, tuple[str, str]] = {
+    "tran25": (
+        "Tran y cols. (2025). Ejercicio con dolor o sin dolor en molestias crónicas: metaanálisis. J Orthop Sports Phys Ther 55(8):1–11.",
+        "https://pubmed.ncbi.nlm.nih.gov/40699606/"),
+    "silbernagel07": (
+        "Silbernagel y cols. (2007). Seguir haciendo deporte vigilando el dolor, en el tendón de Aquiles. Am J Sports Med 35:897–906.",
+        "https://pubmed.ncbi.nlm.nih.gov/17307888/"),
+    "cuyul22": (
+        "Cuyul-Vásquez y cols. (2022). Entrenar la pierna sana tras operar la rodilla: metaanálisis. J Sport Rehabil 31:605–616.",
+        "https://pubmed.ncbi.nlm.nih.gov/35279020/"),
     "foster01": (
         "Foster y cols. (2001). Un nuevo enfoque para monitorear el entrenamiento: el esfuerzo de la sesión. J Strength Cond Res 15:109–115.",
         "https://pubmed.ncbi.nlm.nih.gov/11708692/"),
@@ -3078,7 +3095,8 @@ repeticiones son las de uno. Lo que anotaste antes de otra forma se convierte so
 repeticiones que la siguiente, se toma como repeticiones de los dos lados. Los pesos que te tocan salen del salto que dijiste para ese gimnasio, o de tu lista de pesos.
 Ese salto es un punto de partida: un peso que ya hiciste ahí manda sobre la cuenta, si te saltaste el sugerido se toma el que pusiste, y si dos de tus últimas subidas fueron
 parecidas entre sí y distintas del salto, cambia el salto. En las máquinas con discos en libras (saltos de 4 y 5, o de 6 y 7 kilos) se calculan los pesos que faltan. Los pesos intermedios, los que se ponen aparte de los
-discos, se suman a cualquier disco.</p>
+discos, se suman a cualquier disco. En cada gimnasio, las mancuernas comparten una sola lista de pesos y la torre de poleas otra; un ejercicio con pesos propios manda sobre
+esa. Las máquinas con cable, como el jalón al pecho o el remo sentado, van aparte. Si en un ejercicio ya levantas más que lo último de la lista de todas, esa lista no se usa ahí.</p>
 <p><b>La semana de descarga.</b> Es la mitad de las series, cerca de un 10% menos de peso y lejos del fallo. Un grupo de entrenadores y científicos la recomienda
 para soltar cansancio [[bell23]], pero no hace crecer más: con una semana entera sin entrenar, el músculo quedó igual y la fuerza subió algo menos [[coleman24]], y
 bajando las series tampoco se perdió músculo [[pancar26]]. Por eso parte apagada: la pides tú, la programas cada cierto tiempo o te la sugiero si bajan varios
@@ -3193,9 +3211,20 @@ curl que con un ejercicio de varias articulaciones [[soares15]].</p>
 [[plotkin23]]. Por eso, si tu meta es músculo, entre dos que sirven prefiero el que cansa menos, y en una sesión no junto dos de los que más cansan (para fuerza, hasta
 dos). De los nuevos van antes los que ganaron en una comparación directa: curl femoral sentado antes que acostado [[maeo21]], tríceps sobre la cabeza antes que con los
 brazos abajo [[maeo23]] y pantorrillas de pie antes que sentado [[kinoshita23]].</p>""")
+    sore = _topic("Entrenar con una molestia", f"""
+<p><b>Por qué no te hago parar.</b> En molestias que duran, hacer ejercicio con algo de dolor o sin nada de dolor dio resultados parecidos, aunque la evidencia es débil
+[[tran25]]. En el tendón de Aquiles, seguir corriendo y saltando mientras se vigilaba el dolor no dio peores resultados que parar 6 semanas [[silbernagel07]].</p>
+<p><b>Los pasos son una regla de Pulsar.</b> Vas con el {", ".join(f"{p * 100:.0f}" for p in molestia.STEPS[1:-1])} y {molestia.STEPS[-1] * 100:.0f}% de tu peso. Con {molestia.EASY} o menos de 10 partes al 70%, con {molestia.EASY + 1} o
+{molestia.MOST} al 50%, y con más esa zona descansa. Si fue un golpe o un tirón, un poco más abajo. Subes un paso con {molestia.GOOD} sesiones seguidas de {molestia.EASY} o menos sin amanecer peor; bajas uno si molesta {molestia.MOST + 1} o
+más, o si amaneces peor. No encontré un estudio que diga cuánto subir cada semana: por eso manda lo que sientes y puedes cambiar el paso a mano.</p>
+<p><b>Menos peso, más repeticiones.</b> Con cargas livianas también se crece si se llega cerca del fallo [[lopez21]]. Aquí te quedas lejos del fallo: la idea es seguir moviendo la zona, no que crezca.</p>
+<p><b>El lado sano.</b> Entrenar solo la pierna sana, además de la rehabilitación, ayudó a la fuerza de la operada en personas con cirugía de rodilla [[cuyul22]]. En otras zonas está menos claro, por eso parte apagado.</p>
+<p><b>Tu progreso no se ensucia.</b> Lo que haces más liviano por cuidarte no cuenta para tu fuerza, y al volver se parte de tu peso de antes. Qué ejercicios cargan cada zona se decide
+por su músculo principal y su nombre: es una guía, y tú puedes cambiarlo en cada uno.</p>
+<p><b>No es un diagnóstico.</b> No entrenes esa zona y consulta si {molestia.SIGNS}.</p>""")
     return f"""<section class='topics'><h3>Gimnasio</h3>
 <p>Toca un tema para ver qué hace Pulsar y en qué estudios se apoya. Los números abren cada estudio.</p>
-{load_}{who}{which}{weight}{volume}{effort}{rest}{order}{choice}{learn}
+{load_}{who}{which}{weight}{volume}{effort}{rest}{order}{choice}{sore}{learn}
 <p class='fine'>Sin Hevy, los dibujos son de <a href='https://github.com/everkinetic/data' target='_blank' rel='noopener noreferrer'>Everkinetic</a> (licencia <a href='https://creativecommons.org/licenses/by-sa/4.0/deed.es' target='_blank' rel='noopener noreferrer'>CC BY-SA 4.0</a>, adaptados) y algunos de Pulsar.</p>
 <p class='fine'>Casi todos estos estudios duran de 6 a 12 semanas y muchos son con principiantes: son promedios, no reglas para cada persona. De algunos
 solo se revisó el resumen, entre ellos Helms (2015) y Costa (2022).</p></section>"""

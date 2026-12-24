@@ -14,7 +14,7 @@ from functools import lru_cache
 from statistics import median
 from typing import Any
 
-from . import catalogo, ciclo, db, diario, efficiency, gym, load, parsers, pesos, registro, states
+from . import catalogo, ciclo, db, diario, efficiency, gym, load, molestia, parsers, pesos, registro, states
 
 DEFAULT_HR_REST = 60.0
 HEVY_ONLY = "hevy"  # método de la carga: esfuerzo anotado en Hevy
@@ -160,6 +160,7 @@ class Analysis:
     study: Any = None  # lo que te hace rendir (rendir.Study)
     pilot: dict[str, Any] = field(default_factory=dict)  # el piloto automático, tal como se guardó (piloto.py)
     trial: dict[str, Any] = field(default_factory=dict)  # tu prueba de 4 semanas, tal como se guardó (prueba.py)
+    ache: dict[str, Any] = field(default_factory=dict)  # la zona que cuidas en el gimnasio, tal como se guardó (molestia.py)
     cycle_starts: tuple[str, ...] = ()  # los días en que te llegó la regla, si los anotas (ciclo.py)
 
     @property
@@ -396,7 +397,8 @@ def analyze(conn: sqlite3.Connection, today: date | None = None, now: datetime |
 
     # Gimnasio anotado en Hevy: cada entrenamiento se empareja con la sesión del reloj de ese horario.
     how = pesos.read(conn)  # cómo anotas cada peso
-    workouts = pesos.normal(gym.load_workouts(conn), how)
+    ache = molestia.saved(conn)
+    workouts = molestia.mark(pesos.normal(gym.load_workouts(conn), how), ache)
     default_rpe = gym.typical_rpe(workouts)
     timed = [(r["activity_id"], r["type_key"], _when(r["start_local"]), r["duration_s"]) for r in rows]
     pairs = gym.match(workouts, [t for t in timed if t[2] is not None]) if workouts else {}  # type: ignore[misc]
@@ -542,6 +544,7 @@ def analyze(conn: sqlite3.Connection, today: date | None = None, now: datetime |
         study=study,
         pilot=saved_json(conn, PILOT_KEY),
         trial=saved_json(conn, TRIAL_KEY),
+        ache=ache,
         week_plan=_week_plan(conn),
         same_gear=same,
         loads=how,

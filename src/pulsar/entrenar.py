@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from . import catalogo, gym, partes, pesos, programa, progresion, rutinas
+from . import catalogo, gym, molestia, partes, pesos, programa, progresion, rutinas
 from .analysis import Analysis
 
 GEAR = {"barbell": "Barra", "plate": "Discos", "dumbbell": "Mancuernas", "machine": "Máquina", "cable": "Polea", "smith": "Smith", "kettlebell": "Pesa rusa",
@@ -73,6 +73,8 @@ def suggested(a: Analysis, x: programa.Suggested, pictures: Mapping[str, str]) -
     ids = rutinas.templates(a.gym)
     found = []
     for e in x.plan.exercises:
+        if e.action == "pausa":
+            continue
         key = _key(e.exercise)
         warm = [rutinas._set("warmup", w, (r, r)) for w, r in programa.warmup_sets(e, x.warmups.get(key, 0))]
         found.append(_exercise(e, x.templates.get(key) or ids.get(key, ""), x.pictures.get(key) or pictures.get(key, ""), warm))
@@ -92,7 +94,9 @@ def own(a: Analysis, p: progresion.RoutinePlan, place: str, pictures: Mapping[st
     order = rutinas._ordered(list(sets), p, [], False)
     warm = rutinas.warmups([advice[k] for k in order if k in advice], a.gym, p.key)
     for key in order:
-        if x := advice.get(key):
+        if (x := advice.get(key)) and x.action == "pausa":  # por una molestia: hoy no va
+            continue
+        if x:
             found.append(_exercise(x, ids.get(key, ""), pictures.get(key, ""), warm.get(key, [])))
         elif key in sets:
             s = sets[key][0]
@@ -120,7 +124,10 @@ def data(a: Analysis, every: Sequence[programa.Program], found: Sequence[program
     return {
         "x": rows(a, options), "g": gyms, "m": {**gym.GROUP_LABELS, "cardio": "Cardio"}, "pt": {k: [list(x) for x in v] for k, v in partes.PARTS.items()},
         "r": {**{p.key: own(a, p, where.get(p.key, ""), pictures) for p in routines}, **{x.plan.key: suggested(a, x, pictures) for x in found}},
-        "u": last, "b": best, "w": {"d": dict(a.loads.dumbbells), "e": {k: dict(v) for k, v in a.loads.exercises.items()},
+        "u": last, "b": best, "w": {"d": dict(a.loads.dumbbells), "c": dict(a.loads.pulleys), "e": {k: dict(v) for k, v in a.loads.exercises.items()},
+                                    "p": {x.key: 2 if pesos.ONE_ARM.search(x.key) else 1 for x in options if pesos.family(x.key, x.equipment) == "poleas"},
                                     "k": pesos.known(a.gym, a.loads, a.same_gear, a.today.date)}, "p": {"rev": plan.rev, "orden": list(plan.order), "n": list(plan.names), "sigue": now.index if now else plan.order[0]} if plan else None,
+        "ac": molestia.data(a, [*((x.plan.key, x.plan.title, x.plan.exercises, {**pictures, **x.pictures}) for x in found),
+                                *((p.key, p.title, [e for e in p.exercises if not e.skipped], pictures) for p in routines)]),
         "h": [[x.workout_id, x.title, x.start.isoformat(), x.sets, int(x.sent), int(x.ready)] for x in a.own_workouts[:RECENT]],
         "hp": sum(1 for x in a.own_workouts if not x.sent and x.ready)}

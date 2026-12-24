@@ -443,7 +443,10 @@
       const result = await api(`/api/perfiles/${perfil || profile.id}/${accion}`, datos);
       return {ok: Boolean(result.ok), message: result.message};
     };
-    window.PulsarRecargar = () => setTimeout(() => { if (!window.PulsarEntreno?.busy() && !document.querySelector("dialog[open]")) location.reload(); }, 1500);
+    window.PulsarRecargar = () => setTimeout(() => {
+      if (document.querySelector("dialog.mo-sheet[open]")) window.PulsarRecargar();  // la hoja de la molestia: se recarga al cerrarla
+      else if (!window.PulsarEntreno?.busy() && !document.querySelector("dialog[open]")) location.reload();
+    }, 1500);
   }
 
   $$("[data-hevy-off]").forEach(button => button.addEventListener("click", () => {

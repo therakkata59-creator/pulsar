@@ -22,7 +22,7 @@ from pathlib import Path
 from statistics import median
 from typing import Any
 
-from . import avance, db, gym, hevy, musculos, partes, plan_semanal, programa, progresion, prueba, rutinas
+from . import avance, db, gym, hevy, molestia, musculos, partes, plan_semanal, programa, progresion, prueba, rutinas
 from .analysis import PILOT_KEY, Analysis, saved_json
 from .formats import fmt, join_words
 
@@ -36,12 +36,14 @@ CALM = {"sube", "repite", "aguanta", "baja", "reps"}  # qué se compara: ni nuev
 
 
 def choose(conn: sqlite3.Connection, value: Any, today: date | None = None) -> str:
-    """Lo que eliges en Gimnasio, según de qué se trate: el piloto, la prueba de 4 semanas o tu programa. ValueError si no se puede."""
+    """Lo que eliges en Gimnasio, según de qué se trate: el piloto, la prueba de 4 semanas, una molestia o tu programa. ValueError si no se puede."""
     today = today or date.today()
     if isinstance(value, Mapping) and "piloto" in value:
         return save(conn, value["piloto"], today)
     if isinstance(value, Mapping) and "prueba" in value:
         return prueba.save(conn, value["prueba"], today)
+    if isinstance(value, Mapping) and "molestia" in value:
+        return molestia.save(conn, value["molestia"], today)
     return programa.save(conn, value, today)
 
 
@@ -205,6 +207,10 @@ def _why(x: progresion.Advice) -> tuple[str, str]:
     """(por qué, el peso de antes) en pocas palabras."""
     low, high = x.reps or (0, 0)
     before = f"{gym.kg(x.weight / x.scale)} kg" if x.weight and x.scale and abs(x.scale - 1) > 0.001 else ""
+    if x.care and x.action == "cuida" and x.kind == "peso" and not x.weight:
+        return "Primera vez: parte muy liviano", ""
+    if x.care:
+        return f"Cuidando {x.care}", before or ("" if x.action == "pausa" else "Igual")
     if x.action == "nuevo":
         return "Primera vez: elige el peso", ""
     if x.action == "sube":
@@ -218,8 +224,8 @@ def _why(x: progresion.Advice) -> tuple[str, str]:
 
 
 def _rows(x: Next, face: Face, pictures: Mapping[str, str]) -> str:
-    """Los pesos que te tocan: primero lo que cambió."""
-    found = sorted(((e, *_why(e)) for e in x.plan.exercises if not e.skipped), key=lambda f: f[2] == "Igual")
+    """Los pesos que te tocan: primero lo que cambió y, de eso, lo que cuidas."""
+    found = sorted(((e, *_why(e)) for e in x.plan.exercises if not e.skipped), key=lambda f: (f[2] == "Igual", not f[0].care))
     items = [f"<li>{face(_image(e.exercise, pictures))}<div><b>{html.escape(e.exercise)}</b><small>{html.escape(said)}</small></div>"
              f"<p>{f'<s>{before}</s>' if before else ''}<strong class='is-{e.direction}'>{html.escape(f'{gym.kg(e.weight)} kg' if e.weight else e.plan)}</strong></p></li>"
              for e, said, before in found]

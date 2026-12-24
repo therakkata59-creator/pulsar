@@ -33,7 +33,7 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from statistics import median
@@ -94,6 +94,7 @@ TAGS = {  # acción -> (etiqueta, sentido)
     "baja": ("▼ Baja", "down"), "retoma": ("↺ Retoma", "down"), "menos_ayuda": ("▲ Menos ayuda", "up"),
     "mas_ayuda": ("▼ Más ayuda", "down"), "reps": ("▲ Suma repeticiones", "up"), "tiempo": ("▲ +5 s", "up"),
     "descarga": ("Descarga", "same"),
+    "cuida": ("▼ Más liviano", "care"), "pausa": ("En pausa", "care"),  # por una molestia (molestia.py)
     "nuevo": ("★ Nuevo", "up"),  # solo en las rutinas que sugiere Pulsar (programa.py)
 }
 
@@ -149,6 +150,7 @@ class Grid(float):
     weights: tuple[float, ...] = ()
     top: bool = False  # el último de la lista es lo máximo de la máquina
     since: str = ""  # cuándo lo dijiste (AAAA-MM-DD): lo que anotas desde ahí lo corrige
+    shared: bool = False  # es la de todas las mancuernas o todas las poleas del gimnasio, no una propia
     sure: tuple[float, ...] = ()  # de un lado: los discos que dijiste o has usado, los que seguirían y los pesos intermedios
     more: tuple[float, ...] = ()
     extras: tuple[float, ...] = ()
@@ -457,6 +459,7 @@ class History:
 
 def history(workouts: Iterable[gym.GymWorkout], same: Same | None = None) -> History:
     h = History(same=same or {})
+    light: dict[tuple[str, str], list[Session]] = defaultdict(list)  # las que hiciste cuidando una zona: solo valen si no hay otras
     for order, w in enumerate(sorted(workouts, key=lambda w: w.start)):
         routine = routine_key(w.title)
         h.titles[routine] = " ".join(w.title.split()) or "Sin nombre"
@@ -469,8 +472,12 @@ def history(workouts: Iterable[gym.GymWorkout], same: Same | None = None) -> His
                 grouped.setdefault(key, []).append(s)
         day = date.fromisoformat(w.date)
         for key, sets in grouped.items():
-            h.exercises[key][routine].append(Session(day, routine, tuple(sets), order, w.handicap))
+            session = Session(day, routine, tuple(sets), order, w.handicap)
+            (light[key, routine] if any(s.cared for s in sets) else h.exercises[key][routine]).append(session)
         h.order[routine].append(list(grouped))
+    for (key, routine), sessions in light.items():
+        if not h.exercises[key][routine]:
+            h.exercises[key][routine] = sessions
     known = gym.places(h.titles.values())
     h.gyms = {routine: known[title] for routine, title in h.titles.items() if title in known}
     return h
@@ -557,6 +564,18 @@ def real(own: Grid | None, hist: Sequence[Session], equip: str, *, sides: int = 
         return grid, jump
     fitted = fit(grid, hist, sides=sides, machine=machine, extras=extras, since=since if extras else "")
     return fitted, fitted if jump <= fitted * 1.5 else jump
+
+
+def given(loads: Any, ex: str, equip: str, places: Sequence[str], machine: Sequence[Session]) -> tuple[Grid | None, tuple[float, ...] | None, str]:
+    """(los pesos que dijiste para ese ejercicio, los intermedios y cuándo). Los de todas las poleas o mancuernas no valen donde ya levantas más que
+    el último de la lista: ese ejercicio lo haces en otra máquina, y bajarte el peso sería un error."""
+    own = loads.grid(ex, equip, places)
+    extras, since = loads.extras(ex, places, equip)
+    if own is not None and own.shared and own.weights and machine:
+        most = main_weight(machine[-1].sets) or 0.0
+        if most > own.weights[-1] + max((extras or (0.0,)), default=0.0) * loads.sides(ex, equip) + TIDY:
+            return None, *loads.extras(ex, places)
+    return own, extras, since
 
 
 def trend(*routines: Sequence[tuple[date, float]]) -> float | None:
@@ -787,6 +806,7 @@ class Advice:
     before: tuple[str, ...] = ()  # la última vez, serie por serie: «80×12 @8»
     sides: int = 1  # 2: el peso es la suma de los dos lados (pesos.py)
     hands: bool = False  # con mancuernas
+    care: str = ""  # la zona por la que baja o se pausa: «la rodilla izquierda» (molestia.py)
 
     @property
     def each(self) -> str:
@@ -982,8 +1002,7 @@ def _advise(ex: str, routine: str, ctx: Context, *, skipped: bool = False, chang
     own, small, since = None, None, ""
     if ctx.loads:  # el salto que dijiste para este gimnasio o, si es igual en otros, para esos
         homes = [gym.plain(ctx.history.gyms.get(r, "")) for r in dict.fromkeys([routine, *shared])]
-        own = ctx.loads.grid(ex, equip, homes)
-        small, since = ctx.loads.extras(ex, homes)
+        own, small, since = given(ctx.loads, ex, equip, homes, ctx.history.machine(ex, routine))
 
     if kind in ("peso", "asistido"):
         assisted = kind == "asistido"
@@ -1327,12 +1346,14 @@ def lighten(x: Advice) -> Advice:
                    why="Semana de descarga: menos series y menos peso para soltar el cansancio. La próxima semana vuelves a lo normal.", notes=())
 
 
-def _exercises_of(order: Sequence[Sequence[str]]) -> list[tuple[str, bool]]:
-    """Los ejercicios de la rutina: los de la última vez, en su orden, y los que sueles hacer y esa vez no."""
+def _exercises_of(order: Sequence[Sequence[str]], keep: Collection[str] = ()) -> list[tuple[str, bool]]:
+    """Los ejercicios de la rutina: los de la última vez, en su orden, y los que sueles hacer y esa vez no. ``keep``: los que siguen siendo de
+    la rutina aunque lleves varias sesiones sin hacerlos (los que pausaste por una molestia)."""
     last = list(order[-1])
     before = order[-4:-1]
     usual = [k for k in dict.fromkeys(k for s in before for k in s)
              if k not in last and sum(1 for s in before if k in s) >= 2]
+    usual += [k for k in dict.fromkeys(k for s in order[-13:-1] for k in s) if k in keep and k not in last and k not in usual]
     return [(k, False) for k in last] + [(k, True) for k in usual]
 
 
@@ -1400,7 +1421,7 @@ def _minutes(done: Sequence[gym.GymWorkout], advice: Sequence[Advice]) -> float:
 
 def plans(workouts: Sequence[gym.GymWorkout], today: date, ready: Readiness | None = None, *,
           only: str | None = None, same: Same | None = None, goals: Mapping[str, float] | None = None,
-          loads: Any = None) -> list[RoutinePlan]:
+          loads: Any = None, keep: Collection[str] = ()) -> list[RoutinePlan]:
     """Tu próxima sesión de cada rutina que hiciste en los últimos 6 meses, de la más reciente a la más antigua.
 
     ``only``: solo esa rutina. ``goals``: la meta semanal de cada músculo según cómo va (avance.py)."""
@@ -1413,7 +1434,7 @@ def plans(workouts: Sequence[gym.GymWorkout], today: date, ready: Readiness | No
         last_day = date.fromisoformat(done[-1].date)
         if (today - last_day).days > ROUTINE_DAYS or not h.order[routine]:
             continue
-        found = [(ex, skipped, x) for ex, skipped in _exercises_of(h.order[routine])
+        found = [(ex, skipped, x) for ex, skipped in _exercises_of(h.order[routine], keep)
                  if (x := _advise(ex, routine, ctx, skipped=skipped))]
         if not found:
             continue

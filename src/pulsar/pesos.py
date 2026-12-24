@@ -5,6 +5,9 @@
   32. Así las repeticiones son las de un lado y los cálculos no se confunden. Las mancuernas tienen una sola respuesta para todas, que un
   ejercicio puede contradecir.
 * **Pesos intermedios.** Los que se ponen aparte de la tira de discos (2,3 o 5 kilos): se suman a cualquier disco.
+* **Mancuernas y poleas.** En un gimnasio, las mancuernas son las mismas para todos los ejercicios, y la torre de poleas también: sus pesos se dicen
+  una vez y valen para todos (``family``). Un ejercicio con pesos propios manda sobre eso. Las máquinas con cable, como el jalón al pecho o el
+  remo sentado, traen su propia tira de discos y quedan aparte.
 * **Saltos.** Cuánto sube cada máquina, barra o par de mancuernas en cada gimnasio, o la lista de pesos que hay si no van parejos. Se dice
   por lado cuando el ejercicio es de dos lados. Sin respuesta, el salto se aprende de lo que has hecho (``progresion.steps``). Lo que dices es
   un punto de partida: si después anotas otro peso, manda lo que anotaste (``progresion.fit``).
@@ -16,6 +19,7 @@ sesión el peso es cerca de la mitad que en la siguiente y las repeticiones cerc
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
@@ -33,7 +37,20 @@ MAX_EXTRAS, MOST_EXTRA = 8, 20.0  # los pesos intermedios de una máquina
 MAX_ITEMS, MAX_GYMS, MAX_TEXT, MAX_LIST, MOST_KG = 500, 20, 200, 60, 500.0
 SINCE = "2026-12-22"  # desde cuándo se corrigen los saltos que se dijeron antes de que se guardara la fecha
 BAD = "No se entendieron tus pesos. Vuelve a intentar."
+FAMILIES = ("mancuernas", "poleas")
+OWN_STACK = re.compile(r"jalon al pecho|remo sentado|remo bajo|(?:lat|front|wide grip|close grip) pulldown|seated (?:cable )?row|low row")  # traen su propia tira de discos
+PULLEY = re.compile(r"\bpoleas?\b|\bcables?\b|crossover|push ?down|jalon de triceps|brazos rectos|straight arm|face ?pull|pallof")
+ONE_ARM = re.compile(r"\bun(?:a)? (?:brazo|mano)\b|\b(?:single|one) arm\b|unilateral")
 HALF, SAME, TWICE = (0.42, 0.6), (0.6, 1.5), (1.6, 2.6)  # cuánto es «cerca de la mitad», «lo mismo» y «cerca del doble»
+
+
+def family(key: str, equip: str) -> str:
+    """Con qué ejercicios comparte los pesos: «mancuernas», «poleas» (la torre, no las máquinas con cable) o ninguno («»)."""
+    if equip == DUMBBELL:
+        return "mancuernas"
+    if equip not in ("cable", "machine", "other") or not (equip == "cable" or PULLEY.search(key)):
+        return ""
+    return "poleas" if re.search(r"straight arm|brazos rectos", key) or not OWN_STACK.search(key) else ""
 
 
 @dataclass(frozen=True)
@@ -42,33 +59,45 @@ class Loads:
 
     dumbbells: Mapping[str, Any] = field(default_factory=dict)  # {"lados": 2, "saltos": {gimnasio: 2.0}}
     exercises: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)  # ejercicio -> {"lados", "antes", "hasta", "saltos"}
+    pulleys: Mapping[str, Any] = field(default_factory=dict)  # la torre de poleas: {"lados": 2 (los de un brazo), "saltos": {gimnasio: [1.1, 3.4]}, "extras", "tope"}
 
     def __bool__(self) -> bool:
-        return bool(self.dumbbells or self.exercises)
+        return bool(self.dumbbells or self.exercises or self.pulleys)
+
+    def shared(self, key: str, equip: str) -> Mapping[str, Any]:
+        """Lo que dijiste para todas las mancuernas o todas las poleas, si es una de esas."""
+        return {"mancuernas": self.dumbbells, "poleas": self.pulleys}.get(family(key, equip), {})
 
     def sides(self, key: str, equip: str) -> int:
         """2 si el peso anotado es la suma de los dos lados."""
-        said = self.exercises.get(key, {}).get("lados")
-        return int(said or (self.dumbbells.get("lados") if equip == DUMBBELL else 0) or 1)
+        return int(self.exercises.get(key, {}).get("lados") or self.usual_sides(key, equip))
+
+    def usual_sides(self, key: str, equip: str) -> int:
+        """Lo mismo, sin mirar lo que dijiste de ese ejercicio: lo de todas las mancuernas o, si es de un brazo, lo de las poleas."""
+        kind = family(key, equip)
+        return int((self.dumbbells.get("lados") if kind == "mancuernas" else self.pulleys.get("lados") if kind and ONE_ARM.search(key) else 0) or 1)
 
     def grid(self, key: str, equip: str, places: Iterable[str]) -> progresion.Grid | None:
         """Los pesos que hay en esos gimnasios, tal como se anotan (los dos lados juntos si es de dos). None: no lo has dicho."""
         sides = self.sides(key, equip)
-        for source in (self.exercises.get(key, {}), *([self.dumbbells] if equip == DUMBBELL else [])):
-            for place in places:
+        sources = (self.exercises.get(key, {}), self.shared(key, equip))
+        for place in places:
+            for source in sources:
                 if value := (source.get("saltos") or {}).get(place):
                     made = progresion.Grid.of([x * sides for x in value]) if isinstance(value, list) else progresion.Grid(value * sides)
                     made.top = bool((source.get("tope") or {}).get(place))
                     made.since = (source.get("desde") or {}).get(place) or SINCE
+                    made.shared = source is sources[1]
                     return made
         return None
 
-    def extras(self, key: str, places: Iterable[str]) -> tuple[tuple[float, ...] | None, str]:
+    def extras(self, key: str, places: Iterable[str], equip: str = "") -> tuple[tuple[float, ...] | None, str]:
         """(los pesos intermedios que dijiste, de un lado, y cuándo): los que van aparte de la tira de discos. None: no lo has dicho."""
         said = self.exercises.get(key, {})
         for place in places:
-            if (found := (said.get("extras") or {}).get(place)) is not None:
-                return tuple(found), (said.get("desde") or {}).get(place) or SINCE
+            for source in (said, *([] if (said.get("saltos") or {}).get(place) else [self.shared(key, equip)])):  # con pesos propios, los de todas no van
+                if (found := (source.get("extras") or {}).get(place)) is not None:
+                    return tuple(found), (source.get("desde") or {}).get(place) or SINCE
         return None, ""
 
 
@@ -118,21 +147,21 @@ def _entry(value: Any) -> dict[str, Any]:
         out["tope"] = {gym.plain(k): v for k, v in tops.items()}
     extras = value.get("extras")
     if extras is not None:
-        if not isinstance(extras, Mapping) or len(extras) > MAX_GYMS or not all(isinstance(k, str) and len(k) <= MAX_TEXT and isinstance(v, list) and len(v) <= MAX_EXTRAS
-                                                                                for k, v in extras.items()):
+        if not isinstance(extras, Mapping) or len(extras) > MAX_GYMS or not all(
+                isinstance(k, str) and len(k) <= MAX_TEXT and (v is None or isinstance(v, list) and len(v) <= MAX_EXTRAS) for k, v in extras.items()):
             raise ValueError(BAD)
-        found = {gym.plain(k): sorted({_step(x) for x in v}) for k, v in extras.items()}
-        if any(x > MOST_EXTRA for v in found.values() for x in v):
+        found = {gym.plain(k): None if v is None else sorted({_step(x) for x in v}) for k, v in extras.items()}
+        if any(x > MOST_EXTRA for v in found.values() for x in v or ()):
             raise ValueError("Un peso intermedio es chico, como 2,3 o 5 kilos. Los más grandes van en los discos.")
         out["extras"] = found
     return out
 
 
 def _joined(old: Mapping[str, Any], new: Mapping[str, Any]) -> dict[str, Any]:
-    """Lo nuevo sobre lo de antes; un salto en None se olvida."""
+    """Lo nuevo sobre lo de antes; un salto o unos intermedios en None se olvidan."""
     steps = {k: v for k, v in {**(old.get("saltos") or {}), **(new.get("saltos") or {})}.items() if v is not None}
     today = date.today().isoformat()
-    extras = {**(old.get("extras") or {}), **(new.get("extras") or {})}
+    extras = {k: v for k, v in {**(old.get("extras") or {}), **(new.get("extras") or {})}.items() if v is not None}
     since = {k: v for k, v in {**(old.get("desde") or {}), **dict.fromkeys([*(new.get("saltos") or {}), *(new.get("extras") or {})], today)}.items()
              if k in steps or k in extras}
     tops = {k: True for k, v in {**(old.get("tope") or {}), **(new.get("tope") or {})}.items() if v and isinstance(steps.get(k), list)}
@@ -151,27 +180,84 @@ def _joined(old: Mapping[str, Any], new: Mapping[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _near(value: float, weights: Iterable[float]) -> bool:
+    return any(abs(value - w) <= progresion.TIDY for w in weights)
+
+
+def _spread(dumbbells: Mapping[str, Any], exercises: Mapping[str, Mapping[str, Any]]) -> Loads:
+    """Lo que ya habías dicho ejercicio por ejercicio, antes de que las mancuernas y las poleas compartieran sus pesos: tus listas pasan a ser las
+    de todas, y los que decían lo mismo las siguen. Los que tienen otros pesos quedan como estaban.
+
+    De las mancuernas de un gimnasio se juntan todas las listas (el estante es uno); de las poleas vale la última que escribiste."""
+    shared = {"mancuernas": dict(dumbbells), "poleas": {}}
+    own = {k: dict(v) for k, v in exercises.items()}
+    for name, all_ in shared.items():
+        mine = {k: v for k, v in own.items() if family(k, progresion.equipment(k)) == name}
+        if name == "mancuernas" and "lados" not in all_:
+            said = [v["lados"] for v in mine.values() if "lados" in v]
+            if len(said) > 1 and set(said) == {2}:  # en todas las que respondiste anotas las dos sumadas
+                all_["lados"] = 2
+        if name == "poleas" and {v.get("lados") for k, v in mine.items() if ONE_ARM.search(k)} == {2}:
+            all_["lados"] = 2
+        for place in dict.fromkeys(p for v in mine.values() for p, step in (v.get("saltos") or {}).items() if isinstance(step, list)):
+            if (all_.get("saltos") or {}).get(place):
+                continue
+            lists = sorted((v for v in mine.values() if isinstance((v.get("saltos") or {}).get(place), list)),
+                           key=lambda v: ((v.get("desde") or {}).get(place, ""), len(v["saltos"][place])), reverse=True)
+            weights: list[float] = []
+            for v in lists if name == "mancuernas" else lists[:1]:
+                weights += [w for w in v["saltos"][place] if not _near(w, weights)]
+            weights.sort()
+            ends = [v for v in lists if _near(v["saltos"][place][-1], weights[-1:])]
+            _put(all_, "saltos", place, weights)
+            _put(all_, "desde", place, (lists[0].get("desde") or {}).get(place) or SINCE)
+            if any((v.get("tope") or {}).get(place) for v in ends):
+                _put(all_, "tope", place, True)
+            extras = next((v["extras"][place] for v in lists if place in (v.get("extras") or {})), None)
+            if extras is not None:
+                _put(all_, "extras", place, extras)
+            gaps = [b - a for a, b in zip(weights, weights[1:])]
+            for v in mine.values():
+                step = (v.get("saltos") or {}).get(place)
+                same = all(_near(w, weights) for w in step) if isinstance(step, list) else step and all(abs(g - step) <= 0.05 for g in gaps)
+                if same and (v.get("extras") or {}).get(place, extras) == extras:
+                    for part in ("saltos", "tope", "extras", "desde"):
+                        left = {p: x for p, x in (v.get(part) or {}).items() if p != place}
+                        v.pop(part, None)
+                        if left:
+                            v[part] = left
+    return Loads(shared["mancuernas"], {k: v for k, v in own.items() if v}, shared["poleas"])
+
+
+def _put(entry: dict[str, Any], part: str, place: str, value: Any) -> None:
+    entry[part] = {**(entry.get(part) or {}), place: value}
+
+
 def read(conn: sqlite3.Connection) -> Loads:
     try:
         saved = json.loads(db.get_meta(conn, KEY) or "{}")
         dumbbells, exercises = dict(saved.get("mancuernas") or {}), {str(k): dict(v) for k, v in (saved.get("ejercicios") or {}).items()}
         new = gym.renamed(conn) if exercises else {}  # lo dijiste con el nombre anterior del ejercicio: sigue valiendo
-        return Loads(dumbbells, {**{new[k]: v for k, v in exercises.items() if k in new}, **{k: v for k, v in exercises.items() if k not in new}})
+        exercises = {**{new[k]: v for k, v in exercises.items() if k in new}, **{k: v for k, v in exercises.items() if k not in new}}
+        return Loads(dumbbells, exercises, dict(saved["poleas"] or {})) if "poleas" in saved else _spread(dumbbells, exercises)
     except (ValueError, AttributeError, TypeError):
         return Loads()
 
 
 def save(conn: sqlite3.Connection, value: Any) -> str:
-    """Suma a lo de antes lo que mandó la página: {"mancuernas": {...}, "ejercicios": {ejercicio: {...}}}. ValueError si no tiene sentido."""
+    """Suma a lo de antes lo que mandó la página: {"mancuernas": {...}, "poleas": {...}, "ejercicios": {ejercicio: {...}}}. ValueError si no tiene sentido."""
     if not isinstance(value, Mapping):
         raise ValueError(BAD)
     items = value.get("ejercicios") or {}
-    if not isinstance(items, Mapping) or len(items) > MAX_ITEMS or not (items or value.get("mancuernas")):
+    if not isinstance(items, Mapping) or len(items) > MAX_ITEMS or not (items or any(value.get(x) for x in FAMILIES)):
         raise ValueError(BAD)
     now = read(conn)
     dumbbells, exercises = dict(now.dumbbells), {k: dict(v) for k, v in now.exercises.items()}
     if value.get("mancuernas"):
         dumbbells = _joined(dumbbells, {k: v for k, v in _entry(value["mancuernas"]).items() if k != "antes"})
+    pulleys = dict(now.pulleys)
+    if value.get("poleas"):
+        pulleys = _joined(pulleys, {k: v for k, v in _entry(value["poleas"]).items() if k != "antes"})
     latest: dict[str, str] = {}
     if items:
         for w in gym.load_workouts(conn):
@@ -191,7 +277,7 @@ def save(conn: sqlite3.Connection, value: Any) -> str:
     if len(exercises) > MAX_ITEMS:
         raise ValueError(BAD)
     with conn:
-        db.set_meta(conn, KEY, json.dumps({"mancuernas": dumbbells, "ejercicios": exercises}, ensure_ascii=False))
+        db.set_meta(conn, KEY, json.dumps({"mancuernas": dumbbells, "poleas": pulleys, "ejercicios": exercises}, ensure_ascii=False))
     return "Guardado. Los pesos de tus rutinas ya lo tienen en cuenta."
 
 
@@ -228,7 +314,7 @@ def _set(s: gym.GymSet, how: str) -> gym.GymSet:
 
 def normal(workouts: Sequence[gym.GymWorkout], loads: Loads) -> list[gym.GymWorkout]:
     """Tus entrenamientos con el peso de los dos lados en los ejercicios que marcaste. Los demás no se tocan."""
-    if not any(x.get("lados") == 2 for x in (loads.dumbbells, *loads.exercises.values())):
+    if not any(x.get("lados") == 2 for x in (loads.dumbbells, loads.pulleys, *loads.exercises.values())):
         return list(workouts)
     places = gym.places(dict.fromkeys(" ".join(w.title.split()) for w in workouts))
     groups: dict[tuple[str, str], list[tuple[int, tuple[float, float]]]] = defaultdict(list)  # (ejercicio, gimnasio) -> sesiones
@@ -273,6 +359,7 @@ class Row:
     equipment: str
     sides: int
     said: str  # «Unilateral · salta 5 kg por lado»
+    family: str = ""  # «mancuernas» o «poleas» (family)
 
 
 def known(workouts: Sequence[gym.GymWorkout], loads: Loads, same: progresion.Same | None, today: date,
@@ -293,8 +380,7 @@ def known(workouts: Sequence[gym.GymWorkout], loads: Loads, same: progresion.Sam
             if equip not in ("machine", "cable") or not lifted or progresion._kind(sets, h.names[key]) != "peso":
                 continue
             sides = loads.sides(key, equip)
-            own = loads.grid(key, equip, [place])
-            extras, since = loads.extras(key, [place])
+            own, extras, since = progresion.given(loads, key, equip, [place], hist)
             grid = progresion.real(own, hist, equip, sides=sides, extras=extras, since=since)[0]
             low, high = min(lifted) / sides - grid / sides * 1.1, max(lifted) / sides + grid / sides * 2.1
             guess = [w for w in grid.more if own and own.weights or low <= w <= high]
@@ -324,9 +410,10 @@ def rows(workouts: Sequence[gym.GymWorkout], loads: Loads, today: Any, days: int
         if progresion._kind(sets, sets[0].exercise) not in ("peso", "asistido"):
             continue
         equip = progresion.equipment(sets[0].exercise, next((s.equipment for s in sets if s.equipment), None))
-        sides, steps = loads.sides(key, equip), loads.exercises.get(key, {}).get("saltos") or {}
+        sides, steps, kind = loads.sides(key, equip), loads.exercises.get(key, {}).get("saltos") or {}, family(key, equip)
+        alone = "pesos propios" if kind and steps else f"con los pesos de todas las {kind}" if kind and loads.shared(key, equip).get("saltos") else ""
         parts = [*(["Las dos mancuernas" if equip == DUMBBELL else "Unilateral"] if sides == 2 else []),
-                 *([step_text(next(iter(steps.values())), sides)] if len(steps) == 1 else [f"saltos en {len(steps)} gimnasios"] if steps else [])]
+                 *([alone] if alone else [step_text(next(iter(steps.values())), sides)] if len(steps) == 1 else [f"saltos en {len(steps)} gimnasios"] if steps else [])]
         said = " · ".join(parts)
-        out.append(Row(key, sets[0].exercise, equip, sides, said[:1].upper() + said[1:]))
+        out.append(Row(key, sets[0].exercise, equip, sides, said[:1].upper() + said[1:], kind))
     return out
