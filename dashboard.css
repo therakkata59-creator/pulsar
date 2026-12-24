@@ -3228,3 +3228,97 @@ dialog.vt-sheet[open] { display: flex; flex-direction: column; animation: vt-up 
 .td-pics b { display: grid; place-items: center; background: var(--surface2); font-size: 17px; font-weight: 700; }
 .td-pics small { max-width: 100%; overflow: hidden; color: var(--ink2); font-size: 12px; line-height: 1.2; text-align: center; text-overflow: ellipsis; }
 @media (max-width: 720px) { .viz-root .td h2 { font-size: 24px; } }
+
+/* ---------- foco de fuerza (fuerza_vista.py): se elige en Ajustes, se ve en tu sesión y en Progreso */
+.fz h4 { margin: 16px 0 8px; font-size: 15px; font-weight: 650; }
+.viz-root .fz .muted { margin: 0; font-size: 13.5px; line-height: 1.4; }
+.fz-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+.viz-root .fz-tile { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px; min-width: 0; min-height: 44px; margin: 0; padding: 6px 5px 9px; border: 1.5px solid transparent; border-radius: 14px;
+  background: var(--surface2); color: var(--ink); font: inherit; text-align: center; cursor: pointer; }
+.viz-root .fz-tile[aria-pressed=true] { border-color: var(--accent); background: var(--accent-soft); }
+.fz-tile .ex-face { width: 100%; height: 78px; margin: 0 0 5px; border-radius: 10px; background: #fff; }
+.fz-tile .ex-pic { width: 100%; height: 100%; }
+.fz-tile b { max-width: 100%; font-size: 12.5px; font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; }
+.fz-tile small { color: var(--ink2); font-size: 12px; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.viz-root .fz-find { display: block; width: 100%; min-height: 44px; margin: 4px 0 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 14.5px; font-weight: 650; cursor: pointer; }
+.fz-find + h4 { margin-top: 6px; }
+.fz-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; margin: 0 0 8px; }
+.viz-root .fz-seg button { min-height: 44px; display: flex; align-items: center; justify-content: center; margin: 0; padding: 0; border: 1.5px solid transparent; border-radius: 12px; background: var(--surface2); color: var(--ink); font: inherit; font-size: 15px; font-weight: 650; cursor: pointer; }
+.viz-root .fz-seg button[aria-pressed=true] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.viz-root .fz-seg button:disabled { opacity: .35; }
+.viz-root .fz-go, .viz-root .fz-stop { display: block; width: 100%; min-height: 48px; margin: 14px 0 0; border: 0; border-radius: 14px; background: #1b64be; color: #fff; font: inherit; font-size: 15px; font-weight: 650; cursor: pointer; }
+.viz-root .fz-stop { background: var(--surface2); color: var(--accent); }
+.viz-root .fz-stop.armed { color: var(--bad); }
+.viz-root :is(.fz-go, .fz-stop):disabled { opacity: .5; }
+.fz-top { display: flex; align-items: center; gap: 13px; margin: 2px 0 12px; }
+.fz-top > div { min-width: 0; }
+.fz-top b { display: block; margin: 4px 0 0; font-size: 19px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+.fz-tag { display: inline-block; padding: 3px 9px; border-radius: 8px; background: color-mix(in srgb, var(--strength) 22%, transparent); color: var(--strength-ink); font-size: 12.5px; font-weight: 700; line-height: 1.3; }
+.fz-days, .fz-past { list-style: none; margin: 0 0 10px; padding: 0; }
+.fz-days li { display: flex; align-items: baseline; gap: 10px; padding: 9px 0; border-top: 1px solid var(--grid); font-size: 14.5px; }
+.fz-days li:last-child { border-bottom: 1px solid var(--grid); }
+.fz-days span { flex: none; width: 92px; color: var(--ink2); font-size: 13.5px; }
+.fz-days b { font-weight: 650; }
+.fz-gyms { margin: 10px 0 0; }
+.fz-gyms span { width: auto; flex: 1; min-width: 0; }
+.fz-gyms strong { min-width: 46px; text-align: right; font-weight: 650; }
+.fz-past li { display: flex; align-items: center; gap: 11px; padding: 7px 0; border-top: 1px solid var(--grid); }
+.fz-past .ex-face { width: 42px; height: 42px; border-radius: 11px; }
+.fz-past span:not(.ex-face) { flex: 1; min-width: 0; }
+.fz-past b { display: block; font-size: 14.5px; font-weight: 600; }
+.fz-past small { color: var(--ink2); font-size: 12.5px; }
+.viz-root .fz-big { margin: 1px 0 0; font-size: 27px; font-weight: 700; line-height: 1.2; letter-spacing: -.015em; font-variant-numeric: tabular-nums; }
+.viz-root .fz-gain { margin: 3px 0 0; color: var(--ink2); font-size: 14.5px; }
+.fz-gain b { color: var(--ink); font-weight: 700; }
+.fz-gain b.up { color: var(--good); }
+.fz-gain .fz-pct { font-size: 25px; }
+.viz-root .fz-lead { margin: 0 0 4px; font-size: 15px; }
+.fz-chart { display: block; width: 100%; height: auto; margin: 10px 0 2px; overflow: visible; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.fz-chart .g { stroke: var(--grid); }
+.fz-chart text { fill: var(--ink2); }
+.fz-chart :is(.v, .r, .w) { text-anchor: middle; }
+.fz-chart .v { fill: var(--ink); font-weight: 650; font-size: 12px; }
+.fz-chart .v.n { fill: var(--ink2); }
+.fz-chart .w.on { fill: var(--ink); font-weight: 700; }
+.fz-chart .l { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.fz-chart .l.n { stroke-dasharray: 2 6; opacity: .8; }
+.fz-chart circle { stroke: var(--accent); stroke-width: 2; }
+.fz-chart .d { fill: var(--accent); }
+.fz-chart :is(.s, .n):is(circle) { fill: var(--surface); }
+.fz-chart circle.n { stroke-dasharray: 3 2.3; }
+.fz-note { margin: 12px 0 0; padding: 12px 14px; border-radius: 14px; background: var(--surface2); }
+.fz-note b { font-size: 14.5px; }
+.viz-root .fz-note p { margin: 2px 0 0; color: var(--ink2); font-size: 13.5px; line-height: 1.4; }
+.fz-next { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 6px 0 0; }
+.fz-next small { display: block; color: var(--ink2); font-size: 13px; }
+.fz-next b { font-size: 17px; font-variant-numeric: tabular-nums; }
+.fz-next i { margin-left: 6px; color: var(--ink2); font-size: 13px; font-style: normal; }
+.fz-from { display: flex; align-items: center; gap: 12px; margin: 0 0 10px; padding: 0 0 12px; border-bottom: 1px solid var(--grid); }
+.fz-from div { flex: 1; min-width: 0; }
+.fz-from small { display: block; color: var(--ink2); font-size: 13px; }
+.fz-from b { font-size: 23px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.fz-from div:first-child b, .fz-from i { color: var(--ink2); }
+.fz-from i { flex: none; font-size: 21px; font-style: normal; }
+
+/* en tu sesión: primero, con sus series a la vista */
+.viz-root .plan-list .ex.is-force { margin: 0 0 6px; padding: 4px 14px 12px; border: 0; border-radius: 18px; background: var(--surface2); }
+.viz-root .plan-list .ex.is-force:not(:last-child) { border: 0; }
+.is-force + .ex::before { content: "Lo demás, como siempre"; display: block; padding: 12px 0 2px; font-size: 15px; font-weight: 650; }
+.viz-root .is-force > .ex-d > .ex-top { position: relative; flex-wrap: wrap; padding: 10px 0 0; }
+.is-force .ex-top .ex-face { width: 72px; height: 72px; }
+.viz-root .is-force .ex-top > div:not(.fz-sets) { flex: 1 1 60%; padding-right: 18px; }
+.viz-root .is-force .ex-top::after { position: absolute; top: 42px; right: 2px; }
+.viz-root .is-force .ex-top b { margin: 5px 0 0; font-size: 18px; font-weight: 700; line-height: 1.2; }
+.viz-root .is-force .ex-top .fz-sets { flex: 1 0 100%; }
+.fz-sets > span:not(.fz-say) { display: flex; align-items: baseline; gap: 8px; padding: 9px 0; border-top: 1px solid var(--grid); }
+.fz-sets i { flex: none; width: 66px; color: var(--ink2); font-size: 13.5px; font-style: normal; }
+.fz-sets strong { flex: 1; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.fz-sets em { color: var(--ink2); font-size: 13.5px; font-style: normal; }
+.fz-say { display: block; padding: 9px 0 0; border-top: 1px solid var(--grid); font-size: 14px; line-height: 1.4; }
+.fz-say + .fz-say { padding-top: 5px; border: 0; color: var(--ink2); }
+.is-force .ex-in { padding: 12px 0 0; }
+.viz-root .is-force .ex-in .st td { background: var(--surface); }
+.viz-root .fz-out { margin: 10px 0 0; color: var(--ink2); font-size: 13.5px; line-height: 1.4; }
+.fz-out b { color: var(--ink); font-weight: 600; }
+.pl-list strong.is-force { color: var(--strength-ink); }
+.pl-list strong.is-force + s { margin-top: 1px; }
