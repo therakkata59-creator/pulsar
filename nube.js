@@ -1883,7 +1883,8 @@
     paint(id) {
       clearTimeout(this.timer);
       if (!this.html || viewData?.id !== id || currentId !== id) return;
-      if (editingPlan() || document.querySelector("dialog[open]") || window.PulsarEntreno?.busy()) { this.timer = setTimeout(() => this.paint(id), 400); return; }
+      // La hoja de la molestia no espera: está fuera de la página y se pone al día sola (molestia.js).
+      if (editingPlan() || document.querySelector("dialog[open]:not(.mo-sheet)") || window.PulsarEntreno?.busy()) { this.timer = setTimeout(() => this.paint(id), 400); return; }
       const [a, b] = ["<!--gimnasio-->", "<!--/gimnasio-->"], from = viewData.body.indexOf(a), to = viewData.body.indexOf(b);
       if (from < 0 || to < 0) return;
       const body = viewData.body.slice(0, from + a.length) + this.html + viewData.body.slice(to);

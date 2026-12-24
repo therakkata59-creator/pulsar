@@ -3449,12 +3449,20 @@ window.PulsarFuturo = (() => {
   }
 
   // ------------------------------------------------------------------ unilaterales y saltos de peso (pesos.py)
-  const isHand = key => (G()?.x.find(r => r[0] === key) || [])[3] === "Mancuernas";
-  const sidesOf = key => { const w = G()?.w || {}; return w.e?.[key]?.lados || (isHand(key) && w.d?.lados) || 1; };
+  const rowOf = key => G()?.x.find(r => r[0] === key) || [];
+  const isHand = key => rowOf(key)[3] === "Mancuernas";
+  const familyOf = key => isHand(key) ? "d" : G()?.w?.p?.[key] ? "c" : "";  // comparte los pesos con todas las mancuernas (d) o todas las poleas (c)
+  const FAMILY = {d: "mancuernas", c: "poleas"};
+  const sidesOf = key => {
+    const w = G()?.w || {}, f = familyOf(key);
+    return w.e?.[key]?.lados || (f && (f === "d" || w.p[key] === 2) && w[f]?.lados) || 1;
+  };
   const stepOf = (key, gym) => {  // lo que dijiste, tal como se anota: con los dos lados juntos si es de dos
-    const w = G()?.w || {}, said = w.e?.[key]?.saltos?.[gym] ?? (isHand(key) ? w.d?.saltos?.[gym] : null) ?? null, n = sidesOf(key);
+    const w = G()?.w || {}, own = w.e?.[key]?.saltos?.[gym] ?? null, all = own === null ? w[familyOf(key)] : null, said = own ?? all?.saltos?.[gym] ?? null, n = sidesOf(key);
     if (!Array.isArray(said)) return said && said * n;
-    const plus = w.e?.[key]?.extras?.[gym] ?? w.k?.[key]?.[gym]?.[2] ?? [];  // cada disco, solo y con cada peso intermedio
+    const plus = w.e?.[key]?.extras?.[gym] ?? all?.extras?.[gym] ?? w.k?.[key]?.[gym]?.[2] ?? [];  // cada disco, solo y con cada peso intermedio
+    const most = Math.max(0, ...(G().u[key]?.[gym] || []).filter(p => p[0] !== "w").map(p => p[1] || 0));
+    if (all && most > (said.at(-1) + Math.max(0, ...plus)) * n + .35) return null;  // levantas más que lo que hay en la torre: es otra máquina (progresion.given)
     return [...new Set(said.flatMap(v => [v, ...plus.map(e => v + e)]).map(v => Math.round(v * n * 100) / 100))].sort((a, b) => a - b);
   };
   const gridOf = x => Array.isArray(x.st) ? x.st : stepOf(x.k, now.gym) || x.st;  // los pesos que ya se conocen mandan sobre el salto que dijiste
@@ -3471,20 +3479,24 @@ window.PulsarFuturo = (() => {
     return top ? `${show(top / 2)} kg ${isHand(x.k) ? "en cada mano" : "por lado"}` : "";
   };
 
+  // La hoja de los pesos. Una clave que empieza con «*» es la de todas las mancuernas («*») o todas las poleas («*p»).
   function openLoad(key) {
     const data = G();
     if (!data) return;
-    const every = key === "*", w = data.w || (data.w = {d: {}, e: {}}), was = every ? w.d : w.e[key] || {}, hand = every || isHand(key);
-    const live = now?.ej.find(x => x.k === key), name = every ? "Todas las mancuernas" : live?.n || data.x.find(r => r[0] === key)?.[1] || key;
-    const gyms = Object.keys(data.g);
+    const every = key[0] === "*", w = data.w || (data.w = {d: {}, e: {}}), fam = every ? (key === "*p" ? "c" : "d") : familyOf(key), hand = fam === "d";
+    const all = fam ? w[fam] || {} : {}, was = every ? all : w.e[key] || {}, kin = FAMILY[fam];
+    const live = now?.ej.find(x => x.k === key), name = every ? `Todas las ${kin}` : live?.n || rowOf(key)[1] || key;
+    const gyms = Object.keys(data.g), label = g => data.g[g]?.l || "", where = g => label(g) ? ` de ${label(g)}` : "";
     let gym = live && isOpen() ? now.gym : document.querySelector("[data-gym-to][aria-pressed=true]")?.dataset.gymTo ?? gyms[0] ?? "";
     if (!gyms.includes(gym)) gym = gyms[0] ?? "";
     let two = every ? was.lados === 2 : sidesOf(key) === 2, before = null;
-    const first = two, steps = {...(was.saltos || {})};
-    const last = (past(key, gym) || []).filter(p => p[0] !== "w" && p[1] && p[2])[0];
+    const first = two;
+    const last = every ? null : (past(key, gym) || []).filter(p => p[0] !== "w" && p[1] && p[2])[0];
     const sidesBox = el("div"), beforeBox = el("div"), stepBox = el("div");
     const paintSides = () => {
-      sidesBox.replaceChildren(el("h4", {}, hand ? "¿Qué peso anotas?" : "¿Cómo lo haces?"), choices(hand
+      sidesBox.replaceChildren(el("h4", {}, key === "*p" ? "En los de un brazo, ¿qué peso anotas?" : hand ? "¿Qué peso anotas?" : "¿Cómo lo haces?"), choices(key === "*p"
+        ? [{v: false, text: "El de un lado", on: !two}, {v: true, text: "La suma de los dos lados", said: "10 kg por lado se anotan como 20", on: two}]
+        : hand
         ? [{v: false, text: "El de una mancuerna", on: !two}, {v: true, text: "El de las dos, sumadas", said: "16 kg en cada mano se anotan como 32", on: two}]
         : [{v: false, text: "Los dos lados juntos", on: !two}, {v: true, text: "Un lado a la vez", said: "Anotas la suma de los dos lados: 16 kg por lado son 32", on: two}], c => {
         two = c.v;
@@ -3498,82 +3510,186 @@ window.PulsarFuturo = (() => {
         {v: "uno", text: "Un solo lado", said: `${show(last[1])} kg por lado, ${show(last[2])} repeticiones con cada uno`, on: before === "uno"}], c => { before = c.v; paintSides(); })]));
     };
     const quick = [1, 2, 2.5, 5, 7, 10];
-    const tops = {...(was.tope || {})}, perSide = v => Math.round(v * (first ? 2 : 1) / (two ? 2 : 1) * 100) / 100;
-    const known = i => (w.k?.[key]?.[gym]?.[i] || []).map(perSide);
-    const edited = {}, plus = {}, stacked = ["Máquina", "Polea"].includes(data.x.find(r => r[0] === key)?.[3]) || !!w.k?.[key];  // discos e intermedios que cambiaste
-    const listHere = () => (edited[gym] ?? (known(0).length ? known(0) : Array.isArray(steps[gym]) ? steps[gym] : [])).filter(v => v);
-    const plusHere = () => plus[gym] ?? known(2);
-    const setList = v => { edited[gym] = steps[gym] = v; };
-    let asList = !every && (Array.isArray(steps[gym]) || known(0).length > 0);
+    const stacked = key === "*p" || ["Máquina", "Polea"].includes(rowOf(key)[3]) || !!w.k?.[key];
+    // Dos borradores: los pesos propios de este ejercicio y los de todas las mancuernas o poleas. ``joint``: cuál vale en cada gimnasio.
+    const draft = from => ({from, steps: {...(from.saltos || {})}, tops: {...(from.tope || {})}, edited: {}, plus: {}});
+    const mine = draft(every ? {} : was), ours = draft(all), joint = {}, copies = {};
+    const isJoint = (g = gym) => every || !!fam && (joint[g] ?? was.saltos?.[g] == null);
+    const at = (g = gym) => isJoint(g) ? ours : mine;
+    const perSide = v => Math.round(v * (first ? 2 : 1) / (two ? 2 : 1) * 100) / 100;
+    const known = (i, g = gym) => (w.k?.[key]?.[g]?.[i] || []).map(perSide);
+    const alone = g => was.saltos?.[g] != null;  // hoy tiene pesos propios ahí
+    const listAt = (g = gym) => {
+      const d = at(g), seen = known(0, g), said = d.steps[g] ?? (fam && d === mine ? all.saltos?.[g] : null), list = Array.isArray(said) ? said : [];
+      if (d.edited[g]) return d.edited[g].filter(v => v);
+      if (every) return list;
+      if (fam && Array.isArray(said) && (two !== first || alone(g) !== (d === mine))) return list;  // lo que se vio al levantar es de la otra lista
+      return (seen.length ? seen : list).filter(v => v);
+    };
+    const plusAt = (g = gym) => {
+      const d = at(g);
+      return d.plus[g] ?? d.from.extras?.[g] ?? (fam && !alone(g) ? all.extras?.[g] : null) ?? (every || alone(g) !== (d === mine) && fam ? [] : known(2, g));
+    };
+    const topAt = (g = gym) => at(g).tops[g] ?? (fam && at(g) === mine && !alone(g) ? all.tope?.[g] : false) ?? false;
+    const setList = v => { at().edited[gym] = at().steps[gym] = v; };
+    const hasList = () => Array.isArray(at().steps[gym]) || listAt().length > 0;
+    let asList = hasList(), panel = "";
+    const move = to => {  // de propios a los de todas, o al revés: si donde llegas no hay nada, parte con los que se veían
+      if (isJoint() === to) return;
+      const list = listAt(), plus = plusAt(), top = topAt(), step = at().steps[gym] ?? null;
+      joint[gym] = to;
+      if (at().steps[gym] == null && (list.length > 1 || step !== null)) {
+        if (list.length > 1) setList([...list]);
+        else at().steps[gym] = step;
+        at().plus[gym] = [...plus];
+        at().tops[gym] = top;
+      }
+      asList = hasList();
+      paintStep();
+    };
     const next = way => {  // el peso más probable hacia arriba o hacia abajo de los que hay
-      const list = listHere(), end = way > 0 ? Math.max(...list) : Math.min(...list), guess = known(1).filter(v => (v - end) * way > .3);
-      if (!list.length) return 5;
-      const jump = typeof was.saltos?.[gym] === "number" ? was.saltos[gym] : list.length > 1 ? (way > 0 ? list.at(-1) - list.at(-2) : list[1] - list[0]) : 5;
+      const list = listAt(), end = way > 0 ? Math.max(...list) : Math.min(...list), guess = known(1).filter(v => (v - end) * way > .3);
+      if (!list.length) return hand ? 2 : 5;
+      const jump = typeof at().from.saltos?.[gym] === "number" ? at().from.saltos[gym] : list.length > 1 ? (way > 0 ? list.at(-1) - list.at(-2) : list[1] - list[0]) : hand ? 2 : 5;
       const v = guess.length ? (way > 0 ? Math.min(...guess) : Math.max(...guess)) : Math.round((end + way * jump) * 100) / 100;
       return v > 0 ? v : null;
     };
     const numbersOf = box => [...new Set([...box.querySelectorAll("input")].map(x => number(x.value)).filter(v => v))].sort((a, b) => a - b);
+    const range = (list, plus) => `${list.length} pesos, de ${show(list[0])} a ${show(list.at(-1))} kg${plus?.length ? ` · intermedios: ${plus.map(show).join(" y ")}` : ""}`;
+
+    // --- copiar: traer los pesos de otro, o dejar estos en varios de una vez
+    const sources = () => {
+      const found = [], fits = f => hand ? f === "d" : !stacked || f !== "d";  // una mancuerna no pesa lo que un disco de máquina
+      for (const [f, plural_] of Object.entries(FAMILY)) for (const [g, list] of Object.entries(w[f]?.saltos || {}))
+        if (Array.isArray(list) && fits(f) && !(isJoint() && f === fam && g === gym)) found.push({name: `Todas las ${plural_}`, g, list, plus: w[f].extras?.[g], top: w[f].tope?.[g]});
+      for (const [k, e] of Object.entries(w.e || {})) for (const [g, list] of Object.entries(e.saltos || {}))
+        if (Array.isArray(list) && fits(familyOf(k)) && !(k === key && g === gym)) found.push({name: rowOf(k)[1] || k, im: rowOf(k)[4], g, list, plus: e.extras?.[g], top: e.tope?.[g]});
+      const near = x => (x.g === gym) * 2 + (!fam && x.name.startsWith("Todas las ") ? 0 : 1);  // primero los de este gimnasio y los de su tipo
+      return found.sort((a, b) => near(b) - near(a));
+    };
+    const targets = () => {
+      const most = Math.max(...listAt()) + Math.max(0, ...plusAt());
+      return Object.keys(w.k || {}).filter(k => k !== key && w.k[k][gym] && !familyOf(k)).map(k => {
+        const top = Math.max(...w.k[k][gym][0]);
+        return {k, name: rowOf(k)[1] || k, im: rowOf(k)[4], own: Array.isArray(w.e[k]?.saltos?.[gym]), heavy: top > most + .5 ? top : 0};
+      }).sort((a, b) => !!a.heavy - !!b.heavy || a.own - b.own || a.name.localeCompare(b.name, "es"));
+    };
+    const copyBox = () => {
+      const from = sources(), to = stacked && !isJoint() && asList && listAt().length > 1 ? targets() : [], picked = copies[gym] ||= new Set();
+      if (!from.length && !to.length) return null;
+      const tab = (id, text) => button(text, () => { panel = panel === id ? "" : id; paintStep(); }, panel === id ? "is-on" : "", {"aria-expanded": String(panel === id)});
+      const list = panel === "de" && from.length ? el("ul", {class: "ld-copy"}, from.map(s => el("li", {}, button([face(s.im), el("span", {}, el("b", {}, s.name), el("small", {}, [label(s.g), range(s.list, s.plus)].filter(Boolean).join(" · ")))], () => {
+        setList([...s.list]);
+        at().plus[gym] = [...(s.plus || [])];
+        at().tops[gym] = !!s.top;
+        asList = true;
+        panel = "";
+        paintStep();
+        say("Copiados. Revísalos y toca Guardar.");
+      }))))
+        : panel === "a" && to.length ? el("ul", {class: "ld-copy"}, to.map(x => el("li", {}, el("label", {}, el("input", {type: "checkbox", checked: picked.has(x.k), disabled: !!x.heavy, onchange: e => {
+          picked[e.target.checked ? "add" : "delete"](x.k);
+          count();
+        }}), face(x.im), el("span", {}, el("b", {}, x.name), x.heavy ? el("small", {}, `Ahí levantas ${show(x.heavy)} kg: no cabe en estos pesos`) : x.own ? el("small", {}, "Ya tiene pesos: se reemplazan") : null))))) : null;
+      return el("div", {class: "ld-copies"}, el("div", {class: "tr-row tr-chips"}, from.length ? tab("de", "Copiar de otro") : null, to.length ? tab("a", picked.size ? `Copiar a otros (${picked.size})` : "Copiar a otros") : null), list);
+    };
+    const save = button("Guardar", () => store(), "tr-main");
+    const count = () => { const n = Object.values(copies).reduce((t, x) => t + x.size, 0); save.textContent = n ? `Guardar aquí y en ${plural(n, "ejercicio", "ejercicios")} más` : "Guardar"; };
+
     const paintStep = () => {
-      const value = steps[gym] ?? null, list = Array.isArray(value), unit = hand ? "cada mancuerna" : two ? "cada lado" : "el peso", side = two || hand ? ", por lado" : "";
-      const set = v => { steps[gym] = v; delete edited[gym]; paintStep(); };
+      const value = at().steps[gym] ?? null, unit = hand ? "cada mancuerna" : key === "*p" ? "la polea" : two ? "cada lado" : "el peso", side = two || hand || key === "*p" ? ", por lado" : "";
+      const set = v => { at().steps[gym] = v; delete at().edited[gym]; paintStep(); };
+      const plain = Array.isArray(value) ? null : value;
       const quickOnes = el("div", {class: "tr-row tr-chips"}, button("Automático", () => set(null), value === null ? "is-on" : ""),
         quick.map(v => button(`${show(v)} kg`, () => set(v), value === v ? "is-on" : "")));
-      const other = el("input", {type: "text", inputmode: "decimal", value: value !== null && !list && !quick.includes(value) ? show(value) : "", placeholder: "Por ejemplo, 3,5", oninput: e => {
-        steps[gym] = number(e.target.value) || null;
+      const other = el("input", {type: "text", inputmode: "decimal", value: plain !== null && !quick.includes(plain) ? show(plain) : "", placeholder: "Por ejemplo, 3,5", oninput: e => {
+        at().steps[gym] = number(e.target.value) || null;
         quickOnes.querySelectorAll("button").forEach(b => b.classList.remove("is-on"));
       }});
-      const cells = el("div", {class: "ld-cells"}), read = () => {  // lo que dicen las casillas; una vacía se quita
-        setList(numbersOf(cells));
-      };
-      const add = way => { const v = next(way); if (v) { setList([...listHere(), v].sort((a, b) => a - b)); paintStep(); } };
+      const cells = el("div", {class: "ld-cells"}), readCells = () => { setList(numbersOf(cells)); };  // lo que dicen las casillas; una vacía se quita
+      const add = way => { const v = next(way); if (v) { setList([...listAt(), v].sort((a, b) => a - b)); paintStep(); } };
       const cell = (v, name, on) => el("input", {type: "text", inputmode: "decimal", value: show(v), "aria-label": `${name} de ${show(v)} kg${side}`, onfocus: e => e.target.select(), oninput: on});
-      const small = el("div", {class: "ld-cells"}), readSmall = () => { plus[gym] = numbersOf(small); };
-      small.append(...plusHere().map(v => cell(v, "Peso intermedio", readSmall)));
-      const extras = !stacked || every ? [] : [el("h4", {}, "Pesos intermedios"),
+      const small = el("div", {class: "ld-cells"}), readSmall = () => { at().plus[gym] = numbersOf(small); };
+      small.append(...plusAt().map(v => cell(v, "Peso intermedio", readSmall)));
+      const extras = !stacked ? [] : [el("h4", {}, "Pesos intermedios"),
         el("p", {class: "muted"}, `Los que se ponen aparte, arriba de los discos${side}. Pulsar los suma a cualquiera.`), small,
-        plusHere().length < 8 ? button("+ Agregar intermedio", () => {
-          const list = plusHere(), v = [2.3, 5].find(x => !list.some(y => Math.abs(x - y) < .6)) ?? Math.round((Math.max(...list) + 2.3) * 10) / 10;
-          plus[gym] = [...list, v].sort((a, b) => a - b);
+        plusAt().length < 8 ? button("+ Agregar intermedio", () => {
+          const list = plusAt(), v = [2.3, 5].find(x => !list.some(y => Math.abs(x - y) < .6)) ?? Math.round((Math.max(...list) + 2.3) * 10) / 10;
+          at().plus[gym] = [...list, v].sort((a, b) => a - b);
           paintStep();
         }, "ld-plus") : null];
       const seg = (text, on) => button(text, () => { asList = on; paintStep(); }, "", {"aria-pressed": String(asList === on)});
       let body;
       if (asList) {
-        const all = listHere(), low = next(-1);
-        cells.append(...all.map(v => cell(v, "Disco", read)));
-        body = [stacked ? el("h4", {}, "Discos") : null, el("p", {class: "muted"}, all.length ? `Los que ya usaste${side}. Toca uno para corregirlo; vacío se quita.` : `Todavía no hay pesos aquí. Agrega los de la máquina${side}.`),
-          all.length && low && low < all[0] ? button("+ Más liviano", () => add(-1), "ld-plus") : null, cells, button(all.length ? "+ Más pesado" : "+ Agregar peso", () => { tops[gym] = false; add(1); }, "ld-plus"),
-          all.length > 1 ? el("label", {class: "ld-top"}, el("input", {type: "checkbox", checked: tops[gym] ? true : null, onchange: e => { tops[gym] = e.target.checked; if (!Array.isArray(steps[gym])) read(); }}),
-            "El último es lo máximo de la máquina") : null, ...extras];
+        const list = listAt(), low = next(-1);
+        cells.append(...list.map(v => cell(v, hand ? "Mancuerna" : "Disco", readCells)));
+        body = [stacked ? el("h4", {}, "Discos") : null, el("p", {class: "muted"}, list.length ? `Los que hay${side}. Toca uno para corregirlo; vacío se quita.` : `Todavía no hay pesos aquí. Agrégalos${side}, o cópialos.`),
+          list.length && low && low < list[0] ? button("+ Más liviano", () => add(-1), "ld-plus") : null, cells, button(list.length ? "+ Más pesado" : "+ Agregar peso", () => { at().tops[gym] = false; add(1); }, "ld-plus"),
+          list.length > 1 ? el("label", {class: "ld-top"}, el("input", {type: "checkbox", checked: topAt() ? true : null, onchange: e => { at().tops[gym] = e.target.checked; if (!Array.isArray(at().steps[gym])) readCells(); }}),
+            hand ? "La última es la más pesada que hay" : "El último es lo máximo de la máquina") : null, ...extras];
       } else body = [el("h4", {}, `¿De a cuánto sube ${unit}?`), quickOnes, el("label", {class: "tr-field"}, "Otro salto, en kg", other),
         el("p", {class: "muted"}, "Pon el más parecido. Si después anotas otro peso, Pulsar lo aprende."), ...extras];
+      const others = fam ? Object.keys(w.e || {}).filter(k => k !== key && familyOf(k) === fam && w.e[k].saltos?.[gym] != null).length : 0;
+      const rest = others ? ` ${others === 1 ? "Uno tiene pesos propios y no cambia." : `${others} tienen pesos propios y no cambian.`}` : "";
       stepBox.replaceChildren(...[el("h4", {}, "Pesos"),
-        gyms.length > 1 ? el("div", {class: "tr-row tr-chips"}, gyms.map(g => button(data.g[g].l || "Sin nombre", () => { gym = g; asList = !every && (Array.isArray(steps[g]) || known(0).length > 0); paintStep(); }, g === gym ? "is-on" : ""))) : null,
-        every ? null : el("div", {class: "seg ld-how", role: "group", "aria-label": "Cómo decir los pesos"}, seg("Los pesos", true), seg("El salto", false)), ...body].filter(Boolean));
+        gyms.length > 1 ? el("div", {class: "tr-row tr-chips"}, gyms.map(g => button(label(g) || "Sin nombre", () => { gym = g; panel = ""; asList = hasList(); paintStep(); }, g === gym ? "is-on" : ""))) : null,
+        fam && !every ? el("div", {class: "seg ld-how", role: "group", "aria-label": "Para quién valen estos pesos"},
+          button(`Todas las ${kin}`, () => move(true), "", {"aria-pressed": String(isJoint())}), button("Solo este", () => move(false), "", {"aria-pressed": String(!isJoint())})) : null,
+        fam ? el("p", {class: "muted ld-who"}, isJoint() ? `Lo que cambies aquí vale para todas las ${kin}${where(gym)}.${rest}` : `Lo que cambies aquí es solo de este ejercicio${label(gym) ? ` en ${label(gym)}` : ""}.`) : null,
+        el("div", {class: "seg ld-how", role: "group", "aria-label": "Cómo decir los pesos"}, seg("Los pesos", true), seg("El salto", false)), copyBox(), ...body].filter(Boolean));
+      count();
     };
+
+    // --- guardar
+    const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+    const merge = (old, add) => {  // lo mismo que pesos._joined, para verlo en el acto
+      const out = {...old, ...add};
+      for (const part of ["saltos", "extras", "tope"]) out[part] = Object.fromEntries(Object.entries({...(old[part] || {}), ...(add[part] || {})}).filter(([, v]) => v !== null && v !== false));
+      return out;
+    };
+    const store = () => {
+      const entry = {lados: two ? 2 : 1, saltos: {}, extras: {}, tope: {}}, general = {saltos: {}, extras: {}, tope: {}}, touched = new Set();
+      if (two && !first && !every) entry.antes = before || "peso";
+      for (const g of gyms) {
+        const d = at(g), out = d === ours ? general : entry, list = listAt(g), fresh = d === mine && fam && joint[g] === false && !alone(g);
+        let v = d.steps[g] ?? null;
+        if (fresh && v === null && list.length > 1) v = list;
+        if (Array.isArray(v) && v.length < 2) v = null;  // con uno solo no se sabe nada
+        if (!same(v, d.from.saltos?.[g])) out.saltos[g] = v;
+        if (stacked && (d.plus[g] || d.edited[g] || fresh)) out.extras[g] = plusAt(g);
+        if (topAt(g) !== !!d.from.tope?.[g]) out.tope[g] = topAt(g);
+        if (g in out.saltos || g in out.extras) touched.add(g);
+        if (d === ours && !every && alone(g)) { entry.saltos[g] = entry.extras[g] = null; touched.add(g); }
+        for (const k of copies[g] || []) if (list.length > 1 && d === mine) {
+          const to = extra[k] ||= {saltos: {}, extras: {}, tope: {}};
+          [to.saltos[g], to.extras[g], to.tope[g]] = [list, plusAt(g), topAt(g)];
+        }
+      }
+      if (every) general.lados = entry.lados;
+      const lists = Object.fromEntries(gyms.map(g => [g, [listAt(g), plusAt(g)]]));
+      if (fam) w[fam] = merge(w[fam] || {}, general);
+      if (!every) w.e[key] = merge(w.e[key] || {}, entry);
+      for (const [k, e] of Object.entries(extra)) {
+        w.e[k] = merge(w.e[k] || {}, e);
+        for (const g of Object.keys(e.saltos)) w.k[k][g] = [e.saltos[g], [], e.extras[g]];
+      }
+      for (const g of touched) for (const k of every ? Object.keys(w.k || {}) : [key, ...(isJoint(g) ? Object.keys(w.k || {}) : [])])
+        if (k === key ? stacked : familyOf(k) === fam && w.e[k]?.saltos?.[g] == null && w.k[k][g]) {
+          const old = w.k?.[k]?.[g] || [[], [], []], [list, plus] = lists[g];
+          ((w.k ??= {})[k] ??= {})[g] = list.length > 1 ? [list, [], plus] : [old[0], old[1], plus];
+        }
+      const general_ = ["saltos", "extras", "tope"].some(p => Object.keys(general[p]).length) || every;
+      (now?.ej || []).filter(x => x.k === key || extra[x.k] || general_ && familyOf(x.k) === fam).forEach(x => reload(x, x.k === key ? entry.antes : undefined));
+      close_();
+      if (isOpen()) { keepNow(); render(); }
+      queue({accion: "iguales", datos: {pesos: {...(general_ && fam ? {[kin]: general} : {}), ...(every ? {} : {ejercicios: {[key]: entry, ...extra}})}}, label: "Guardando tus pesos…"});
+      say(general_ && !every ? `Guardado para todas las ${kin}.` : "Guardado. Tus próximos pesos ya lo tienen en cuenta.");
+    };
+    const extra = {};
+    let close_ = () => {};
     paintSides();
     paintStep();
-    sheet(name, close => [sidesBox, beforeBox, stepBox, button("Guardar", () => {
-      for (const g of Object.keys(steps)) if (Array.isArray(steps[g]) && steps[g].length < 2) steps[g] = null;  // con uno solo no se sabe nada
-      const entry = {lados: two ? 2 : 1, saltos: Object.fromEntries(gyms.filter(g => JSON.stringify(steps[g] ?? null) !== JSON.stringify(was.saltos?.[g] ?? null)).map(g => [g, steps[g] ?? null]))};
-      if (two && !first && !every) entry.antes = before || "peso";
-      for (const g of Object.keys(edited)) if (stacked) plus[g] ??= (w.k?.[key]?.[g]?.[2] || []).map(perSide);  // con tu lista de discos van los intermedios que viste
-      if (Object.keys(plus).length) entry.extras = plus;
-      const ends = Object.fromEntries(gyms.filter(g => !!tops[g] !== !!was.tope?.[g]).map(g => [g, !!tops[g]]));
-      if (Object.keys(ends).length) entry.tope = ends;
-      const saltos = Object.fromEntries(Object.entries(steps).filter(([, v]) => v !== null));
-      if (every) w.d = {...w.d, lados: entry.lados, saltos};
-      else w.e[key] = {...w.e[key], ...entry, saltos, tope: {...tops}, extras: {...(was.extras || {}), ...plus}};
-      if (!every && stacked) for (const g of new Set([...Object.keys(edited), ...Object.keys(plus)])) {
-        const old = w.k?.[key]?.[g] || [[], [], []];
-        ((w.k ??= {})[key] ??= {})[g] = [Array.isArray(edited[g]) ? edited[g] : old[0], Array.isArray(edited[g]) ? [] : old[1], plus[g] ?? old[2] ?? []];
-      }
-      (now?.ej || []).filter(x => every ? isHand(x.k) : x.k === key).forEach(x => reload(x, entry.antes));
-      close();
-      if (isOpen()) { keepNow(); render(); }
-      queue({accion: "iguales", datos: {pesos: every ? {mancuernas: entry} : {ejercicios: {[key]: entry}}}, label: "Guardando tus pesos…"});
-      say("Guardado. Tus próximos pesos ya lo tienen en cuenta.");
-    }, "tr-main")], {cls: "ld-sheet"});
+    sheet(name, close => { close_ = close; return [sidesBox, beforeBox, stepBox, save]; }, {cls: "ld-sheet"});
   }
   function reload(x, how) {  // el entrenamiento en curso: las series que faltan pasan a los pesos que existen
     if (x.kind !== "weight_reps") return;
@@ -4350,7 +4466,9 @@ window.PulsarFuturo = (() => {
       paintPending();
       tick();
       later(1500);
+      window.PulsarMolestia?.refresh();  // la hoja de la molestia, si está abierta
     },
+    kit: {el, button, face, sheet, program},  // las piezas de las hojas, para molestia.js
     busy: () => isOpen(),
     pasos: id => pasosOf(id),
     waiting: id => out.some(x => !x.error && localJob(x) && (!x.perfil || x.perfil === id)),
@@ -4358,6 +4476,169 @@ window.PulsarFuturo = (() => {
     say,
     later(job) {  // un cambio que se guarda solo mientras sigues (nube.js)
       if (queue(job) && !job.callado && !window.PulsarMotor?.warm()) say("Guardado aquí. Se pone al día en unos segundos.", 4000);
+    },
+  };
+})();
+
+// Escrito por Matías Hernán
+// «Tengo una molestia»: decir dónde y cuánto molesta, ver qué ejercicios bajan de peso y volver de a poco. Las reglas viven en molestia.py;
+// aquí solo se elige y se muestra. Los datos llegan en window.PulsarGimnasio.ac y lo que cambias va por la fila de entreno.js.
+(() => {
+  "use strict";
+  const kit = () => window.PulsarEntreno.kit, AC = () => window.PulsarGimnasio?.ac || null;
+  const FRONT = 92, BACK = 280, WIDE = 372, TALL = 410;  // el centro de cada figura en el dibujo (cuerpo.py)
+  const SIDES = {izquierda: "Izquierda", derecha: "Derecha", ambas: "Las dos"};
+  const HOW = {cuidar: "Más liviano", igual: "Igual", pausa: "En pausa"};
+  const tone = n => n <= 3 ? "ok" : n <= 5 ? "mid" : "bad";
+  let open = null;  // la hoja abierta: {dialog, close, paint, key}
+
+  const save = (molestia, label, message) => kit().program({molestia}, label, message);
+
+  // ------------------------------------------------------------------ dónde, cuánto y cómo
+  const centers = (zone, side) => zone.p.flatMap(([view, x, y]) => {  // de frente, tu izquierda queda a la derecha del dibujo
+    const at = view === "f" ? FRONT : BACK, left = view === "f" ? 1 : -1;
+    if (!zone.s) return [{x: at + x, y, side: ""}];
+    return [{x: at + left * x, y, side: "izquierda"}, {x: at - left * x, y, side: "derecha"}].filter(c => !side || side === "ambas" || c.side === side);
+  });
+
+  function first(box, ready) {
+    const {el, button} = kit(), data = AC(), st = {z: "", side: "", pain: null, how: "poco"};
+    const figure = el("div", {class: "mo-fig"});
+    figure.innerHTML = `<svg viewBox="0 0 ${WIDE} ${TALL}" aria-hidden="true"><use href="#bm-f" width="184" height="${TALL}"/><use href="#bm-b" x="188" width="184" height="${TALL}"/><g></g></svg>`;
+    const marks = figure.querySelector("g"), dot = (c, on) => {
+      const node = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      Object.entries({cx: c.x, cy: c.y, r: on ? 19 : 4.5, class: on ? "is-on" : ""}).forEach(([k, v]) => node.setAttribute(k, v));
+      return node;
+    };
+    const every = Object.entries(data.z).flatMap(([key, zone]) => centers(zone, "").map(c => ({...c, key})));
+    figure.addEventListener("click", event => {  // el punto más cerca: no hay que apuntar bien
+      const area = figure.querySelector("svg").getBoundingClientRect(), k = WIDE / area.width;
+      const x = (event.clientX - area.left) * k, y = (event.clientY - area.top) * k;
+      const near = every.reduce((a, b) => Math.hypot(b.x - x, b.y - y) < Math.hypot(a.x - x, a.y - y) ? b : a);
+      st.z = near.key;
+      st.side = near.side;
+      paint();
+    });
+    const zone = el("select", {"aria-label": "Zona que te molesta", onchange: e => { st.z = e.target.value; if (!data.z[st.z]?.s) st.side = ""; paint(); }},
+      el("option", {value: ""}, "Toca el dibujo"), Object.entries(data.z).map(([k, z]) => el("option", {value: k}, z.n)));
+    const sides = el("div", {class: "mo-how"}), pain = el("div", {class: "mo-scale"}), said = el("p", {class: "mo-said"}), hows = el("div", {class: "mo-how"});
+    const go = button("Cuidar esta zona", () => {
+      go.disabled = true;
+      ready({zona: st.z, lado: st.side, dolor: st.pain, como: st.how});
+    }, "tr-main");
+    const pick = (box_, options, now, on) => box_.replaceChildren(...Object.entries(options).map(([k, v]) => button(v, () => { on(k); paint(); }, "", {"aria-pressed": String(k === now)})));
+    const paint = () => {
+      const z = data.z[st.z];
+      marks.replaceChildren(...every.map(c => dot(c, false)), ...(z && (st.side || !z.s) ? centers(z, st.side).map(c => dot(c, true)) : []));
+      zone.value = st.z;
+      sides.hidden = !z?.s;
+      pick(sides, SIDES, st.side, k => { st.side = k; });
+      pain.replaceChildren(...Array.from({length: 11}, (_, n) => button(String(n), () => { st.pain = n; paint(); }, "", {"data-l": tone(n), "aria-label": `${n} de 10`, "aria-pressed": String(n === st.pain)})));
+      pick(hows, {poco: "De a poco", golpe: "Un golpe o tirón"}, st.how, k => { st.how = k; });
+      said.textContent = st.pain === null ? "0 es nada y 10 es lo peor." : st.pain > 5 ? "Mejor descansa esa zona. Lo demás lo entrenas igual."
+        : `Puedes entrenarla con el ${st.pain > 3 ? 50 : st.how === "golpe" ? 60 : 70}% de tu peso.`;
+      go.disabled = !z || z.s && !st.side || st.pain === null;
+    };
+    paint();
+    box.replaceChildren(el("section", {}, el("div", {class: "mo-where"}, el("h4", {}, "¿Dónde?"), zone), figure, sides), el("section", {}, el("h4", {}, "¿Cuánto molesta al entrenar?"), pain, said),
+      el("section", {}, el("h4", {}, "¿Cómo empezó?"), hows), el("div", {class: "mo-foot"}, el("p", {}, el("b", {}, "No entrenes esa zona y consulta "), `si ${data.sig}.`), go));
+  }
+
+  // ------------------------------------------------------------------ tu rutina y tu vuelta
+  function routine(box, st) {
+    const {el, face} = kit(), now = AC().now, keys = Object.keys(now.r);
+    if (!keys.length) return box.append(el("p", {}, "Todavía no tienes una rutina que adaptar."));
+    const touched = k => now.r[k].e.some(r => r[5] === "cuidar" || r[5] === "pausa");
+    if (st.fresh || !keys.includes(st.key)) st.key = [st.key, ...keys].find(k => now.r[k] && touched(k)) || (now.r[st.key] ? st.key : keys[0]);  // al empezar, una que cambie
+    st.fresh = false;
+    const rows = now.r[st.key].e, list = el("ul", {class: "mo-list"}, rows.map(([key, name, image, plan, before, how, hits]) => {
+      const mode = how || "igual";
+      return el("li", {}, face(image), el("div", {}, el("b", {}, name), el("span", {}, plan), before ? el("small", {}, `antes ${before}`) : null),
+        el("select", {"aria-label": `Qué hacer con ${name}`, "data-how": mode, onchange: e => {
+          e.target.dataset.how = e.target.value;
+          save({cambio: {ejercicio: key, como: e.target.value}}, "Guardando…");
+        }}, Object.entries(HOW).map(([k, v]) => el("option", {value: k, selected: k === mode}, v))));
+    }));
+    if (keys.length > 1) {
+      box.append(el("select", {class: "mo-pick", "aria-label": "Rutina", onchange: e => { st.key = e.target.value; open.paint(); }},
+        keys.map(k => el("option", {value: k, selected: k === st.key}, now.r[k].n))));
+    }
+    box.append(el("section", {}, list, touched(st.key) ? null : el("p", {class: "mo-said"}, "Nada de esta rutina carga esa zona: va como siempre.")));
+    if (now.other && now.step < 6 && touched(st.key)) {
+      box.append(el("section", {class: "mo-side"}, el("div", {}, el("b", {}, "Para no perder fuerza"), el("p", {}, `Series extra solo con ${now.other}: pueden ayudar a que el otro lado pierda menos.`)),
+        el("button", {type: "button", class: "pl-switch", role: "switch", "aria-checked": String(now.sano), "aria-label": `Series solo con ${now.other}`, onclick: e => {
+          const to = !now.sano;
+          e.currentTarget.setAttribute("aria-checked", String(to));
+          e.currentTarget.disabled = true;
+          save({sano: to}, "Guardando…");
+        }})));
+    }
+    box.append(el("p", {class: "tr-fine"}, `Tú decides qué hacer con cada uno.${now.leg ? " En el cardio, elige el que no la moleste." : ""}`));
+  }
+
+  function back(box, st) {
+    const {el, button} = kit(), data = AC(), now = data.now;
+    st.to = null;
+    const change = button("", () => { save({paso: st.to}, "Guardando…", st.to ? `Listo: vas en el paso ${st.to}.` : "Listo: la zona descansa."); st.to = null; change.disabled = true; }, "tr-main");
+    const bars = el("div", {class: "mo-bars"}, data.st.slice(1).map((pct, i) => el("button", {type: "button", "aria-label": `Paso ${i + 1}: ${pct}% de tu peso`, class: i + 1 < now.step ? "is-done" : i + 1 === now.step ? "is-now" : "",
+      onclick: e => {
+        st.to = i + 1 === now.step ? null : i + 1;
+        bars.querySelectorAll("button").forEach(b => b.classList.toggle("is-to", b === e.currentTarget && st.to !== null));
+        change.hidden = st.to === null;
+        change.textContent = `Cambiar al paso ${i + 1}`;
+      }}, el("em", {}, `${pct}%`), el("i", {style: `height:${pct}px`}), el("small", {}, String(i + 1)))));
+    change.hidden = true;
+    const left = 2 - now.good, more = now.step === 0 ? "Vuelve al paso 1 cuando moleste 5 o menos." : now.step === 6 ? "Con dos sesiones buenas aquí, se cierra sola."
+      : `${left === 1 ? "Falta 1 sesión buena" : "Faltan 2 sesiones buenas"} para subir. Toca otro paso si prefieres cambiarlo tú.`;
+    const rule = (css, name, text) => el("li", {}, el("em", {"data-l": css}, name), el("span", {}, text));
+    const end = el("div", {}, button("Ya no me molesta", () => end.replaceChildren(el("p", {class: "mo-said"}, "¿Cómo quieres volver?"),
+      button("A mi peso de siempre, ahora", e => { e.currentTarget.disabled = true; save({fin: true}, "Guardando…", "Listo: vuelves a tu peso de siempre."); open.close(); }, "tr-main"),
+      button("De a poco, por los pasos", () => open.paint(), "tr-second")), "tr-second"));
+    box.append(el("section", {}, el("div", {class: "mo-big"}, el("b", {}, now.step ? `Paso ${now.step}` : "En pausa"), el("span", {}, now.step ? `${data.st[now.step]}% de tu peso` : "esa zona descansa")), bars, el("p", {class: "mo-said"}, more), change),
+      el("section", {}, el("h4", {}, "Cuándo cambia"), el("ul", {class: "mo-rules"}, rule("ok", "Sube", "2 sesiones seguidas con 3 o menos, sin amanecer peor"), rule("mid", "Se queda", "4 o 5, o todavía no son 2 sesiones"), rule("bad", "Baja", "6 o más, o amaneciste peor"))),
+      el("p", {class: "mo-warn"}, el("b", {}, "Consulta "), `${now.slow ? "a un kinesiólogo o médico: lleva más de 2 semanas sin mejorar. También " : ""}si ${data.sig}.`), end);
+  }
+
+  function show(key, tab) {
+    const K = kit(), st = {key, tab: tab || "vuelta", to: null, wait: false};
+    const box = K.el("div", {class: "mo-in-sheet"});
+    let close_ = () => {};
+    const dialog = K.sheet("Tengo una molestia", close => { close_ = close; return [box]; }, {cls: "mo-sheet", onclose: () => { open = null; }});
+    const title = text => { dialog.querySelector("h3").textContent = text; dialog.setAttribute("aria-label", text); };
+    const paint = () => {
+      const now = AC()?.now, top = dialog.scrollTop;
+      box.replaceChildren();
+      if (!now) {
+        title("Tengo una molestia");
+        return first(box, answer => {
+          const here = window.PulsarMotor?.on();  // el teléfono lo calcula al momento; sin eso, lo hace el servidor
+          st.wait = st.fresh = !!here;
+          st.tab = "rutina";
+          save({empezar: answer}, "Guardando…", here ? "Listo. Así queda tu rutina." : "Guardado aquí. Tus pesos cambian en unos segundos.");
+          if (here) box.replaceChildren(K.el("p", {class: "mo-said"}, "Preparando tu rutina…"));
+          else close_();
+        });
+      }
+      title(`Cuidando ${now.n}`);
+      const tabs = K.el("div", {class: "tr-row tr-chips mo-tabs"}, [["vuelta", "Tu vuelta"], ["rutina", "Tu rutina"]].map(([k, v]) => K.button(v, () => { st.tab = k; paint(); }, st.tab === k ? "is-on" : "", {"aria-pressed": String(st.tab === k)})));
+      box.append(tabs);
+      (st.tab === "rutina" ? routine : back)(box, st);
+      dialog.scrollTop = top;
+    };
+    open = {dialog, close: () => close_(), paint, st};
+    paint();
+  }
+
+  document.addEventListener("click", event => {
+    const b = event.target.closest?.("[data-ache-open]");
+    if (b && AC()) show(b.closest("[data-rt]")?.dataset.rt || "");
+  });
+
+  window.PulsarMolestia = {
+    refresh() {  // la página se volvió a dibujar: la hoja abierta muestra lo nuevo
+      if (!open?.dialog.isConnected) return;
+      if (AC()?.now) open.paint();
+      else if (!open.st.wait && open.dialog.querySelector(".mo-tabs")) open.close();  // se cerró la molestia
     },
   };
 })();
