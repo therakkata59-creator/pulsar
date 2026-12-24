@@ -130,8 +130,9 @@ Otras cosas que conviene conocer:
 - **¿Algo de ayer?** (en Recuperación, opcional). Marcas en un toque alcohol, cena tarde, café de tarde, mucho estrés, pantallas en la cama o
   viaje, o «Nada de esto». Si un día no marcas nada, no pasa nada: no hay avisos ni rachas. Con unas semanas, «Lo que te afecta» compara tus
   noches con y sin cada cosa, y «A qué se puede deber» usa lo que marcaste.
-- **Ciclo** (en Recuperación, en su propia ventana; solo en perfiles de mujer y opcional). Marcas cuándo te llega la regla y Pulsar muestra el día, la fase, una frase
-  sobre qué suele pasar, las fechas de cada fase, cuándo se espera la próxima y tus ciclos anteriores. En la segunda mitad del ciclo explica que es normal que suban el pulso y la temperatura.
+- **Ciclo** (en Recuperación, en su propia ventana; solo en perfiles de mujer y opcional). Marcas cuándo te llega la regla, también las de hasta 13 meses atrás, y «Lo que viene» dice qué se
+  acerca: entre qué días puede llegar la próxima (con un aviso el día antes, si quieres), qué sesión exigente cae cerca de los primeros días y cómo te tocaría la carrera. Si un día algo te
+  molesta, lo marcas y tu sesión de hoy se puede cambiar por la próxima suave: también en el reloj. La fecha sola nunca cambia tu plan. Se puede ocultar en los demás teléfonos.
 - **Tu año** (en Más). Cuánto entrenaste, tu músculo del año, lo que más creció (series de verdad, en el mismo gimnasio) y tus mejores tiempos si corres, mes por mes y con el
   año anterior. «Compartir» lo manda como imagen, sin decir en qué gimnasio entrenas.
 - **Tu salud a largo plazo** (en Más). VO2max, pulso en reposo, sueño y ejercicio del último año, mes a mes, contra hace un año y contra lo que
@@ -443,7 +444,8 @@ Código en `src/pulsar/`:
 | `fases.py` | Las fases de tu sueño contra lo tuyo, y cuánto REM ganas al dormir más. |
 | `reposo.py` | El promedio de 4 semanas de tu pulso en reposo y el de hace 3 meses. |
 | `diario.py` | Tu diario de hábitos (opcional) y qué de eso te afecta, comparando tus noches. |
-| `ciclo.py` | Tu ciclo menstrual, si lo marcas: en qué día y fase estás (solo en perfiles de mujer). |
+| `ciclo.py` | Tu ciclo menstrual, si lo marcas: en qué día vas, cuándo puede llegar la próxima y cómo te sientes (solo en perfiles de mujer). |
+| `ciclo_vista.py` | Su ventana en Recuperación: lo que viene, tu sesión de hoy, tus fechas y tu carrera. |
 | `salud.py`, `informe.py` | Tu salud a largo plazo, mes a mes, y el informe para tu médico. |
 | `cardio.py` | Cardio para quien no corre seguido: los minutos de la semana, lo que falta y tus meses. |
 | `anual.py` | Tu año en una pantalla y la imagen para compartir. |

@@ -163,6 +163,7 @@ class Analysis:
     ache: dict[str, Any] = field(default_factory=dict)  # la zona que cuidas en el gimnasio, tal como se guardó (molestia.py)
     run_ache: dict[str, Any] = field(default_factory=dict)  # la que cuidas al correr (trote.py)
     cycle_starts: tuple[str, ...] = ()  # los días en que te llegó la regla, si los anotas (ciclo.py)
+    cycle_more: ciclo.More = field(default_factory=ciclo.More)  # cómo te sentiste y lo que elegiste
 
     @property
     def today(self) -> Day:
@@ -562,6 +563,7 @@ def analyze(conn: sqlite3.Connection, today: date | None = None, now: datetime |
         offers=_offers(conn),
         journal=diario.load(conn),
         cycle_starts=ciclo.load(conn),
+        cycle_more=ciclo.more(conn),
         tracks={r["activity_id"]: samples[r["activity_id"]] for r in rows
                 if r["date"] >= since and "running" in (r["type_key"] or "") and r["activity_id"] in samples},
     )

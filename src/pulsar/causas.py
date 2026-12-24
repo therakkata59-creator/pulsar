@@ -181,6 +181,13 @@ def why(a: Analysis, rec: insights.Recovery | None) -> Why | None:
 ANSWERED = ("alcohol", "café")  # las dudas que responde tu diario (si anotaste ese día, ya se sabe)
 
 
+def _cycle(a: Analysis, day: date) -> ciclo.Cycle | None:
+    """Tu ciclo, si sirve para explicar algo: con anticonceptivos hormonales las fases no son las mismas, y si lo ocultaste no se nombra fuera de su ventana."""
+    if not ciclo.for_woman(a.athlete.gender) or a.cycle_more.private or a.cycle_more.hormonal:
+        return None
+    return ciclo.cycle(a.cycle_starts, day)
+
+
 def _noted(a: Analysis, day: date, out: Collection[str]) -> list[str]:
     """Lo que anotaste: tu diario del día anterior y la fase de tu ciclo, si explica lo que se salió."""
     found = []
@@ -190,7 +197,7 @@ def _noted(a: Analysis, day: date, out: Collection[str]) -> list[str]:
     said = [words[m] for m in marks if m in words]
     if said and out & (BODY | {"sleep_h", "breath", "skin_temp"}):
         found.append(f"anotaste que {'ayer' if day == a.today.date else 'el día anterior'} " + (said[0] if len(said) == 1 else ", ".join(said[:-1]) + " y " + said[-1]))
-    now = ciclo.cycle(a.cycle_starts, day) if ciclo.for_woman(a.athlete.gender) else None
+    now = _cycle(a, day)
     if now is not None and now.phase == "lutea" and out & CYCLE[1]:
         found.append(f"estás en la segunda mitad de tu ciclo (día {now.day}), cuando es normal que suban el pulso y la temperatura")
     return found
@@ -210,7 +217,7 @@ def find(a: Analysis, day: date, today: Collection[str], lasting: Collection[str
     eve = (day - timedelta(days=1)).isoformat()
     if eve in a.journal:  # lo que anotaste ese día ya no es una duda
         options = [o for o in options if not any(word in o[0] for word in ANSWERED)]
-    now = ciclo.cycle(a.cycle_starts, day) if ciclo.for_woman(a.athlete.gender) else None
+    now = _cycle(a, day)
     if now is not None:
         options = [o for o in options if o is not CYCLE]
     # primero lo que explica más de lo que se salió; con muchas opciones la lista deja de servir

@@ -190,6 +190,9 @@ class Coach:
     def skip(self, session_id: str) -> str:
         return self.change(lambda plan: ajustes.skip(plan, self.a, session_id))
 
+    def gentle(self, session_id: str) -> str:
+        return self.change(lambda plan: ajustes.gentle(plan, self.a, session_id))
+
     def change(self, work: Callable[[Plan], tuple[Plan, str]]) -> str:
         """Un cambio tuyo en el plan. Si cuidas una zona al correr, se hace sobre tus sesiones de antes y después se vuelven a adaptar."""
         plan, said = work(trote.base(self._need(), self.a))
@@ -299,6 +302,8 @@ def act(conn: sqlite3.Connection, token_dir: Path, data: Any, **options: Any) ->
         return coach.move(str(data.get("sesion") or ""), data.get("dia"))
     if what == "saltar":
         return coach.skip(str(data.get("sesion") or ""))
+    if what == "suavizar":
+        return coach.gentle(str(data.get("sesion") or ""))
     if what == "auto":
         return coach.auto(bool(data.get("activo")))
     if what == "molestia":
@@ -322,7 +327,7 @@ def act(conn: sqlite3.Connection, token_dir: Path, data: Any, **options: Any) ->
 
 
 STAGES = {"buscar": "Buscando en tu Garmin", "traer": "Trayendo tus entrenamientos", "crear": "Armando tu plan", "enviar": "Mandando a tu Garmin", "responder": "Ajustando tu plan", "quitar": "Quitando el plan",
-          "mover": "Cambiando de día", "saltar": "Ajustando tu plan", "malestar": "Ajustando tu plan", "recuperado": "Ajustando tu plan",
+          "mover": "Cambiando de día", "saltar": "Ajustando tu plan", "suavizar": "Ajustando tu plan", "malestar": "Ajustando tu plan", "recuperado": "Ajustando tu plan",
           "ritmo": "Cambiando tus ritmos", "ritmo-deshacer": "Cambiando tus ritmos",
           "auto": "Mandando a tu Garmin", "molestia": "Ajustando tus salidas"}
 

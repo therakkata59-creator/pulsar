@@ -1,8 +1,9 @@
 # Escrito por Matías Hernán
 """Avisos en el teléfono (Web Push), sin librerías ni servicios de por medio.
 
-Son cuatro, pocos a propósito: cómo te fue en tu entrenamiento, el resumen de la semana (domingo en la tarde), «algo
-cambió en tu cuerpo» y «Garmin te pide iniciar sesión». Cada uno llega una sola vez y nunca de noche.
+Son pocos a propósito: cómo te fue en tu entrenamiento, el resumen de la semana (domingo en la tarde), un ajuste de tu plan, «algo
+cambió en tu cuerpo» y «Garmin te pide iniciar sesión». Cada uno llega una sola vez y nunca de noche. El de tu ciclo se pide aparte, en
+su ventana, llega solo al teléfono que lo pidió y no dice de qué se trata.
 
 Cómo viajan: al activarlos, el teléfono entrega una dirección de su servicio de avisos (la de Apple, en el iPhone)
 y una llave. El servidor cifra cada aviso con esa llave (RFC 8291), así que el servicio que lo reparte no puede
@@ -38,7 +39,7 @@ from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF, HKDFExpand
 
-from . import ajustes, carrera, entreno, semana, senales
+from . import ajustes, carrera, ciclo, entreno, semana, senales
 from .analysis import Analysis
 
 log = logging.getLogger("pulsar.avisos")
@@ -259,6 +260,7 @@ class Notice:
     text: str
     to: str = ""  # la parte de Pulsar que abre
     until: datetime | None = None  # hasta cuándo sirve (hora local)
+    only: str = ""  # solo para este teléfono (device_id), sin mirar los tipos que eligió
 
     def message(self, profile: str, who: str = "") -> bytes:
         """Lo que recibe el teléfono (sw.js lo muestra). ``who``: de quién es, si el teléfono sigue varios perfiles."""
@@ -323,6 +325,17 @@ def plan_notice(a: Analysis) -> Notice | None:
                   "Toca para ver por qué y decidir si la cambias." if today else "Toca para ver qué te propongo y decidir.", "plan", end if today else None)
 
 
+def cycle_notice(a: Analysis) -> Notice | None:
+    """El día antes de que empiece el rango de tu próxima regla, si lo pediste. El texto no dice de qué se trata: se ve con el teléfono bloqueado."""
+    if not a.cycle_more.notify or a.cycle_more.hormonal or not ciclo.for_woman(a.athlete.gender) or (x := ciclo.ahead(a.cycle_starts, a.today.date)) is None:
+        return None
+    first = x.day - timedelta(days=x.reach)
+    if not 0 <= (first - a.today.date).days <= 1:
+        return None
+    return Notice("ciclo", a.cycle_starts[-1], "Para estos días", "Ten a mano lo que necesites. Toca para ver más.", "ciclo",
+                  datetime.combine(first, datetime.min.time()) + timedelta(days=1), a.cycle_more.notify)
+
+
 def login_notice(last_sync: str | None) -> Notice:
     return Notice("sesion", last_sync or "nunca", "Garmin te pide iniciar sesión",
                   "Mientras tanto, Pulsar no puede traer tus datos. Toca para entrar de nuevo.", "sesion")
@@ -330,7 +343,7 @@ def login_notice(last_sync: str | None) -> Notice:
 
 def notices(a: Analysis | None, *, expired: bool, last_sync: str | None) -> list[Notice]:
     """Todo lo que hoy sería un aviso, sin mirar la hora ni si ya se mandó."""
-    found = [training_notice(a), week_notice(a), plan_notice(a), body_notice(a)] if a is not None else []
+    found = [training_notice(a), week_notice(a), plan_notice(a), body_notice(a), cycle_notice(a)] if a is not None else []
     return [n for n in (*found, login_notice(last_sync) if expired else None) if n is not None]
 
 
@@ -405,7 +418,7 @@ class Pending:
 def pending(book: Book, found: Mapping[str, list[Notice]], now: datetime) -> list[Pending]:
     """Los avisos que tocan ahora y que ese teléfono no ha recibido."""
     return [Pending(d, profile, n) for d in book.devices for profile, prefs in d["perfiles"].items()
-            for n in found.get(profile, []) if n.kind in prefs["tipos"] and on_time(n, now)
+            for n in found.get(profile, []) if (n.only == device_id(d["endpoint"]) if n.only else n.kind in prefs["tipos"]) and on_time(n, now)
             and prefs["mandados"].get(n.kind) != n.mark]
 
 

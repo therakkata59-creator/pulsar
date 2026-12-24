@@ -803,16 +803,49 @@ def move(plan: Plan, a: Analysis, session_id: str, day: date) -> tuple[Plan, str
     return replace(plan, sessions=sessions), " ".join([said, *warn])
 
 
+def easy_spot(plan: Plan, a: Analysis, s: Session) -> Session | None:
+    """La salida suave de los días que siguen donde cabe una sesión clave, sin que quede pegada a otra ni cerca de la carrera."""
+    if not s.hard:
+        return None
+    coming = [x for x in plan.sessions if x.date >= a.today.date]
+    done = {f.session.id for f in follow(plan, a) if f.done}
+    hard = [x.date for x in coming if x.hard and x is not s and x.id not in done]
+    return next((x for x in coming if x.id not in done and x.kind in EASY and _start(a) <= x.date and 1 <= (x.date - s.date).days <= MOVE_DAYS
+                 and x.date < plan.goal.date - timedelta(days=6) and all(abs((x.date - d).days) >= 2 for d in hard)), None)
+
+
+GENTLE, GENTLE_HARD, GENTLE_KM, SHORT_ENOUGH = 0.6, 0.5, 6.0, 3.5  # reglas de Pulsar: una suave queda en el 60%; una clave que no cabe después, en la mitad
+GENTLER = "Más suave: lo pediste tú."
+
+
+def can_ease(s: Session) -> bool:
+    return s.hard or s.kind in ("suave", "rectas") and s.km > SHORT_ENOUGH
+
+
+def _plain(s: Session) -> str:
+    return s.name.replace("Rodaje", "Trote").lower()
+
+
+def gentle(plan: Plan, a: Analysis, session_id: str) -> tuple[Plan, str]:
+    """«Hoy me siento mal, pero puedo salir»: una sesión clave se cambia por la próxima suave donde quepa; si no cabe, o ya era suave, queda más corta."""
+    s, today = _open(plan, a, session_id), a.today.date
+    if not can_ease(s):
+        raise carrera.BadGoal("Esa salida ya es corta y suave. Si no te sientes bien, toca «Hoy no puedo».")
+    spot, when = easy_spot(plan, a, s), "hoy" if s.date == today else f"el {fmt_short(s.date, today)}"
+    if spot is None:
+        calm = _easy(s, a, min(s.km * GENTLE_HARD, GENTLE_KM) if s.hard else s.km * GENTLE, GENTLER)
+        fresh = [calm if x is s else x for x in plan.sessions if x.date >= today]
+        return carry(plan, fresh, today), f"Listo: {when}, {_plain(calm)}." + (" La otra no cabía en los próximos días: una menos no cambia tu carrera." if s.hard else "")
+    calm = _easy(s, a, spot.km, GENTLER)  # los mismos kilómetros de ese día, siempre sin aceleraciones
+    moved = replace(s, id=f"{spot.date.isoformat()}-{s.kind}", date=spot.date, week=spot.week, garmin=None, note=f"Viene del {fmt_short(s.date, today)}: la cambiaste tú.")
+    fresh = [calm if x is s else moved if x is spot else x for x in plan.sessions if x.date >= today]
+    return carry(plan, fresh, today), f"Listo: {when}, {_plain(calm)}. {s.name} pasa al {fmt_short(spot.date, today)}."
+
+
 def skip(plan: Plan, a: Analysis, session_id: str) -> tuple[Plan, str]:
     """«No puedo hacerla»: si es clave, pasa a un día suave cercano; si no cabe o es suave, se saca."""
     s, today = _open(plan, a, session_id), a.today.date
-    coming = [x for x in plan.sessions if x.date >= today]
-    done = {f.session.id for f in follow(plan, a) if f.done}
-    spot = None
-    if s.hard:
-        hard = [x.date for x in coming if x.hard and x is not s and x.id not in done]
-        spot = next((x for x in coming if x.id not in done and x.kind in EASY and _start(a) <= x.date and 1 <= (x.date - s.date).days <= MOVE_DAYS
-                     and x.date < plan.goal.date - timedelta(days=6) and all(abs((x.date - d).days) >= 2 for d in hard)), None)
+    coming, spot = [x for x in plan.sessions if x.date >= today], easy_spot(plan, a, s)
     note = "La sacaste del plan."
     fresh = []
     for x in coming:

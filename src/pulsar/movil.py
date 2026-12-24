@@ -24,7 +24,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from . import analysis, dashboard, db, gym, iguales, molestia, pesos, piloto, plan_semanal, registro, rendir
+from . import analysis, ciclo, dashboard, db, gym, iguales, molestia, pesos, piloto, plan_semanal, registro, rendir
 from .analysis import Analysis
 
 TABLES = ("hevy_workouts", "hevy_sets", "hevy_templates", "hevy_images", "pulsar_workouts")
@@ -69,7 +69,7 @@ def guardar(conn: sqlite3.Connection, a: Analysis) -> bytes:
             small.executemany(f"INSERT INTO {table} ({', '.join(names)}) VALUES ({', '.join('?' * len(names))})", [tuple(r) for r in rows])
     small.executemany("INSERT INTO meta (key, value) VALUES (?, ?)", [(k, v) for k in META if (v := db.get_meta(conn, k))])
     small.commit()
-    light = replace(a, tracks={}, offers=[], race_plan=None, activities=[replace(x, splits=()) for x in a.activities])
+    light = replace(a, tracks={}, offers=[], race_plan=None, cycle_more=ciclo.More(), activities=[replace(x, splits=()) for x in a.activities])
     cards = {"c-sets": next((dashboard._chart_card(c) for c in dashboard.charts.charts(a) if c.id == "c-sets"), "")}
     packed = pickle.dumps({"base": small.serialize(), "analisis": light, "tarjetas": cards}, protocol=5)
     small.close()

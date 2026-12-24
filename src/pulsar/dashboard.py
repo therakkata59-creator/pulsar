@@ -38,6 +38,7 @@ from . import (
     causas,
     charts,
     ciclo,
+    ciclo_vista,
     coach,
     columnas,
     corredor,
@@ -847,49 +848,6 @@ def _doctor(a: Analysis) -> str:
             "<button type='button' class='pill' data-doc-print>Imprimir</button><button type='button' class='pill' data-doc-close>Cerrar</button></div>"
             "<p class='fine doc-tip'>En el iPhone se abre la hoja de «Compartir»: elige «Guardar en Archivos» o mándalo por correo o WhatsApp. En el PC se descarga.</p>"
             f"{informe.report(a)}</dialog>")
-
-
-def _cycle(a: Analysis, in_app: bool) -> str:
-    """La ventana «Ciclo» de Recuperación: solo en perfiles de mujer y opcional. En qué día y fase estás, las fases con sus fechas y tus ciclos."""
-    if not ciclo.for_woman(a.athlete.gender) or (not in_app and not a.cycle_starts):
-        return ""
-    today = a.today.date
-    c = ciclo.cycle(a.cycle_starts, today)
-    if c is not None:
-        share = min(c.day / c.length, 1.0)
-        ring = (f"<div class='cy-ring cy-{c.phase}' role='img' aria-label='Día {c.day} de unos {c.length}'><svg viewBox='0 0 44 44' aria-hidden='true'>"
-                f"<circle cx='22' cy='22' r='18' class='cy-track'/><circle cx='22' cy='22' r='18' class='cy-fill' pathLength='100' "
-                f"stroke-dasharray='{share * 100:.1f} 100' transform='rotate(-90 22 22)'/></svg><span>día<b>{c.day}</b>de {c.length}</span></div>")
-        when = ("Se atrasó unos días. Si te llegó, márcalo; si no, no pasa nada." if c.late else
-                f"Próxima regla: cerca del {fmt_short(c.next, today)}{'' if c.known else ' (con unos ciclos marcados lo calculo mejor)'}.")
-        body = (f"<div class='cy-now'>{ring}<div><span class='cy-chip cy-{c.phase}'>{_esc(c.name)}</span><p>{_esc(c.text)}</p>"
-                f"<p class='cy-next'>{_esc(when)}</p></div></div>")
-    else:
-        body = ("<p>Si quieres, marca cuándo te llega la regla. Así Pulsar sabe en qué fase estás y entiende mejor tu pulso y tu temperatura, "
-                "que cambian un poco durante el ciclo.</p>")
-    actions = ""
-    if in_app:
-        actions = (f"<div class='cy-actions'><button type='button' class='cta' data-cycle-start='{today.isoformat()}'><span class='label'>Me llegó hoy</span></button>"
-                   f"<details class='cy-other'><summary>Me llegó otro día</summary><label>¿Qué día?<span class='date-pick'><input type='date' data-cycle-day "
-                   f"min='{(today - timedelta(days=ciclo.BACK_DAYS)).isoformat()}' max='{today.isoformat()}'></span></label>"
-                   "<button type='button' class='pill' data-cycle-start=''><span class='label'>Guardar</span></button></details></div>")
-    phases = ""
-    if c is not None and not c.late:
-        rows = "".join(
-            f"<li class='cy-{key}{' is-now' if key == c.phase else ''}'><i aria-hidden='true'></i><b>{_esc(ciclo.PHASES[key][0])}</b>"
-            f"<span>{fmt_short(first, today)} al {fmt_short(last, today)}</span></li>" for key, first, last in ciclo.phases(c, today))
-        phases = f"<section class='card cycle'><h3>Este ciclo</h3><ul class='cy-phases'>{rows}</ul><p class='fine'>Las fechas son una estimación.</p></section>"
-    past = ""
-    if a.cycle_starts:
-        days = [date.fromisoformat(d) for d in a.cycle_starts][-7:]
-        rows = [f"<li><b>{fmt_short(days[-1], today)}</b><span>el de ahora</span></li>"]
-        rows += [f"<li><b>{fmt_short(x, today)}</b><span>{(y - x).days} días</span></li>" for x, y in reversed(list(zip(days, days[1:])))]
-        undo = (f"<button type='button' class='link cy-undo' data-cycle-undo='{a.cycle_starts[-1]}'><span class='label'>Borrar la del "
-                f"{fmt_short(date.fromisoformat(a.cycle_starts[-1]), today)}</span></button>" if in_app else "")
-        past = f"<section class='card cycle'><h3>Tus ciclos</h3><ul class='cy-past'>{''.join(rows)}</ul>{undo}</section>"
-    return (f"<section class='group cycle-group' id='ciclo'><div class='group-head'><h2>Tu ciclo</h2><p>Opcional: lo marcas solo si quieres.</p></div>"
-            f"<section class='card cycle' data-cycle>{body}{actions}</section>{phases}{past}"
-            "<p class='fine cy-fine'>Es privado: se guarda junto con el resto de tus datos. No sirve como método anticonceptivo ni es un diagnóstico.</p></section>")
 
 
 def _body_windows(body: str, cycle: str) -> str:
@@ -2748,6 +2706,14 @@ def _studies() -> str:
          "https://pmc.ncbi.nlm.nih.gov/articles/PMC6495289/"),
         ("Alzueta y cols. (2022). Sueño, temperatura y pulso durante el ciclo menstrual. Int J Womens Health 14:491–503.",
          "https://pmc.ncbi.nlm.nih.gov/articles/PMC9005074/"),
+        ("Li y cols. (2023). Cuánto cambia el largo del ciclo menstrual: Apple Women's Health Study. npj Digit Med 6:100.",
+         "https://pubmed.ncbi.nlm.nih.gov/37248288/"),
+        ("Jasinski y cols. (2024). El pulso y la VFC de cada día durante el ciclo menstrual, medidos con reloj. npj Digit Med 7.",
+         "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11666598/"),
+        ("Armour y cols. (2019). El ejercicio para los cólicos menstruales. Cochrane Database Syst Rev 9:CD004142.",
+         "https://pubmed.ncbi.nlm.nih.gov/31538328/"),
+        ("Yuan y cols. (2026). El calor para los cólicos menstruales: revisión y metaanálisis. Front Med 12:1730505.",
+         "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC12876241/"),
         ("Windred y cols. (2023). La regularidad del sueño predice la mortalidad mejor que su duración. Sleep 47:zsad253.",
          "https://pmc.ncbi.nlm.nih.gov/articles/PMC10782501/"),
         ("Esmaeilpour y cols. (2024). Detección de infecciones respiratorias con relojes en 470 trabajadores de la salud. "
@@ -2866,10 +2832,15 @@ meta de {cardio.GOAL} minutos: lo que falta se reparte en sesiones como las que 
 {anual.FIRST} primeras sesiones del año con la de las {anual.LAST} últimas, siempre en el mismo gimnasio, y muestra series que hiciste, no un máximo estimado. Pide {anual.SESSIONS} sesiones o más,
 con {anual.APART // 7} semanas entre la primera y la última.</p></section>
 <section><h3>Tu ciclo</h3>
-<p>Solo en perfiles de mujer y si lo marcas. El largo de tu ciclo es la mediana de tus últimos ciclos (o 28 días, mientras no haya); la ovulación se estima unos 14 días
-antes de la próxima regla. En la segunda mitad es normal que suban el pulso en reposo, la temperatura y la respiración, y que baje la VFC (Goodale y cols., 2019;
+<p>Solo en perfiles de mujer y si lo marcas. El largo de tu ciclo es la mediana de tus últimos ciclos (o {ciclo.USUAL} días, mientras no haya); la ovulación se estima unos {ciclo.LUTEAL} días
+antes de la próxima regla. La próxima regla va como un rango: los ciclos de una misma persona cambian varios días (Li y cols., 2023), y con pocas fechas tampoco se sabe bien tu largo. En el rango
+caen unas 2 de cada 3 veces, y crece mientras más lejos esté; con más de {fmt(ciclo.SURE, 0)} días de duda, no se dice cómo te tocaría la carrera. En la segunda mitad es normal que suban el pulso en reposo, la temperatura y la respiración, y que baje la VFC (Goodale y cols., 2019;
 Alzueta y cols., 2022): Pulsar lo dice en vez de tratarlo como algo raro. El rendimiento casi no cambia entre fases, y lo poco que cambia depende de cada mujer
-(McNulty y cols., 2020): por eso el entrenamiento no cambia, y la recomendación es guiarte por cómo te sientes.</p></section>
+(McNulty y cols., 2020): por eso tu plan no cambia solo por la fecha.</p>
+<p>Si marcas que algo te molesta, la sesión de hoy se puede cambiar por la próxima suave donde quepa sin quedar pegada a otra exigente; si no cabe, queda en un trote corto (son reglas de Pulsar).
+El calor alivia los cólicos (Yuan y cols., 2026) y el ejercicio también podría, aunque la evidencia es de baja calidad (Armour y cols., 2019). Algo «se repite» si lo marcaste en al menos {ciclo.TIMES} de
+tus últimas {ciclo.CYCLES} reglas. Tu patrón de pulso compara la última semana de cada ciclo con sus días 3 al 9, donde suele estar lo más alto y lo más bajo (Jasinski y cols., 2024), y pide
+{ciclo.PULSE_CYCLES} ciclos con datos.</p></section>
 <section><h3>Recuperación</h3>
 <p>Se compara tu VFC promedio de 7 días con tu rango normal (el que calcula Garmin), tu pulso en reposo con la mediana
 de tus 30 días anteriores (alerta desde +{insights.RHR_HIGH:.0f} lpm) y tu sueño de anoche con el tuyo de siempre. Cuenta como
@@ -3437,7 +3408,7 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
     inside = {
         "hoy": form,
         "gimnasio": part.html,
-        "recuperacion": _body_windows(_recovery(a, built, in_app), _cycle(a, in_app)),
+        "recuperacion": _body_windows(_recovery(a, built, in_app), ciclo_vista.window(a, race, in_app)),
         "correr": _moving(a, race, built, in_app, who.runner, splits),
         "mas": f"""{anual.card(a, functools.partial(_picture, gym.pictures(a.gym)))}{_health(a, in_app)}<details class="group garmin" data-lazy-group><summary><h2>¿Cuadra con Garmin?</h2>
 <p>Garmin calcula su carga con otro método, así que importa que se muevan juntas, no que valgan lo mismo.</p></summary>

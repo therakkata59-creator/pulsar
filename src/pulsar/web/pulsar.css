@@ -2338,25 +2338,6 @@ dialog.vt-sheet[open] { display: flex; flex-direction: column; animation: vt-up 
   .printing-doc .doc-actions, .printing-doc .doc-tip { display: none !important; }
 }
 
-/* tu ciclo (Escrito por Matías Hernán) */
-.cycle { --cy: #ec4899; }
-.cy-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
-.cy-head h3 { margin: 0; font-size: 16px; }
-.cy-now { display: flex; gap: 14px; align-items: center; }
-.cy-ring { position: relative; flex: none; width: 84px; height: 84px; }
-.cy-ring svg { width: 100%; height: 100%; }
-.cy-track { fill: none; stroke: var(--surface2); stroke-width: 5; }
-.cy-fill { fill: none; stroke: var(--cyc, #ec4899); stroke-width: 5; stroke-linecap: round; }
-.cy-ring span { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; font-size: 11.5px; color: var(--ink2); line-height: 1.1; }
-.cy-ring b { font-size: 24px; color: var(--ink); }
-.cy-regla { --cyc: #e11d48; } .cy-folicular { --cyc: #22c55e; } .cy-ovulacion { --cyc: #f59e0b; } .cy-lutea { --cyc: #8b5cf6; }
-.cy-chip { display: inline-block; font-size: 12.5px; font-weight: 700; padding: 3px 10px; border-radius: 999px; color: var(--cyc); background: color-mix(in srgb, var(--cyc) 15%, transparent); }
-.cy-now p { margin: 6px 0 0; font-size: 14px; }
-.cy-actions { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-top: 12px; }
-.viz-root .cy-actions > .cta { margin: 0; width: auto; flex: 0 1 auto; padding-inline: 22px; }
-.cy-other > summary { cursor: pointer; color: var(--accent); font-weight: 600; font-size: 14px; }
-.cy-other label { display: block; margin: 8px 0; }
-.viz-root .cy-undo { font: inherit; font-size: 13.5px; padding: 6px 0; border: 0; background: none; color: var(--ink2); cursor: pointer; }
 .viz-root .doc-sheet th, .viz-root .doc-sheet td, .viz-root .doc-sheet thead th, .viz-root .doc-sheet th[scope=row] { background: #fff !important; color: #111 !important; }
 .viz-root .doc-sheet thead th { color: #555 !important; }
 .doc-report { width: min(820px, calc(100vw - 16px)); max-width: calc(100vw - 16px); box-sizing: border-box; }
@@ -2456,20 +2437,97 @@ dialog.vt-sheet[open] { display: flex; flex-direction: column; animation: vt-up 
 .rn-unwell .rc-unwell { margin-top: 8px; }
 .rc-road:last-child, .rc-pace:last-child, .rc-basis:last-child { margin-bottom: 0; }
 /* el ciclo, en su propia ventana de Recuperación */
-.cy-regla { --cyc: #e11d48; } .cy-folicular { --cyc: #16a34a; } .cy-ovulacion { --cyc: #d97706; } .cy-lutea { --cyc: #8b5cf6; }
-.cycle > h3 { margin: 0 0 8px; font-size: 16px; }
-.cy-ring { width: 104px; height: 104px; }
-.cy-ring b { font-size: 30px; line-height: 1.05; }
-.cy-next { font-weight: 600; }
-.cy-phases, .cy-past { list-style: none; margin: 0; padding: 0; }
-.cy-phases li { display: flex; align-items: center; gap: 10px; padding: 11px 12px; border-radius: 12px; font-size: 14.5px; }
+.cycle-group { --rose: #d9607f; }
+.cycle-group .cycle { margin-bottom: 12px; }
+.cy-regla { --cyc: #d9607f; } .cy-folicular { --cyc: #4a9af0; } .cy-ovulacion { --cyc: color-mix(in srgb, #4a9af0 55%, var(--surface)); } .cy-lutea { --cyc: color-mix(in srgb, var(--ink3) 55%, var(--surface)); }
+.cycle > h3 { margin: 0 0 8px; font-size: 17px; }
+.cycle > p { margin: 0 0 10px; font-size: 14.5px; line-height: 1.4; }
+.cy-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+.cy-head > span + span { text-align: right; }
+.cy-head small, .cy-list small, .cy-race > small, .cy-swap small { display: block; color: var(--ink2); font-size: 13px; }
+.cy-head b { display: block; font-size: 17px; line-height: 1.25; font-weight: 700; }
+.cy-head > span:first-child b { font-size: 25px; line-height: 1.15; letter-spacing: -.02em; }
+.cy-bar { position: relative; display: flex; gap: 3px; margin-top: 14px; }
+.cy-bar i { height: 9px; border-radius: 4px; background: var(--cyc); }
+.cy-bar b { position: absolute; top: 50%; width: 11px; height: 11px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 4px var(--surface); transform: translate(-50%, -50%); }
+.cy-late { margin: 10px 0 0 !important; color: var(--ink2); }
+.cy-parts > summary { display: block; cursor: pointer; list-style: none; } .cy-parts > summary::-webkit-details-marker { display: none; }
+.cy-parts > summary::after { content: ""; display: block; width: 8px; height: 8px; margin: 9px auto -3px; border: solid var(--ink3); border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-2px, -2px); }
+.cy-parts[open] > summary::after { transform: rotate(-135deg) translate(-2px, -2px); }
+.cy-fold > summary { cursor: pointer; font-size: 16px; font-weight: 650; color: var(--ink); }
+.cy-parts .fine { margin: 6px 0 0; }
+.cy-phases { list-style: none; margin: 8px 0 0; padding: 0; }
+.cy-phases li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; font-size: 14px; }
 .cy-phases i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--cyc); }
 .cy-phases b { flex: 1; font-weight: 600; }
-.cy-phases span, .cy-past span { color: var(--ink2); font-size: 13.5px; font-variant-numeric: tabular-nums; }
-.cy-phases .is-now { background: color-mix(in srgb, var(--cyc) 14%, transparent); }
-.cy-phases .is-now b { font-weight: 750; }
-.cy-past li { display: flex; justify-content: space-between; gap: 10px; padding: 9px 2px; border-top: 1px solid var(--grid); font-size: 14.5px; }
-.cy-past li:first-child { border: 0; }
+.cy-phases span { color: var(--ink2); font-size: 13px; font-variant-numeric: tabular-nums; }
+.cy-phases .is-now { background: var(--surface2); }
+.cy-list { list-style: none; margin: 0; padding: 0; }
+.cy-list li { display: flex; gap: 12px; padding: 10px 0; border-top: 1px solid var(--grid); }
+.cy-list li:first-child { border: 0; padding-top: 2px; } .cy-list li:last-child { padding-bottom: 0; }
+.cy-list li > div { flex: 1; min-width: 0; }
+.cy-list b { display: block; font-size: 15.5px; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; }
+.cy-list p { margin: 1px 0 0; font-size: 14px; line-height: 1.35; color: var(--ink2); }
+.cy-ico { flex: none; display: grid; place-content: center; width: 40px; height: 40px; border-radius: 12px; color: var(--mark); background: color-mix(in srgb, var(--mark) 17%, transparent); }
+.cy-ico svg { width: 22px; height: 22px; }
+.cy-rose { --mark: #d9607f; } .cy-blue { --mark: var(--accent); } .cy-amber { --mark: #e3a21a; } .cy-good { --mark: var(--good); }
+.cy-two { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.viz-root .cy-two .pill { min-height: 38px; padding: 7px 15px; border-radius: 12px; border: 0; background: var(--surface2); font-size: 14px; font-weight: 650; }
+.viz-root .cy-two .pill[aria-expanded="true"] { box-shadow: inset 0 0 0 1.5px var(--ink3); }
+.cy-noted { margin-bottom: 12px; text-align: center; } .viz-root .cy-noted .link { margin-top: 2px; padding: 9px 12px; font-size: 14px; }
+.viz-root .cy-came.cta { max-width: none; margin: 0; min-height: 50px; border: 0; border-radius: 16px; font-size: 16px; color: #fff; background: #b94364; box-shadow: none; }
+.cy-six { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.viz-root .cy-six button { display: grid; justify-items: center; gap: 5px; min-height: 66px; padding: 10px 4px; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink2); background: var(--surface2);
+  border: 1.5px solid transparent; border-radius: 13px; cursor: pointer; }
+.viz-root .cy-six button svg { width: 25px; height: 25px; }
+.viz-root .cy-six button[aria-pressed="true"] { color: var(--ink); border-color: var(--rose); background: color-mix(in srgb, var(--rose) 16%, var(--surface)); }
+.cy-six button[aria-pressed="true"] svg { color: var(--rose); }
+.cy-seg { display: flex; margin-top: 10px; border-radius: 13px; }
+.viz-root .cy-seg button { flex: 1; border-radius: 10px; justify-content: center; text-align: center; min-height: 40px; font-size: 14px; font-weight: 600; }
+.viz-root .cy-seg button[aria-pressed="true"] { background: color-mix(in srgb, var(--ink) 16%, var(--surface2)); }
+.cy-swap { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--grid); }
+.cy-swap s { display: block; margin-top: 3px; font-size: 14.5px; color: var(--ink3); }
+.cy-swap > b { display: block; font-size: 21px; line-height: 1.25; letter-spacing: -.01em; }
+.cy-swap p { margin: 3px 0 0; font-size: 14px; color: var(--ink2); }
+.viz-root .cy-swap .cy-two > * { flex: 1 1 0; width: auto; justify-content: center; text-align: center; min-height: 46px; margin: 0; padding: 8px 10px; border-radius: 14px; font-size: 15px; box-shadow: none; }
+.cy-tips { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--grid); }
+.cycle h4 { margin: 0 0 4px; font-size: 15.5px; font-weight: 650; }
+.cy-tips p { margin: 0 0 5px; font-size: 14px; line-height: 1.4; }
+.cy-chips { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 4px; }
+.viz-root .cy-chips > * { display: grid; place-content: center; justify-items: center; min-height: 54px; padding: 6px 2px; font: inherit; color: var(--ink); background: var(--surface2); border: 1.5px solid transparent; border-radius: 13px; }
+.viz-root .cy-chips button { cursor: pointer; }
+.cy-chips b { font-size: 14.5px; font-weight: 700; } .cy-chips small { font-size: 12px; color: var(--ink2); }
+.viz-root .cy-chips .is-on { color: #fff; background: #b94364; } .cy-chips .is-on small { color: rgba(255, 255, 255, .88); }
+.viz-root .cy-chips .is-add { color: var(--accent); }
+.viz-root .cy-chips [aria-expanded="true"] { border-color: var(--ink); }
+.cy-date { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-top: 10px; }
+.cy-date[hidden] { display: none; }
+.cy-date label { flex: 1 1 150px; margin: 0; font-size: 13.5px; color: var(--ink2); } .viz-root .cy-date input { margin: 4px 0 0; min-height: 44px; }
+.viz-root .cy-date .pill { min-height: 44px; padding: 8px 18px; border-radius: 12px; font-size: 14.5px; font-weight: 650; }
+.cy-gains { list-style: none; margin: 14px 0 0; padding: 0; }
+.cy-gains li { display: flex; gap: 11px; padding: 9px 0; border-top: 1px solid var(--grid); }
+.cy-gains svg { flex: none; width: 21px; height: 21px; margin-top: 1px; color: var(--ink3); } .cy-gains .is-done svg { color: var(--good); }
+.cy-gains b { font-size: 14.5px; } .cy-gains p { margin: 0; font-size: 14px; color: var(--ink2); line-height: 1.35; }
+.cy-ask .fine { margin: 8px 0 0; }
+.cy-ask .cy-seg { margin-top: 6px; }
+.cy-fold .cy-chips, .cy-fold .cy-ask { margin-top: 14px; }
+.cy-private { margin-top: 14px; background: none; border: 0; border-top: 1px solid var(--grid); border-radius: 0; padding: 14px 0 0; }
+.viz-root .cy-private .rc-switch { min-width: 0; padding: 0; border: 0; background: none; } .cy-private .rc-switch .label { display: none; }
+.cy-private .rc-switch::after { content: ""; display: block; width: 50px; height: 30px; border-radius: 15px; background: radial-gradient(circle at 15px 15px, #fff 12.5px, transparent 13.2px) var(--ink3); }
+.cy-private .rc-switch[aria-checked="true"]::after { background: radial-gradient(circle at 35px 15px, #fff 12.5px, transparent 13.2px) #1b64be; }
+.cy-race > h3 { margin: 2px 0 4px; font-size: 21px; }
+.cy-race h4 { margin: 16px 0 4px; }
+.cy-hump { display: block; width: 100%; height: auto; margin-top: 6px; }
+.cy-hump polygon { fill: #d9607f; opacity: .26; } .cy-hump polyline { fill: none; stroke: #d9607f; stroke-width: 2; stroke-linejoin: round; }
+.cy-hump line { stroke: var(--good); stroke-width: 2.2; } .cy-hump circle { fill: var(--good); }
+.cy-hump text { font-size: 11.5px; fill: var(--ink2); } .cy-hump .cy-mark { font-weight: 700; fill: var(--ink); } .cy-hump .is-race { font-weight: 700; fill: var(--ink); }
+.cy-key { display: flex; align-items: center; gap: 7px; margin: 2px 0 0 !important; font-size: 12.5px !important; color: var(--ink2); }
+.cy-key i { width: 12px; height: 9px; border-radius: 3px; background: #d9607f; }
+.cy-checks { list-style: none; margin: 0; padding: 0; }
+.cy-checks li { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--grid); font-size: 14.5px; } .cy-checks li:first-child { border: 0; }
+.cy-checks svg { flex: none; width: 19px; height: 19px; color: var(--good); }
+.cy-lock { display: none; text-align: center; } .cy-lock > svg { width: 30px; height: 30px; color: var(--ink2); }
+.cycle-group.is-private:not(.is-open) .cy-lock { display: block; } .cycle-group.is-private:not(.is-open) .cy-in { display: none; }
 .cy-fine { margin: 0 4px; }
 @media (max-width: 720px) { .rc-cover .rc-hero { margin-bottom: -14px; } }
 
@@ -2839,9 +2897,9 @@ dialog.vt-sheet[open] { display: flex; flex-direction: column; animation: vt-up 
    Los arcos son los carriles de una pista de atletismo. */
 .viz-root .run-group > .rn-nav button { flex: 1 1 auto; padding-left: 4px; padding-right: 4px; }  /* cinco ventanas tienen que caber en un teléfono */
 .viz-root .is-run { --radius: 24px; }
-.viz-root .is-run > .rn-nav { padding: 4px; border-radius: 18px; background: var(--surface); }
-.viz-root .is-run > .rn-nav button { min-height: 42px; border-radius: 14px; font-size: 14.5px; }
-.viz-root .is-run > .rn-nav button[aria-pressed="true"] { background: #1b64be; color: #fff; box-shadow: none; }
+.viz-root :is(.is-run, [data-rn-group="recuperacion"]) > .rn-nav { padding: 4px; border-radius: 18px; background: var(--surface); }
+.viz-root :is(.is-run, [data-rn-group="recuperacion"]) > .rn-nav button { min-height: 42px; border-radius: 14px; font-size: 14.5px; }
+.viz-root :is(.is-run, [data-rn-group="recuperacion"]) > .rn-nav button[aria-pressed="true"] { background: #1b64be; color: #fff; box-shadow: none; }
 .is-run [data-rn] > .card { margin-bottom: 12px; }
 .viz-root .is-run .race-card > h3, .viz-root .is-run .cr-top h3, .viz-root .is-run .cr-longs h3, .viz-root .is-run .cr-paces h3, .viz-root .is-run .rc-road h4, .viz-root .is-run .chart-head h3 {
   font-size: 17px; font-weight: 750; letter-spacing: -.015em; }
