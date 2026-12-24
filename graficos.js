@@ -369,16 +369,150 @@ window.PulsarGraficos = (() => {
       setTimeout(done, 60000);  // por si el navegador no avisa que terminó
     }));
 
-    // tu ciclo: anotar el día en que te llegó (o borrarlo); el resto lo calcula el servidor
-    $$("[data-cycle-start], [data-cycle-undo]").forEach(b => on(b, "click", () => {
-      const box = b.closest("[data-cycle]"), undo = b.dataset.cycleUndo;
-      const day = undo || b.dataset.cycleStart || box?.querySelector("[data-cycle-day]")?.value;
-      if (!day) { box?.querySelector("[data-cycle-day]")?.focus(); return; }
-      window.PulsarEntreno?.later({accion: "diario", datos: {ciclo: undo ? {borrar: day} : {inicio: day}}, label: undo ? "Borrando…" : "Anotando…"});
-      const label = b.querySelector(".label") || b;
-      label.textContent = undo ? "Borrado" : "Anotado ✓";
-      b.disabled = true;
-    }));
+    // tu ciclo (ciclo_vista.py): se marca aquí y lo calcula el servidor
+    const cycle = $("[data-cycle]");
+    if (cycle) {
+      const all = s => Array.from(cycle.querySelectorAll(s)), one = s => cycle.querySelector(s);
+      const note = (datos, label, extra = {}) => window.PulsarEntreno?.later({accion: "diario", datos: {ciclo: datos}, label, ...extra});
+      const done = (b, text) => { (b.querySelector(".label") || b).textContent = text; b.disabled = true; };
+      const local = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+      const phone = day => (local() > day ? local() : day);  // la página puede ser de ayer: «hoy» es el día del teléfono
+      const KEY = `pulsar-ciclo-${window.PulsarPerfil?.() || ""}`;
+      const mine = {get() { try { return localStorage.getItem(KEY) === "1"; } catch (e) { return false; } },
+        set(on) { try { if (on) localStorage.setItem(KEY, "1"); else localStorage.removeItem(KEY); } catch (e) { /* nada */ } }};
+      // oculto: se ve solo donde lo pediste
+      cycle.classList.toggle("is-open", mine.get());
+      all("[data-cycle-show]").forEach(b => on(b, "click", () => { mine.set(true); cycle.classList.add("is-open"); }));
+      all("[data-cycle-private]").forEach(b => on(b, "click", () => {
+        const hide = b.dataset.cyclePrivate === "1";
+        if (hide) mine.set(true);
+        cycle.classList.add("is-open");
+        note({privado: hide}, "Guardando…");
+        b.setAttribute("aria-checked", String(hide));
+        b.dataset.cyclePrivate = hide ? "0" : "1";
+      }));
+      all("[data-cycle-start]").forEach(b => on(b, "click", () => {
+        const {cycleInstead: old, cycleWas: was} = b.dataset, label = b.querySelector(".label"), idle = label.textContent;
+        if (old && b.dataset.armed !== "1") {  // anotaste una hace pocos días: el segundo toque la reemplaza
+          b.dataset.armed = "1";
+          label.textContent = `¿En vez del ${was}? Toca de nuevo`;
+          setTimeout(() => { b.dataset.armed = "0"; if (!b.disabled) label.textContent = idle; }, 5000);
+          return;
+        }
+        note({inicio: phone(b.dataset.cycleStart), ...(old ? {en_vez: old} : {})}, "Anotando…");
+        done(b, "Anotado ✓");
+      }));
+      all("[data-cycle-other]").forEach(b => on(b, "click", () => {  // «Me llegó otro día»: a tus fechas, con el día por elegir
+        const add = one(".cy-chips .is-add"), fold = add?.closest("details");
+        if (!add) return;
+        if (fold) fold.open = true;
+        if (add.getAttribute("aria-expanded") !== "true") add.click();
+        add.scrollIntoView({behavior: "smooth", block: "center"});
+      }));
+      // tus fechas: tocar una abre su día debajo; tocarla de nuevo lo cierra
+      const box = one("#cy-date"), chips = all("[data-cycle-date]"), day = one("[data-cycle-day]");
+      let picked = null;
+      const empty = () => day.closest(".date-pick").classList.toggle("is-empty", !day.value);
+      chips.forEach(b => on(b, "click", () => {
+        picked = picked === b ? null : b;
+        chips.forEach(x => x.setAttribute("aria-expanded", String(x === picked)));
+        box.hidden = !picked;
+        if (!picked) return;
+        const noted = b.hasAttribute("data-cycle-noted");
+        one("[data-cycle-drop]").hidden = !noted;
+        one("[data-cycle-save]").hidden = noted;
+        day.closest("label").hidden = noted;
+        one("[data-cycle-ask]").textContent = b.dataset.cycleDate ? "Corrígela si fue otro día" : "¿Qué día te llegó?";
+        day.value = b.dataset.cycleDate;
+        empty();
+      }));
+      if (day) on(day, "input", empty);
+      all("[data-cycle-save]").forEach(b => on(b, "click", () => {
+        if (!day.value) { day.focus(); return; }
+        note({fechas: [day.value]}, "Anotando…");
+        picked.classList.add("is-on");
+        picked.innerHTML = `<b>${+day.value.slice(8)} ${MONTHS[+day.value.slice(5, 7) - 1]}</b><small>anotada</small>`;
+        picked.disabled = true;
+        picked.setAttribute("aria-expanded", "false");
+        box.hidden = true;
+        picked = null;
+      }));
+      all("[data-cycle-drop]").forEach(b => on(b, "click", () => {
+        note({borrar: picked.dataset.cycleDate}, "Borrando…");
+        picked.remove();
+        box.hidden = true;
+        picked = null;
+      }));
+      all("[data-cycle-pills]").forEach(b => on(b, "click", () => {
+        all("[data-cycle-pills]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+        note({anticonceptivo: b.dataset.cyclePills}, "Guardando…", {unico: "ciclo-anticonceptivo"});
+      }));
+      // «Prepararme» abre y cierra lo de tu carrera
+      all("[data-cycle-open]").forEach(b => on(b, "click", () => {
+        const panel = document.getElementById(b.getAttribute("aria-controls"));
+        if (!panel) return;
+        panel.hidden = !panel.hidden;
+        b.setAttribute("aria-expanded", String(!panel.hidden));
+        if (!panel.hidden) panel.scrollIntoView({behavior: "smooth", block: "nearest"});
+      }));
+      // una sesión: dejarla, o cambiarla por la suave
+      all("[data-cycle-keep]").forEach(b => on(b, "click", () => {
+        note({dejar: b.dataset.cycleKeep}, "Guardando…", {callado: true});
+        const swap = b.closest("[data-cycle-swap]");
+        if (swap) swap.remove(); else b.closest(".cy-two").remove();
+      }));
+      all("[data-cycle-ease]").forEach(b => on(b, "click", () => {
+        window.PulsarEntreno?.later({accion: "plan-carrera", datos: {hacer: "suavizar", sesion: b.dataset.cycleEase}, label: "Cambiando tu sesión…"});
+        b.parentElement.querySelectorAll("button").forEach(x => { x.disabled = true; });
+        done(b, "Cambiándola…");
+      }));
+      // el aviso del día antes va solo a este teléfono (nube.js)
+      all("[data-cycle-notify]").forEach(b => {
+        if (!window.PulsarEquipo) { b.parentElement.remove(); return; }
+        const other = () => {  // el aviso va a otro teléfono: aquí se puede pedir para este
+          const here = window.PulsarEquipo();
+          if (!b.dataset.cyclePhone || !here || here === b.dataset.cyclePhone || b.disabled) return;
+          b.dataset.cycleNotify = "1";
+          (b.querySelector(".label") || b).textContent = "Avísame en este teléfono";
+        };
+        other();
+        setTimeout(other, 3000);
+        on(b, "click", () => {
+          const wants = b.dataset.cycleNotify === "1", here = wants ? window.PulsarEquipo() : "";
+          if (wants && !here) return window.PulsarAvisos();  // primero hay que activar los avisos en este teléfono
+          note({avisar: here}, "Guardando…");
+          done(b, wants ? "Te aviso ✓" : "Sin aviso ✓");
+        });
+      });
+      // cómo te sientes: se ve al tiro y se guarda solo
+      const feel = one("[data-cycle-today]");
+      if (feel) {
+        const six = all("[data-cycle-feel]"), levels = all("[data-cycle-level]"), swap = one("[data-cycle-swap]"), made = feel.dataset.cycleToday, now = phone(made);
+        const pressed = list => list.filter(x => x.getAttribute("aria-pressed") === "true");
+        if (now !== made) [...six, ...levels].forEach(x => x.setAttribute("aria-pressed", "false"));  // lo marcado era de ayer
+        const paint = () => {
+          const what = pressed(six).map(x => x.dataset.cycleFeel), much = Number(pressed(levels)[0]?.dataset.cycleLevel || 0);
+          one("[data-cycle-levels]").hidden = !what.length;
+          one("[data-cycle-tips]").hidden = !what.length;
+          all("[data-cycle-tip]").forEach(x => { x.hidden = !what.includes(x.dataset.cycleTip); });
+          one("[data-cycle-strong]").hidden = much !== 3;
+          if (swap) swap.hidden = !(what.length && much >= 2 && now === made);
+          return {fecha: now, que: what, cuanto: what.length ? much : 0};
+        };
+        const save = () => note({sentir: paint()}, "Guardando cómo te sientes…", {callado: true, unico: `ciclo-sentir-${now}`, wait: 2500});
+        six.forEach(b => on(b, "click", () => {
+          b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed") !== "true"));
+          if (!pressed(six).length) levels.forEach(x => x.setAttribute("aria-pressed", "false"));
+          save();
+        }));
+        levels.forEach(b => on(b, "click", () => {
+          const was = b.getAttribute("aria-pressed") === "true";
+          levels.forEach(x => x.setAttribute("aria-pressed", String(x === b && !was)));
+          save();
+        }));
+        paint();
+      }
+    }
 
     // tu diario de hábitos: marcar se ve al tiro y se guarda solo, sin mensajes; nada pide respuesta
     $$("[data-diary]").forEach(box => {

@@ -1942,6 +1942,9 @@
   const myNotices = () => (pushId && (profileById(currentId)?.avisos || []).find(d => d.id === pushId)) || null;
   const remembered = () => { try { return JSON.parse(local.get(KEY_NOTICES) || "{}"); } catch (e) { return {}; } };
 
+  // tu ciclo (graficos.js): el teléfono que recibe el aviso del día antes; sin avisos activos, se abre su ventana para activarlos
+  window.PulsarEquipo = () => (myNotices() ? pushId : "");
+  window.PulsarAvisos = () => openNotices();
   function rememberNotices(on) {
     const all = remembered();
     if (on) all[currentId] = true; else delete all[currentId];
@@ -2052,7 +2055,7 @@
   }
 
   // Tocaste un aviso (sw.js lo dejó anotado): se traen los datos nuevos y se muestra justo eso.
-  const SEE = {entreno: ".training-card", semana: ".week-card", cuerpo: ".odd", plan: ".rc-change"};
+  const SEE = {entreno: ".training-card", semana: ".week-card", cuerpo: ".odd", plan: ".rc-change", ciclo: ".cycle-group"};
   let seeing = false;
   async function seeNotice() {
     if (seeing) return;
