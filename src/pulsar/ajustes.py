@@ -609,13 +609,24 @@ def _longer(s: Session, km: float, speed: float) -> Session:
     return replace(s, km=size, steps=steps, seconds=s.seconds + round(extra / speed / 60) * 60, name=f"{carrera.NAMES[s.kind]} {text}{tail}")
 
 
+CARED_DAYS = 21  # tras cuidar una zona al correr (trote.py), cuánto se espera antes de proponer más kilómetros
+
+
+def _cared(a: Analysis) -> bool | None:
+    """¿Cuidas una zona al correr? None: ya no, pero hace poco."""
+    if a.run_ache.get("actual"):
+        return True
+    since = (a.today.date - timedelta(days=CARED_DAYS)).isoformat()
+    return None if any(str(x.get("fin") or "") >= since for x in a.run_ache.get("hechas") or [] if isinstance(x, dict)) else False
+
+
 def proposal(plan: Plan | None, a: Analysis) -> Proposal | None:
     """El cambio que conviene hoy, si de verdad hace falta y todavía no lo respondiste."""
-    if plan is None or a.today.date >= plan.goal.date or calming(plan, a.today.date):
+    if plan is None or a.today.date >= plan.goal.date or calming(plan, a.today.date) or _cared(a):
         return None
     seen = follow(plan, a)
     for look in (lambda: _body(plan, a, seen), lambda: _pause(plan, a, seen), lambda: _heavy(plan, a), lambda: _missed(plan, a, seen), lambda: _paces(plan, a, seen),
-                 lambda: _more(plan, a, seen)):
+                 lambda: _more(plan, a, seen) if _cared(a) is False else None):
         found = look()
         if found is not None and found.id not in plan.answers:
             return found
@@ -650,6 +661,11 @@ SHORT_KM = 6.0
 def calming(plan: Plan, today: date) -> bool:
     """¿Estás en los días de malestar o en la vuelta?"""
     return bool(plan.unwell) and today <= date.fromisoformat(plan.unwell["calma"])
+
+
+def unwell_now(plan: Plan, today: date) -> bool:
+    """¿Estás en los días de malestar? La vuelta ya no cuenta."""
+    return bool(plan.unwell) and today <= date.fromisoformat(plan.unwell["hasta"])
 
 
 def _lower(s: Session, a: Analysis, level: str, ache: bool, note: str) -> Session:
@@ -731,7 +747,7 @@ def _by_unwell(s: Session) -> bool:
 def recovered(plan: Plan, a: Analysis) -> tuple[Plan, str]:
     """«Ya me siento bien»: desde hoy, la vuelta que elegiste y después el plan de antes."""
     today = a.today.date
-    if not plan.unwell or today > date.fromisoformat(plan.unwell["hasta"]):
+    if not unwell_now(plan, today):
         raise carrera.BadGoal("Tu plan ya no está ajustado por malestar.")
     way = plan.unwell["vuelta"]
     base = _restored(plan, today)

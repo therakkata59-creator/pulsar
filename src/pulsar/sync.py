@@ -359,6 +359,17 @@ def _sync_offers(conn: sqlite3.Connection, api: GarminApi, today: date, log: Log
         log(f"  Entrenamientos en tu calendario: {found}")
 
 
+def _care(conn: sqlite3.Connection, today: date, log: Log) -> None:
+    """La zona que cuidas al correr: tus próximas salidas, según cómo vas hoy (trote.py). Es un extra: si falla, lo demás sigue."""
+    from . import trote  # usa lo que guarda este módulo
+
+    try:
+        if trote.renew(conn, today):
+            log("  Plan al día con la zona que cuidas")
+    except Exception as exc:
+        log(f"  No se pudo poner al día la zona que cuidas: {_short(exc)}")
+
+
 def _auto_send(conn: sqlite3.Connection, api: GarminApi, today: date, log: Log) -> None:
     """«Mandar solas al reloj»: lo de las próximas 2 semanas que no está al día en tu Garmin. Es un extra: si falla, lo demás sigue."""
     from . import analysis, carrera, reloj  # usan lo que guarda este módulo
@@ -413,6 +424,7 @@ def run_sync(
             start = since or default_daily_start(conn, today)
             _sync_daily(conn, api, report, log, start=start, today=today, full=full, progress=progress)
             _sync_offers(conn, api, today, log)
+            _care(conn, today, log)
             _auto_send(conn, api, today, log)
         progress("ordenando", 0, 1)
         rebuild(conn)

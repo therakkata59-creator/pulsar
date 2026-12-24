@@ -11,7 +11,7 @@ import re
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from . import cardio, carrera, gym, insights
+from . import cardio, carrera, gym, insights, resfrio, trote
 from .analysis import Analysis
 from .formats import WEEKDAYS, fmt, fmt_short, join_words
 
@@ -84,6 +84,12 @@ def share_out(a: Analysis, left: float) -> dict[date, int]:
 
 def next_step(a: Analysis, done: float) -> tuple[str, str]:
     """(lo primero que se lee, cómo llegar a lo de siempre con los días que quedan)."""
+    if (care := trote.current(a)) is not None:
+        return "De a poco", f"Mientras cuidas {care.name}, manda cada salida: no persigas los kilómetros."
+    if (cold := resfrio.current(a)) is not None:
+        step = cold.step(a.today.date)
+        return ("De a poco", f"{'Volviendo de' if cold.back(a.today.date) else 'Con'} un resfrío, trotes suaves de {resfrio.JOG[step]} min o menos: no persigas los kilómetros.") if step else (
+            "Descansa", "Con fiebre no se corre. Vuelves después de un día entero sin ella.")
     target = goal(a)
     if target < SHORTEST:
         return "Vuelve de a poco", "Dos salidas de 20 min, trote y caminata, bastan para empezar."

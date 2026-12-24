@@ -106,7 +106,13 @@ Otras cosas que conviene conocer:
 - **Tú mueves tus sesiones.** En cada sesión que falta: «Cambiar de día» (hasta una semana antes o después, en un día sin otra salida; avisa si
   queda pegada a otra exigente o al día después de pierna) y «No puedo hacerla» (si es clave, pasa a un día suave cercano; si no, se saca).
   Lo que ya estaba en tu reloj cambia también allá.
-- **No me siento bien.** Dices qué tienes (cansancio, resfrío, fiebre o una molestia), por cuántos días (3 a 14), cuánto bajar y cómo volver
+- **Tengo una molestia, al correr** (Correr → Semana, con o sin plan). Tocas dónde molesta, de qué lado y cuánto. Tus próximas salidas pasan a trote y caminata (2 y 2 minutos, 4 y 2, 6 y 1, 9 y 1), después todo suave y, al
+  final, tu plan completo. Tras cada salida y a la mañana siguiente dices cómo estuvo, y con eso subes, te quedas o bajas un paso. Se ve cuándo vuelves si todo va bien, y tu reloj te guía con los tramos. Al cerrarla, tu plan
+  queda como estaba. En la canilla los límites son más estrictos. No es un diagnóstico (`trote.py`, `web/molestia.js`).
+- **Con un resfrío** (en la misma hoja de «Tengo una molestia», en Gimnasio y en Correr). Con nariz o garganta sigues con el 80% de tu peso y una serie menos, o con trotes suaves de 30 min o menos,
+  mientras dure. Con fiebre, pecho o dolor de cuerpo descansas hasta pasar un día entero sin eso y vuelves de a poco: 3 días al 60% y el resto de la semana al 80%. Cada día te pregunta cómo sigues,
+  con un toque. Con un plan de carrera baja tus salidas, también en el reloj, igual que «No me siento bien». Es uno solo para las dos partes, y no cuenta como perder fuerza.
+- **No me siento bien.** Dices qué tienes (cansancio, resfrío o fiebre), por cuántos días (3 a 14), cuánto bajar y cómo volver
   (en dos semanas, en una o al tiro). Pulsar baja esos días, prepara la vuelta y, mientras tanto, no te propone otros cambios. Con «Ya me siento
   bien» empiezas la vuelta desde hoy. Trae una guía práctica para saber cuándo correr y cuándo no; no es un diagnóstico.
 - **Planes sin carrera.** Al armar el plan eliges qué quieres: una carrera, bajar tu tiempo en 5 o 10 km (termina en una prueba contra el reloj),

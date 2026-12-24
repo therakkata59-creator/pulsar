@@ -15,7 +15,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-from . import avance, dosis, gym, molestia, musculos, programa, progresion
+from . import avance, dosis, gym, molestia, musculos, programa, progresion, resfrio
 from .analysis import Analysis
 
 LOWER = frozenset({"cuadriceps", "isquios", "gluteos", "pantorrillas"})
@@ -49,7 +49,7 @@ def _regions(plan: progresion.RoutinePlan) -> frozenset[str]:
 
 def ideas(a: Analysis, plan: progresion.RoutinePlan, ctx: progresion.Context, found: musculos.Advice | None) -> list[Idea]:
     """Como mucho dos, de músculos distintos, del que más series necesita al que menos."""
-    if ctx.ready and ctx.ready.level == "baja":
+    if ctx.ready and ctx.ready.level == "baja" or resfrio.current(a):
         return []  # hoy conviene hacer menos, no más
     mine = {gym.plain(x.exercise) or x.exercise for x in plan.exercises}
     today = dosis.totals([progresion.item(x) for x in plan.exercises])[0]  # también los que la última vez no hiciste

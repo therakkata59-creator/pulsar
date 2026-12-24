@@ -210,7 +210,7 @@ def _why(x: progresion.Advice) -> tuple[str, str]:
     if x.care and x.action == "cuida" and x.kind == "peso" and not x.weight:
         return "Primera vez: parte muy liviano", ""
     if x.care:
-        return f"Cuidando {x.care}", before or ("" if x.action == "pausa" else "Igual")
+        return molestia.because(x.care), before or ("" if x.action == "pausa" else "Igual")
     if x.action == "nuevo":
         return "Primera vez: elige el peso", ""
     if x.action == "sube":

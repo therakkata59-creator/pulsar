@@ -13,7 +13,7 @@ from datetime import date, timedelta
 from html import escape
 from typing import Any
 
-from . import ajustes, carrera, charts, corredor, futuro, insights, plan_semanal, reloj, traer
+from . import ajustes, carrera, charts, corredor, futuro, insights, plan_semanal, reloj, traer, trote
 from .ajustes import Followed, Proposal
 from .analysis import Analysis
 from .carrera import Plan, Session
@@ -162,7 +162,8 @@ def shape(steps: Sequence[Mapping[str, Any]]) -> str:
     for p in flat:
         seconds = p.get("s") or p["m"] / (sum(p["v"]) / 2 if "v" in p else 2.2)
         hard = p["k"] in ("rapido", "recta")
-        bars.append(f"<i class='{'rc-hard' if hard else 'rc-easy'}' style='flex-grow:{max(seconds, 25):.0f};height:{LEVEL[p['k']]}%;background:{orange if hard else blue}'></i>")
+        css, color = ("rc-hard", orange) if hard else ("rc-walk", "var(--grid)") if p["k"] == "caminar" else ("rc-easy", blue)
+        bars.append(f"<i class='{css}' style='flex-grow:{max(seconds, 25):.0f};height:{LEVEL[p['k']]}%;background:{color}'></i>")
     return f"<div class='rc-shape' aria-hidden='true'>{''.join(bars)}</div>"
 
 
@@ -349,7 +350,7 @@ def _week(v: View, number: int, here: int, in_app: bool) -> str:
         s = f.session
         old = f.state in ("hoy", "pendiente") and reloj.state(plan, s) == "viejo"
         mark = (CHECKS[f.check.level] if f.check else "") or STATES[f.state] or ("Cambió" if old else "")
-        size = (("La sacaste tú" if s.note.startswith("La sacaste") else "Tu cuerpo lo necesitaba") if s.kind == "descanso" else _size(s))
+        size = (("La sacaste tú" if s.note.startswith("La sacaste") else s.note.split(": ", 1)[0] if s.note.startswith("Cuidando ") else "Tu cuerpo lo necesitaba") if s.kind == "descanso" else _size(s))
         if f.run is not None and f.run.distance_m and f.run.duration_s:  # ya corrida: lo que hiciste, no lo que tocaba
             ran = round(ajustes.km_of(f.run), 1)
             size = f"Corriste {fmt(ran, 0 if ran % 1 == 0 else 1)} km a {_pace(f.run.distance_m / f.run.duration_s)}"
@@ -449,7 +450,6 @@ REASON_FORM = (  # motivo, título y qué hacer: guía práctica, no un diagnós
     ("cansancio", "Cansancio o estrés", "Duermes mal, tienes mucho trabajo o las piernas pesadas: baja unos días y vuelve."),
     ("resfrio", "Resfrío de cuello para arriba", "Nariz o garganta, sin fiebre: puedes trotar suave si te sientes bien."),
     ("enfermo", "Fiebre o algo de cuello para abajo", "Tos con el pecho apretado, dolor de cuerpo o de estómago: no corras hasta estar un día sin fiebre y sin remedios para bajarla."),
-    ("molestia", "Una molestia al correr", "Puedes seguir si no duele más de 5 de 10 y a la mañana siguiente no estás peor. Si duele más, cojeas o se hincha, para y consulta."),
 )
 UNWELL_LEVELS = (("facil", "Sin sesiones rápidas"), ("suave", "Solo suave y más corto"), ("corto", "Solo trotes cortos"), ("nada", "No correr"))
 UNWELL_RETURNS = (("lenta", "Lenta", "dos semanas"), ("normal", "Normal", "una semana"), ("rapida", "Rápida", "sigue el plan"))
@@ -466,9 +466,10 @@ def unwell_form(v: View, in_app: bool) -> str:
     if not in_app or v.over or ajustes.calming(v.plan, v.today):
         return ""
     hint = {key: f" data-nivel='{ajustes.REASONS[key][0]}' data-vuelta='{ajustes.REASONS[key][1]}'" for key in ajustes.REASONS}
+    ache = ("<button type='button' class='rc-ache' data-ache-open='correr'><b>Una molestia al correr</b><small>Va aparte: dices dónde y cuánto molesta, y vuelves con trote y caminata.</small></button>")
     days = "".join(f"<option value='{n}'{' selected' if n == 5 else ''}>{n} días</option>" for n in range(ajustes.UNWELL_DAYS[0], ajustes.UNWELL_DAYS[1] + 1))
     return (f"<details class='rc-unwell'><summary>No me siento bien</summary><form data-race-unwell>"
-            f"<p class='rc-q'>¿Qué tienes?</p><div class='rc-opts'>{_radios('motivo', REASON_FORM, 'cansancio', hint)}</div>"
+            f"<p class='rc-q'>¿Qué tienes?</p><div class='rc-opts'>{_radios('motivo', REASON_FORM, 'cansancio', hint)}</div>{ache}"
             f"<label class='rc-field'><span class='rc-q'>¿Por cuántos días?</span><select name='dias'>{days}</select></label>"
             f"<p class='rc-q'>¿Cuánto bajo?</p><div class='rc-opts rc-opts-row'>{_radios('nivel', [(k, t, '') for k, t in UNWELL_LEVELS], 'suave')}</div>"
             f"<p class='rc-q'>¿Cómo vuelves después?</p><div class='rc-opts rc-opts-row'>{_radios('vuelta', UNWELL_RETURNS, 'normal')}</div>"
@@ -584,18 +585,19 @@ def card(a: Analysis, v: View | None, *, in_app: bool, better: str = "", stats: 
     forma de hoy, tus ritmos y tus salidas largas, que con un plan van en Avance (corredor.py).
     ``cardio``: tu semana de cardio, si no corres seguido (cardio.py); ``running``: tu semana corriendo, si corres sin plan (corredor.py). Sin nada
     de eso, la invitación a armarlo. ``kms``: cada kilómetro de tus salidas (kilometros.py) y ``last``: la última en un renglón (en Cardio no van)."""
+    ache = trote.strip(a, v.plan if v and not v.over else None, shape, _day) if in_app else ""  # «Tengo una molestia», al correr
     if v is None and cardio:
         return windows("", {"semana": cardio + _invite(a, in_app), "avance": better, "datos": stats}, label="Cardio")
     if v is None and running:  # con una carrera marcada, eso va primero
         here = (_race_strip(a) + running + _bring_card(a) if in_app and _coming(a) and not traer.waiting(a)
                 else _invite(a, in_app) + running if _coming(a) else running + _invite(a, in_app))
-        return windows("", {"semana": f"<div class='cr-one'>{last}{here}</div>", "km": kms, "avance": better, "datos": stats})
+        return windows("", {"semana": f"<div class='cr-one'>{ache}{last}{here}</div>", "km": kms, "avance": better, "datos": stats})
     if v is None:
         return windows("", {"plan": last + _invite(a, in_app), "km": kms, "avance": better, "datos": stats})
     plan, goal = v.plan, v.plan.goal
     km = fmt(goal.km, 0 if goal.km % 1 == 0 else 1)
     if v.over:
-        return windows("", {"plan": last + _after(a, v, km, in_app), "km": kms, "avance": better, "datos": stats})
+        return windows("", {"plan": (ache if trote.current(a) else "") + last + _after(a, v, km, in_app), "km": kms, "avance": better, "datos": stats})
     left = (goal.date - v.today).days
     here = min(max(plan.week_of(v.today), 1), plan.weeks)
     facts, said = _verdict(v, a)
@@ -624,7 +626,7 @@ def card(a: Analysis, v: View | None, *, in_app: bool, better: str = "", stats: 
     share = (here - 1 + min((v.today - plan.start).days % 7, 6) / 7) / plan.weeks if v.today >= plan.start else 0.0
     progress = (f"<div class='rc-progress'><i role='progressbar' aria-label='Semana {here} de {plan.weeks}' aria-valuenow='{share * 100:.0f}' aria-valuemin='0' aria-valuemax='100'>"
                 f"<b style='width:{share * 100:.1f}%'></b></i></div>")
-    week = (f"{unwell_box(v, in_app)}{change}{_tip(v)}{last}<section class='card race-card rw'>{nav}{weeks}</section>"
+    week = (f"{unwell_box(v, in_app)}{ache}{change}{_tip(v)}{last}<section class='card race-card rw'>{nav}{weeks}</section>"
             f"<section class='card race-card'><div class='cr-top'><h3>Tu plan, semana a semana</h3><p class='sub muted'>{done} de {len(counted)} hechas</p></div>{_columns(v)}</section>")
     # Avance: primero la meta, después tu forma; en qué se basa y lo técnico, guardado
     aim = f"{facts}{said}{_road(v, a)}"

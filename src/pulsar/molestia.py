@@ -13,6 +13,9 @@ de Pulsar, y así se dice en «Cómo se calcula». No es un diagnóstico, y siem
 
 Mientras cuidas la zona, lo que levantas ahí no cuenta para tu fuerza (``mark`` lo señala y progresion.history lo salta): bajar a propósito no es perderla,
 y al volver se parte de tu peso de antes.
+
+Las zonas, las respuestas y la regla para subir o bajar sirven igual al correr: trote.py las usa con sus propios pasos, de trote y caminata.
+Un resfrío también se dice aquí, pero es de todo el cuerpo y tiene sus propias reglas: resfrio.py.
 """
 
 from __future__ import annotations
@@ -22,13 +25,13 @@ import json
 import math
 import re
 import sqlite3
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any
 
-from . import db, gym, progresion
+from . import db, gym, progresion, resfrio
 from .formats import WEEKDAYS
 
 if TYPE_CHECKING:
@@ -67,6 +70,9 @@ class Zone:
     words: tuple[str, ...]  # otros que también la cargan, por su nombre
     spots: tuple[tuple[str, int, int], ...]  # dónde queda en la silueta (cuerpo.py): vista, a cuánto del centro y altura
     groups: tuple[str, ...] = ()  # los músculos a los que no se les piden más series mientras tanto
+    easy: int = EASY  # hasta aquí se sube de paso
+    most: int = MOST  # hasta aquí se entrena
+    calm: int = 1  # si descansa, cuántos días seguidos sin molestar para volver
 
 
 def _zone(label: str, the: str, many: str, limb: str, muscles: str, words: Iterable[str], *spots: tuple[str, int, int], groups: tuple[str, ...] | None = None) -> Zone:
@@ -92,6 +98,10 @@ ZONES: dict[str, Zone] = {
     "pantorrilla": _zone("Pantorrilla o talón", "la pantorrilla", "pantorrillas", "la pierna", "calves", _JUMPS, ("f", 25, 332), ("b", 25, 332)),
     "tobillo": _zone("Tobillo o pie", "el tobillo", "tobillos", "la pierna", "calves", ("squat", "sentadilla", "lunge", "zancada", "estocada", "step up", *_JUMPS), ("f", 24, 384), ("b", 24, 384)),
 }
+
+# Solo al correr (trote.py). En la canilla puede haber una lesión del hueso, y ahí no se corre con dolor: se vuelve tras 5 días sin él y sin que
+# aparezca (Warden y cols., 2021). El 1 de 10 es el margen que deja Pulsar.
+RUN_ONLY = {"canilla": replace(_zone("Canilla", "la canilla", "canillas", "la pierna", "", (), ("f", 25, 332), groups=()), easy=1, most=3, calm=5)}
 
 
 @lru_cache(maxsize=8192)
@@ -133,7 +143,13 @@ class Ache:
 
     @property
     def info(self) -> Zone:
-        return ZONES[self.zone]
+        return ZONES.get(self.zone) or RUN_ONLY[self.zone]
+
+    @property
+    def rest_until(self) -> int:
+        """Cuánto puede molestar para dejar de descansar."""
+        z = self.info
+        return z.most if z.calm == 1 else z.easy
 
     @property
     def plural(self) -> bool:
@@ -160,22 +176,24 @@ class Ache:
     @property
     def first(self) -> int:
         """El paso del que se parte: mientras más molesta, más abajo; si fue un golpe o un tirón, uno menos."""
-        if self.level > MOST:
+        if self.level > self.info.most:
             return 0
-        return 1 if self.level > EASY else 2 if self.how == "golpe" else 3
+        return 1 if self.level > self.info.easy else 2 if self.how == "golpe" else 3
 
     def walk(self, today: date, log: Sequence[Entry] | None = None) -> tuple[int, int]:
         """(en qué paso vas, cuántas sesiones buenas seguidas llevas ahí). La de hoy sube recién cuando se sabe cómo amaneciste."""
-        step, good = self.first, 0
+        step, good, z = self.first, 0, self.info
+        calm: date | None = None  # desde cuándo no molesta, mientras descansa
         for e in self.log if log is None else log:
             if e.step is not None:
-                step, good = e.step, 0
+                step, good, calm = e.step, 0, None
             elif e.resting:
-                if step == 0 and e.pain is not None and e.pain <= MOST:
+                calm = None if e.pain is None or e.pain > self.rest_until else calm or e.day
+                if step == 0 and calm is not None and (e.day - calm).days >= z.calm - 1:
                     step, good = 1, 0
-            elif (e.pain or 0) > MOST or e.morning == "peor":
-                step, good = max(step - 1, 0), 0
-            elif (e.pain or 0) > EASY:
+            elif (e.pain or 0) > z.most or e.morning == "peor":
+                step, good, calm = max(step - 1, 0), 0, None
+            elif (e.pain or 0) > z.easy:
                 good = 0
             elif e.morning or e.day < today:
                 good += 1
@@ -212,15 +230,15 @@ def _entry(value: Any) -> Entry | None:
         return None
 
 
-def read(value: Any) -> Ache | None:
+def read(value: Any, zones: Mapping[str, Zone] = ZONES) -> Ache | None:
     """Una molestia guardada. None si se dañó."""
     try:
         zone, side = value["zona"], value.get("lado") or ""
-        if zone not in ZONES or side not in (*SIDES, "") or value.get("como") not in HOWS:
+        if zone not in zones or side not in (*SIDES, "") or value.get("como") not in HOWS:
             return None
         changes = {str(k): v for k, v in (value.get("cambios") or {}).items() if v in (CARE, SAME, OFF)}
         end = value.get("fin")
-        return Ache(zone, side if ZONES[zone].many else "", date.fromisoformat(value["inicio"]), str(value.get("desde") or ""), min(max(int(value["nivel"]), 0), 10), value["como"],
+        return Ache(zone, side if zones[zone].many else "", date.fromisoformat(value["inicio"]), str(value.get("desde") or ""), min(max(int(value["nivel"]), 0), 10), value["como"],
                     tuple(sorted((e for x in value.get("registros") or [] if (e := _entry(x))), key=lambda e: e.day)), changes, value.get("sano") is True, date.fromisoformat(end) if end else None, str(value.get("hasta") or ""))
     except (AttributeError, KeyError, TypeError, ValueError):
         return None
@@ -241,9 +259,9 @@ def groups(a: Analysis) -> frozenset[str]:
     return frozenset(x.info.groups) if x and x.walk(a.today.date)[0] < LAST else frozenset()
 
 
-def saved(conn: sqlite3.Connection) -> dict[str, Any]:
+def saved(conn: sqlite3.Connection, key: str = KEY) -> dict[str, Any]:
     try:
-        value = json.loads(db.get_meta(conn, KEY) or "{}")
+        value = json.loads(db.get_meta(conn, key) or "{}")
     except ValueError:
         return {}
     return value if isinstance(value, dict) else {}
@@ -257,12 +275,17 @@ def save(conn: sqlite3.Connection, value: Any, today: date) -> str:
     if not isinstance(value, Mapping):
         raise ValueError(BAD)
     now = saved(conn)
+    if "resfrio" in value:
+        fresh, said = resfrio.change(now, value["resfrio"], today, _latest(conn))
+        _store(conn, fresh)
+        return said
+    cold = resfrio.kept(now)
     past = [x for x in now.get("hechas") or [] if read(x)] if isinstance(now.get("hechas"), list) else []
     if "empezar" in value:
         if read(now.get("actual")):
             raise ValueError("Ya estás cuidando una zona. Ciérrala antes de empezar con otra.")
-        made = _begin(conn, value["empezar"], today)
-        _store(conn, {"actual": made, "hechas": past[-KEEP:]})
+        made = begin(value["empezar"], today, _latest(conn))
+        _store(conn, {**cold, "actual": made, "hechas": past[-KEEP:]})
         x = read(made)
         return f"Listo: {'descansas' if x.first == 0 else 'cuido'} {x.name}."
     going, x = now.get("actual"), read(now.get("actual"))
@@ -272,18 +295,18 @@ def save(conn: sqlite3.Connection, value: Any, today: date) -> str:
     x = read(fresh)
     if value.get("fin") is True or ("dolor" in value or "manana" in value) and x.done(today):
         fresh |= {"fin": today.isoformat(), "hasta": _latest(conn)}
-        _store(conn, {"hechas": [*past, fresh][-KEEP:]})
+        _store(conn, {**cold, "hechas": [*past, fresh][-KEEP:]})
         return f"Listo: con {x.name} vuelves a tu peso de siempre."
-    _store(conn, {"actual": fresh, "hechas": past[-KEEP:]})
+    _store(conn, {**cold, "actual": fresh, "hechas": past[-KEEP:]})
     before, after = read(going).walk(today)[0], x.walk(today)[0]
     if after != before and "paso" not in value:
         return ("Mejor descansa la zona hasta que moleste 5 o menos." if after == 0 else f"{'Subes' if after > before else 'Bajas'} al paso {after}: {_pct(after)} de tu peso.")
     return said
 
 
-def _store(conn: sqlite3.Connection, value: Mapping[str, Any]) -> None:
+def _store(conn: sqlite3.Connection, value: Mapping[str, Any], key: str = KEY) -> None:
     with conn:
-        db.set_meta(conn, KEY, json.dumps(value, ensure_ascii=False))
+        db.set_meta(conn, key, json.dumps(value, ensure_ascii=False))
 
 
 def _latest(conn: sqlite3.Connection) -> str:
@@ -296,17 +319,17 @@ def _level(value: Any) -> int:
     return value
 
 
-def _begin(conn: sqlite3.Connection, value: Any, today: date) -> dict[str, Any]:
-    if not isinstance(value, Mapping) or value.get("zona") not in ZONES or value.get("como") not in HOWS:
+def begin(value: Any, today: date, latest: str, zones: Mapping[str, Zone] = ZONES) -> dict[str, Any]:
+    """Una molestia nueva. ``latest``: cuándo partió tu último entrenamiento, que todavía fue sin cuidarte."""
+    if not isinstance(value, Mapping) or value.get("zona") not in zones or value.get("como") not in HOWS:
         raise ValueError(BAD)
-    side = value.get("lado") if ZONES[value["zona"]].many else ""
-    if side not in SIDES and ZONES[value["zona"]].many:
+    side = value.get("lado") if zones[value["zona"]].many else ""
+    if side not in SIDES and zones[value["zona"]].many:
         raise ValueError("Falta decir de qué lado.")
-    return {"zona": value["zona"], "lado": side, "inicio": today.isoformat(), "desde": _latest(conn), "nivel": _level(value.get("dolor")), "como": value["como"], "registros": []}
+    return {"zona": value["zona"], "lado": side, "inicio": today.isoformat(), "desde": latest, "nivel": _level(value.get("dolor")), "como": value["como"], "registros": []}
 
 
 def _change(fresh: dict[str, Any], x: Ache, value: Mapping[str, Any], today: date) -> tuple[dict[str, Any], str]:
-    log = [dict(e) for e in fresh.get("registros") or [] if _entry(e)]
     if value.get("fin") is True:
         return fresh, ""
     if isinstance(value.get("sano"), bool):
@@ -316,11 +339,17 @@ def _change(fresh: dict[str, Any], x: Ache, value: Mapping[str, Any], today: dat
         if not isinstance(key, str) or not 0 < len(key) <= 200 or how not in (CARE, SAME, OFF):
             raise ValueError(BAD)
         return {**fresh, "cambios": {**dict(list((fresh.get("cambios") or {}).items())[-99:]), key: how}}, {CARE: "Listo: ese baja de peso.", SAME: "Listo: ese queda como siempre.", OFF: "Listo: ese queda en pausa."}[how]
+    return heard(fresh, x, value, today, lambda step: f"con el {_pct(step)} de tu peso")
+
+
+def heard(fresh: dict[str, Any], x: Ache, value: Mapping[str, Any], today: date, named: Callable[[int], str]) -> tuple[dict[str, Any], str]:
+    """Lo que respondiste (cuánto molestó, cómo amaneció, cuánto molesta hoy) o el paso que elegiste. ``named``: cómo se dice un paso."""
+    log = [dict(e) for e in fresh.get("registros") or [] if _entry(e)]
     if "paso" in value:
         step = _level(value["paso"])
         if not 0 <= step <= LAST:
             raise ValueError(BAD)
-        said = "Listo: la zona descansa." if step == 0 else f"Listo: vas en el paso {step}, con el {_pct(step)} de tu peso."
+        said = "Listo: la zona descansa." if step == 0 else f"Listo: vas en el paso {step}, {named(step)}."
         return {**fresh, "registros": _put(log, {"dia": today.isoformat(), "paso": step})}, said
     if "hoy" in value:
         return {**fresh, "registros": _put(log, {"dia": today.isoformat(), "dolor": _level(value["hoy"]), "reposo": True})}, "Anotado. Te vuelvo a preguntar mañana."
@@ -376,18 +405,19 @@ def _top(sets: Sequence[gym.GymSet]) -> float | None:
 
 
 def mark(workouts: Sequence[gym.GymWorkout], value: Mapping[str, Any]) -> list[gym.GymWorkout]:
-    """Señala las series que hiciste más livianas por cuidar una zona: no dicen nada de tu fuerza. Si igual levantaste lo de siempre, esa sesión cuenta."""
-    aches = _every(value)
-    if not aches:
+    """Señala las series que hiciste más livianas por cuidar una zona o por un resfrío: no dicen nada de tu fuerza. Si igual levantaste lo de siempre, esa sesión cuenta."""
+    aches, colds = _every(value), resfrio.every(value)
+    if not aches and not colds:
         return list(workouts)
     out, places = [], _places(workouts)
     usual: dict[tuple[str, str], float] = {}  # lo que levantabas ahí la última vez sin cuidarte
     for w in workouts:
         day, light = date.fromisoformat(w.date), set()
         here = [x for x in aches if w.start.isoformat() > x.since and x.start <= day + timedelta(days=1) and (x.end is None or w.start.isoformat() <= x.until) and x.step_on(day) < LAST]
+        ill = any(x.during(w.start.isoformat(), day) for x in colds)
         for key, sets in _by_exercise(w).items():
             top, before = _top(sets), usual.get((key, places[w.title]))
-            if any(x.how_is(sets[0].exercise, sets[0].muscle) in (CARE, OFF) for x in here) and (top is None or before is None or top < before * LIGHT):
+            if (ill and sets[0].muscle != "cardio" or any(x.how_is(sets[0].exercise, sets[0].muscle) in (CARE, OFF) for x in here)) and (top is None or before is None or top < before * LIGHT):
                 light.add(key)
             elif top:
                 usual[key, places[w.title]] = top
@@ -426,11 +456,12 @@ def _one_side(x: progresion.Advice) -> bool:
 
 
 def adapt(a: Analysis, advice: Sequence[progresion.Advice]) -> tuple[progresion.Advice, ...]:
-    """Los ejercicios de una sesión con la zona cuidada. Los que no la cargan no se tocan."""
-    x = current(a)
-    if x is None:
+    """Los ejercicios de una sesión con la zona cuidada: los que no la cargan no se tocan. Con un resfrío bajan todos; si coinciden, manda el que baja más."""
+    x, cold, today = current(a), resfrio.current(a), a.today.date
+    ill = cold.step(today) if cold else 0  # 0: hoy no entrenas, y tu rutina te espera como está
+    if x is None and not ill:
         return tuple(advice)
-    step, _ = x.walk(a.today.date)
+    step = x.walk(today)[0] if x else LAST
     places, light, usual = _places(a.gym), {}, {}
     for w in a.gym:
         for key, sets in _by_exercise(w).items():
@@ -438,24 +469,31 @@ def adapt(a: Analysis, advice: Sequence[progresion.Advice]) -> tuple[progresion.
                 light[key, w.date] = places[w.title]
             elif top := _top(sets):
                 usual[key, places[w.title]] = top
-    out, extra = [], x.healthy and bool(x.other) and step < LAST
+    out, extra = [], x is not None and x.healthy and bool(x.other) and step < LAST
     for e in advice:
-        how = x.how_is(e.exercise, e.muscle)
-        if how in ("", SAME):
+        how, down = x.how_is(e.exercise, e.muscle) if x else "", bool(ill) and e.muscle != "cardio"
+        spared = how in ("", SAME)
+        if spared and not down:
             out.append(e)
             continue
-        key, part = _key(e.exercise), STEPS[step] or STEPS[1]
+        key, part = _key(e.exercise), 1.0 if spared else STEPS[step] or STEPS[1]
+        down = down and (spared or how == CARE and step > 0 and resfrio.STEPS[ill] < part)
+        part = resfrio.STEPS[ill] if down else part
         base = e.weight / e.scale if e.weight and e.scale else e.weight
         if base and (place := light.get((key, e.last_day.isoformat()))) is not None:  # en esta rutina solo lo has hecho cuidándote: tu peso es el de antes
-            base = usual.get((key, place)) or min(base / (STEPS[x.step_on(e.last_day)] or 1.0), base * JUMP / part)
+            then = [p for p in (STEPS[x.step_on(e.last_day)] if x else 0, resfrio.STEPS[cold.on(e.last_day)] if cold and e.last_day >= cold.start else 0) if p]
+            base = usual.get((key, place)) or min(base / min(then, default=1.0), base * JUMP / part)
+        if down:
+            out.append(_tired(e, cold, ill, base, today))
+            continue
         side = extra and how == CARE and _one_side(e)
         extra = extra and not side  # en uno basta
         out.append(_paused(e, x, how, base if side else None) if how == OFF or step == 0 else _lighter(e, x, step, base, bool(side)))
     return tuple(out)
 
 
-def _said(e: progresion.Advice) -> str:
-    return f"{e.last} (antes de cuidarte)" if e.last and e.sessions else e.last
+def _said(e: progresion.Advice, before: str = "antes de cuidarte") -> str:
+    return f"{e.last} ({before})" if e.last and e.sessions else e.last
 
 
 def _side_sets(e: progresion.Advice, base: float, n: int) -> tuple[progresion.SetPlan, ...]:
@@ -472,6 +510,34 @@ def _paused(e: progresion.Advice, x: Ache, how: str, base: float | None) -> prog
                        effort="RPE 8 · sin llegar al fallo", why=f"Solo con {x.other}, mientras el otro lado descansa.", notes=())
     why = "Lo dejaste en pausa. Se cambia en «Tu vuelta»." if how == OFF else f"Vuelve cuando {x.name} {'molesten' if x.plural else 'moleste'} {MOST} o menos."
     return replace(calm, action="pausa", plan="En pausa", weight=None, sets=0, series=(), effort="Hoy no lo hagas", why=why, notes=(), rest=0)
+
+
+def _tired(e: progresion.Advice, x: resfrio.Cold, step: int, base: float | None, today: date) -> progresion.Advice:
+    """Un ejercicio con un resfrío: menos peso, tus mismas repeticiones y una serie menos."""
+    part, normal = resfrio.STEPS[step], [s for s in e.series if s.kind == "normal"]
+    if len(normal) > 2:
+        normal = normal[:-1]
+    n = len(normal) or e.sets
+    calm = replace(e, action="cuida", care=resfrio.NAME, why=f"{'Vuelves de un resfrío' if x.back(today) else 'Con un resfrío'}: {resfrio.pct(step)} de {'tu peso' if e.kind == 'peso' else 'lo que haces siempre'}.",
+                   last=_said(e, "antes del resfrío"), skipped=False, stuck=False, status=None, free=False, effort="RPE 6–7 · lejos del fallo",
+                   notes=("Si te mareas, te falta el aire o te sientes peor, para y descansa.",))
+    if e.kind == "peso" and base and e.reps:
+        weight = _less(base * part, base, e.step)
+        series = tuple(progresion.SetPlan("normal", weight, e.reps) for _ in range(n))
+        return replace(calm, weight=weight, scale=weight / base, series=series, sets=n, plan=progresion._plan_text("peso", weight, [e.reps] * n, (), False))
+    if e.kind == "peso":
+        return replace(calm, why="Primera vez: parte con un peso que casi no se sienta.", plan=e.plan)
+    return _shorter(calm, normal, part)
+
+
+def _shorter(calm: progresion.Advice, normal: Sequence[progresion.SetPlan], part: float) -> progresion.Advice:
+    """Sin peso que bajar: menos segundos o menos repeticiones."""
+    if calm.kind == "tiempo":
+        series = tuple(replace(s, seconds=max(round((s.seconds or 0) * part / 5) * 5, 5)) for s in normal)
+        return replace(calm, series=series, sets=len(series) or calm.sets, plan=progresion._clock_targets([s.seconds or 0 for s in series]) if series else calm.plan)
+    series = tuple(replace(s, reps=tuple(max(math.ceil(r * part), 1) for r in s.reps) if s.reps else None) for s in normal)
+    goals = [s.reps for s in series if s.reps]
+    return replace(calm, series=series, sets=len(series) or calm.sets, plan=progresion._plan_text(calm.kind, calm.weight, goals, (), False) if goals else calm.plan, scale=1.0)
 
 
 def _lighter(e: progresion.Advice, x: Ache, step: int, base: float | None, side: bool) -> progresion.Advice:
@@ -494,16 +560,11 @@ def _lighter(e: progresion.Advice, x: Ache, step: int, base: float | None, side:
         return replace(calm, weight=weight, scale=weight / base, series=series, sets=len(series), reps=e.reps, plan=plan)
     if e.kind == "peso":  # todavía no se sabe cuánto levantas ahí
         return replace(calm, why="Primera vez: parte con un peso que casi no se sienta.", plan=e.plan)
-    if e.kind == "tiempo":
-        series = tuple(replace(s, seconds=max(round((s.seconds or 0) * part / 5) * 5, 5)) for s in normal)
-        return replace(calm, series=series, plan=progresion._clock_targets([s.seconds or 0 for s in series]) if series else e.plan)
-    series = tuple(replace(s, reps=tuple(max(math.ceil(r * part), 1) for r in s.reps) if s.reps else None) for s in normal)  # sin peso que bajar, menos repeticiones
-    goals = [s.reps for s in series if s.reps]
-    return replace(calm, series=series, plan=progresion._plan_text(e.kind, e.weight, goals, (), False) if goals else e.plan, scale=1.0)
+    return _shorter(calm, normal, part)
 
 
 def care(a: Analysis, p: progresion.RoutinePlan) -> progresion.RoutinePlan:
-    """Una rutina tuya, con la zona cuidada."""
+    """Una rutina tuya, con la zona cuidada o con un resfrío."""
     fresh = adapt(a, p.exercises)
     return replace(p, exercises=fresh) if fresh != p.exercises else p
 
@@ -516,10 +577,14 @@ def question(a: Analysis, x: Ache) -> tuple[str, date] | None:
     today = a.today.date
     if x.walk(today)[0] == 0:
         return None if any(e.resting and e.day == today for e in x.log) else ("hoy", today)
-    days = [date.fromisoformat(w.date) for w in a.gym if w.start.isoformat() > x.since and any(s.working and x.how_is(s.exercise, s.muscle) == CARE for s in w.sets)]
-    if not days:
+    return about(x, today, [date.fromisoformat(w.date) for w in a.gym if w.start.isoformat() > x.since and any(s.working and x.how_is(s.exercise, s.muscle) == CARE for s in w.sets)])
+
+
+def about(x: Ache, today: date, days: Iterable[date]) -> tuple[str, date] | None:
+    """Qué falta saber del último de esos días de entrenamiento."""
+    day = max(days, default=None)
+    if day is None:
         return None
-    day = max(days)
     told = next((e for e in x.log if e.day == day and e.pain is not None and not e.resting), None)
     ago = (today - day).days
     if told is None:
@@ -533,50 +598,63 @@ def question(a: Analysis, x: Ache) -> tuple[str, date] | None:
 ICON = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M8.5 4.8 19.2 15.5a2.6 2.6 0 0 1-3.7 3.7L4.8 8.5a2.6 2.6 0 0 1 3.7-3.7ZM12 9.5 9.5 12M14.5 12 12 14.5'/></svg>"
 
 
+OFFER = "<span>Tengo una molestia<small>Una zona que molesta o un resfrío</small></span>"
+
+
+def because(care: str) -> str:
+    """Por qué baja un ejercicio, en pocas palabras."""
+    return "Por el resfrío" if care == resfrio.NAME else f"Cuidando {care}"
+
+
 def _set(value: Mapping[str, Any]) -> str:
     return f"data-gym-set='{html.escape(json.dumps({'molestia': value}, ensure_ascii=False, separators=(',', ':')), quote=True)}'"
 
 
-def tone(n: int) -> str:
-    return "ok" if n <= EASY else "mid" if n <= MOST else "bad"
+def tone(n: int, z: Zone) -> str:
+    return "ok" if n <= z.easy else "mid" if n <= z.most else "bad"
 
 
-def _scale(value: Any) -> str:
-    return "<div class='mo-scale'>" + "".join(f"<button type='button' data-l='{tone(n)}' aria-label='{n} de 10' {_set(value(n))}>{n}</button>" for n in range(11)) + "</div>"
-
-
-def _ask(a: Analysis, x: Ache) -> str:
-    found = question(a, x)
+def ask(x: Ache, found: tuple[str, date] | None, today: date, put: Callable[[Mapping[str, Any]], str] = _set, doing: str = "al entrenar") -> str:
+    """Lo que falta saber, con sus botones. ``put``: el atributo con que se guarda cada respuesta."""
     if found is None:
         return ""
     kind, day = found
     if kind == "manana":
         asked = f"¿Cómo {'amanecieron' if x.plural else 'amaneció'} {x.name}?"
         return (f"<div class='mo-ask'><b>{asked}</b><div class='mo-how'>"
-                + "".join(f"<button type='button' {_set({'manana': {'dia': day.isoformat(), 'como': k}})}>{v}</button>" for k, v in MORNINGS.items()) + "</div></div>")
-    ago = (a.today.date - day).days
+                + "".join(f"<button type='button' {put({'manana': {'dia': day.isoformat(), 'como': k}})}>{v}</button>" for k, v in MORNINGS.items()) + "</div></div>")
+    ago = (today - day).days
     when = "hoy" if ago == 0 else "ayer" if ago == 1 else f"el {WEEKDAYS[day.weekday()]}"
     verb = ("molestan" if x.plural else "molesta") if kind == "hoy" else "molestaron" if x.plural else "molestó"
-    scale = _scale((lambda n: {"hoy": n}) if kind == "hoy" else (lambda n: {"dolor": {"dia": day.isoformat(), "nivel": n}}))
-    return f"<div class='mo-ask'><b>¿Cuánto te {verb} {when}{'' if kind == 'hoy' else ' al entrenar'}?</b>{scale}<p><span>Nada</span><span>Lo peor</span></p></div>"
+    scale = "".join(f"<button type='button' data-l='{tone(n, x.info)}' aria-label='{n} de 10' {put({'hoy': n} if kind == 'hoy' else {'dolor': {'dia': day.isoformat(), 'nivel': n}})}>{n}</button>" for n in range(11))
+    return f"<div class='mo-ask'><b>¿Cuánto te {verb} {when}{'' if kind == 'hoy' else f' {doing}'}?</b><div class='mo-scale'>{scale}</div><p><span>Nada</span><span>Lo peor</span></p></div>"
 
 
 def strip(a: Analysis) -> str:
     """Dentro de la tarjeta de tu próxima rutina: el botón para empezar o, si ya cuidas una zona, en qué paso vas y lo que falta saber."""
-    x, today = current(a), a.today.date
+    x, cold, today = current(a), resfrio.current(a), a.today.date
+    ill = resfrio.strip(cold, today, _set) if cold else ""
     if x is None:
-        return f"<button type='button' class='mo-in' data-ache-open>{ICON}<span>Tengo una molestia</span></button>"
+        return ill or f"<button type='button' class='mo-in' data-ache-open>{ICON}{OFFER}</button>"
     step, _ = x.walk(today)
     said = "En pausa hasta que moleste menos" if step == 0 else "Ya estás en tu peso de siempre" if step == LAST else f"Paso {step} de {LAST} · {_pct(step)} de tu peso"
+    return f"{ill}<div class='mo'>{header(x, step, said)}{ask(x, question(a, x), today)}{SLOW if x.slow(today) else ''}</div>"
+
+
+SLOW = "<p class='mo-slow'>Lleva más de 2 semanas sin mejorar: conviene que la vea un kinesiólogo o médico.</p>"
+
+
+def header(x: Ache, step: int, said: str, where: str = "") -> str:
+    """«Cuidando la rodilla izquierda», en qué paso vas y la barra: al tocarlo se abre la hoja."""
     bar = "".join(f"<i{' class=on' if n <= step else ''}></i>" for n in range(1, LAST + 1))
-    slow = "<p class='mo-slow'>Lleva más de 2 semanas sin mejorar: conviene que la vea un kinesiólogo o médico.</p>" if x.slow(today) else ""
-    return (f"<div class='mo'><button type='button' class='mo-top' data-ache-open>{ICON}<span><b>Cuidando {html.escape(x.name)}</b><small>{said}</small><span class='mo-bar' aria-hidden='true'>{bar}</span></span></button>"
-            f"{_ask(a, x)}{slow}</div>")
+    return (f"<button type='button' class='mo-top' data-ache-open{f'={where}' if where else ''}>{ICON}<span><b>Cuidando {html.escape(x.name)}</b><small>{said}</small>"
+            f"<span class='mo-bar' aria-hidden='true'>{bar}</span></span></button>")
 
 
 def data(a: Analysis, routines: Iterable[tuple[str, str, Sequence[progresion.Advice], Mapping[str, str]]]) -> dict[str, Any]:
     """Lo que necesita la hoja (web/molestia.js). ``routines``: (clave, nombre, ejercicios, imágenes)."""
-    out: dict[str, Any] = {"z": {k: {"n": z.label, "s": int(bool(z.many)), "p": [list(p) for p in z.spots]} for k, z in ZONES.items()}, "st": [round(p * 100) for p in STEPS], "sig": SIGNS}
+    out: dict[str, Any] = {"z": {k: {"n": z.label, "s": int(bool(z.many)), "p": [list(p) for p in z.spots]} for k, z in ZONES.items()}, "st": [round(p * 100) for p in STEPS], "sig": SIGNS,
+                           "cold": resfrio.data(resfrio.current(a), a.today.date)}
     x, today = current(a), a.today.date
     if x is None:
         return out

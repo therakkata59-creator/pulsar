@@ -3055,4 +3055,30 @@ dialog.vt-sheet[open] { display: flex; flex-direction: column; animation: vt-up 
 .mo-rules li { display: flex; align-items: center; gap: 11px; padding: 8px 0; font-size: 14px; line-height: 1.4; }
 .mo-rules li + li { border-top: 1px solid var(--grid); }
 .mo-rules em { flex: none; width: 74px; padding: 4px 0; border-radius: 99px; background: color-mix(in srgb, var(--l) 18%, transparent); color: var(--ink); font-size: 12.5px; font-style: normal; font-weight: 650; text-align: center; }
+/* al correr (trote.py): en Correr › Semana va en su propia tarjeta, con tu próxima salida dibujada */
+.mo-box { margin: 0 0 12px; }
+.viz-root .mo-box > .mo-in, .mo-box > .mo { margin: 0; border: 1px solid var(--border); background: var(--surface); }
+.mo-run { padding: 11px 0 12px; border-top: 1px solid var(--grid); }
+.mo-run b { font-size: 16px; font-weight: 650; }
+.viz-root .mo-run p { margin: 2px 0 0; color: var(--ink2); font-size: 13.5px; line-height: 1.4; }
+.mo-run .rc-shape { height: 46px; margin: 10px 0 0; }
+.mo-run .rc-shape .rc-easy { height: 100% !important; }
+.mo-run .rc-shape .rc-walk { height: 30% !important; }
+.rc-shape .rc-walk { background: color-mix(in srgb, var(--ink) 20%, transparent) !important; opacity: 1; }
+.mo-jog .rc-shape .rc-easy { background: var(--cardio) !important; }
+.mo-top ~ .mo-slow { padding-top: 10px; border-top: 1px solid var(--grid); }
+.viz-root .mo-box > .mo-wait { margin: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.viz-root .mo-key { margin: 7px 0 0; color: var(--ink2); font-size: 12px; text-align: center; }
+.mo-jog .mo-key + .mo-said { margin-top: 10px; }
+.mo-in span > small { display: block; color: var(--ink2); font-size: 12.5px; font-weight: 400; line-height: 1.3; }
+.mo-cold .mo-bar { grid-template-columns: repeat(3, 1fr); }
+.mo-cold + .mo { margin-top: 8px; }
+.mo-kinds { display: grid; gap: 8px; }
+.viz-root .mo-kinds button { display: block; width: 100%; min-height: 60px; margin: 0; padding: 11px 14px; border: 1.5px solid transparent; border-radius: 14px; background: var(--mo-key); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.viz-root .mo-kinds button[aria-pressed=true] { border-color: var(--accent); background: var(--accent-soft); }
+.mo-kinds b { display: block; font-size: 15.5px; font-weight: 650; }
+.mo-kinds small { display: block; margin-top: 2px; color: var(--ink2); font-size: 13px; line-height: 1.35; }
+.tr-layer .mo-go .tr-main { margin-top: 12px; }
+.viz-root .rc-ache { display: block; width: 100%; margin: 8px 0 0; padding: 11px 14px; border: 1.5px solid var(--border); border-radius: 12px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.rc-ache b { display: block; font-size: 15px; font-weight: 600; } .rc-ache small { display: block; margin-top: 2px; color: var(--ink2); font-size: 13px; line-height: 1.35; }
 .ex-tag.care, .pl-list strong.is-care { color: var(--strength-ink); }

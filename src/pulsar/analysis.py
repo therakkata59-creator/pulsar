@@ -161,6 +161,7 @@ class Analysis:
     pilot: dict[str, Any] = field(default_factory=dict)  # el piloto automático, tal como se guardó (piloto.py)
     trial: dict[str, Any] = field(default_factory=dict)  # tu prueba de 4 semanas, tal como se guardó (prueba.py)
     ache: dict[str, Any] = field(default_factory=dict)  # la zona que cuidas en el gimnasio, tal como se guardó (molestia.py)
+    run_ache: dict[str, Any] = field(default_factory=dict)  # la que cuidas al correr (trote.py)
     cycle_starts: tuple[str, ...] = ()  # los días en que te llegó la regla, si los anotas (ciclo.py)
 
     @property
@@ -412,6 +413,10 @@ def analyze(conn: sqlite3.Connection, today: date | None = None, now: datetime |
                                 and r["duration_s"] and (t := pulse[r["activity_id"]][0])], model)
     typical = gym.typical_per_minute(workouts, model, default_rpe, usual_rest)
 
+    from . import trote  # usa este módulo: arriba se importarían en círculo
+    run_ache = molestia.saved(conn, trote.KEY)
+    walks = trote.walked(run_ache, ((r["activity_id"], r["date"], when.isoformat()) for r in rows
+                                    if "running" in (r["type_key"] or "") and (when := _when(r["start_local"]))))
     sessions: list[load.Session] = []
     raw_runs: list[tuple[int, date, float, float]] = []
     partial: list[tuple[sqlite3.Row, float | None, str, str, gym.Summary | None, tuple[float, float] | None,
@@ -434,7 +439,7 @@ def analyze(conn: sqlite3.Connection, today: date | None = None, now: datetime |
             trimp, method = max((trimp, method), (typical * r["duration_s"] / 60, TYPICAL),
                                 key=lambda pair: pair[0] or 0.0)
         sessions.append(load.Session(r["date"], domain, trimp))
-        outdoor = r["type_key"] in efficiency.EFFICIENCY_TYPES
+        outdoor = r["type_key"] in efficiency.EFFICIENCY_TYPES and r["activity_id"] not in walks  # con caminata a propósito, tu ritmo contra tu pulso no dice nada
         run = efficiency.run_efficiency(series, athlete.hr_rest) if outdoor else None
         if run:
             raw_runs.append((r["activity_id"], date.fromisoformat(r["date"]), run[0], run[1]))
@@ -545,6 +550,7 @@ def analyze(conn: sqlite3.Connection, today: date | None = None, now: datetime |
         pilot=saved_json(conn, PILOT_KEY),
         trial=saved_json(conn, TRIAL_KEY),
         ache=ache,
+        run_ache=run_ache,
         week_plan=_week_plan(conn),
         same_gear=same,
         loads=how,

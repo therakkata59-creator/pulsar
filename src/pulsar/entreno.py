@@ -24,7 +24,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from statistics import mean, median
 
-from . import ajustes, avance, carrera, gym, insights, molestia, musculos, programa, progresion, semana
+from . import ajustes, avance, carrera, gym, insights, molestia, musculos, programa, progresion, semana, trote
 from .analysis import ActivityMetrics, Analysis, Split
 from .formats import fmt, fmt_short, join_words
 
@@ -629,6 +629,9 @@ def _run(a: Analysis, x: ActivityMetrics, spikes: dict[int, insights.Spike], *, 
         scale, headline, text = 1, "Una salida en tu nivel", "Corriste al ritmo que sueles, con el pulso que sueles."
     else:
         scale, headline, text = 1, "Salida hecha", "Todavía no hay con qué comparar tu pulso y tu ritmo de ese día."
+    care = trote.cared(a, x) if race is None else None
+    if care is not None:  # con caminata a propósito: ni tu ritmo ni tu pulso dicen cómo estás
+        scale, headline, text = 1, "Hecha con cuidado", f"Trote y caminata para cuidar {care.name}: lo que importa es cuánto molestó."
     check = planned.check if planned is not None and race is None else None
     if check is not None:  # era una sesión de tu plan: se mide contra lo que pedía, no contra su nombre
         (scale, headline), text, improve = PLAN_HEAD[check.level], check.text, ""
@@ -673,6 +676,8 @@ def _run(a: Analysis, x: ActivityMetrics, spikes: dict[int, insights.Spike], *, 
         limit = insights.run_limit(a)
         if coming is not None:
             following = f"Lo que sigue en tu plan: {coming.session.name}, {day_label(coming.session.date, today)}."
+        elif (now := trote.current(a)) is not None:
+            following = f"En tu próxima salida: {trote.told(s)[0]}." if (s := trote.suggested(a, now)) else ""
         elif limit is not None:
             following = f"En tu próxima salida no pases de {fmt(limit.limit_km)} km: un 10% sobre tu más larga del mes."
 

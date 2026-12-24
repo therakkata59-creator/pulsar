@@ -328,6 +328,7 @@
       job.error = result.message || "No se pudo.";
       say(job.error, 7000);
       if (job.unico === "orden") { out = out.filter(x => x.id !== job.id); write(KEY.order, null); }
+      if (job.accion === "plan-carrera") { out = out.filter(x => x.id !== job.id); window.PulsarMolestia?.failed(); }  // ya no se podía
     }
     write(KEY.out, out);
     paintPending();
@@ -1422,6 +1423,7 @@
     },
     kit: {el, button, face, sheet, program},  // las piezas de las hojas, para molestia.js
     busy: () => isOpen(),
+    queued: accion => out.some(x => x.accion === accion && !x.error && x.perfil === (window.PulsarPerfil?.() || "")),
     pasos: id => pasosOf(id),
     waiting: id => out.some(x => !x.error && localJob(x) && (!x.perfil || x.perfil === id)),
     drop(id) { out = out.filter(x => x.id !== id); write(KEY.out, out); paintPending(); },  // el teléfono ya dijo que no se puede

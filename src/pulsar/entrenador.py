@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 import sqlite3
 import time
-from datetime import date
+from datetime import date, timedelta
 from collections.abc import Callable, Mapping
 from dataclasses import replace
 from pathlib import Path
@@ -18,7 +18,7 @@ from typing import Any
 
 from garminconnect import GarminConnectAuthenticationError, GarminConnectConnectionError, GarminConnectTooManyRequestsError
 
-from . import ajustes, analysis, carrera, db, garmin, reloj, traer
+from . import ajustes, analysis, carrera, db, garmin, molestia, reloj, resfrio, traer, trote
 from .carrera import BadGoal, Plan
 
 log = logging.getLogger("pulsar.entrenador")
@@ -88,6 +88,7 @@ class Coach:
             plan = replace(plan, drop=reloj.forget(before, today).drop)
             if before.goal.date != goal.date and self._pending(before):
                 db.remove_race(self.conn, before.goal.date.isoformat())
+        plan = trote.today_of(plan, self.a)  # si cuidas una zona al correr, el nuevo también
         self.save(plan)
         if goal.mode == "carrera":  # una prueba o un bloque para mantenerte no son una carrera en tus gráficos
             db.add_race(self.conn, goal.date.isoformat(), goal.name)
@@ -149,7 +150,12 @@ class Coach:
         done = sum(1 for f in ajustes.follow(plan, self.a) if f.done)
         count = sum(1 for s in plan.sessions if s.garmin)
         text = f"Listo: {_many(count, 'entrenamiento', 'entrenamientos')} de tu Garmin {'es' if count == 1 else 'son'} ahora tu plan"
-        return text + (f", y ya llevas {_many(done, 'hecho', 'hechos')}." if done else ".")
+        text += f", y ya llevas {_many(done, 'hecho', 'hechos')}." if done else "."
+        cared = trote.today_of(plan, self.a)
+        if cared is plan:
+            return text
+        self.save(cared)  # si cuidas una zona al correr, tus próximas salidas también se adaptan
+        return self._update(cared, text)
 
     def send(self, wanted: Any) -> str:
         plan = self._need()
@@ -179,19 +185,53 @@ class Coach:
             when = date.fromisoformat(str(day))
         except ValueError:
             raise BadGoal("Elige un día.") from None
-        plan, said = ajustes.move(self._need(), self.a, session_id, when)
-        self.save(plan)
-        return self._update(plan, said)
+        return self.change(lambda plan: ajustes.move(plan, self.a, session_id, when))
 
     def skip(self, session_id: str) -> str:
-        plan, said = ajustes.skip(self._need(), self.a, session_id)
+        return self.change(lambda plan: ajustes.skip(plan, self.a, session_id))
+
+    def change(self, work: Callable[[Plan], tuple[Plan, str]]) -> str:
+        """Un cambio tuyo en el plan. Si cuidas una zona al correr, se hace sobre tus sesiones de antes y después se vuelven a adaptar."""
+        plan, said = work(trote.base(self._need(), self.a))
+        plan = trote.over(plan, self.a)
         self.save(plan)
         return self._update(plan, said)
 
-    def change(self, work: Callable[[Plan], tuple[Plan, str]]) -> str:
-        plan, said = work(self._need())
+    def ache(self, value: Any) -> str:
+        """«Tengo una molestia», al correr: lo que respondiste y tus próximas salidas a la medida. Sirve también sin un plan."""
+        if isinstance(value, Mapping) and "resfrio" in value:
+            return self.cold(value["resfrio"])
+        try:
+            said = trote.save(self.conn, self.a, value)
+        except ValueError as exc:
+            raise BadGoal(str(exc)) from None
+        self.a = replace(self.a, run_ache=molestia.saved(self.conn, trote.KEY))
+        if self.plan is None or self.a.today.date > self.plan.goal.date:
+            return said
+        plan = trote.over(self.plan, self.a)
+        if plan is self.plan:
+            return said
         self.save(plan)
         return self._update(plan, said)
+
+    def cold(self, value: Any) -> str:
+        """Un resfrío: es uno solo para el gimnasio y para correr (resfrio.py). Con un plan, además, bajan tus salidas (ajustes.unwell)."""
+        if not isinstance(value, Mapping):
+            raise BadGoal(resfrio.BAD)
+        today, said = self.a.today.date, ""
+        strong = value.get("empezar") == "fuerte" or value.get("como") == "peor"
+        if self.plan is not None and today < self.plan.goal.date:
+            if strong or value.get("empezar") in resfrio.KINDS:
+                said = self.change(lambda plan: ajustes.unwell(plan, self.a, {"dias": resfrio.USUAL_DAYS, **value, "motivo": "enfermo" if strong else "resfrio"}))
+            elif (value.get("como") in ("sano", "fue") or value.get("fin") is True) and ajustes.unwell_now(self.plan, today):
+                said = self.change(lambda plan: ajustes.recovered(plan, self.a))
+        try:
+            own = molestia.save(self.conn, {"resfrio": {"empezar": "fuerte"} if strong else value}, today)
+        except ValueError as exc:
+            if not said:
+                raise BadGoal(str(exc)) from None
+            return said  # el plan venía ajustado de antes, sin nada anotado para el gimnasio
+        return said or own
 
     def auto(self, on: bool) -> str:
         """«Mandar solas al reloj»: encendido, las próximas 2 semanas quedan en tu Garmin y se ponen al día solas."""
@@ -203,8 +243,9 @@ class Coach:
 
     def _update(self, plan: Plan, said: str) -> str:
         """Lo que cambió y ya estaba en tu Garmin, también allá; y, con «Mandar solas al reloj», lo de las próximas 2 semanas."""
-        done = [f.session.id for f in ajustes.follow(plan, self.a) if f.done] if plan.auto else []
-        old = list({s.id: s for s in [*(s for s in plan.sessions if s.date >= self.a.today.date and reloj.state(plan, s) == "viejo"),
+        done, today = [f.session.id for f in ajustes.follow(plan, self.a) if f.done] if plan.auto else [], self.a.today.date
+        until = today + timedelta(days=reloj.AUTO_DAYS) if plan.cared else date.max  # cuidando una zona cambia seguido: basta con lo que viene
+        old = list({s.id: s for s in [*(s for s in plan.sessions if today <= s.date < until and reloj.state(plan, s) == "viejo"),
                                       *reloj.coming(plan, self.a.today.date, done)]}.values())
         if not old and not plan.drop and not plan.lift:
             return said
@@ -260,6 +301,10 @@ def act(conn: sqlite3.Connection, token_dir: Path, data: Any, **options: Any) ->
         return coach.skip(str(data.get("sesion") or ""))
     if what == "auto":
         return coach.auto(bool(data.get("activo")))
+    if what == "molestia":
+        return coach.ache(data.get("molestia"))
+    if what == "malestar" and data.get("motivo") in ("resfrio", "enfermo"):
+        return coach.cold({**{k: v for k, v in data.items() if k in ("dias", "nivel", "vuelta")}, "empezar": "fuerte" if data["motivo"] == "enfermo" else "leve"})
     if what == "malestar":
         return coach.change(lambda plan: ajustes.unwell(plan, coach.a, dict(data)))
     if what == "ritmo":
@@ -267,7 +312,10 @@ def act(conn: sqlite3.Connection, token_dir: Path, data: Any, **options: Any) ->
     if what == "ritmo-deshacer":
         return coach.change(lambda plan: ajustes.undo_pace(plan, coach.a))
     if what == "recuperado":
-        return coach.change(lambda plan: ajustes.recovered(plan, coach.a))
+        said = coach.change(lambda plan: ajustes.recovered(plan, coach.a))
+        if resfrio.current(coach.a):
+            molestia.save(conn, {"resfrio": {"como": "fue"}}, coach.a.today.date)
+        return said
     if what == "quitar":
         return coach.remove()
     raise BadGoal("No se entendió el pedido. Vuelve a intentar.")
@@ -276,7 +324,7 @@ def act(conn: sqlite3.Connection, token_dir: Path, data: Any, **options: Any) ->
 STAGES = {"buscar": "Buscando en tu Garmin", "traer": "Trayendo tus entrenamientos", "crear": "Armando tu plan", "enviar": "Mandando a tu Garmin", "responder": "Ajustando tu plan", "quitar": "Quitando el plan",
           "mover": "Cambiando de día", "saltar": "Ajustando tu plan", "malestar": "Ajustando tu plan", "recuperado": "Ajustando tu plan",
           "ritmo": "Cambiando tus ritmos", "ritmo-deshacer": "Cambiando tus ritmos",
-          "auto": "Mandando a tu Garmin"}
+          "auto": "Mandando a tu Garmin", "molestia": "Ajustando tus salidas"}
 
 
 def stage(data: Any) -> str:

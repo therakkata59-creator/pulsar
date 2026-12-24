@@ -75,7 +75,9 @@ from . import (
     semana,
     senales,
     states,
+    resfrio,
     sugerencias,
+    trote,
     vistazo,
 )
 from .analysis import STILL_SPEED, Analysis, Day, Split, Wellness
@@ -2467,6 +2469,15 @@ GYM_REFS: dict[str, tuple[str, str]] = {
     "tran25": (
         "Tran y cols. (2025). Ejercicio con dolor o sin dolor en molestias crónicas: metaanálisis. J Orthop Sports Phys Ther 55(8):1–11.",
         "https://pubmed.ncbi.nlm.nih.gov/40699606/"),
+    "weidner98": (
+        "Weidner y cols. (1998). Entrenar con un resfrío: cuánto dura y qué tan fuerte es. Med Sci Sports Exerc 30:1578–1583.",
+        "https://pubmed.ncbi.nlm.nih.gov/9813869/"),
+    "snyders22": (
+        "Snyders y cols. (2022). Enfermedad respiratoria aguda y volver al deporte: metaanálisis de 54 estudios. Br J Sports Med 56:223–231.",
+        "https://pubmed.ncbi.nlm.nih.gov/34789459/"),
+    "dick14": (
+        "Dick y Diehl (2014). La fiebre en quienes hacen deporte: revisión. Sports Health 6:225–231.",
+        "https://pubmed.ncbi.nlm.nih.gov/24790692/"),
     "silbernagel07": (
         "Silbernagel y cols. (2007). Seguir haciendo deporte vigilando el dolor, en el tendón de Aquiles. Am J Sports Med 35:897–906.",
         "https://pubmed.ncbi.nlm.nih.gov/17307888/"),
@@ -2703,6 +2714,20 @@ def _studies() -> str:
          "https://pubmed.ncbi.nlm.nih.gov/33239350/"),
         ("Silbernagel y cols. (2007). Seguir corriendo, guiándose por el dolor, durante la recuperación del tendón de Aquiles. Am J Sports Med 35:897–906.",
          "https://pubmed.ncbi.nlm.nih.gov/17307888/"),
+        ("Weidner y cols. (1998). Entrenar con un resfrío: cuánto dura y qué tan fuerte es. Med Sci Sports Exerc 30:1578–1583.",
+         "https://pubmed.ncbi.nlm.nih.gov/9813869/"),
+        ("Dick y Diehl (2014). La fiebre en quienes hacen deporte: revisión. Sports Health 6:225–231.",
+         "https://pubmed.ncbi.nlm.nih.gov/24790692/"),
+        ("Warden y cols. (2021). Cuánto cargar para volver a correr tras una lesión por estrés de la tibia o del pie. J Orthop Sports Phys Ther 51:322–330.",
+         "https://pubmed.ncbi.nlm.nih.gov/33962529/"),
+        ("George y cols. (2024). Criterios y pautas para volver a correr tras una lesión por estrés de la tibia: revisión de 50 estudios. Sports Med 54:2247–2265.",
+         "https://pubmed.ncbi.nlm.nih.gov/39141251/"),
+        ("Esculier y cols. (2018). Educar, sumar ejercicios o cambiar la técnica en 69 corredores con dolor de rodilla. Br J Sports Med 52:659–666.",
+         "https://pubmed.ncbi.nlm.nih.gov/28476901/"),
+        ("Van Hooren y cols. (2024). Cuánto cargan la rodilla, la tibia y el tendón de Aquiles la velocidad, los cerros y la cadencia. Scand J Med Sci Sports 34:e14570.",
+         "https://pubmed.ncbi.nlm.nih.gov/38389144/"),
+        ("Heiderscheit y cols. (2011). Dar más pasos por minuto y la carga de cadera, rodilla y tobillo al correr. Med Sci Sports Exerc 43:296–302.",
+         "https://pubmed.ncbi.nlm.nih.gov/20581720/"),
         ("Faust y cols. (2020). Acostarse a otra hora y el pulso en reposo. npj Digit Med 3:39.",
          "https://pmc.ncbi.nlm.nih.gov/articles/PMC7090013/"),
         ("Pietilä y cols. (2018). Alcohol y recuperación en las primeras horas de sueño, en 4.098 personas. JMIR Ment Health 5:e23.",
@@ -2999,8 +3024,17 @@ se puede deshacer; solo cambian las sesiones rápidas que faltan.</p>
 <p><b>No me siento bien.</b> Eliges de {ajustes.UNWELL_DAYS[0]} a {ajustes.UNWELL_DAYS[1]} días y cuánto bajar: sin sesiones rápidas, solo suave y más corto, solo trotes de hasta {fmt(ajustes.SHORT_KM, 0)} km o
 no correr. La vuelta es de dos semanas (al 60% y al 80%), de una (al 80%) o ninguna, siempre suave; esos porcentajes son una regla mía. Mientras dura no se proponen otros cambios,
 y esos días no cuentan como pausa. Para un resfrío se usa la regla práctica de «cuello para arriba»: con nariz o garganta, sin fiebre, se puede trotar suave; con fiebre, tos de
-pecho, dolor de cuerpo o de estómago, no. Es una costumbre de los entrenadores, no un resultado de estudios. Con una molestia, en personas con dolor del tendón de Aquiles,
+pecho, dolor de cuerpo o de estómago, no. Separarlo por el cuello es una costumbre; lo medido es que entrenar moderado con un resfrío no lo alargó ni lo empeoró (Weidner y cols., 1998) y que con
+fiebre conviene esperar a que pase (Dick y Diehl, 2014). Sin un plan, son trotes suaves de {resfrio.JOG[2]} minutos o menos mientras dure. Con una molestia, en personas con dolor del tendón de Aquiles,
 seguir corriendo con dolor de hasta 5 de 10, y sin estar peor a la mañana siguiente, dio el mismo resultado que parar seis semanas (Silbernagel y cols., 2007).</p>
+<p><b>Una molestia al correr.</b> Vuelves por pasos. Primero, trote y caminata: {", ".join(f"{s.run} y {s.walk}" for s in trote.STEPS.values())} minutos, durante el {", ".join(f"{s.share * 100:.0f}" for s in trote.STEPS.values())}%
+de lo que duraba tu salida, sin correr dos días seguidos. Después, todo suave con el {fmt(trote.FLAT_SHARE * 100, 0)}% de los kilómetros y, al final, tu plan completo con lo rápido. Partir con trote y caminata, y
+recuperar los minutos antes que la velocidad, es lo que recomiendan quienes tratan lesiones de la tibia (Warden y cols., 2021; George y cols., 2024), aunque casi todo viene de la experiencia clínica
+y no de experimentos. Los minutos y los porcentajes son una regla de Pulsar. Subes con {molestia.GOOD} salidas seguidas de {molestia.EASY} o menos sin amanecer peor, te quedas con {molestia.EASY + 1} o {molestia.MOST}, y bajas con más o si amaneces peor.
+En corredores con dolor en la rodilla, aprender a ajustar la carga según lo que sienten funcionó igual que sumar ejercicios o cambiar la técnica (Esculier y cols., 2018).</p>
+<p>En la canilla soy más estricto, porque puede ser el hueso y ahí no se corre con dolor (Warden y cols., 2021): subes con 1 o menos, bajas con 4 o más y, si descansas, vuelves tras 5 días así. Las subidas cargan más la
+tibia y el tendón de Aquiles; las bajadas y la velocidad, la rodilla; y dar más pasos por minuto baja la carga en los tres (Van Hooren y cols., 2024) y también en la cadera (Heiderscheit y cols., 2011).
+Esas salidas no cuentan para tu eficiencia ni para tus ritmos. No es un diagnóstico: no corras y consulta si {trote.SIGNS}.</p>
 {futuro.explain()["carrera"]}
 <p><b>Un plan que ya tenías en Garmin.</b> Pulsar lee los entrenamientos de correr de tu calendario, una vez al día, y tú eliges cuáles son de tu carrera. Se usan tal como están: sus pasos, ritmos y zonas.
 Lo ya corrido se reconoce porque Garmin guarda qué entrenamiento seguiste; si no, por el día y los kilómetros. Se siguen con las mismas reglas de arriba, salvo después de una pausa: se vuelve con el
@@ -3221,7 +3255,12 @@ más, o si amaneces peor. No encontré un estudio que diga cuánto subir cada se
 <p><b>El lado sano.</b> Entrenar solo la pierna sana, además de la rehabilitación, ayudó a la fuerza de la operada en personas con cirugía de rodilla [[cuyul22]]. En otras zonas está menos claro, por eso parte apagado.</p>
 <p><b>Tu progreso no se ensucia.</b> Lo que haces más liviano por cuidarte no cuenta para tu fuerza, y al volver se parte de tu peso de antes. Qué ejercicios cargan cada zona se decide
 por su músculo principal y su nombre: es una guía, y tú puedes cambiarlo en cada uno.</p>
-<p><b>No es un diagnóstico.</b> No entrenes esa zona y consulta si {molestia.SIGNS}.</p>""")
+<p><b>No es un diagnóstico.</b> No entrenes esa zona y consulta si {molestia.SIGNS}.</p>
+<p><b>Con un resfrío.</b> A 34 personas les contagiaron un resfrío a propósito y las hicieron entrenar 40 minutos día por medio, a intensidad moderada: no les duró más ni les pegó más fuerte
+que a las que no entrenaron [[weidner98]]. Los síntomas duran unos 7 días [[snyders22]]. Por eso, con nariz o garganta sigues con el {resfrio.pct(2)} de tu peso y una serie menos mientras dure.</p>
+<p>La fiebre baja la fuerza y la resistencia, y ninguna recomendación apoya volver antes de que pase; después conviene hacerlo de a poco [[dick14]]. Con fiebre, pecho o dolor de cuerpo descansas hasta
+pasar un día entero sin eso, y vuelves con {resfrio.EASIER} días al {resfrio.pct(1)} y el resto de la semana al {resfrio.pct(2)}. Esos porcentajes y esos días son una regla de Pulsar: no encontré un estudio que los fije. Lo que
+haces más liviano no cuenta para tu fuerza, y si en {resfrio.LONG} días no dices nada, un resfrío sin fiebre se da por pasado. No entrenes y consulta si {resfrio.SIGNS}.</p>""")
     return f"""<section class='topics'><h3>Gimnasio</h3>
 <p>Toca un tema para ver qué hace Pulsar y en qué estudios se apoya. Los números abren cada estudio.</p>
 {load_}{who}{which}{weight}{volume}{effort}{rest}{order}{choice}{sore}{learn}
@@ -3407,7 +3446,7 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
 {_week_card(a)}
 {_howto(in_app, who, bool(a.gym))}
 <button type="button" class="howto-open" data-howto-open>¿Cómo uso Pulsar?</button>"""
-    body = f"""<div class="tabbed" data-tabbed>{cuerpo.symbols() if a.gym or suggested else ''}
+    body = f"""<div class="tabbed" data-tabbed>{cuerpo.symbols() if a.gym or suggested or who.runner or race else ''}
 {_tabs_nav(tabs)}
 {_in("hoy", head)}
 <section class="explore">

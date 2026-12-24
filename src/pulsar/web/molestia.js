@@ -1,16 +1,22 @@
 // Escrito por Matías Hernán
 // «Tengo una molestia»: decir dónde y cuánto molesta, ver qué ejercicios bajan de peso y volver de a poco. Las reglas viven en molestia.py;
 // aquí solo se elige y se muestra. Los datos llegan en window.PulsarGimnasio.ac y lo que cambias va por la fila de entreno.js.
+// Al correr (trote.py) es la misma hoja, con trote y caminata en vez de kilos: sus datos vienen en [data-run-ache-info] y los cambios los hace el servidor.
+// Un resfrío (resfrio.py) se dice en la misma hoja, en su propia parte.
 (() => {
   "use strict";
   const kit = () => window.PulsarEntreno.kit, AC = () => window.PulsarGimnasio?.ac || null;
+  const RUN = () => { const box = document.querySelector("[data-run-ache-info]"); return box ? JSON.parse(box.dataset.runAcheInfo) : null; };
   const FRONT = 92, BACK = 280, WIDE = 372, TALL = 410;  // el centro de cada figura en el dibujo (cuerpo.py)
   const SIDES = {izquierda: "Izquierda", derecha: "Derecha", ambas: "Las dos"};
   const HOW = {cuidar: "Más liviano", igual: "Igual", pausa: "En pausa"};
-  const tone = n => n <= 3 ? "ok" : n <= 5 ? "mid" : "bad";
+  const tone = (n, [easy, most] = [3, 5]) => n <= easy ? "ok" : n <= most ? "mid" : "bad";
   let open = null;  // la hoja abierta: {dialog, close, paint, key}
 
   const save = (molestia, label, message) => kit().program({molestia}, label, message);
+  const parts = (now, tab, go) => kit().el("div", {class: "tr-row tr-chips mo-tabs", role: "group", "aria-label": "Qué quieres ver"},
+    (now ? [["vuelta", "Tu vuelta"], now.r ? ["rutina", "Tu rutina"] : null, ["resfrio", "Resfrío"]] : [["zona", "Una zona"], ["resfrio", "Un resfrío"]]).filter(Boolean)
+      .map(([k, v]) => kit().button(v, () => go(k), tab === k ? "is-on" : "", {"aria-pressed": String(tab === k)})));
 
   // ------------------------------------------------------------------ dónde, cuánto y cómo
   const centers = (zone, side) => zone.p.flatMap(([view, x, y]) => {  // de frente, tu izquierda queda a la derecha del dibujo
@@ -19,8 +25,8 @@
     return [{x: at + left * x, y, side: "izquierda"}, {x: at - left * x, y, side: "derecha"}].filter(c => !side || side === "ambas" || c.side === side);
   });
 
-  function first(box, ready) {
-    const {el, button} = kit(), data = AC(), st = {z: "", side: "", pain: null, how: "poco"};
+  function first(box, ready, data = AC(), run = false) {
+    const {el, button} = kit(), st = {z: "", side: "", pain: null, how: "poco"};
     const figure = el("div", {class: "mo-fig"});
     figure.innerHTML = `<svg viewBox="0 0 ${WIDE} ${TALL}" aria-hidden="true"><use href="#bm-f" width="184" height="${TALL}"/><use href="#bm-b" x="188" width="184" height="${TALL}"/><g></g></svg>`;
     const marks = figure.querySelector("g"), dot = (c, on) => {
@@ -46,20 +52,57 @@
     }, "tr-main");
     const pick = (box_, options, now, on) => box_.replaceChildren(...Object.entries(options).map(([k, v]) => button(v, () => { on(k); paint(); }, "", {"aria-pressed": String(k === now)})));
     const paint = () => {
-      const z = data.z[st.z];
+      const z = data.z[st.z], [easy, most] = z?.l || [3, 5], begin = st.pain > easy ? 1 : st.how === "golpe" ? 2 : 3;  // molestia.Ache.first
       marks.replaceChildren(...every.map(c => dot(c, false)), ...(z && (st.side || !z.s) ? centers(z, st.side).map(c => dot(c, true)) : []));
       zone.value = st.z;
       sides.hidden = !z?.s;
       pick(sides, SIDES, st.side, k => { st.side = k; });
-      pain.replaceChildren(...Array.from({length: 11}, (_, n) => button(String(n), () => { st.pain = n; paint(); }, "", {"data-l": tone(n), "aria-label": `${n} de 10`, "aria-pressed": String(n === st.pain)})));
+      pain.replaceChildren(...Array.from({length: 11}, (_, n) => button(String(n), () => { st.pain = n; paint(); }, "", {"data-l": tone(n, [easy, most]), "aria-label": `${n} de 10`, "aria-pressed": String(n === st.pain)})));
       pick(hows, {poco: "De a poco", golpe: "Un golpe o tirón"}, st.how, k => { st.how = k; });
-      said.textContent = st.pain === null ? "0 es nada y 10 es lo peor." : st.pain > 5 ? "Mejor descansa esa zona. Lo demás lo entrenas igual."
+      said.textContent = st.pain === null ? "0 es nada y 10 es lo peor."
+        : run ? st.pain > most ? "Mejor no trotes unos días. Caminar sí, mientras no duela." : `Partes con trote y caminata: ${data.say[begin]}.`
+        : st.pain > 5 ? "Mejor descansa esa zona. Lo demás lo entrenas igual."
         : `Puedes entrenarla con el ${st.pain > 3 ? 50 : st.how === "golpe" ? 60 : 70}% de tu peso.`;
       go.disabled = !z || z.s && !st.side || st.pain === null;
     };
     paint();
-    box.replaceChildren(el("section", {}, el("div", {class: "mo-where"}, el("h4", {}, "¿Dónde?"), zone), figure, sides), el("section", {}, el("h4", {}, "¿Cuánto molesta al entrenar?"), pain, said),
-      el("section", {}, el("h4", {}, "¿Cómo empezó?"), hows), el("div", {class: "mo-foot"}, el("p", {}, el("b", {}, "No entrenes esa zona y consulta "), `si ${data.sig}.`), go));
+    box.replaceChildren(el("section", {}, el("div", {class: "mo-where"}, el("h4", {}, "¿Dónde?"), zone), figure, sides), el("section", {}, el("h4", {}, `¿Cuánto molesta al ${run ? "correr" : "entrenar"}?`), pain, said),
+      el("section", {}, el("h4", {}, "¿Cómo empezó?"), hows), el("div", {class: "mo-foot"}, el("p", {}, el("b", {}, run ? "No corras y consulta " : "No entrenes esa zona y consulta "), `si ${data.sig}.`), go));
+  }
+
+  // ------------------------------------------------------------------ un resfrío
+  const KINDS = {leve: ["Nariz o garganta", "Estornudos, congestión o dolor de garganta, sin fiebre."], fuerte: ["Fiebre, pecho o cuerpo", "Fiebre, tos con el pecho apretado, dolor de cuerpo o de estómago."]};
+
+  function cold(box, data, run, tell) {  // tell(lo que dijiste, qué decir)
+    const {el, button} = kit(), c = data.cold, [, low, mid] = run ? c.jog : c.st, put = (...nodes) => box.append(...nodes.filter(Boolean));
+    const warn = el("p", {class: "mo-warn"}, el("b", {}, `No ${run ? "corras" : "entrenes"} y consulta `), `si ${c.sig}.`);
+    if (!c.on) {
+      const st = {kind: ""}, said = el("p", {class: "mo-said"}), pick = el("div", {class: "mo-kinds"});
+      const days = c.days ? el("select", {"aria-label": "Por cuántos días"}, Array.from({length: c.days[1] - c.days[0] + 1}, (_, i) => c.days[0] + i).map(n => el("option", {value: n, selected: n === c.days[2]}, `${n} días`))) : null;
+      const go = button("Cuidarme", () => {
+        go.disabled = true;
+        tell({empezar: st.kind, ...(days ? {dias: Number(days.value)} : {})}, "Anotado.");
+      }, "tr-main");
+      const says = c.plan ? {leve: "Esos días, solo trotes suaves y cortos. Después, una semana de vuelta y sigue tu plan.", fuerte: "Esos días no corres. Después, dos semanas de vuelta y sigue tu plan."}
+        : run ? {leve: `Trotes suaves, de ${mid} min o menos, mientras dure.`, fuerte: `No corras hasta pasar un día entero sin fiebre. Después, 3 días con trotes de ${low} min y, hasta completar la semana, de ${mid}.`}
+        : {leve: `Entrenas con el ${mid}% de tu peso y una serie menos, mientras dure. El cardio, suave.`, fuerte: `Descansa hasta pasar un día entero sin fiebre. Después, 3 días al ${low}%, hasta completar la semana al ${mid}%, y tu peso de siempre.`};
+      const paint = () => {
+        pick.replaceChildren(...Object.entries(KINDS).map(([k, [name, text]]) => el("button", {type: "button", "aria-pressed": String(k === st.kind), onclick: () => { st.kind = k; paint(); }}, el("b", {}, name), el("small", {}, text))));
+        said.textContent = says[st.kind] || "Elige lo que más se parece.";
+        go.disabled = !st.kind;
+      };
+      paint();
+      return put(el("section", {}, el("h4", {}, "¿Cómo te sientes?"), pick, said), days ? el("section", {class: "mo-where"}, el("h4", {}, "¿Por cuántos días?"), days) : null, warn, el("div", {class: "mo-go"}, go));
+    }
+    const {step, say, back} = c.on, rule = (css, name, text) => el("li", {}, el("em", {"data-l": css}, name), el("span", {}, text));
+    const one = (text, value, css, message) => button(text, e => { e.currentTarget.disabled = true; tell(value, message); }, css);
+    const usual = run ? c.plan ? "Vuelves a tu plan de a poco" : "Corres como siempre" : "Tu peso de siempre";
+    put(el("section", {}, el("div", {class: "mo-big"}, el("b", {}, step ? run ? "Suave" : `${c.st[step]}%` : "Descansa"), el("span", {}, !step ? "hoy no toca" : !run ? "de tu peso y una serie menos" : c.plan ? "trotes cortos" : `trotes de ${c.jog[step]} min o menos`)), el("p", {class: "mo-said"}, `${say}${run || !step ? "" : " El cardio, suave."}`)),
+      el("section", {}, el("h4", {}, "Qué viene"), el("ul", {class: "mo-rules"}, step && !back ? rule("ok", "Al pasar", usual) : null,
+        c.plan ? null : step ? rule("bad", "Con fiebre", "Descansas y después vuelves de a poco") : rule("mid", "Al pasar", run ? `3 días con trotes de ${low} min y, hasta completar la semana, de ${mid}` : `3 días al ${low}% y, hasta completar la semana, al ${mid}%`),
+        c.plan && step ? rule("bad", "Con fiebre", "Dejas de correr unos días") : null, c.plan && !step ? rule("mid", "Al pasar", "Vuelves a tu plan de a poco") : null)), warn,
+      step === 0 ? one("Pasé un día entero sin fiebre", {como: "sano"}, "tr-main", "Anotado. Vuelves de a poco.") : back ? one(`Volver ${run ? "a lo" : "a mi peso"} de siempre, ahora`, {fin: true}, "tr-second", "Listo.") : one("Ya se me pasó", {como: "fue"}, "tr-main", "Qué bueno."),
+      step === 0 ? null : one("Ahora tengo fiebre o me siento peor", {como: "peor"}, "tr-second", "Anotado. Descansa."));
   }
 
   // ------------------------------------------------------------------ tu rutina y tu vuelta
@@ -117,30 +160,102 @@
       el("p", {class: "mo-warn"}, el("b", {}, "Consulta "), `${now.slow ? "a un kinesiólogo o médico: lleva más de 2 semanas sin mejorar. También " : ""}si ${data.sig}.`), end);
   }
 
+  // ------------------------------------------------------------------ al correr
+  // Lo hace el servidor (cambia tu plan y tu reloj): se guarda aquí y sube solo. Mientras tanto, la tarjeta dice que está anotado.
+  const waiting = text => {  // sin texto, vuelve lo que había
+    document.querySelectorAll(".mo-box").forEach(box => {
+      box.querySelector(".mo-wait")?.remove();
+      const ask = box.querySelector(".mo-ask, .mo-in");
+      if (ask) ask.style.display = text ? "none" : "";
+      if (text) ask ? ask.after(kit().el("p", {class: "mo-slow mo-wait"}, text)) : box.querySelector(".mo-top")?.after(kit().el("p", {class: "mo-slow mo-wait"}, text));
+    });
+  };
+  const send = (molestia, text) => {
+    window.PulsarEntreno.later({accion: "plan-carrera", datos: {hacer: "molestia", molestia}, label: "Ajustando tus salidas…"});
+    window.PulsarEntreno.say(`${text} Se pone al día en un minuto.`, 5000);
+    waiting(`${text} Se pone al día en un minuto.`);
+  };
+
+  function jog(box, data, close) {
+    const {el, button} = kit(), now = data.now, [easy, most] = now.l;
+    let to = null;
+    const change = button("", () => { send({paso: to}, "Anotado."); close(); }, "tr-main");
+    change.hidden = true;
+    const bars = el("div", {class: "mo-bars"}, data.w.slice(1).map((name, i) => el("button", {type: "button", "aria-label": `Paso ${i + 1}: ${data.say[i + 1]}`, class: i + 1 < now.step ? "is-done" : i + 1 === now.step ? "is-now" : "",
+      onclick: e => {
+        to = i + 1 === now.step ? null : i + 1;
+        bars.querySelectorAll("button").forEach(b => b.classList.toggle("is-to", b === e.currentTarget && to !== null));
+        change.hidden = to === null;
+        change.textContent = `Cambiar al paso ${i + 1}`;
+        said.textContent = to === null ? more : `Paso ${to}: ${data.say[to]}.`;
+      }}, el("em", {}, name), el("i", {style: `height:${data.st[i + 1]}px`}), el("small", {}, String(i + 1)))));
+    const left = 2 - now.good, more = now.step === 0 ? `Vuelves al paso 1 cuando moleste ${now.out} o menos${now.calm > 1 ? ` por ${now.calm} días` : ""}.` : now.step === 6 ? "Con dos salidas buenas aquí, se cierra sola."
+      : `${left === 1 ? "Falta 1 salida buena" : "Faltan 2 salidas buenas"} para subir.${now.back ? ` Si todo va bien, tu plan completo vuelve el ${now.back}.` : ""}`;
+    const said = el("p", {class: "mo-said"}, more), rule = (css, name, text) => el("li", {}, el("em", {"data-l": css}, name), el("span", {}, text));
+    const end = el("div", {}, button("Ya no me molesta", () => end.replaceChildren(el("p", {class: "mo-said"}, "¿Cómo quieres volver?"),
+      button("A correr como siempre, ahora", () => { send({fin: true}, "Listo."); close(); }, "tr-main"),
+      button("De a poco, por los pasos", close, "tr-second")), "tr-second"));
+    box.append(el("section", {}, el("div", {class: "mo-big"}, el("b", {}, now.step ? `Paso ${now.step}` : "Sin trotar"), el("span", {}, now.step ? data.say[now.step] : "esa zona descansa")), bars,
+      el("p", {class: "mo-key"}, "Minutos de trote y de caminata en cada vuelta"), said, change),
+      el("section", {}, el("h4", {}, "Cuándo cambia"), el("ul", {class: "mo-rules"}, rule("ok", "Sube", `2 salidas seguidas con ${easy} o menos, sin amanecer peor`), rule("mid", "Se queda", `${easy + 1} o ${most}, o todavía no son 2 salidas`),
+        rule("bad", "Baja", `${most + 1} o más, o amaneciste peor`))),
+      el("section", {class: "mo-side"}, el("div", {}, el("b", {}, "Mientras corres"), el("p", {}, now.tip))),
+      el("p", {class: "mo-warn"}, el("b", {}, "No corras y consulta "), `${now.slow ? "a un kinesiólogo o médico: lleva más de 2 semanas sin mejorar. También " : ""}si ${data.sig}.`), end);
+  }
+
+  function running(tab) {
+    const data = RUN(), K = kit(), box = K.el("div", {class: "mo-in-sheet"});
+    if (!data) return;
+    let close = () => {};
+    const dialog = K.sheet("Tengo una molestia", done => { close = done; return [box]; }, {cls: "mo-sheet mo-jog"});
+    const paint = to => {
+      const ill = to === "resfrio", inside = K.el("div", {}), name = ill ? data.cold.on ? "Con un resfrío" : "Tengo una molestia" : data.now ? `Cuidando ${data.now.n}` : "Tengo una molestia";
+      dialog.querySelector("h3").textContent = name;
+      dialog.setAttribute("aria-label", name);
+      box.replaceChildren(parts(data.now, to, paint), inside);
+      if (ill) cold(inside, data, true, (resfrio, text) => { send({resfrio}, text); close(); });
+      else if (data.now) jog(inside, data, close);
+      else first(inside, answer => { send({empezar: answer}, "Anotado. Ajusto tus próximas salidas."); close(); }, data, true);
+    };
+    paint(tab || (data.now ? "vuelta" : "zona"));
+  }
+
   function show(key, tab) {
-    const K = kit(), st = {key, tab: tab || "vuelta", to: null, wait: false};
+    const K = kit(), st = {key, tab: tab || (AC().now ? "vuelta" : "zona"), to: null, wait: false};
     const box = K.el("div", {class: "mo-in-sheet"});
     let close_ = () => {};
     const dialog = K.sheet("Tengo una molestia", close => { close_ = close; return [box]; }, {cls: "mo-sheet", onclose: () => { open = null; }});
     const title = text => { dialog.querySelector("h3").textContent = text; dialog.setAttribute("aria-label", text); };
     const paint = () => {
-      const now = AC()?.now, top = dialog.scrollTop;
-      box.replaceChildren();
+      const now = AC()?.now, ill = AC()?.cold?.on, top = dialog.scrollTop, inside = K.el("div", {});
+      const go = k => { st.tab = k; paint(); };
+      st.now = !!now;
+      st.ill = JSON.stringify(ill || null);
+      if (st.tab === "resfrio") {
+        title(ill ? "Con un resfrío" : "Tengo una molestia");
+        box.replaceChildren(parts(now, st.tab, go), inside);
+        return cold(inside, AC(), false, (resfrio, text) => {
+          const stay = window.PulsarMotor?.on() && !resfrio.fin && resfrio.como !== "fue";  // el teléfono lo calcula al momento: se ve cómo queda
+          save({resfrio}, "Guardando…", stay ? text : `${text} Tus pesos cambian en unos segundos.`);
+          if (!stay) close_();
+        });
+      }
       if (!now) {
         title("Tengo una molestia");
-        return first(box, answer => {
+        box.replaceChildren(parts(now, "zona", go), inside);
+        return first(inside, answer => {
           const here = window.PulsarMotor?.on();  // el teléfono lo calcula al momento; sin eso, lo hace el servidor
           st.wait = st.fresh = !!here;
           st.tab = "rutina";
           save({empezar: answer}, "Guardando…", here ? "Listo. Así queda tu rutina." : "Guardado aquí. Tus pesos cambian en unos segundos.");
-          if (here) box.replaceChildren(K.el("p", {class: "mo-said"}, "Preparando tu rutina…"));
+          if (here) inside.replaceChildren(K.el("p", {class: "mo-said"}, "Preparando tu rutina…"));
           else close_();
         });
       }
       title(`Cuidando ${now.n}`);
-      const tabs = K.el("div", {class: "tr-row tr-chips mo-tabs"}, [["vuelta", "Tu vuelta"], ["rutina", "Tu rutina"]].map(([k, v]) => K.button(v, () => { st.tab = k; paint(); }, st.tab === k ? "is-on" : "", {"aria-pressed": String(st.tab === k)})));
-      box.append(tabs);
-      (st.tab === "rutina" ? routine : back)(box, st);
+      if (st.tab === "zona") st.tab = "vuelta";
+      box.replaceChildren(parts(now, st.tab, go), inside);
+      (st.tab === "rutina" ? routine : back)(inside, st);
       dialog.scrollTop = top;
     };
     open = {dialog, close: () => close_(), paint, st};
@@ -148,15 +263,23 @@
   }
 
   document.addEventListener("click", event => {
-    const b = event.target.closest?.("[data-ache-open]");
-    if (b && AC()) show(b.closest("[data-rt]")?.dataset.rt || "");
+    const b = event.target.closest?.("[data-ache-open], [data-run-ache]");
+    if (!b) return;
+    if (b.dataset.runAche) send(JSON.parse(b.dataset.runAche), "Anotado.");
+    else if (b.dataset.acheOpen === "correr") running(b.dataset.acheTab);
+    else if (AC()) show(b.closest("[data-rt]")?.dataset.rt || "", b.dataset.acheTab);
   });
 
   window.PulsarMolestia = {
+    failed: () => waiting(""),  // el servidor dijo que no: se puede volver a responder
     refresh() {  // la página se volvió a dibujar: la hoja abierta muestra lo nuevo
+      if (window.PulsarEntreno.queued("plan-carrera")) waiting("Anotado. Se pone al día en un minuto.");  // lo que respondiste todavía va en camino
       if (!open?.dialog.isConnected) return;
-      if (AC()?.now) open.paint();
-      else if (!open.st.wait && open.dialog.querySelector(".mo-tabs")) open.close();  // se cerró la molestia
+      if (open.st.tab === "resfrio") {  // solo si cambió: si no, se perdería lo que estás eligiendo
+        const ill = AC()?.cold?.on;
+        if (JSON.stringify(ill || null) !== open.st.ill) ill ? open.paint() : open.close();
+      } else if (AC()?.now) open.paint();
+      else if (!open.st.wait && open.st.now) open.close();  // se cerró la molestia
     },
   };
 })();

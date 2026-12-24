@@ -528,13 +528,15 @@ class Plan:
     held: tuple[Session, ...] = ()  # las sesiones como eran antes de ese ajuste, para volver a ellas
     pace_log: tuple[dict[str, Any], ...] = ()  # cada cambio de ritmos: fecha, antes, después, quién y cómo estaban (para deshacer)
     auto: bool = False  # «Mandar solas al reloj»: las próximas 2 semanas quedan en tu Garmin sin tocar nada (reloj.py)
+    cared: tuple[Session, ...] = ()  # las sesiones como eran antes de cuidar una zona al correr (trote.py)
 
     def to_dict(self) -> dict[str, Any]:
         return {"version": 1, "meta": self.goal.to_dict(), "creado": self.created.isoformat(), "inicio": self.start.isoformat(),
                 "fases": list(self.phases), "sesiones": [s.to_dict() for s in self.sessions], "diez": [self.ten_start, self.ten_goal],
                 "ritmos": self.paced.isoformat(), "respuestas": self.answers, "sobran": list(self.drop), "origen": self.origin, "sacar": list(self.lift),
                 "guardados": [list(x) for x in self.parked], "malestar": self.unwell, "apartadas": [s.to_dict() for s in self.held],
-                "historial_ritmos": list(self.pace_log), "auto_reloj": self.auto}
+                "historial_ritmos": list(self.pace_log), "auto_reloj": self.auto,
+                "cuidadas": [s.to_dict() for s in self.cared]}
 
     @classmethod
     def from_dict(cls, d: Mapping[str, Any]) -> Plan:
@@ -543,7 +545,8 @@ class Plan:
                    date.fromisoformat(d["ritmos"]), dict(d.get("respuestas") or {}), tuple(d.get("sobran") or ()),
                    d.get("origen") or "pulsar", tuple(d.get("sacar") or ()), tuple((int(n), str(x)) for n, x in d.get("guardados") or ()),
                    dict(d.get("malestar") or {}), tuple(Session.from_dict(s) for s in d.get("apartadas") or ()),
-                   tuple(dict(x) for x in d.get("historial_ritmos") or ()), bool(d.get("auto_reloj")))
+                   tuple(dict(x) for x in d.get("historial_ritmos") or ()), bool(d.get("auto_reloj")),
+                   tuple(Session.from_dict(s) for s in d.get("cuidadas") or ()))
 
     @property
     def weeks(self) -> int:
