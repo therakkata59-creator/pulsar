@@ -1394,6 +1394,19 @@ window.PulsarGraficos = (() => {
       const paintTurn = () => {
         const n = turn.order.length, at = i => (turn.order.indexOf(i) - turn.order.indexOf(turn.first) + n) % n;
         indexed.forEach(c => { c.hidden = !shownIn(c, place()); c.style.order = n ? at(+c.dataset.rtI) : ""; });
+        showToday();
+      };
+      // la tarjeta de Hoy (hoy.py) sigue a la rutina que viene: otra al omitirla, y otros ejercicios al cambiar de gimnasio
+      const showToday = () => {
+        const next = nextIn(place()), t = next && Array.from(plan.querySelectorAll("template[data-td-of]")).find(x => x.dataset.tdOf === next.dataset.rt);
+        if (!t || $("[data-td-plan]")) return;  // la que planificaste para hoy no cambia
+        $$("[data-td-n]").forEach(x => { x.textContent = t.dataset.n; });
+        $$("[data-td-s]").forEach(x => { x.textContent = t.dataset.s; });
+        const [pictures, care] = t.content.cloneNode(true).children;
+        $$("[data-td-p]").forEach(x => { x.replaceChildren(...pictures.childNodes); });
+        $$("[data-td-calm]").forEach(x => { x.hidden = !!care.firstChild; });  // si hoy bajas pesos, se dice eso
+        $$("[data-td-c]").forEach(x => { x.replaceChildren(...care.childNodes); });
+        $$(".today [data-plan-go]").forEach(b => { b.dataset.planGo = t.dataset.tdOf; });
       };
       window.PulsarPlan = {
         added, state: () => ({...turn, names}), current: () => { const c = cards.find(x => x.dataset.rt === pick.value); return c?.dataset.rtI === undefined ? null : +c.dataset.rtI; },
@@ -1440,7 +1453,8 @@ window.PulsarGraficos = (() => {
         plan.toggleAttribute("data-open", Boolean(key));
         remember.set(KEYS.open, key);
       };
-      openPlan = () => {
+      openPlan = key => {  // desde Hoy: la que dice esa tarjeta, aunque estuvieras mirando otra
+        if (key && key !== pick.value && panels.some(p => p.dataset.planId === key)) choose(key);
         if (!panels.some(p => p.dataset.planId === pick.value)) return false;
         listAt = scroller().scrollTop;
         showPart("entrenar");
@@ -2159,9 +2173,14 @@ window.PulsarGraficos = (() => {
       target.scrollIntoView({behavior: same ? "smooth" : "auto", block: "start"});
       return true;
     };
+    // «Hoy», solo si la página es de hoy: abierta sin conexión puede ser la de ayer
+    $$("[data-td-day]").forEach(x => {
+      const at = new Date(`${x.dataset.tdDay}T12:00`);
+      if (at.toDateString() !== new Date().toDateString()) x.textContent = `El ${at.toLocaleDateString("es", {weekday: "long"})} ${at.getDate()}`;
+    });
     $$("[data-goto]").forEach(b => on(b, "click", () => {
       goTo(root.querySelector("#" + CSS.escape(b.dataset.goto)));
-      if (b.hasAttribute("data-plan-go")) openPlan();
+      if (b.hasAttribute("data-plan-go")) openPlan(b.dataset.planGo);
     }));
 
     // ------------------------------------------------------------------ arranque

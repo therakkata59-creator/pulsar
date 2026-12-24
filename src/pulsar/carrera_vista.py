@@ -7,13 +7,14 @@ Las acciones son de carrera.js, que se las pide a la app del PC o al servidor de
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from html import escape
 from typing import Any
 
-from . import ajustes, carrera, charts, corredor, futuro, insights, plan_semanal, reloj, traer, trote
+from . import ajustes, carrera, charts, corredor, futuro, hoy, insights, molestia, plan_semanal, reloj, resfrio, traer, trote
 from .ajustes import Followed, Proposal
 from .analysis import Analysis
 from .carrera import Plan, Session
@@ -173,6 +174,18 @@ def _size(s: Session) -> str:
     return time[:1].upper() + time[1:] if km in s.name else f"{km} · {time}"
 
 
+def plain_name(name: str) -> str:
+    """«Rodaje suave» es jerga: en pantalla se dice «Trote suave». En tu reloj conserva el nombre con que se mandó."""
+    return re.sub(r"\bRodaje\b", "Trote", name)
+
+
+def _title(s: Session) -> str:
+    """El nombre sin los kilómetros, que en Hoy van aparte y en grande."""
+    name = re.sub(r"\s+\d+(?:[.,]\d+)?\s*km$", "", plain_name(s.name)) or s.name
+    name = re.sub(r"(\d) × (\d+)(?: (min|km|m|s)\b)?", lambda m: m[0].replace(" ", "\u00a0"), name)  # «3 × 6 min» no se parte en dos líneas
+    return "Salida larga" if name == "Largo" else name
+
+
 def _watch(plan: Plan, f: Followed, today: date, in_app: bool) -> str:
     """El botón para mandar una sesión, o que ya está en el reloj."""
     s = f.session
@@ -260,20 +273,72 @@ def _day(day: date, today: date) -> str:
 # ------------------------------------------------------------------ en Hoy
 
 
+LESS = {"corto": "Más corto", "suave": "Más suave", "facil": "Sin tramos rápidos"}
+BECAUSE = {"resfrio": "por tu resfrío", "cansancio": "por tu cansancio", "molestia": "por tu molestia", "enfermo": "mientras te recuperas"}
+
+
+def _why(v: View, s: Session) -> str:
+    """Por qué hoy no es lo que decía tu plan, en una línea."""
+    info = v.plan.unwell
+    if not s.note:
+        return ""
+    if s.note.startswith("Por ") and info.get("motivo") in BECAUSE:
+        mark = {"molestia": molestia.ICON, "cansancio": hoy.MOON}.get(info["motivo"], resfrio.ICON)
+        return hoy.line(mark, f"{LESS.get(info.get('nivel', ''), 'Más suave')} {BECAUSE[info['motivo']]}")
+    if s.note == ajustes.BACK_NOTE:
+        return hoy.line(resfrio.ICON, "Vuelves de a poco")
+    return hoy.line(molestia.ICON if s.note.startswith("Cuidando ") else hoy.MOVED, s.note.removesuffix("."))
+
+
+def _drawing(s: Session) -> str:
+    """De un tirón, el pulso que tienes que mantener. Con tramos, la forma de la sesión."""
+    step = s.steps[0] if len(s.steps) == 1 else {}
+    return hoy.pulse(*step["fc"]) if "x" not in step and step.get("fc") else shape(s.steps)
+
+
+def _buttons(v: View, s: Session) -> str:
+    """Cambiarla de día o decir que hoy no puedes: dos botones iguales. Los días se abren debajo, y se cierran con el mismo toque."""
+    if s.id not in v.moves:
+        return ""
+    chips = "".join(f"<button type='button' class='pill' data-race-move='{_esc(s.id)}' data-race-day='{d.isoformat()}'><span class='label'>{_day(d, v.today)}</span></button>"
+                    for d in v.moves[s.id])
+    move = "<button type='button' data-td-days aria-expanded='false' aria-controls='td-days'>Cambiar de día</button>" if chips else ""
+    days = f"<div class='td-days' id='td-days' hidden><div class='rc-days'>{chips}</div><p class='fine'>Hasta una semana antes o después, en un día sin otra salida.</p></div>" if chips else ""
+    return f"<div class='td-two'>{move}<button type='button' data-race-skip='{_esc(s.id)}'><span class='label'>Hoy no puedo</span></button></div>{days}"
+
+
 def hero(v: View, in_app: bool, extra: str = "") -> str:
-    """Lo primero de Hoy cuando el plan tiene algo para hoy. ``extra``: el botón de tu rutina de gimnasio, si también toca."""
+    """Lo primero de Hoy cuando el plan tiene algo para hoy. ``extra``: tu rutina de gimnasio, si también toca."""
     f = v.now
     if f is None or v.over:
         return ""
-    s = f.session
-    eyebrow = f"<p class='eyebrow'>{fmt_long(v.today)} · plan, semana {s.week} de {v.plan.weeks}</p>"
+    s, day = f.session, hoy.today_word(v.today)
     if v.change is not None and v.change.kind == "cuerpo":
-        return (f"<section class='card today rc-today' aria-labelledby='hoy-titulo'>{eyebrow}<h2 id='hoy-titulo'>{_esc(v.change.title)}</h2>"
-                f"{change_box(v, in_app, title=False)}{extra}</section>")
-    title = (("Hoy es tu prueba" if v.plan.goal.mode == "rapido" else f"Hoy es tu carrera: {s.name}") if s.kind == "carrera" else s.name)
-    return (f"<section class='card today rc-today' aria-labelledby='hoy-titulo'>{eyebrow}<h2 id='hoy-titulo'>{_esc(title)}</h2>"
-            f"<p class='lead'>{_esc(_size(s))}</p>{f'<p class=rc-note>{_esc(s.note)}</p>' if s.note else ''}{shape(s.steps)}{steps_html(s.steps)}{_watch(v.plan, f, v.today, in_app)}"
-            f"{_mine(v, f, in_app)}{extra}</section>")
+        return (f"<section class='card today td rc-today' aria-labelledby='hoy-titulo'><p class='eyebrow'>{day} te tocaba: {_esc(plain_name(s.name))}</p>"
+                f"<h2 id='hoy-titulo'>{_esc(v.change.title)}</h2>{change_box(v, in_app, title=False)}{extra}</section>")
+    race = s.kind == "carrera"
+    title = ("Hoy es tu prueba" if v.plan.goal.mode == "rapido" else "Hoy es tu carrera") if race else _title(s)
+    can, state = in_app and bool(s.steps), reloj.state(v.plan, s)
+    sent = "<p class='rc-sent'>En tu reloj</p>" if can and state == "listo" else ""
+    send = (f"<button type='button' class='cta' data-race-send='{_esc(s.id)}'><span class='label'>{'Actualizar en el reloj' if state == 'viejo' else 'Mandar al reloj'}</span></button>"
+            if can and not sent else "")
+    why, single = _why(v, s), len(s.steps) == 1 and "x" not in s.steps[0]
+    # de un tirón, el dibujo ya lo dice todo; con tramos hacen falta los ritmos: a un toque
+    steps = "" if single and s.steps[0].get("fc") or not s.steps else f"<details class='td-steps'><summary>Paso a paso</summary>{steps_html(s.steps)}</details>"
+    return (f"<section class='card today td rc-today' aria-labelledby='hoy-titulo'><div class='td-run'><div><p class='eyebrow'>{_esc(s.name) if race else f'{day} te toca'}</p>"
+            f"<h2 id='hoy-titulo'>{_esc(title)}</h2><p class='td-big'>{fmt(s.km, 0 if s.km % 1 == 0 else 1)} <small>km</small></p>"
+            f"<p class='td-time'>{'' if race else 'unos '}{_minutes(round(s.seconds / 60) * 60)}</p></div>{_drawing(s)}</div>"
+            f"{f'<div class=td-notes>{why}{sent}</div>' if why or sent else ''}{steps}{send}{_buttons(v, s) if in_app else ''}{extra}</section>")
+
+
+def rest(v: View, below: str = "") -> str:
+    """Hoy tu plan no pide correr, y ya empezó: descansas."""
+    ahead = v.coming
+    if ahead is None or v.now is not None or v.over or v.today < v.plan.start:
+        return ""
+    s = ahead.session
+    name, km = _title(s), f"{fmt(s.km, 0 if s.km % 1 == 0 else 1)} km"
+    return hoy.rest(v.today, f"{_day(s.date, v.today)}: {name[:1].lower()}{name[1:]}, {km}" if s.kind != "carrera" else f"{_day(s.date, v.today)}: tu carrera", below)
 
 
 def finished(v: View) -> str:
@@ -281,7 +346,7 @@ def finished(v: View) -> str:
     f = next((f for f in v.seen if f.run is not None and f.run.date == v.today.isoformat()), None)
     if f is None or v.over:
         return ""
-    return (f"<section class='card rc-finished'><p class='eyebrow'>Tu plan de carrera</p><h3>{_esc(f.session.name)}</h3>"
+    return (f"<section class='card rc-finished'><p class='eyebrow'>Tu plan de carrera</p><h3>{_esc(plain_name(f.session.name))}</h3>"
             f"{_result(f) or '<p>Sesión hecha.</p>'}</section>")
 
 
@@ -357,7 +422,7 @@ def _week(v: View, number: int, here: int, in_app: bool) -> str:
         elif f.state == "hoy" and (pulse := _pulse(s)):
             size += f" · {pulse}"
         items.append((s.date, 0, f"<details class='rc-s is-{f.state} rc-k-{s.kind}{f' rc-is-{f.check.level}' if f.check else ''}'><summary><span class='rc-day'>{WEEKDAYS[s.date.weekday()][:3].capitalize()}<b>{s.date.day}</b></span>"
-                     f"{icon(s.kind)}<span class='rc-what'><b>{_esc(s.name)}</b><small>{_esc(size)}</small></span>{f'<em>{mark}</em>' if mark else ''}</summary>"
+                     f"{icon(s.kind)}<span class='rc-what'><b>{_esc(plain_name(s.name))}</b><small>{_esc(size)}</small></span>{f'<em>{mark}</em>' if mark else ''}</summary>"
                      f"<div class='rc-in'>{_inside(v, f, in_app)}</div></details>"))
     end = start + timedelta(days=6)
     days = f"{start.day} al {fmt_short(end, v.today)}" if start.month == end.month else f"{fmt_short(start, v.today)} al {fmt_short(end, v.today)}"

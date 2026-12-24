@@ -40,7 +40,8 @@ La app está ordenada en pestañas (abajo en el teléfono, arriba en el PC). Cad
 | **Correr** (o **Cardio**, si casi no corres) | Tu plan para una carrera, tu semana, la intensidad y cómo vas al correr. En Cardio, los minutos que llevas de los 150 de la semana y cómo llegar. |
 | **Más** | Tu año, tu salud a largo plazo, la comparación con Garmin, cómo se calcula todo, los datos en tablas y el tema claro u oscuro. |
 
-En **Hoy** hay una sola respuesta arriba: qué te conviene hacer hoy. Si ya entrenaste, arriba va cómo te fue y después, qué viene mañana.
+En **Hoy** hay una sola respuesta arriba: qué te toca. Si corres, los kilómetros en grande y el pulso que tienes que mantener (o la forma de la sesión, si tiene tramos rápidos), con «Cambiar de día» y «Hoy no
+puedo»; si toca gimnasio, las imágenes de tus ejercicios; con las dos cosas, el gimnasio va en una línea al final. Si amaneces sin recuperarte o con fiebre, primero va eso (`hoy.py`). Si ya entrenaste, arriba va cómo te fue y después, qué viene mañana.
 Debajo, cada tarjeta muestra uno de tus números con su gráfico de las últimas 6 semanas; al tocarla se abre ahí mismo la explicación. Cuáles ves depende de lo que entrenaste las últimas 12 semanas (6 sesiones
 de fuerza o más; 4 salidas a correr o más):
 
@@ -438,6 +439,7 @@ Código en `src/pulsar/`:
 | `descanso.py` | Qué movió tu Frescura hoy, paso a paso. |
 | `coach.py`, `semana.py` | El resumen de hoy y el de cada semana: qué significan tus números y qué hacer con ellos. |
 | `vistazo.py` | Las curvas de las tarjetas de Hoy. |
+| `hoy.py` | Lo primero de Hoy: tu salida o tu rutina de gimnasio, de un vistazo. |
 | `fases.py` | Las fases de tu sueño contra lo tuyo, y cuánto REM ganas al dormir más. |
 | `reposo.py` | El promedio de 4 semanas de tu pulso en reposo y el de hace 3 meses. |
 | `diario.py` | Tu diario de hábitos (opcional) y qué de eso te afecta, comparando tus noches. |

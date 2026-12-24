@@ -54,6 +54,7 @@ from . import (
     futuro,
     gym,
     horarios,
+    hoy,
     iguales,
     informe,
     insights,
@@ -366,23 +367,20 @@ def _muscle_bars(x: coach.Answer, a: Analysis | None, tabs: dict[str, str], labe
             f"<div class='row-in'><p>{_esc(x.text)}</p>{_more(x.tab, tabs, x.question)}</div></details>")
 
 
-def _today_panel(r: coach.Reading, tabs: dict[str, str], *, a: Analysis | None = None, gym_plan: str = "",
+def _today_panel(r: coach.Reading, tabs: dict[str, str], *, a: Analysis | None = None, gym_plan: str = "", routine: hoy.Routine | None = None,
                  done: entreno.Review | None = None, race: carrera_vista.View | None = None, in_app: bool = False) -> str:
-    """Lo primero que se ve: qué hacer hoy, en una frase, y cómo estás en tarjetas con su curva.
+    """Lo primero que se ve: qué te toca hoy (hoy.py) y cómo estás, en tarjetas con su curva.
 
+    ``routine``: tu rutina de hoy; ``gym_plan``: el botón si tienes rutinas, pero ninguna puesta para hoy.
     ``done``: hoy ya entrenaste. Entonces arriba va cómo te fue (la tarjeta de la sesión) y aquí, qué viene mañana."""
-    gym_button = f"<button type='button' class='pill rc-gym' data-goto='proxima-sesion'{' data-plan-go' if ': ' in gym_plan else ''}>{_esc(gym_plan)}</button>" if gym_plan and not done else ""
-    hero = carrera_vista.hero(race, in_app, gym_button) if race else ""  # hoy toca correr: eso es lo primero
+    gym_line = "" if done else hoy.also(routine, gym_plan)
+    hero = carrera_vista.hero(race, in_app, gym_line) if race else ""  # hoy toca correr: eso es lo primero
     hero += carrera_vista.finished(race) + carrera_vista.notice(race, in_app) if race else ""
     planned = bool(race and race.now and not race.over)
+    off = ""
     if not done and not planned:
-        hero = f"""
-<section class="card today" aria-labelledby="hoy-titulo">
-<p class="eyebrow">{fmt_long(r.day)}</p>
-<h2 id="hoy-titulo">{_swatch(r.scale)}{_esc(r.headline)}</h2>
-<p class="lead">{_esc(r.summary)}</p>
-{f"<button type='button' class='cta{' calm' if r.scale >= 3 else ''}' data-goto='proxima-sesion'{' data-plan-go' if ': ' in gym_plan else ''}>{_esc(gym_plan)}</button>" if gym_plan else ''}
-</section>{hero}"""
+        off = carrera_vista.rest(race, gym_line) if race and routine is None else ""
+        hero = f"{off or hoy.gym_card(a, r, routine, gym_plan)}{hero}"
     found = {x.key: x for x in r.answers if x.key != "carrera" or x.figures}  # sin carrera marcada no hay nada que decir
     muscles = found.pop("musculos", None)
     tomorrow = muscles is not None and "mañana" in muscles.question
@@ -396,9 +394,9 @@ def _today_panel(r: coach.Reading, tabs: dict[str, str], *, a: Analysis | None =
     drawn = _number_cards(a, found, tabs, race) if a is not None else {}
     cards = "".join(drawn[k] for k in SEEN if k in drawn)
     listed = [_answer_row(found[k], tabs) for k in (*(k for k in SEEN if k not in drawn), *LISTED) if k in found]
-    if race and not race.over and not planned and race.coming and "correr" in tabs:
+    if race and not race.over and not planned and not off and race.coming and "correr" in tabs:
         ahead = race.coming.session
-        listed.insert(0, _row("Tu próxima salida", f"{fmt_long(ahead.date).rsplit(' de ', 1)[0]}: {ahead.name}",
+        listed.insert(0, _row("Tu próxima salida", f"{fmt_long(ahead.date).rsplit(' de ', 1)[0]}: {carrera_vista.plain_name(ahead.name)}",
                               inside=f"<p>{_esc(carrera.WHY.get(ahead.kind, ''))}</p>{_more('correr', tabs, 'Tu plan de carrera')}"))
     title = "Para mañana" if tomorrow and done else ""
     return (f"{hero}{_odd_box(r)}" + (_rows(title, coming) if coming else "")
@@ -2258,6 +2256,7 @@ def _plan_card(a: Analysis, *, in_app: bool = False, suggested: Sequence[program
     sort = "<button type='button' data-rt-sort>Reordenar</button>" if suggested and now and len(now.order) > 1 else ""
     tools = (f"<div class='rt-tools'>{sort}<button type='button' data-train-start=''>Entrenamiento vacío</button><button type='button' data-clock-open>Reloj</button></div>"
              if in_app else "")
+    stock = "".join(hoy.template(r) for r in _routines_today(a, suggested, routines, where)) if in_app else ""
     panels = "".join(_suggested_panel(a, x, every, hidden=x.plan.key != chosen,
                                       label=labels.get(x.place, ""), found=found, pictures=pictures, in_app=in_app) for x in suggested)
     panels += "".join(_routine_panel(p, today, hidden=p.key != chosen, found=found, ideas=sugerencias.ideas(a, p, ctx, found), pictures=pictures,
@@ -2270,7 +2269,14 @@ def _plan_card(a: Analysis, *, in_app: bool = False, suggested: Sequence[program
             f"<label class='plan-pick' hidden><span>Rutina</span><select data-plan-pick>{options}</select></label>"
             f"<div class='rt-all{' is-piloted' if piloted else ''}' data-plan-all>{'' if piloted else f'<h3>{"Tu próxima sesión" if lead else "Elige tu rutina"}</h3>'}{chips}{piloto.waiting(a) if piloted and not nexts else ''}{cards}{'' if lead else care}{tools}</div>"
             f"<div class='plan-top' data-plan-top><button type='button' class='plan-back' data-plan-back>Rutinas</button></div>{panels}"
-            f"<div class='plan-foot'>{ready_html}{START if in_app else ''}{SEND_TO_HEVY if with_hevy else ''}</div></section>")
+            f"<div class='plan-foot'>{ready_html}{START if in_app else ''}{SEND_TO_HEVY if with_hevy else ''}</div>{stock}</section>")
+
+
+def _routines_today(a: Analysis, suggested: Sequence[programa.Suggested], routines: Sequence[progresion.RoutinePlan], where: Mapping[str, str]) -> list[hoy.Routine]:
+    """Cada rutina como se vería en Hoy (hoy.py)."""
+    pictures = gym.pictures(a.gym)
+    return ([hoy.routine(a, x.plan, x.name, pictures | {k: v for k, v in x.pictures.items() if v}, _face) for x in suggested]
+            + [hoy.routine(a, p, gym.without_place(p.title, where.get(p.key, "")), pictures, _face) for p in routines])
 
 
 def _days_per_week(value: float) -> str:
@@ -3342,6 +3348,16 @@ class GymPart:
     suggested: Sequence[programa.Suggested]
     now: programa.Now | None
     plan: str
+    first: hoy.Routine | None = None  # la de hoy, si se sabe cuál es
+
+
+def _first_up(a: Analysis, suggested: Sequence[programa.Suggested], now: programa.Now | None, routines: Sequence[progresion.RoutinePlan],
+              where: Mapping[str, str]) -> hoy.Routine | None:
+    """La que planificaste para hoy o la que sigue en tu programa, en el gimnasio donde estás."""
+    planned = plan_semanal.for_today(a)
+    key = planned or next((x.plan.key for x in sorted(suggested, key=lambda x: x.place != now.place) if x.index == now.index), "") if planned or now else ""
+    found = next((r for r in _routines_today(a, suggested, routines, where) if r.key == key), None) if key else None
+    return replace(found, planned=True) if found and planned else found
 
 
 def gym_part(a: Analysis, cards: dict[str, str], *, in_app: bool) -> GymPart:
@@ -3388,7 +3404,8 @@ def gym_part(a: Analysis, cards: dict[str, str], *, in_app: bool) -> GymPart:
     elif a.gym:
         more = _muscle_card(a)
     shell = _gym(a, cards, train, more, settings, waiting, bar)
-    return GymPart(shell + ("" if a.gym else _gym_by_watch(a, below=bool(shell))), suggested, now, plan)
+    first = _first_up(a, suggested, now, routines, where) if plan else None
+    return GymPart(shell + ("" if a.gym else _gym_by_watch(a, below=bool(shell))), suggested, now, plan, first)
 
 
 def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool = False) -> Parts:
@@ -3408,7 +3425,7 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
                   _periods(a) + built["c-ctl"] + built["c-band"] + built["c-tsb"] + built["c-states"] + built["c-load"], group_id="forma")
     garmin = "".join(built.get(k, "") for k in ("c-cmp-ctl", "c-cmp-atl", "c-cmp-level", "c-scatter"))
     part = gym_part(a, built, in_app=in_app)
-    suggested, now, plan = part.suggested, part.now, part.plan
+    suggested = part.suggested
     who = insights.focus(a)
     race = carrera_vista.view(a)
     # si lo tuyo es el cardio de gimnasio, cuentan los minutos: calificar kilómetros de una carrera antigua no viene al caso
@@ -3434,14 +3451,11 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
     tabs = {key: TAB_LABELS[key] for key in TABS if inside[key]}
     if "correr" in tabs and not who.runner:
         tabs["correr"] = "Cardio"
-    chosen = plan_semanal.week(a).today if plan else None
-    name = chosen.title if chosen else next((x.name for x in suggested if now and x.index == now.index), "")
-    session = f"Ver mi sesión: {name}" if name else "Elegir mi rutina" if plan else ""
     done = entreno.reviews(a)
     training = _training_card(done, a.today.date, gym.pictures(a.gym), columnas.charts(a, done, splits), {str(r.activity_id): r.tip for r in splits if r.tip})
     fresh = done[0] if done and done[0].day == a.today.date else None  # hoy ya entrenaste: lo primero es saber cómo te fue
     head = f"""{_sync_note(a) if in_app else ''}{training if fresh else ''}
-{_today_panel(reading, tabs, a=a, gym_plan=session, done=fresh, race=race, in_app=in_app)}
+{_today_panel(reading, tabs, a=a, gym_plan="Elegir mi rutina" if part.plan else "", routine=part.first, done=fresh, race=race, in_app=in_app)}
 {'' if fresh else training}
 {_week_card(a)}
 {_howto(in_app, who, bool(a.gym))}

@@ -122,6 +122,12 @@ window.PulsarCarrera = (() => {
     $$("[data-race-move]").forEach(b => b.addEventListener("click", () => {
       ask(b, {hacer: "mover", sesion: b.dataset.raceMove, dia: b.dataset.raceDay}, "Cambiando…");
     }));
+    $$("[data-td-days]").forEach(b => b.addEventListener("click", () => {  // en Hoy: los días se abren y se cierran con el mismo toque
+      const box = document.getElementById(b.getAttribute("aria-controls"));
+      if (!box) return;
+      box.hidden = !box.hidden;
+      b.setAttribute("aria-expanded", String(!box.hidden));
+    }));
     $$("[data-race-skip]").forEach(b => b.addEventListener("click", () => {
       if (b.dataset.armed !== "1") {  // pide un segundo toque, como quitar el plan
         const label = b.querySelector(".label"), idle = label.textContent;
