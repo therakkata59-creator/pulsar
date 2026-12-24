@@ -17,6 +17,7 @@ from datetime import date, timedelta
 from . import cardio, cuerpo, gym, insights, progresion
 from .analysis import Analysis
 from .formats import LONG_MONTHS, fmt, fmt_short
+from .memoria import once
 
 LEAST = 10  # con menos entrenamientos todavía no hay año que contar
 GROWTH = 5.0  # %: desde aquí se dice que creció
@@ -67,6 +68,7 @@ class Year:
         return max(found.items(), key=lambda kv: kv[1]) if found else None
 
 
+@once()
 def _strength(a: Analysis) -> list[tuple[date, float, float]]:
     """(día, minutos, toneladas) de cada entrenamiento de fuerza: los de Hevy y los que solo anotó el reloj."""
     days = {w.date for w in a.gym}

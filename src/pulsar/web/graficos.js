@@ -1725,7 +1725,7 @@ window.PulsarGraficos = (() => {
           radio.defaultChecked = radio.checked = false;  // la copia viene marcada: al sumarla desmarcaría la otra sin repintarla
           card.querySelector("b").textContent = name;
           Object.assign(card.dataset, {part: zone || "", parts: (zones || []).join(" ")});
-          card.querySelector("small").textContent = [zone, gym.s[key] ? `${gym.s[key]} sesiones` : "nuevo para ti"].filter(Boolean).join(" · ");
+          card.querySelector("small").textContent = [zone, gym.s[key] ? `${gym.s[key]} ${gym.s[key] === 1 ? "sesión" : "sesiones"}` : "nuevo para ti"].filter(Boolean).join(" · ");
           if (!x.free.size && x.box.querySelector(".sw-part")) x.box.querySelector(".sw-list").append(Object.assign(document.createElement("p"), {className: "sw-part", textContent: "Los que buscaste"}));
           card.querySelector(".ex-face").replaceWith(faceOf(image));
           x.box.querySelector(".sw-list").append(card);

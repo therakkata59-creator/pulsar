@@ -26,6 +26,7 @@ from statistics import mean, median
 
 from .analysis import Analysis
 from .formats import fmt, fmt_short, join_words
+from .memoria import once
 
 BASE_DAYS = 30
 MIN_DAYS = 14  # días con dato para saber qué es normal en ti
@@ -119,6 +120,7 @@ class Check:
         return len(self.out) >= ALERT
 
 
+@once()
 def check(a: Analysis, day: date) -> Check | None:
     """Las señales de un día contra tus 30 días anteriores; None si ese día no hay con qué comparar."""
     today = a.wellness.get(day.isoformat())

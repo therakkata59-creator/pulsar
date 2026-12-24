@@ -50,7 +50,6 @@ EASY_WORDS = ("rodaje", "suave", "facil", "regenerativ", "recuperacion", "recove
 HARD_WORDS = ("umbral", "threshold", "series", "interval", "progresiv", "tempo", "fartlek", "velocidad", "cuestas",
               "test", "vo2", "sprint", "repeticiones", "zona 4", "zona 5", "z4", "z5")
 DAYS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
-SHORT_DAYS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 TAGS = {"mejor": "▲ Mejor", "igual": "= Igual", "menos": "▼ Menos", "nuevo": "Nuevo"}
 
 

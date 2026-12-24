@@ -71,11 +71,6 @@ def type_label(type_key: str) -> str:
     return TYPE_LABELS.get(type_key) or type_key.replace("_", " ").capitalize()
 
 
-def scale_color(index: int) -> tuple[str, str]:
-    """Color (claro, oscuro) del paso ``index`` de la escala de estados (0 = mejor, 4 = peor)."""
-    return THEMES["light"][f"div{index}"], THEMES["dark"][f"div{index}"]
-
-
 def resolve(value: Any, theme: str) -> Any:
     """Cambia las fichas de color por los colores del tema (lo mismo que hace graficos.js)."""
     if isinstance(value, str) and value.startswith("@"):
@@ -806,7 +801,7 @@ def day_payload(a: Analysis) -> dict[str, Any]:
     }
 
 
-def payload(a: Analysis) -> dict[str, Any]:
-    """Todo lo que necesita graficos.js para dibujar los gráficos de un perfil."""
-    return {"charts": {c.id: c.payload() for c in charts(a)}, "days": day_payload(a), "themes": THEMES,
+def payload(a: Analysis, drawn: Sequence[Chart] | None = None) -> dict[str, Any]:
+    """Todo lo que necesita graficos.js para dibujar los gráficos de un perfil. ``drawn``: los de ``charts``, si ya se hicieron."""
+    return {"charts": {c.id: c.payload() for c in (charts(a) if drawn is None else drawn)}, "days": day_payload(a), "themes": THEMES,
             "span": {"first": a.days[0].date.isoformat(), "last": a.days[-1].date.isoformat()}}

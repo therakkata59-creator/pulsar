@@ -28,16 +28,17 @@ import json
 import re
 import unicodedata
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from functools import lru_cache, wraps
+from functools import lru_cache
 from statistics import median
 from typing import Any
 from urllib.parse import urlsplit
 
 from . import catalogo, load
 from .formats import fmt
+from .memoria import once
 
 GYM_TYPES = frozenset({"strength_training"})  # sesiones del reloj que son gimnasio
 DEFAULT_RPE = 8.0  # sin RPE anotado: 2 repeticiones en reserva, lo típico de una serie de hipertrofia
@@ -119,22 +120,6 @@ KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
 )
 _RULES = tuple((muscle, re.compile(r"\b(?:" + "|".join(re.escape(k) for k in words) + r")"))
                for muscle, words in KEYWORDS)
-
-
-def once(work: Callable[[Any], Any]) -> Callable[[Any], Any]:
-    """Recuerda lo último que calculó para los mismos entrenamientos (la misma tupla, que no cambia): una página pregunta lo mismo muchas veces."""
-    kept: list[tuple[Any, Any]] = []
-
-    @wraps(work)
-    def ask(workouts: Any) -> Any:
-        if not isinstance(workouts, tuple):
-            return work(workouts)
-        found = next((result for known, result in kept if known is workouts), None)
-        if found is None:
-            found = work(workouts)
-            kept[:] = [(workouts, found), *kept[:2]]
-        return found
-    return ask
 
 
 @lru_cache(maxsize=16384)
@@ -266,6 +251,7 @@ IMAGE_CSP = " ".join(f"https://{host} https://*.{host}" for host in IMAGE_HOSTS)
 _FIGURE = re.compile(r"^figuras/[a-z0-9-]+\.png$")
 
 
+@lru_cache(maxsize=4096)
 def safe_image(url: str | None) -> str:
     """La misma dirección, si es de Hevy o un dibujo de Pulsar; si no, nada."""
     if url and _FIGURE.match(url):
@@ -274,6 +260,7 @@ def safe_image(url: str | None) -> str:
     return url if url and any(host == known or host.endswith("." + known) for known in IMAGE_HOSTS) else ""
 
 
+@once()
 def pictures(workouts: Iterable[GymWorkout]) -> dict[str, str]:
     """La miniatura de cada ejercicio, si Hevy la tiene y viene de un sitio conocido."""
     return {plain(s.exercise) or s.exercise: s.image for w in workouts for s in w.sets if s.image and safe_image(s.image)}
@@ -526,6 +513,7 @@ class Summary:
     workout_id: str = ""  # el entrenamiento de Hevy del que sale
 
 
+@once(keep=4096)
 def summarize(w: GymWorkout) -> Summary:
     by_exercise: dict[str, list[GymSet]] = {}
     for s in w.sets:
@@ -561,6 +549,12 @@ def weekly_hard_sets(workouts: Sequence[GymWorkout], week_starts: Sequence[date]
     return out
 
 
+def helped(main: str, secondary: Iterable[str]) -> list[str]:
+    """Los otros grupos que ayuda a trabajar un ejercicio, sin repetir y siempre en el mismo orden: si dos músculos empatan en series, la página
+    los nombra igual cada vez (con un conjunto, el orden cambia en cada actualización)."""
+    return [g for g in dict.fromkeys(group_of(m) for m in secondary if m != "cardio") if g != main]
+
+
 def group_sets(workouts: Iterable[GymWorkout], start: date, end: date) -> dict[str, float]:
     """Series duras por grupo muscular: 1 al principal del ejercicio y ½ a cada secundario de otro grupo."""
     out: dict[str, float] = defaultdict(float)
@@ -570,7 +564,7 @@ def group_sets(workouts: Iterable[GymWorkout], start: date, end: date) -> dict[s
                 continue
             main = group_of(s.muscle)
             out[main] += 1.0
-            for other in {group_of(m) for m in s.secondary if m != "cardio"} - {main}:
+            for other in helped(main, s.secondary):
                 out[other] += 0.5
     return dict(out)
 
@@ -590,8 +584,9 @@ def session_sets(w: GymWorkout) -> dict[str, float]:
     for s in w.sets:
         if s.hard:
             out[s.muscle] += 1.0
-            for other in {*s.secondary} - {s.muscle, "cardio"}:
-                out[other] += 0.5
+            for other in dict.fromkeys(s.secondary):
+                if other not in (s.muscle, "cardio"):
+                    out[other] += 0.5
     return {m: v for m, v in out.items() if group_of(m) != "otros"}
 
 
@@ -663,7 +658,7 @@ def group_sources(workouts: Iterable[GymWorkout], start: date, end: date) -> dic
                 continue
             main = group_of(s.muscle)
             out[main][s.exercise] += 1.0
-            for other in {group_of(m) for m in s.secondary if m != "cardio"} - {main}:
+            for other in helped(main, s.secondary):
                 out[other][s.exercise] += 0.5
     return {key: sorted(by.items(), key=lambda kv: -kv[1]) for key, by in out.items()}
 

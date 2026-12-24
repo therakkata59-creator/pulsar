@@ -20,7 +20,7 @@ from statistics import mean, median
 from typing import Any
 
 from . import carrera, entreno, insights
-from .analysis import ActivityMetrics, Analysis
+from .analysis import ActivityMetrics, Analysis, Split
 from .formats import fmt, fmt_short, join_words
 
 SHOWN = 14  # las mismas salidas que tienen su kilómetro a kilómetro (analysis.SPLIT_RUNS)

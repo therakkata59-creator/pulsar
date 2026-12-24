@@ -531,4 +531,4 @@ def _instructions(out: Callable[[str], None], site: str, login: str, options: Op
         out("Las sesiones de Garmin de esos perfiles se mudaron a la nube. Si vuelves a usar Pulsar en este PC,")
         out("te pedirá iniciar sesión otra vez (y esa sesión del PC será aparte).")
     out("")
-    out(f"Para actualizar la nube cuando cambie Pulsar, vuelve a correr: .\\pulsar.cmd nube")
+    out("Para actualizar la nube cuando cambie Pulsar, vuelve a correr: .\\pulsar.cmd nube")

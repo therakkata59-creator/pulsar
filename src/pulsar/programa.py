@@ -49,6 +49,7 @@ from typing import Any
 from . import avance, catalogo, db, dosis, gym, insights, molestia, musculos, partes, progresion, prueba
 from .analysis import PROGRAM_KEY, Analysis, exercise_rows, saved_program
 from .formats import join_words
+from .memoria import once
 
 BAD = "No se entendieron tus respuestas. Vuelve a intentar."
 NO_POOL = ("No encontré ejercicios con ese equipo. Marca más equipo o conecta tu llave de Hevy, que trae la lista completa de "
@@ -1051,6 +1052,7 @@ def _programs(raw: Any, today: date) -> list[Program]:
     return out
 
 
+@once()
 def saved(a: Analysis) -> list[Program]:
     """Tu plan, un set de rutinas por gimnasio, aunque ahora estés haciendo las tuyas. Vacío si nunca lo armaste o lo borraste."""
     found = _programs(a.program, a.today.date)
@@ -1165,6 +1167,12 @@ def weekly(p: Program, counts: Sequence[Sequence[int]]) -> dict[str, float]:
 
 
 def allocate(p: Program) -> list[list[int]]:
+    """Las series de cada ejercicio, rutina por rutina (_allocated)."""
+    return [list(day) for day in _allocated(p)]
+
+
+@once(keep=16)
+def _allocated(p: Program) -> list[list[int]]:
     """Cuántas series lleva cada ejercicio, de 2 a 4, para que la semana se acerque a la meta de cada músculo y cada sesión quepa en
     tu tiempo. Si un músculo va sobrado y otro corto en el mismo día, la serie se cambia de lugar. Al final, el tiempo que quedó libre solo
     suma: el calentamiento nunca le quita una serie a un ejercicio."""
@@ -1172,8 +1180,14 @@ def allocate(p: Program) -> list[list[int]]:
     top = MAX_SETS - 1 if s.level == "principiante" else MAX_SETS
     counts = [[MIN_SETS + (s.level != "principiante")] * len(day) for day in p.routines]
 
+    known: dict[tuple[tuple[int, ...], ...], dict[str, float]] = {}  # con las mismas series se pregunta por cada ejercicio: se suma una vez
+
     def part(group: str) -> float:
-        return weekly(p, counts).get(group, 0.0) / p.goal(group) if group in dosis.MAIN and p.goal(group) else 9.0
+        if group not in dosis.MAIN or not p.goal(group):
+            return 9.0
+        if (now := tuple(map(tuple, counts))) not in known:
+            known[now] = weekly(p, counts)
+        return known[now].get(group, 0.0) / p.goal(group)
 
     def group(d: int, i: int) -> str:
         return gym.group_of(p.routines[d][i].chosen.muscle)
@@ -1282,12 +1296,13 @@ class Suggested:
     last: date | None
 
 
-@gym.once
+@once()
 def _aliases(workouts: Sequence[gym.GymWorkout]) -> dict[str, str]:
     """Identificador de Hevy -> el nombre con que lo anotas: Hevy puede traducirlo."""
     return {s.template_id: gym.plain(s.exercise) or s.exercise for w in workouts for s in w.sets if s.template_id}
 
 
+@once()
 def suggestions(a: Analysis, ready: progresion.Readiness | None = None) -> list[Suggested]:
     """Tus rutinas sugeridas, gimnasio por gimnasio y en el orden del programa, con el peso, las series y el descanso de hoy."""
     found = programs(a)

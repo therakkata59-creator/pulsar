@@ -30,6 +30,7 @@ from typing import Any
 from . import analysis, avance, catalogo, gym, hevy, insights, musculos, programa, progresion, senales, sugerencias
 from .analysis import Analysis
 from .formats import fmt_date, fmt_short
+from .memoria import once
 
 FOLDER = "Pulsar"
 SIGN = "Pulsar"  # así parten sus notas: en el próximo envío se cambian esas y se conservan las tuyas
@@ -38,6 +39,7 @@ GONE = "Esa rutina ya no está entre tus próximas sesiones. Recarga la página 
 NOTHING = "Hevy no reconoce los ejercicios de esta rutina. Actualiza Pulsar y vuelve a intentar."
 
 
+@once()
 def readiness(a: Analysis) -> progresion.Readiness | None:
     """Cómo amaneciste, si el dato es de hoy o de ayer."""
     rec = insights.recovery(a)
@@ -53,7 +55,7 @@ def from_hevy(template: str | None) -> bool:
     return bool(template) and not template.startswith(catalogo.OWN)
 
 
-@gym.once
+@once()
 def templates(workouts: Sequence[gym.GymWorkout]) -> dict[str, str]:
     """Ejercicio -> su identificador en Hevy, el de la última vez que lo hiciste."""
     return {gym.plain(s.exercise) or s.exercise: s.template_id

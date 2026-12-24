@@ -331,8 +331,17 @@ def hero(v: View, in_app: bool, extra: str = "") -> str:
             f"{f'<div class=td-notes>{why}{sent}</div>' if why or sent else ''}{steps}{send}{_buttons(v, s) if in_app else ''}{extra}</section>")
 
 
+def race_near(v: View, day: date) -> bool:
+    """¿Ese día es tu carrera, su víspera o el día después? Ahí no se ofrecen pesas: llegas con las piernas frescas y después descansan."""
+    goal = v.plan.goal
+    days = [goal.date] if goal.race else []
+    return any(abs((day - x).days) <= 1 for x in (*days, *([goal.tune[0]] if goal.tune else [])))
+
+
 def rest(v: View, below: str = "") -> str:
     """Hoy tu plan no pide correr, y ya empezó: descansas."""
+    if v.plan.goal.race and v.today == v.plan.goal.date + timedelta(days=1):
+        return hoy.rest(v.today, "Ayer fue tu prueba" if v.plan.goal.mode == "rapido" else "Ayer fue tu carrera", below)
     ahead = v.coming
     if ahead is None or v.now is not None or v.over or v.today < v.plan.start:
         return ""

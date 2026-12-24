@@ -53,10 +53,11 @@ def totals(items: Sequence[Item]) -> tuple[dict[str, float], dict[str, float]]:
     muscles: dict[str, float] = defaultdict(float)
     for x in items:
         muscles[x.muscle] += x.sets
-        for m in {*x.also} - {x.muscle, "cardio"}:
-            muscles[m] += x.sets / 2
+        for m in dict.fromkeys(x.also):
+            if m not in (x.muscle, "cardio"):
+                muscles[m] += x.sets / 2
         groups[x.group] += x.sets
-        for g in {gym.group_of(m) for m in x.also if m != "cardio"} - {x.group}:
+        for g in gym.helped(x.group, x.also):
             groups[g] += x.sets / 2
     return dict(groups), dict(muscles)
 

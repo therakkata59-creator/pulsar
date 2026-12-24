@@ -104,7 +104,7 @@ def week_card(a: Analysis) -> str:
     year = [x for x in sessions(a) if x.date >= f"{today.year}-01-01"]
     split = insights.zone_split(a)
     tiles = [(f"{split[0]:.0f}%", "suave, último mes")] if split else []
-    tiles += [(str(len(year)), f"sesiones en {today.year}"), (f"{sum(x.duration_s or 0 for x in year) / 3600:.0f} h", f"en {today.year}")]
+    tiles += [(str(len(year)), f"{'sesión' if len(year) == 1 else 'sesiones'} en {today.year}"), (f"{sum(x.duration_s or 0 for x in year) / 3600:.0f} h", f"en {today.year}")]
     return (f"{ring}<section class='card'><h3>Minutos por semana</h3><p class='sub muted'>{said}</p>{drawn}</section>"
             f"<ul class='cd-tiles'>{''.join(f'<li><b>{b}</b><span>{t}</span></li>' for b, t in tiles)}</ul>")
 
@@ -125,5 +125,5 @@ def month_card(a: Analysis) -> str:
     best = max(found[:-1], key=lambda m: m[1])
     now = found[-1]
     said = f"Llevas {duration(now[1])} en {LONG_MONTHS[today.month - 1]}. Tu mejor mes fue {LONG_MONTHS[best[0].month - 1]}, con {duration(best[1])}."
-    drawn = bars([(MONTHS[m.month - 1], f"{LONG_MONTHS[m.month - 1]}: {duration(h) if h else 'nada'}, {n} sesiones", h, "is-now" if m == now[0] else "is-ok" if m == best[0] else "") for m, h, n in found], decimals=1)
+    drawn = bars([(MONTHS[m.month - 1], f"{LONG_MONTHS[m.month - 1]}: {f"{duration(h)}, {n} {'sesión' if n == 1 else 'sesiones'}" if h else 'nada'}", h, "is-now" if m == now[0] else "is-ok" if m == best[0] else "") for m, h, n in found], decimals=1)
     return f"<section class='card'><h3>Horas por mes</h3><p class='sub muted'>{said}</p>{drawn}</section>"

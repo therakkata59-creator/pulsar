@@ -26,7 +26,6 @@ Son asociaciones y promedios de grupos: sirven de guía, no son diagnósticos.
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from statistics import mean, median, pstdev, quantiles
@@ -247,7 +246,6 @@ SLEEP_WEEK, SLEEP_MONTH = 7, 28
 SLEEP_MIN_NIGHTS = 4  # noches con datos, de las últimas 7, para poder hablar de tu semana
 SLEEP_FINE_H = 20 / 60  # menos que esto por noche no es una falta
 SLEEP_SHORT_H = 1.0
-SLEEP_VERY_SHORT_H = 2.0
 
 
 @dataclass(frozen=True)
@@ -503,7 +501,3 @@ def clock(seconds: float) -> str:
     total = round(seconds)
     hours, rest = divmod(total, 3600)
     return f"{hours}:{rest // 60:02d}:{rest % 60:02d}" if hours else f"{rest // 60}:{rest % 60:02d}"
-
-
-def safe_series(values: Sequence[float | None]) -> list[float | None]:
-    return [None if v is None or (isinstance(v, float) and math.isnan(v)) else v for v in values]

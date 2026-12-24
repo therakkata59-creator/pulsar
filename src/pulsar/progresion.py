@@ -41,6 +41,7 @@ from typing import Any
 
 from . import dosis, gym
 from .formats import fmt, join_words
+from .memoria import once
 
 TARGET_RIR = 2.0  # repeticiones en reserva con las que se calculan los pesos: RPE 8
 MAX_RISE = 0.10  # lo más que se sube de una vez (ACSM 2009: de 2 a 10%)
@@ -676,6 +677,7 @@ class LiftTrend:
     places: tuple[LiftAt, ...] = ()  # primero donde lo hiciste hace menos
 
 
+@once()
 def lifts(workouts: Sequence[gym.GymWorkout], today: date, same: Same | None = None) -> list[LiftTrend]:
     """Cada ejercicio con peso de las últimas 12 semanas: cómo va en cada gimnasio y en total."""
     h = history((w for w in workouts if w.date <= today.isoformat()), same)

@@ -373,6 +373,8 @@ def _today_panel(r: coach.Reading, tabs: dict[str, str], *, a: Analysis | None =
 
     ``routine``: tu rutina de hoy; ``gym_plan``: el botón si tienes rutinas, pero ninguna puesta para hoy.
     ``done``: hoy ya entrenaste. Entonces arriba va cómo te fue (la tarjeta de la sesión) y aquí, qué viene mañana."""
+    if race and carrera_vista.race_near(race, race.today):
+        gym_plan, routine = "", None  # las pesas esperan; en Gimnasio siguen todas
     gym_line = "" if done else hoy.also(routine, gym_plan)
     hero = carrera_vista.hero(race, in_app, gym_line) if race else ""  # hoy toca correr: eso es lo primero
     hero += carrera_vista.finished(race) + carrera_vista.notice(race, in_app) if race else ""
@@ -384,6 +386,8 @@ def _today_panel(r: coach.Reading, tabs: dict[str, str], *, a: Analysis | None =
     found = {x.key: x for x in r.answers if x.key != "carrera" or x.figures}  # sin carrera marcada no hay nada que decir
     muscles = found.pop("musculos", None)
     tomorrow = muscles is not None and "mañana" in muscles.question
+    if muscles and race and carrera_vista.race_near(race, race.today + timedelta(days=int(tomorrow))):
+        muscles = None
     coming = []
     if muscles:
         coming.append(_muscle_bars(muscles, a, tabs, "Te conviene entrenar" if tomorrow and done else muscles.label
@@ -827,7 +831,7 @@ def _health(a: Analysis, in_app: bool) -> str:
         value = f"{s.now:.{s.decimals}f}".replace(".", ",") if s.key != "actividad" else f"{round(s.now)}"
         tiles.append(f"<div class='tile hl-tile hl-{s.key}'><p class='label'>{_esc(s.label)}</p><p class='value'>{value} <small>{_esc(s.unit)}</small></p>"
                      f"<p class='sub {tone}'>{_esc(said.replace(' · bien', '').replace(' · ojo', ''))}</p>{_spark(s.months)}</div>")
-    first, last = h.months[0], h.months[-1]
+    first = h.months[0]
     doctor = ("<button type='button' class='pill hl-doc' data-health-report><span class='label'>Informe para tu médico</span></button>" if in_app else "")
     return (f"<section class='group health' id='salud'><div class='group-head'><h2>Tu salud a largo plazo</h2>"
             "<p>Lo que cambia en meses, no en días. Cada curva es el último año, mes a mes.</p></div>"
@@ -1889,7 +1893,7 @@ def _swap_picker(a: Analysis, slot: programa.Slot, place: str, every: Sequence[p
     zones: dict[str, list[str]] = {mine: []}  # primero, los de la misma parte
     for o in slot.options:
         now, zone = o.key == slot.chosen.key, partes.label(o.name, o.muscle)
-        said = "el de ahora" if now else f"{o.sessions} sesiones" if o.sessions else "nuevo para ti"
+        said = "el de ahora" if now else f"{o.sessions} {'sesión' if o.sessions == 1 else 'sesiones'}" if o.sessions else "nuevo para ti"
         said += f" · {catalogo.FATIGUE[o.fatigue].lower()}" if o.fatigue != slot.chosen.fatigue else ""
         if o.key in elsewhere and not now:
             said += f" · está en {elsewhere[o.key]}"
@@ -3154,7 +3158,7 @@ una rutina, te dice qué músculos de esa rutina lo necesitan y cuáles todavía
 <p><b>Tu semana de gimnasio.</b> La rutina de cada día la eliges tú. Una rutina del plan cuenta como hecha si la hiciste
 cualquier día de la semana (lunes a domingo). Las series por músculo suman las que ya hiciste y, por cada rutina que
 queda de hoy en adelante, las series duras de la última vez que la hiciste.</p>""")
-    weight = _topic("Cuándo subir de peso", f"""
+    weight = _topic("Cuándo subir de peso", """
 <p>Cada rutina (el nombre del entrenamiento en Hevy) se sigue por separado, porque en otro gimnasio las máquinas pesan
 distinto. La excepción la pones tú: si en «¿Es el mismo en tus gimnasios?» dices que un ejercicio es igual, sus sesiones en esos
 gimnasios (que salen del final del nombre de la rutina) cuentan como un solo historial, en cualquier rutina. De cada ejercicio se usa todo lo que has hecho en esa rutina: tu <b>rango de repeticiones</b> (las que
@@ -3409,8 +3413,8 @@ def gym_part(a: Analysis, cards: dict[str, str], *, in_app: bool) -> GymPart:
 
 
 def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool = False) -> Parts:
-    payload = charts.payload(a)
-    built = {c.id: _chart_card(c) for c in charts.charts(a)}
+    drawn = charts.charts(a)
+    payload, built = charts.payload(a, drawn), {c.id: _chart_card(c) for c in drawn}
     n_aerobic = sum(1 for x in a.activities if x.domain == load.AEROBIC)
     races_text = (
         f"{len(a.races)} carrera{'s' if len(a.races) != 1 else ''} marcada{'s' if len(a.races) != 1 else ''}"

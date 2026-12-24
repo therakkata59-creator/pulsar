@@ -91,7 +91,7 @@ def said(group: str, found: Sequence[str]) -> str:
 
 def worth(group: str, chosen: Iterable[tuple[str, ...]]) -> float:
     """Cuántas partes distintas cubren esos ejercicios."""
-    return sum(WEIGHT.get((group, part), 1.0) for part in {p for parts in chosen for p in parts})
+    return sum(WEIGHT.get((group, part), 1.0) for part in dict.fromkeys(p for parts in chosen for p in parts))
 
 
 def varied(options: Sequence[Any], keep: int) -> list[Any]:

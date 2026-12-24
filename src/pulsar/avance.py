@@ -25,6 +25,7 @@ from typing import Any
 
 from . import dosis, gym, insights, molestia, progresion, prueba
 from .analysis import Analysis
+from .memoria import once
 
 MAIN = tuple(k for k, _, _ in gym.GROUPS if k in dosis.MAIN)
 MORE, FLAT, LESS, UNKNOWN = "sube", "igual", "baja", "sin-datos"
@@ -97,6 +98,7 @@ def deload_weeks(raw: Any, today: date) -> frozenset[date]:
     return frozenset(x for x in found if x <= now)
 
 
+@once()
 def without_deloads(a: Analysis) -> tuple[gym.GymWorkout, ...]:
     """Tus entrenamientos sin las semanas de descarga: ahí se levanta menos a propósito y no dice nada de tu fuerza."""
     weeks = deload_weeks(a.program, a.today.date)
@@ -174,6 +176,7 @@ def plans(a: Analysis, ready: progresion.Readiness | None = None) -> list[progre
     return [molestia.care(a, replace(p, exercises=tuple(progresion.lighten(x) for x in p.exercises), minutes=p.minutes * 0.6 if p.minutes else None)) for p in found]
 
 
+@once()
 def goals(a: Analysis) -> dict[str, float]:
     """Músculo -> series por semana. Es la única meta que se muestra y se usa en toda la app: la de tu plan, si las rutinas las arma
     Pulsar, o la común ajustada a cómo va tu fuerza. 0: no te interesa."""

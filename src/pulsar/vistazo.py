@@ -59,7 +59,7 @@ def arc(value: float, low: float, high: float, text: str, unit: str, *, bad: int
     out = value < low if bad < 0 else value > high
     x, y = spot(at(value))
     red, grey, mine = charts.resolve("@neg", "dark"), charts.resolve("@muted", "dark"), charts.resolve("@body", "dark")
-    return (f"<svg class='gl-arc' viewBox='0 0 120 66' fill='none' stroke-width='9' stroke-linecap='round' aria-hidden='true'>"
+    return ("<svg class='gl-arc' viewBox='0 0 120 66' fill='none' stroke-width='9' stroke-linecap='round' aria-hidden='true'>"
             + piece(0.0, left - gap, "arc-bad" if bad < 0 else "arc-side", red if bad < 0 else grey)
             + piece(left + gap, right - gap, "arc-mine", mine)
             + piece(right + gap, 1.0, "arc-bad" if bad > 0 else "arc-side", red if bad > 0 else grey)

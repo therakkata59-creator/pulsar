@@ -428,7 +428,7 @@ def sync_profile(cloud: Cloud, mailbox: Mailbox, profile_id: str, *, prefix: str
     if cloud.store.get(profile_id) is not None:
         changed, outcome.hevy_problem = sync_hevy(cloud, mailbox, profile_id, prefix=prefix)
         if changed:
-            cloud.say(f"  Hevy: {changed} entrenamientos nuevos o cambiados")
+            cloud.say(f"  Hevy: {changed} {'entrenamiento nuevo o cambiado' if changed == 1 else 'entrenamientos nuevos o cambiados'}")
             cloud.say(f"  Imágenes de ejercicios: {image_hosts(cloud, profile_id)}")
     return outcome
 

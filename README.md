@@ -41,7 +41,7 @@ La app está ordenada en pestañas (abajo en el teléfono, arriba en el PC). Cad
 | **Más** | Tu año, tu salud a largo plazo, la comparación con Garmin, cómo se calcula todo, los datos en tablas y el tema claro u oscuro. |
 
 En **Hoy** hay una sola respuesta arriba: qué te toca. Si corres, los kilómetros en grande y el pulso que tienes que mantener (o la forma de la sesión, si tiene tramos rápidos), con «Cambiar de día» y «Hoy no
-puedo»; si toca gimnasio, las imágenes de tus ejercicios; con las dos cosas, el gimnasio va en una línea al final. Si amaneces sin recuperarte o con fiebre, primero va eso (`hoy.py`). Si ya entrenaste, arriba va cómo te fue y después, qué viene mañana.
+puedo»; si toca gimnasio, las imágenes de tus ejercicios; con las dos cosas, el gimnasio va en una línea al final. La víspera de tu carrera, ese día y el siguiente no se ofrecen pesas. Si amaneces sin recuperarte o con fiebre, primero va eso (`hoy.py`). Si ya entrenaste, arriba va cómo te fue y después, qué viene mañana.
 Debajo, cada tarjeta muestra uno de tus números con su gráfico de las últimas 6 semanas; al tocarla se abre ahí mismo la explicación. Cuáles ves depende de lo que entrenaste las últimas 12 semanas (6 sesiones
 de fuerza o más; 4 salidas a correr o más):
 
@@ -455,6 +455,7 @@ Código en `src/pulsar/`:
 | `iguales.py` | Qué ejercicios son iguales en tus gimnasios. |
 | `programa.py`, `avance.py`, `catalogo.py` | Las rutinas que sugiere Pulsar, la meta de cada músculo según su fuerza y la lista propia de ejercicios. |
 | `registro.py`, `entrenar.py`, `web/entreno.js` | Entrenar en Pulsar: lo que se anota, lo que necesita la página y la pantalla. |
+| `memoria.py` | Lo que ya se calculó con los mismos datos no se vuelve a calcular. |
 | `movil.py`, `web/nube/motor.js` | El gimnasio calculado en el teléfono, con [Pyodide](https://pyodide.org) (licencia MPL 2.0). |
 | `hevy.py`, `rutinas.py` | Conexión con Hevy: leer tus entrenamientos y mandar tu próxima sesión. |
 | `piloto.py`, `rendir.py`, `prueba.py` | El piloto automático de Hevy, lo que te hace rendir y las pruebas de 4 semanas. |

@@ -23,7 +23,6 @@ from .analysis import Analysis
 
 MONTHS = 12
 WHO_LOW, WHO_HIGH, WHO_STRENGTH = 150, 300, 2
-SLEEP_ENOUGH = 7.0
 WEEKS_NOW = 4  # lo de «ahora»: las últimas 4 semanas
 
 

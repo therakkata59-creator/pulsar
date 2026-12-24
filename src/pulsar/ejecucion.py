@@ -28,7 +28,6 @@ EF_BETTER, EF_WORSE = 1.03, 0.96
 THRESHOLD_BEATS = 5  # si para ir más rápido tu pulso se fue de largo, no es que estés mejor
 STEP_S = 2.0
 MIN_COVER = 0.8
-WALKING = 2.0  # m/s
 
 WORDS = {"mejor": "Mejor", "cumplida": "Hecha", "costo": "Costó", "corta": "Corta", "fuerte": "Muy fuerte"}
 
