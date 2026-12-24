@@ -960,10 +960,10 @@ def _effort(action: str, multi: bool) -> str:
 
 
 def _advise(ex: str, routine: str, ctx: Context, *, skipped: bool = False, change: int = 0, told: bool = False,
-            sets: int | None = None, aim: tuple[int, int] | None = None) -> Advice | None:
+            sets: int | None = None, aim: tuple[int, int] | None = None, place: str = "") -> Advice | None:
     """``change``: las series que se le suman o se le quitan (dosis.py); ``told``: otro ejercicio ya dijo cómo va ese músculo.
     ``sets``: cuántas exactamente, si el ejercicio no es de esa rutina. ``aim``: el rango de repeticiones que pide tu meta, en
-    vez del que sueles hacer (programa.py)."""
+    vez del que sueles hacer (programa.py). ``place``: el gimnasio donde se va a hacer: sus saltos mandan, aunque el historial sea de otro."""
     hist = ctx.history.sessions(ex, routine)
     shared = ctx.history.shared(ex, routine)
     name = ctx.history.names[ex]
@@ -1005,7 +1005,7 @@ def _advise(ex: str, routine: str, ctx: Context, *, skipped: bool = False, chang
     sides = ctx.loads.sides(ex, equip) if ctx.loads else 1
     own, small, since = None, None, ""
     if ctx.loads:  # el salto que dijiste para este gimnasio o, si es igual en otros, para esos
-        homes = [gym.plain(ctx.history.gyms.get(r, "")) for r in dict.fromkeys([routine, *shared])]
+        homes = [*([gym.plain(place)] if place else []), *(gym.plain(ctx.history.gyms.get(r, "")) for r in dict.fromkeys([routine, *shared]))]
         own, small, since = given(ctx.loads, ex, equip, homes, ctx.history.machine(ex, routine))
 
     if kind in ("peso", "asistido"):

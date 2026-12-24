@@ -1456,7 +1456,7 @@ def _suggest(a: Analysis, p: Program, ctx: progresion.Context) -> list[Suggested
                 continue
             if source:
                 reps = _reps(x, s, ctx.history.sessions(mine, source), kept.get(mine))
-                found = progresion._advise(mine, source, ctx, sets=n, aim=reps)
+                found = progresion._advise(mine, source, ctx, sets=n, aim=reps, place=s.place)
                 if found and source != key and not found.shared:
                     found = replace(found, shared=f"«{ctx.history.titles.get(source, source)}»")  # de dónde sale su historial
             found = found or _first_time(x, REPS[s.goal][x.work], n, today)
@@ -1485,7 +1485,7 @@ def _forced(a: Analysis, p: Program, ctx: progresion.Context, x: Slot, mine: str
     away = source is None and x.chosen.equipment in fuerza.FREE_WEIGHT  # una barra pesa lo mismo en todas partes: sirve para partir
     if away:
         source = max((r for r, found in h.exercises.get(mine, {}).items() if found), key=lambda r: h.exercises[mine][r][-1].order, default=None)
-    base = progresion._advise(mine, source, ctx, sets=x.sets, aim=reps) if source else None
+    base = progresion._advise(mine, source, ctx, sets=x.sets, aim=reps, place=p.settings.place) if source else None
     if base is None or base.kind != "peso":
         need = f.focus.reps(f.week) if x.force == fuerza.HEAVY else fuerza.MEDIUM_REPS
         return fuerza.fresh(f, _first_time(x, (need, need), x.sets, ctx.today), x.force, x.chosen.equipment, p.settings.rest)
