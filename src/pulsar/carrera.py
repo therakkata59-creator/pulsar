@@ -9,13 +9,13 @@
    da 10 minutos de menos a la mitad de los corredores (Vickers y Vertosick, 2016): por eso se suma un recargo, mayor mientras
    menos kilómetros corres por semana.
 3. **Hasta dónde puedes llegar** (``outlook``): con 10 a 12 semanas de plan, los corredores aficionados mejoraron entre 3 y 5% en 10 km
-   (Muñoz y cols., 2014; Nuuttila y cols., 2022) y 6% cuando el plan se ajustaba a su recuperación. De ahí salen el tiempo razonable
+   (Nuuttila y cols., 2022; Muñoz y cols., 2014, con gente que ya corría 5 o 6 días) y 6% cuando el plan se ajustaba a su recuperación. De ahí salen el tiempo razonable
    y el ambicioso. Más allá, la meta se puede elegir igual, pero la app lo dice.
-4. **Las semanas** (``volumes``): los kilómetros suben de a poco desde lo que corres hoy, con una semana más suave cada cuatro y la puesta
-   a punto al final (Bosquet y cols., 2007; Smyth y Lawlor, 2021). Ninguna salida larga pasa en más de un 10% a la más larga del mes
+4. **Las semanas** (``volumes``): los kilómetros suben de a poco desde lo que corres hoy, con una semana más suave cada cuatro (una regla práctica: el
+   total de la semana no se asoció a lesiones) y la puesta a punto al final (Bosquet y cols., 2007; Smyth y Lawlor, 2021). Ninguna salida larga pasa en más de un 10% a la más larga del mes
    anterior, que es lo que más se asoció a lesiones (Frandsen y cols., 2025).
-5. **Las sesiones** (``build``): la mayoría suaves, por pulso, y una o dos con ritmo por semana (la distribución piramidal que mejor
-   les sienta a los aficionados: Rosenblat y cols., 2025).
+5. **Las sesiones** (``build``): la mayoría suaves, por pulso, y una o dos con ritmo por semana: en pirámide. Repartirlo en polos da los
+   mismos tiempos (Rosenblat y cols., 2025).
 
 El plan se guarda en la base del perfil (tabla ``meta``). Los cambios según cómo estés son de ajustes.py; el envío al reloj, de
 reloj.py.
@@ -346,7 +346,7 @@ BACK_START_KM, BACK_GROW = 8.0, 0.1  # volver a correr: desde unos 8 km por sema
 
 def long_cap(km: float, easy: float) -> float:
     """La salida larga más larga que vale la pena para esa distancia. Con un tope de tiempo: 2 h 30, y 3 h 15 en maratón."""
-    best = between(km, ((5, 10), (10, 14), (HALF, 19), (30, 26), (MARATHON, 32)))
+    best = between(km, ((5, 10), (10, 14), (HALF, 19), (30, 26), (MARATHON, 32)))  # entre lo que hicieron los de Fokkema: 19 de promedio en media; en maratón, sobre 35 no mejora
     return min(best, easy * 3.6 * (3.25 if km > 30 else 2.5))
 
 

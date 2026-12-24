@@ -44,7 +44,7 @@ from .formats import fmt, join_words
 from .memoria import once
 
 TARGET_RIR = 2.0  # repeticiones en reserva con las que se calculan los pesos: RPE 8
-MAX_RISE = 0.10  # lo más que se sube de una vez (ACSM 2009: de 2 a 10%)
+MAX_RISE = 0.10  # lo más que se sube de una vez (ACSM 2009: de 2 a 10%; la guía de 2026 ya no fija un porcentaje)
 NEW_RANGE_RISE = 0.20  # lo más que se sube al pasar a menos repeticiones: con series largas, el 1RM estimado se pasa de optimista
 MAX_DROP = 0.15  # lo más que se baja de una vez
 BIG_STEP = 0.12  # un salto de peso mayor a esto (mancuernas livianas) conviene ganarlo con repeticiones

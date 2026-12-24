@@ -72,12 +72,12 @@ def _said(a: Analysis, racing: bool) -> list[dict[str, Any]]:
             {"hasta": 7, "t": "Descansa sin miedo", "x": "El número baja porque cuenta cuánto entrenas. Tu fuerza no se va en una semana."},
             {"hasta": progresion.BREAK_DAYS - 1, "t": "Tu fuerza aguanta", "x": f"Se mantiene hasta unas {HOLDS_WEEKS} semanas. Lo que baja antes es la resistencia: por eso al volver te puedes cansar más rápido."},
             {"hasta": month, "t": "Tu fuerza aguanta", "x": f"Se mantiene hasta unas {HOLDS_WEEKS} semanas. La resistencia ya baja.{back}"},
-            {"hasta": MOST_DAYS, "t": "Mejor no parar del todo", "x": f"Pasadas unas {HOLDS_WEEKS} semanas la fuerza también empieza a bajar, de a poco. Con un tercio de tus series se mantiene casi todo."},
+            {"hasta": MOST_DAYS, "t": "Mejor no parar del todo", "x": f"Pasadas unas {HOLDS_WEEKS} semanas la fuerza también empieza a bajar, de a poco. Con un tercio de tus series, al mismo peso, se mantiene casi todo."},
         ]
     return [
         {"hasta": 7, "t": "Descansa sin miedo", "x": "El número baja porque cuenta cuánto entrenas. Tu resistencia casi no lo nota en una semana."},
         {"hasta": NOTICE_DAYS, "t": "Todavía se nota poco", "x": "La resistencia empieza a bajar de verdad entre la segunda y la cuarta semana."},
-        {"hasta": month, "t": "Aquí se empieza a notar", "x": "Entre la segunda y la cuarta semana baja tu resistencia. Con algo de ejercicio en esos días, la caída es menor."},
+        {"hasta": month, "t": "Aquí se empieza a notar", "x": "Entre la segunda y la cuarta semana baja tu resistencia. Si puedes, corre menos pero a tu ritmo de siempre: así casi no se pierde."},
         {"hasta": MOST_DAYS, "t": "Mejor no parar del todo", "x": "Es una pausa larga y tu resistencia baja bastante. Mantén algo de ejercicio y vuelve de a poco, con salidas cortas y suaves."},
     ]
 
@@ -259,8 +259,10 @@ def explain() -> Mapping[str, str]:
         "pausa": f"""<section><h3>¿Y si paro unos días?</h3>
 <p>Usa la misma fórmula del Fitness, día a día, con tres cargas: la que llevas de promedio en {USUAL} días, la mitad y ninguna. El número siempre baja rápido, porque solo cuenta cuánto
 entrenas; lo que tu cuerpo pierde es otra cosa. La fuerza se mantiene en general hasta unas {HOLDS_WEEKS} semanas sin entrenar (Mujika y Padilla, 2001). La resistencia aguanta menos: el VO2max
-baja de forma clara entre la segunda y la cuarta semana (Neufer, 1989), y hacer algo de ejercicio en esos días reduce la caída (Zheng y cols., 2022). En adultos jóvenes, un tercio de
-las series mantuvo el músculo durante 32 semanas; en mayores de 60 hizo falta más (Bickel y cols., 2011).</p></section>""",
+baja de forma clara entre la segunda y la cuarta semana (Neufer, 1989): cerca de un 4% en pausas de menos de un mes y un 9% en las más largas (Zheng y cols., 2022).</p>
+<p>Lo que mejor la cuida es hacer menos sin bajar la intensidad: con uno o dos tercios menos de entrenamiento, el VO2max se mantuvo 15 semanas; al bajar el ritmo, no (Neufer, 1989). Moverse muy suave
+ayudó solo en las pausas de más de un mes (Zheng y cols., 2022). Con las pesas, un tercio de las series, con el mismo peso y una vez por semana, mantuvo la fuerza durante 32 semanas en personas que
+recién habían empezado; los mayores de 60 también la mantuvieron, pero perdieron algo de músculo (Bickel y cols., 2011).</p></section>""",
         "carrera": f"""<p><b>Cómo llegas a tu carrera.</b> Se suman tus sesiones que faltan, con lo que te pesa un kilómetro en tus salidas de {RATE_DAYS // 7} semanas, y tu fuerza y lo demás como vienes haciéndolo en
 {USUAL} días, que baja al {fmt(insights.TAPER_WEEKS[0] * 100, 0)}% y al {fmt(insights.TAPER_WEEKS[1] * 100, 0)}% en las dos últimas semanas. Es una estimación: cambia con lo que hagas.</p>
 <p><b>El día de la carrera.</b> Tu tiempo se reparte en tres partes: el primer 14% de la distancia, un 2,5% más lento que tu ritmo promedio; el medio, parejo; y el final, apenas más rápido (en

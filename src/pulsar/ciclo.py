@@ -325,7 +325,7 @@ def repeats(starts: tuple[str, ...], feel: Mapping[str, tuple[tuple[str, ...], i
 
 def pulse(starts: tuple[str, ...], wellness: Mapping[str, Any]) -> tuple[float, int] | None:
     """(cuántos latidos sube tu pulso en reposo antes de la regla, en cuántos ciclos se vio). 0,0 si no se ve un cambio claro; None si faltan ciclos.
-    Compara la última semana de cada ciclo con sus días 3 al 9: lo más alto y lo más bajo (Jasinski y cols., 2024)."""
+    Compara la última semana de cada ciclo con sus días 2 al 8: lo más alto y lo más bajo (Jasinski y cols., 2024)."""
     def level(first: date, last: date) -> float | None:
         found = [w.resting_hr for k in range((last - first).days + 1) if (w := wellness.get((first + timedelta(days=k)).isoformat())) is not None and w.resting_hr]
         return mean(found) if len(found) >= NIGHTS else None
@@ -334,7 +334,7 @@ def pulse(starts: tuple[str, ...], wellness: Mapping[str, Any]) -> tuple[float, 
     days = [date.fromisoformat(d) for d in starts]
     for a, b in zip(days, days[1:]):
         if SHORTEST <= (b - a).days <= LONGEST:
-            low, high = level(a + timedelta(days=2), a + timedelta(days=8)), level(b - timedelta(days=7), b - timedelta(days=1))
+            low, high = level(a + timedelta(days=1), a + timedelta(days=7)), level(b - timedelta(days=7), b - timedelta(days=1))
             if low is not None and high is not None:
                 ups.append(high - low)
     if len(ups) < PULSE_CYCLES:

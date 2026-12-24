@@ -71,7 +71,7 @@
   }
 
   // ------------------------------------------------------------------ un resfrío
-  const KINDS = {leve: ["Nariz o garganta", "Estornudos, congestión o dolor de garganta, sin fiebre."], fuerte: ["Fiebre, pecho o cuerpo", "Fiebre, tos con el pecho apretado, dolor de cuerpo o de estómago."]};
+  const KINDS = {leve: ["Nariz o garganta", "Estornudos, congestión o dolor de garganta. Sin fiebre y con ánimo de moverte."], fuerte: ["Fiebre, pecho o cuerpo", "Fiebre, tos con el pecho apretado, dolor de cuerpo o de estómago, dolor de cabeza fuerte o mucho cansancio."]};
 
   function cold(box, data, run, tell) {  // tell(lo que dijiste, qué decir)
     const {el, button} = kit(), c = data.cold, [, low, mid] = run ? c.jog : c.st, put = (...nodes) => box.append(...nodes.filter(Boolean));
@@ -83,9 +83,9 @@
         go.disabled = true;
         tell({empezar: st.kind, ...(days ? {dias: Number(days.value)} : {})}, "Anotado.");
       }, "tr-main");
-      const says = c.plan ? {leve: "Esos días, solo trotes suaves y cortos. Después, una semana de vuelta y sigue tu plan.", fuerte: "Esos días no corres. Después, dos semanas de vuelta y sigue tu plan."}
-        : run ? {leve: `Trotes suaves, de ${mid} min o menos, mientras dure.`, fuerte: `No corras hasta pasar un día entero sin fiebre. Después, 3 días con trotes de ${low} min y, hasta completar la semana, de ${mid}.`}
-        : {leve: `Entrenas con el ${mid}% de tu peso y una serie menos, mientras dure. El cardio, suave.`, fuerte: `Descansa hasta pasar un día entero sin fiebre. Después, 3 días al ${low}%, hasta completar la semana al ${mid}%, y tu peso de siempre.`};
+      const says = c.plan ? {leve: "Esos días, solo trotes suaves y cortos. Si a los 15 minutos te sientes peor, para. Después, una semana de vuelta y sigue tu plan.", fuerte: "Esos días no corres. Después, dos semanas de vuelta y sigue tu plan."}
+        : run ? {leve: `Trotes suaves, de ${mid} min o menos, mientras dure. Si a los 15 minutos te sientes peor, para.`, fuerte: `No corras hasta pasar un día entero sin fiebre ni malestar. Después, 3 días con trotes de ${low} min y, hasta completar la semana, de ${mid}.`}
+        : {leve: `Entrenas con el ${mid}% de tu peso y una serie menos, mientras dure. El cardio, suave. Si a los 15 minutos te sientes peor, para.`, fuerte: `Descansa hasta pasar un día entero sin fiebre ni malestar. Después, 3 días al ${low}%, hasta completar la semana al ${mid}%, y tu peso de siempre.`};
       const paint = () => {
         pick.replaceChildren(...Object.entries(KINDS).map(([k, [name, text]]) => el("button", {type: "button", "aria-pressed": String(k === st.kind), onclick: () => { st.kind = k; paint(); }}, el("b", {}, name), el("small", {}, text))));
         said.textContent = says[st.kind] || "Elige lo que más se parece.";
@@ -99,9 +99,9 @@
     const usual = run ? c.plan ? "Vuelves a tu plan de a poco" : "Corres como siempre" : "Tu peso de siempre";
     put(el("section", {}, el("div", {class: "mo-big"}, el("b", {}, step ? run ? "Suave" : `${c.st[step]}%` : "Descansa"), el("span", {}, !step ? "hoy no toca" : !run ? "de tu peso y una serie menos" : c.plan ? "trotes cortos" : `trotes de ${c.jog[step]} min o menos`)), el("p", {class: "mo-said"}, `${say}${run || !step ? "" : " El cardio, suave."}`)),
       el("section", {}, el("h4", {}, "Qué viene"), el("ul", {class: "mo-rules"}, step && !back ? rule("ok", "Al pasar", usual) : null,
-        c.plan ? null : step ? rule("bad", "Con fiebre", "Descansas y después vuelves de a poco") : rule("mid", "Al pasar", run ? `3 días con trotes de ${low} min y, hasta completar la semana, de ${mid}` : `3 días al ${low}% y, hasta completar la semana, al ${mid}%`),
-        c.plan && step ? rule("bad", "Con fiebre", "Dejas de correr unos días") : null, c.plan && !step ? rule("mid", "Al pasar", "Vuelves a tu plan de a poco") : null)), warn,
-      step === 0 ? one("Pasé un día entero sin fiebre", {como: "sano"}, "tr-main", "Anotado. Vuelves de a poco.") : back ? one(`Volver ${run ? "a lo" : "a mi peso"} de siempre, ahora`, {fin: true}, "tr-second", "Listo.") : one("Ya se me pasó", {como: "fue"}, "tr-main", "Qué bueno."),
+        c.plan ? null : step ? rule("bad", "Si empeora", "Descansas y después vuelves de a poco") : rule("mid", "Al pasar", run ? `3 días con trotes de ${low} min y, hasta completar la semana, de ${mid}` : `3 días al ${low}% y, hasta completar la semana, al ${mid}%`),
+        c.plan && step ? rule("bad", "Si empeora", "Dejas de correr unos días") : null, c.plan && !step ? rule("mid", "Al pasar", "Vuelves a tu plan de a poco") : null)), warn,
+      step === 0 ? one("Pasé un día entero sin fiebre ni malestar", {como: "sano"}, "tr-main", "Anotado. Vuelves de a poco.") : back ? one(`Volver ${run ? "a lo" : "a mi peso"} de siempre, ahora`, {fin: true}, "tr-second", "Listo.") : one("Ya se me pasó", {como: "fue"}, "tr-main", "Qué bueno."),
       step === 0 ? null : one("Ahora tengo fiebre o me siento peor", {como: "peor"}, "tr-second", "Anotado. Descansa."));
   }
 

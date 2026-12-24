@@ -4,11 +4,12 @@
 Es de todo el cuerpo, así que es uno solo para el gimnasio y para correr: se guarda junto a la zona que cuidas (molestia.py). Dices cómo te sientes y, cada
 día, cómo sigue:
 
-* Nariz o garganta: sigues con el 80% de tu peso y una serie menos, o con trotes suaves de 30 minutos, mientras dure. Al pasar, lo de siempre.
-* Fiebre, pecho o cuerpo: descansas hasta pasar un día entero sin eso. Después, 3 días al 60%, hasta completar una semana al 80%, y lo de siempre.
+* Nariz o garganta, sin fiebre y con ánimo: sigues con el 80% de tu peso y una serie menos, o con trotes suaves de 30 minutos, mientras dure. Al pasar, lo de siempre.
+* Fiebre, pecho, dolor de cuerpo o de cabeza fuerte, o mucho cansancio: descansas hasta pasar un día entero sin eso. Después, 3 días al 60%, hasta completar una semana al 80%, y lo de siempre.
 
 Lo que sale de los estudios: hacer ejercicio moderado con un resfrío no lo empeoró ni lo alargó (Weidner y cols., 1998), los síntomas duran unos 7 días
-(Snyders y cols., 2022) y con fiebre no se entrena, y se vuelve de a poco (Dick y Diehl, 2014). Los porcentajes y los días, no: son una regla de Pulsar.
+(Snyders y cols., 2022) y con fiebre o malestar general no se entrena, y se vuelve de a poco (Dick y Diehl, 2014). Separar solo por el cuello no quedó
+respaldado: la fiebre, el dolor de cabeza y el cansancio fuerte van con volver más tarde (Snyders y cols., 2022). Los porcentajes y los días, no: son una regla de Pulsar.
 
 Lo que levantas más liviano esos días no cuenta para tu fuerza (molestia.mark). Con un plan de carrera, las salidas las baja «No me siento bien» (ajustes.unwell).
 """
@@ -45,7 +46,7 @@ SIGNS = "te duele el pecho, te falta el aire, sientes el corazón acelerado o la
 class Cold:
     start: date
     since: str  # cuándo partió tu último entrenamiento de antes
-    strong: bool  # con fiebre, o de cuello para abajo
+    strong: bool  # con fiebre o malestar en todo el cuerpo
     log: tuple[tuple[date, str], ...] = ()
     end: date | None = None
     until: str = ""  # cuándo partió el último entrenamiento antes de cerrarlo
@@ -162,7 +163,7 @@ def change(value: Mapping[str, Any], told: Any, today: date, latest: str) -> tup
 
 def _text(x: Cold, today: date) -> str:
     step = x.step(today)
-    return ("Listo: descansa hasta pasar un día entero sin fiebre." if step == 0 else "Listo: vuelves de a poco." if x.back(today) else "Listo: bajo la carga mientras dure el resfrío.")
+    return ("Listo: descansa hasta pasar un día entero sin fiebre ni malestar." if step == 0 else "Listo: vuelves de a poco." if x.back(today) else "Listo: bajo la carga mientras dure el resfrío.")
 
 
 # ------------------------------------------------------------------ cómo se ve
@@ -181,7 +182,7 @@ def _dose(step: int, run: bool) -> str:
 def _till(x: Cold, today: date) -> str:
     step, back = x.step(today), x.back(today)
     if step == 0:
-        return "hasta pasar un día sin fiebre"
+        return "hasta pasar un día sin fiebre ni malestar"
     if back is None or (today - back).days >= FULL:
         return "mientras dure"
     return f"hasta el {fmt_short(back + timedelta(days=(EASIER if step == 1 else FULL) - 1), today)}"
@@ -197,8 +198,8 @@ def strip(x: Cold, today: date, put: Callable[[Mapping[str, Any]], str], *, run:
     """Mientras dura: qué haces hoy y cómo sigue. ``put``: el atributo con que se guarda cada respuesta."""
     step, asks = x.step(today), x.asks(today)
     bar = "".join(f"<i{' class=on' if n <= step else ''}></i>" for n in range(1, LAST + 1))
-    asked, options = (("¿Pasaste un día entero sin fiebre?", (("sano", "Sí"), ("sigue", "Todavía no"))) if asks == "fiebre"
-                      else ("¿Cómo sigue el resfrío?", (("fue", "Ya pasó"), ("sigue", "Igual"), ("peor", "Con fiebre"))))
+    asked, options = (("¿Pasaste un día entero sin fiebre ni malestar?", (("sano", "Sí"), ("sigue", "Todavía no"))) if asks == "fiebre"
+                      else ("¿Cómo sigue el resfrío?", (("fue", "Ya pasó"), ("sigue", "Igual"), ("peor", "Empeoró"))))
     buttons = "".join(f"<button type='button' {put({'resfrio': {'como': k}})}>{v}</button>" for k, v in options)
     long = "<p class='mo-slow'>Lleva más de 10 días: conviene que te vea un médico.</p>" if x.long(today) else ""
     return (f"<div class='mo mo-cold'><button type='button' class='mo-top' data-ache-open='{'correr' if run else ''}' data-ache-tab='resfrio'>{ICON}<span><b>Con un resfrío</b>"

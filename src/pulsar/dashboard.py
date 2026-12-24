@@ -2515,6 +2515,12 @@ GYM_REFS: dict[str, tuple[str, str]] = {
     "acsm09": (
         "Colegio Americano de Medicina del Deporte (2009). Modelos de progresión en el entrenamiento de fuerza. Med Sci Sports Exerc 41:687–708.",
         "https://pubmed.ncbi.nlm.nih.gov/19204579/"),
+    "acsm26": (
+        "Colegio Americano de Medicina del Deporte (2026). Cómo entrenar fuerza: revisión de 137 revisiones. Med Sci Sports Exerc.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/"),
+    "grgic18": (
+        "Grgic y cols. (2018). Cuánto descansar entre series para ganar fuerza: revisión de 23 estudios. Sports Med 48:137–151.",
+        "https://doi.org/10.1007/s40279-017-0788-x"),
     "helms16": (
         "Helms y cols. (2016). La escala RPE de repeticiones en reserva en el entrenamiento de fuerza. Strength Cond J 38:42–49.",
         "https://pubmed.ncbi.nlm.nih.gov/27531969/"),
@@ -2656,10 +2662,26 @@ GYM_REFS: dict[str, tuple[str, str]] = {
 }
 
 
+# De estos solo se ha leído el resumen: se dice en la lista. Al conseguir el estudio completo y revisar su regla, se borra de aquí.
+SUMMARY_ONLY = (
+    "Armour y cols. (2019)", "Bosquet y cols. (2013)", "Costa y cols. (2022)", "Coyle (1998)", "Curl predicador", "Cuyul-Vásquez y cols. (2022)", "Esculier y cols. (2018)", "Foster (1998)",
+    "Foster y cols. (2001)", "Helms y cols. (2015)", "Hottenrott y cols. (2016)", "Impellizzeri y cols. (2020)", "Kassiano y cols. (2024)", "Kassiano y cols. (2026)", "Knowles y cols. (2018)",
+    "Kodama y cols. (2009)", "Lauersen y cols. (2018)", "Le Meur y cols. (2013)", "Maeo y cols. (2023)", "Minetti y cols. (2002)", "Montain y cols. (2007)", "Morán-Navarro y cols. (2017)",
+    "Nunes y cols. (2021)", "Refalo y cols. (2024)", "Riegel (1981)", "Rønnestad y cols. (2007)", "Simão y cols. (2005)", "Singh y cols. (2007)", "Smyth (2018)", "Soares y cols. (2015)",
+    "Szymanek y cols. (2020)", "Townshend y cols. (2010)", "Tran y cols. (2025)", "Trowell y cols. (2024)", "Van Hooren y cols. (2024). Cuánto cargan", "Warden y cols. (2021)", "Watson y cols. (2015)",
+    "Weidner y cols. (1998)", "Zhang y cols. (2016)", "Zourdos y cols. (2016)")
+
+
+def _ref(text: str, url: str) -> str:
+    """Un estudio de la lista, con su enlace y, si no se consiguió completo, el aviso."""
+    return (f"<li>{_esc(text)}{' <i>Solo el resumen.</i>' if text.startswith(SUMMARY_ONLY) else ''}"
+            + (f" <a href='{url}' target='_blank' rel='noopener noreferrer'>Ver</a>" if url else "") + "</li>")
+
+
 def _studies() -> str:
     refs = [
         ("Frandsen y cols. (2025). ¿Cuánto correr es demasiado? Sesiones de alto riesgo en 5.200 corredores. "
-         "Br J Sports Med 59:1203–1210.", "https://blogs.bmj.com/bjsm/?p=11751"),
+         "Br J Sports Med 59:1203–1210.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC12421110/"),
         ("Bosquet y cols. (2007). Efectos de la puesta a punto en el rendimiento: un metaanálisis. "
          "Med Sci Sports Exerc 39:1358–1365.", "https://pubmed.ncbi.nlm.nih.gov/17762369/"),
         ("Vesterinen y cols. (2016). Entrenamiento guiado por VFC en corredores recreativos. "
@@ -2713,6 +2735,8 @@ def _studies() -> str:
          "https://pubmed.ncbi.nlm.nih.gov/9813869/"),
         ("Dick y Diehl (2014). La fiebre en quienes hacen deporte: revisión. Sports Health 6:225–231.",
          "https://pubmed.ncbi.nlm.nih.gov/24790692/"),
+        ("Snyders y cols. (2022). Enfermedad respiratoria aguda y volver al deporte: metaanálisis de 54 estudios. Br J Sports Med 56:223–231.",
+         "https://pubmed.ncbi.nlm.nih.gov/34789459/"),
         ("Warden y cols. (2021). Cuánto cargar para volver a correr tras una lesión por estrés de la tibia o del pie. J Orthop Sports Phys Ther 51:322–330.",
          "https://pubmed.ncbi.nlm.nih.gov/33962529/"),
         ("George y cols. (2024). Criterios y pautas para volver a correr tras una lesión por estrés de la tibia: revisión de 50 estudios. Sports Med 54:2247–2265.",
@@ -2791,10 +2815,8 @@ def _studies() -> str:
          "https://pmc.ncbi.nlm.nih.gov/articles/PMC7534938/"),
         *futuro.REFS,
     ]
-    items = "".join(
-        f"<li>{_esc(text)}" + (f" <a href='{url}' target='_blank' rel='noopener noreferrer'>Ver</a>" if url else "")
-        + "</li>" for text, url in refs)
-    return f"<section><h3>Estudios en los que se basa</h3><ul class='refs'>{items}</ul></section>"
+    return ("<section><h3>Estudios en los que se basa</h3><p>Donde dice «solo el resumen» no tuve el estudio completo.</p>"
+            f"<ul class='refs'>{''.join(_ref(*x) for x in refs)}</ul></section>")
 
 
 def _explain(a: Analysis, races_hint: str) -> str:
@@ -2841,7 +2863,7 @@ atenuada si hay pocas carreras recientes. Ojo: no está corregida por calor, que
 <section><h3>Tu franja</h3>
 <p>Va desde un {fmt(states.VERY_FRESH, 0)}% bajo tu Fitness hasta un {fmt(-states.OVERLOAD, 0)}% sobre él: son los mismos límites con que tu Frescura pasa a «muy fresco» y a «sobrecarga». Garmin hace
 algo parecido con su carga aguda, que se queda en lo óptimo entre 0,8 y 1,5 veces su carga crónica, pero le da muy poca carga a la fuerza.</p>
-<p>Al juntar 22 estudios de varios deportes, las lesiones fueron menos frecuentes con una carga reciente de 0,8 a 1,3 veces la de costumbre, aunque sus autores piden usarlo con cautela (Qin y cols., 2025). En
+<p>Al juntar 22 estudios de deportes como fútbol, tenis y rugby (ninguno de corredores ni de gimnasio), las lesiones fueron menos frecuentes con una carga reciente de 0,8 a 1,3 veces la de costumbre, aunque sus autores piden usarlo con cautela (Qin y cols., 2025). En
 corredores, pasarse no se asoció a más lesiones, sino a menos (Nakaoka y cols., 2021; Frandsen y cols., 2025), y hay críticas de fondo a esta forma de comparar (Impellizzeri y cols., 2020). Por eso la
 franja dice si haces más o menos que de costumbre; no calcula tu riesgo de lesión. Al correr, lo que sí pesó fue una salida mucho más larga que las del último mes, y eso se mira aparte.</p>
 <p>«Si mañana toca…» suma a tu Fatiga y a tu Fitness, con las fórmulas de arriba, una sesión como las tuyas: la del medio de tus últimas {franja.WINDOW // 7} semanas de cada tipo y tu salida más larga del mes.
@@ -2866,7 +2888,7 @@ Alzueta y cols., 2022): Pulsar lo dice en vez de tratarlo como algo raro. El ren
 (McNulty y cols., 2020): por eso tu plan no cambia solo por la fecha.</p>
 <p>Si marcas que algo te molesta, la sesión de hoy se puede cambiar por la próxima suave donde quepa sin quedar pegada a otra exigente; si no cabe, queda en un trote corto (son reglas de Pulsar).
 El calor alivia los cólicos (Yuan y cols., 2026) y el ejercicio también podría, aunque la evidencia es de baja calidad (Armour y cols., 2019). Algo «se repite» si lo marcaste en al menos {ciclo.TIMES} de
-tus últimas {ciclo.CYCLES} reglas. Tu patrón de pulso compara la última semana de cada ciclo con sus días 3 al 9, donde suele estar lo más alto y lo más bajo (Jasinski y cols., 2024), y pide
+tus últimas {ciclo.CYCLES} reglas. Tu patrón de pulso compara la última semana de cada ciclo con sus días 2 al 8, donde suele estar lo más alto y lo más bajo (Jasinski y cols., 2024), y pide
 {ciclo.PULSE_CYCLES} ciclos con datos.</p></section>
 <section><h3>Recuperación</h3>
 <p>Se compara tu VFC promedio de 7 días con tu rango normal (el que calcula Garmin), tu pulso en reposo con la mediana
@@ -2892,7 +2914,8 @@ dice si dormiste como siempre, no si te alcanzó; eso lo dice la raya, que es lo
 una noche suelta varía más. En los demás datos, el rango de 7 días sale de tus promedios de los {senales.WEEK_BASE} días anteriores; muestra lo que
 se mantiene, pero no cambia el consejo del día. Una VFC alta suele ser descanso; pero en atletas con
 semanas de mucha carga también subió cuando ya estaban sobrecargados (Le Meur y cols., 2013), y por eso con carga alta no se
-toma como buena señal.</p>
+toma como buena señal. En dos estudios con corredores, salirse por arriba contó igual que salirse por abajo (Vesterinen y cols., 2016; Nuuttila y cols., 2022). Pulsar la muestra, pero no
+baja tu día por eso: sola no basta, y casi nunca se ve junto a otra señal.</p>
 <p>La respiración es la de mientras duermes: casi no cambia de una noche a otra y suele subir al enfermarse (Natarajan y
 cols., 2021); en adultos sanos va de 12 a 19 por minuto. La temperatura de la piel es la diferencia con tu nivel de siempre, según Garmin; no es la temperatura de tu
 cuerpo. Lo normal en ti se calcula igual que con la VFC. Si tu reloj no mide alguna, no aparece en ninguna parte.</p></section>
@@ -3008,17 +3031,18 @@ meses: si vas más rápido que el {fmt(carrera.USUAL_RATE, 2)}% habitual, el tie
 el calor. También cuentan los kilómetros de tu mejor mes, tu ritmo real cuando corres suave y los días en que haces pierna. Cuánto pesa cada cosa es un ajuste propio de Pulsar.</p>
 <p><b>Cómo te salió cada sesión.</b> En la grabación del reloj se buscan tus mejores tramos de la duración que pedía el plan, sin los cerros, y su ritmo se compara con el pedido. Un tramo cuenta si llegó al
 {fmt(ejecucion.REP_OK * 100, 0)}% de ese ritmo. En las suaves se mira cuánto tiempo pasaste sobre tu pulso suave y si, con el mismo pulso, fuiste más rápido que tu nivel. En la cinta no se juzga: ahí el ritmo del reloj no es exacto.</p>
-<p><b>Lo razonable y lo ambicioso.</b> En 10 semanas, corredores aficionados mejoraron entre 3,6 y 5% en 10 km (Muñoz y cols., 2014). En 12 semanas mejoraron un 2,9% con un plan fijo y
+<p><b>Lo razonable y lo ambicioso.</b> En 10 semanas, 30 aficionados que ya corrían 5 o 6 días por semana mejoraron entre 3,5 y 5% en 10 km (Muñoz y cols., 2014). En 12 semanas mejoraron un 2,9% con un plan fijo y
 un 6,2% con uno que se ajustaba a su recuperación (Nuuttila y cols., 2022). De ahí salen los dos límites: {fmt(gains[0])}% y {fmt(gains[1])}% en {weeks} semanas, con 4 días por semana.
 Cambian con los días que corres, con las semanas que quedan y si vienes de correr poco. Más allá de lo ambicioso, la app te lo dice, pero la decisión es tuya.</p>
-<p><b>Los kilómetros.</b> Parten de los que corres hoy y suben hasta un 10% por semana (15% si corres menos de 25 km), con una semana más suave cada cuatro. Ninguna salida larga
-pasa en más de un 10% a la más larga del mes, que es el salto que se asoció a más lesiones (Frandsen y cols., 2025). Al final, dos semanas de puesta a punto, o tres en maratón: baja el volumen y
-se mantiene el ritmo (Bosquet y cols., 2007; Smyth y Lawlor, 2021). La salida larga que conviene haber hecho sale de 997 corredores de media y maratón (Fokkema y cols., 2020).</p>
+<p><b>Los kilómetros.</b> Parten de los que corres hoy y suben hasta un 10% por semana (15% si corres menos de 25 km), con una semana más suave cada cuatro: es una regla práctica,
+porque subir el total de la semana no se asoció a más lesiones. Lo que sí pesó fue una sola salida mucho más larga que las del mes: por eso ninguna pasa en más de un 10% a la mayor (Frandsen y cols., 2025). Al final, dos semanas de puesta a punto, o tres en maratón: baja el volumen y
+se mantiene el ritmo (Bosquet y cols., 2007; Smyth y Lawlor, 2021). La salida larga que conviene haber hecho sale de 997 corredores de media y maratón (Fokkema y cols., 2020). En media, haber
+corrido más de 21 km de una vez fue de la mano con llegar unos 4 minutos antes; el plan llega hasta 19, que fue lo habitual, porque parte de esa diferencia puede ser de quienes ya eran más rápidos.</p>
 <p><b>Las sesiones.</b> La mayoría son suaves, con tu pulso entre {low} y {high} (de 72 a 89% de tu pulso de umbral), y una o dos por semana llevan ritmo. Entre repartir la intensidad en «pirámide» o en
-«polos» no hubo diferencias en promedio, pero a los aficionados les fue algo mejor con la pirámide (Rosenblat y cols., 2025). Las rápidas quedan lejos de la larga y, si planificas tu semana de gimnasio, no
+«polos» no hubo diferencias, tampoco en los tiempos de carrera; a los aficionados la pirámide les subió algo más el VO2max, pero puede ser casualidad (Rosenblat y cols., 2025). Las rápidas quedan lejos de la larga y, si planificas tu semana de gimnasio, no
 al día siguiente de hacer pierna.</p>
 <p><b>Cuándo propone un cambio.</b> Hoy toca algo exigente y tu VFC de 7 días está bajo tu rango, o varias señales cambiaron a la vez: se corre suave y lo exigente pasa a otro día, si cabe. Llevas
-{ajustes.PAUSE_DAYS} días sin correr, o hiciste menos del {fmt(ajustes.FEW * 100, 0)}% de los kilómetros de dos semanas: se rehace desde lo que corres hoy; una pausa de 7 días o más costó entre 5 y 8% en maratón (Feely y cols., 2023). Llevas
+{ajustes.PAUSE_DAYS} días sin correr, o hiciste menos del {fmt(ajustes.FEW * 100, 0)}% de los kilómetros de dos semanas: se rehace desde lo que corres hoy; en maratón, una pausa de 7 a 13 días costó cerca de un 4%, y una de 3 a 4 semanas, cerca de un 8% en hombres y un 4% en mujeres (Feely y cols., 2023). Llevas
 {ajustes.HEAVY_DAYS} días con sobrecarga: la semana baja un 25%. Si hace uno o dos días no hiciste una sesión clave (larga o con ritmo), pasa a un día suave de los
 {ajustes.MOVE_DAYS} siguientes, siempre que no quede pegada a otra exigente ni en la última semana; si no cabe, se deja. Después de una pausa puedes elegir
 también volver con dos semanas al {fmt(ajustes.BACK[0][1] * 100, 0)}% y al {fmt(ajustes.BACK[1][1] * 100, 0)}%, todo suave, y seguir el plan como estaba. Tú puedes mover una sesión hasta
@@ -3031,10 +3055,11 @@ lo propone Pulsar con las reglas de arriba, o lo haces tú, de a 20 segundos en 
 se puede deshacer; solo cambian las sesiones rápidas que faltan.</p>
 <p><b>No me siento bien.</b> Eliges de {ajustes.UNWELL_DAYS[0]} a {ajustes.UNWELL_DAYS[1]} días y cuánto bajar: sin sesiones rápidas, solo suave y más corto, solo trotes de hasta {fmt(ajustes.SHORT_KM, 0)} km o
 no correr. La vuelta es de dos semanas (al 60% y al 80%), de una (al 80%) o ninguna, siempre suave; esos porcentajes son una regla mía. Mientras dura no se proponen otros cambios,
-y esos días no cuentan como pausa. Para un resfrío se usa la regla práctica de «cuello para arriba»: con nariz o garganta, sin fiebre, se puede trotar suave; con fiebre, tos de
-pecho, dolor de cuerpo o de estómago, no. Separarlo por el cuello es una costumbre; lo medido es que entrenar moderado con un resfrío no lo alargó ni lo empeoró (Weidner y cols., 1998) y que con
-fiebre conviene esperar a que pase (Dick y Diehl, 2014). Sin un plan, son trotes suaves de {resfrio.JOG[2]} minutos o menos mientras dure. Con una molestia, en personas con dolor del tendón de Aquiles,
-seguir corriendo con dolor de hasta 5 de 10, y sin estar peor a la mañana siguiente, dio el mismo resultado que parar seis semanas (Silbernagel y cols., 2007).</p>
+y esos días no cuentan como pausa. Con un resfrío de nariz o garganta, sin fiebre y con ánimo, se puede trotar suave: hacerlo no lo alargó ni lo empeoró (Weidner y cols., 1998). Si a los 15 minutos
+te sientes peor, se para. Con fiebre o malestar en todo el cuerpo, no se corre (Dick y Diehl, 2014). Decidir solo por si es «del cuello para arriba» es una costumbre: en 54 estudios no quedó respaldada, y lo que fue de la mano con
+volver más tarde fue la fiebre, el dolor de cabeza y el cansancio fuerte (Snyders y cols., 2022). Sin un plan, son trotes suaves de {resfrio.JOG[2]} minutos o menos mientras dure. Con una molestia, en personas con dolor del tendón de Aquiles,
+seguir corriendo con dolor de hasta 5 de 10, y sin estar peor a la mañana siguiente, dio el mismo resultado que parar seis semanas (Silbernagel y cols., 2007); todas hacían, además, ejercicios de
+pantorrilla a diario.</p>
 <p><b>Una molestia al correr.</b> Vuelves por pasos. Primero, trote y caminata: {", ".join(f"{s.run} y {s.walk}" for s in trote.STEPS.values())} minutos, durante el {", ".join(f"{s.share * 100:.0f}" for s in trote.STEPS.values())}%
 de lo que duraba tu salida, sin correr dos días seguidos. Después, todo suave con el {fmt(trote.FLAT_SHARE * 100, 0)}% de los kilómetros y, al final, tu plan completo con lo rápido. Partir con trote y caminata, y
 recuperar los minutos antes que la velocidad, es lo que recomiendan quienes tratan lesiones de la tibia (Warden y cols., 2021; George y cols., 2024), aunque casi todo viene de la experiencia clínica
@@ -3071,7 +3096,7 @@ def _topic(title: str, html: str) -> str:
         return "".join(links)
 
     body = _CITE.sub(number, html)
-    refs = "".join(f"<li>{_esc(GYM_REFS[key][0])} <a href='{GYM_REFS[key][1]}' target='_blank' rel='noopener noreferrer'>Ver</a></li>" for key in order)
+    refs = "".join(_ref(*GYM_REFS[key]) for key in order)
     listed = f"<h4>Estudios</h4><ol class='refs'>{refs}</ol>" if refs else ""
     return f"<details class='topic'><summary>{title}</summary>{body}{listed}</details>"
 
@@ -3112,8 +3137,8 @@ compuestos y de una articulación: en gente entrenada, los dos tipos dieron una 
 remo, porque el remo trabaja más la parte media [[lehman04]]. Puedes cambiar cualquiera por el que quieras, o desmarcarlo en la tabla de ejercicios:
 en un gimnasio, porque no está, o en todos, porque no te gusta. Uno desmarcado no vuelve a aparecer hasta que lo marques.</p>
 <p><b>Las partes de cada músculo.</b> Si en la semana una parte se queda sin ejercicio, cambio uno que se repite por otro que la trabaje: por ejemplo, un curl martillo
-para el braquial si ya hay varios curls normales. Los que elegiste tú no se tocan. El músculo no crece parejo [[zabaleta20]]: al variar los ejercicios crecieron todas las zonas
-medidas, y con los mismos siempre, no todas [[costa21]]. El curl inclinado hizo crecer más la parte alta del brazo y el predicador, la baja [[curls25]]. Es una guía: ningún
+para el braquial si ya hay varios curls normales. Los que elegiste tú no se tocan. El músculo no crece parejo [[zabaleta20]]: al variar los ejercicios crecieron las 12 zonas
+medidas y, con los mismos siempre, 10, aunque la diferencia entre los dos grupos no fue clara [[costa21]]. El curl inclinado hizo crecer más la parte alta del brazo y el predicador, la baja [[curls25]]. Es una guía: ningún
 ejercicio aísla una cabeza, y que el martillo haga crecer más el braquial se supone por anatomía, no encontré un estudio que lo mida.</p>
 <p><b>Varios gimnasios.</b> Las rutinas son las mismas en todos. Un ejercicio cambia solo si en alguno no se puede hacer, y entonces se busca otro que sirva
 en todos; si prefieres que cada gimnasio tenga los suyos, se elige en las preguntas. Los kilos de uno nunca se usan en otro, salvo en los ejercicios que
@@ -3121,7 +3146,7 @@ marcaste como iguales. El orden de la semana es uno solo, y lo manejas tú: pued
 <p><b>Las series.</b> De {programa.MIN_SETS} a {programa.MAX_SETS} por ejercicio, nunca una sola: en piernas, 3 dieron más fuerza y más músculo que 1
 [[ronnestad07]]. Se reparten para acercar cada músculo a su meta sin pasarse de tu tiempo. La meta es {fmt(programa.base_sets('pecho', 'principiante'), 0)}
 por semana si recién empiezas, {gym.TARGET_SETS} con 1 a 3 años (12 en pantorrillas y tríceps) y {fmt(programa.base_sets('pecho', 'avanzado'), 0)} con más:
-lo que más rinde son las primeras 5 a 10 [[pelland26]] y, en gente entrenada, 12 a 20 es lo más recomendado [[baz22]].</p>
+lo que más rinde son las primeras 5 a 10 [[pelland26]] y, en gente entrenada, 12 a 20 es lo más recomendado, en estudios donde casi todo se hacía al fallo [[baz22]].</p>
 <p><b>Las repeticiones.</b> Para fuerza, 4–6 en los compuestos y 10–12 en los demás; para músculo o perder grasa, 8–12 y 12–15. Si buscas músculo y
 ya tienes tu propio rango entre {programa.OWN_RANGE[0]} y {programa.OWN_RANGE[1]}, se respeta: se crece con casi cualquiera [[lopez21 sch21]].</p>
 <p><b>Correr mejor.</b> Piernas con pesos altos: 4–6 repeticiones en los compuestos y 8–12 en los demás. En corredores, la fuerza con más del 80% de lo
@@ -3141,15 +3166,15 @@ discos, se suman a cualquier disco. En cada gimnasio, las mancuernas comparten u
 esa. Las máquinas con cable, como el jalón al pecho o el remo sentado, van aparte. Si en un ejercicio ya levantas más que lo último de la lista de todas, esa lista no se usa ahí.</p>
 <p><b>La semana de descarga.</b> Es la mitad de las series, cerca de un 10% menos de peso y lejos del fallo. Un grupo de entrenadores y científicos la recomienda
 para soltar cansancio [[bell23]], pero no hace crecer más: con una semana entera sin entrenar, el músculo quedó igual y la fuerza subió algo menos [[coleman24]], y
-bajando las series tampoco se perdió músculo [[pancar26]]. Por eso parte apagada: la pides tú, la programas cada cierto tiempo o te la sugiero si bajan varios
+en principiantes, bajar las series dos semanas de ocho dio lo mismo [[pancar26]]. Por eso parte apagada: la pides tú, la programas cada cierto tiempo o te la sugiero si bajan varios
 músculos a la vez. Lo que levantas esa semana no cuenta para tu progreso.</p>""")
     which = _topic("Qué músculos te conviene entrenar", f"""
 <p>De cada músculo se suman sus series duras de los últimos 7 días y su promedio de 4 semanas. La prioridad es lo que le
 falta para su meta, la misma que usan tu plan y tu progreso, en las dos cuentas:
 así pesa más el que siempre queda corto. Un músculo espera 2 días desde la
 última vez que hiciste {musculos.DIRECT} series directas o más ({fmt(musculos.PARTIAL, 0)} contando las ½), o 3 días si al
-menos la mitad terminó al fallo (RPE 9,5 o más). Un día después de series cerca del fallo todavía se levanta algo más lento y a los
-dos ya no se nota [[refalo23]]; si casi todo fue al fallo, demora más [[moran17]]. El músculo sigue construyéndose
+menos la mitad terminó al fallo (RPE 9,5 o más). Un día después de 6 series cerca del fallo todavía se levanta algo más lento y a los
+dos ya no se nota, tampoco llegando al fallo [[refalo23]]. En otro estudio, llegar al fallo sí demoró más la recuperación [[moran17]]: por las dudas, ahí dejo 3. El músculo sigue construyéndose
 hasta unas 48 horas [[davies24]]. Son estudios con pocas personas: entrenar antes no es peligroso, solo suele rendir menos.
 Antebrazos y aductores no salen ahí porque casi siempre trabajan de paso con otros. Si hoy ya entrenaste, el consejo es para mañana. Al elegir
 una rutina, te dice qué músculos de esa rutina lo necesitan y cuáles todavía se recuperan.</p>
@@ -3165,7 +3190,8 @@ sueles hacer ± 2), tus <b>saltos de peso</b> en esa máquina o barra y tu <b>1R
 que anotas [[helms16]]: <code>peso × (1 + (repeticiones + en reserva) / 30)</code>, con <code>en reserva = 10 − RPE</code>.</p>
 <p>La regla es la doble progresión, la misma de Hevy. Si llegaste al tope de tu rango en todas las series (o te
 sobraron 4 repeticiones o más), toca subir: el peso nuevo es el que te dejaría hacer la base de tu rango + 1 con 2 en
-reserva, redondeado a tus saltos, entre un salto y un 10% más [[acsm09]]. Dentro del rango: mismo peso y la
+reserva, redondeado a tus saltos, entre un salto y un 10% más. Ese tope viene de la guía de 2009 del Colegio Americano de Medicina del Deporte, que pedía subir de 2 a 10%, y menos en los músculos chicos
+[[acsm09]]; la de 2026, que la reemplaza, ya no fija un porcentaje [[acsm26]]. Dentro del rango: mismo peso y la
 meta es el tope de tu rango en todas las series. Si la última vez quedaste lejos en alguna, esa serie va como rango
 («9–12»): al menos una repetición más que esa vez, o las mismas si es un ejercicio grande y habías llegado al fallo. A Hevy se mandan esas mismas metas, y
 tu calentamiento cambia en la misma proporción que el peso. Progresar así importa: en 55
@@ -3182,7 +3208,7 @@ baja, pulso en reposo alto, poco sueño o mucha carga acumulada), hoy no se sube
     volume = _topic("Cuántas series por músculo", f"""
 <p>Una <b>serie dura</b> es la que termina a 3 repeticiones del fallo o menos [[baz21]]. Suma 1 al músculo principal y ½ a los
 secundarios, la cuenta que mejor explica cuánto se crece [[pelland26]].</p>
-<p><b>La meta semanal.</b> Desde unas 10 series por músculo se crece más que con menos [[sch17 bernardez22]]. En gente entrenada, de 12 a 20 es lo más
+<p><b>La meta semanal.</b> Desde unas 10 series por músculo se crece más que con menos [[sch17 bernardez22 acsm26]]. En gente entrenada, de 12 a 20 es lo más
 recomendado [[baz22]], pero cada serie extra suma menos: de 5 a 10 son las que más
 rinden, hasta 18 siguen sumando y desde 19 muy poco [[pelland26]]. Para casi todos los músculos no hay estudios que comparen cuántas
 les convienen por separado, así que uso la misma meta. Las excepciones: en pantorrillas, 12 hicieron crecer más que 6, en principiantes
@@ -3194,7 +3220,7 @@ descansos largos, pasadas 6 a 8 series por músculo en un día cada una suma men
 sesión, en ejercicios que no pasen de {dosis.EACH}: con 2 a 4 por ejercicio ya se consigue casi todo [[bernardez22 krieger]]. Primero en el que está estancado y después en el que
 menos lleva. Si la última vez ya subiste, se espera a que esa cantidad se vuelva la habitual. Y si un músculo pasa de {gym.SESSION_MAX:.0f} en el día y su semana
 ya está completa, se quita una.</p>
-<p><b>Estancado.</b> Subir un 20% lo que cada uno ya hacía hizo crecer más que darles a todos 22 series [[scarpelli22]]. Por eso, si un
+<p><b>Estancado.</b> Subir un 20%, una sola vez, lo que cada uno ya hacía hizo crecer más que darles a todos 22 series [[scarpelli22]]. Por eso, si un
 ejercicio lleva {progresion.STALL} sesiones sin mejorar y a su músculo no le faltan series, se prueba con una más. Si amaneciste mal, no se suma nada.</p>
 <p><b>Según tu fuerza.</b> Cada lunes miro cómo cambió la fuerza de cada músculo en 6 semanas (la mediana de sus ejercicios). Si sigue igual o baja con pocas series, su
 meta sube {fmt(avance.STEP, 0)}; si ya hacía las de su meta y sigue igual, cerca de un 20% [[scarpelli22]]. Si va subiendo y otro se quedó atrás, le cede {fmt(avance.STEP, 0)}. Si baja con
@@ -3203,7 +3229,7 @@ hartas series, o bajan varios a la vez, no sumo: suele ser cansancio. Nunca paso
 series, no te lo recomiendo y su tiempo pasa a los demás. Igual trabaja de paso en los ejercicios grandes. Esos porcentajes son reglas mías.</p>""")
     effort = _topic("Cuántas repeticiones y qué tan cerca del fallo", f"""
 <p>Las series terminan a 1–2 repeticiones del fallo (RPE 8–9): acercarse al fallo hace crecer más [[robinson24]], pero llegar a él rinde lo mismo que
-quedarse a 1–2 [[refalo24]] y cansa por más tiempo [[moran17]]. Por eso el
+quedarse a 1–2 [[refalo24]] y cansa por más tiempo [[moran17]]. Para la fuerza ni siquiera hace falta acercarse: manda el peso [[robinson24 acsm26]]. Por eso el
 fallo queda solo para la última serie de los ejercicios de una articulación [[helms15]]. En los grandes, si la última vez llegaste al
 fallo en una serie, hoy basta con repetir esas repeticiones sin llegar.</p>
 <p>Para crecer sirve casi cualquier rango, de 6 a 30 repeticiones, si terminas cerca del fallo; para la fuerza máxima sirve más el peso alto, con 8 o
@@ -3211,11 +3237,12 @@ menos [[lopez21 sch21 swinton24]]. Por eso se respeta tu rango, salvo en los eje
 con menos de {progresion.GROWTH_REPS}: ahí cada serie hace crecer menos [[baz21]].</p>
 <p>Si haces drop sets o superseries, se respetan: ahorran tiempo, aunque todavía no hay una pauta clara de cuántas hacer [[krz19]].</p>""")
     rest = _topic("Cuánto descansar", """
-<p>Descansar 3 minutos dio más músculo y más fuerza que descansar 1 [[sch16d]]. Por eso van 3 en los ejercicios de varias
+<p>Descansar 3 minutos dio más músculo y más fuerza que descansar 1 [[sch16d]]. Al juntar 23 estudios, para ganar fuerza a la gente entrenada le convienen más de 2 [[grgic18]], aunque la guía
+de 2026 no vio que cambie mucho el resultado [[acsm26]]. Por eso van 3 en los ejercicios de varias
 articulaciones, 4 si son de 6 repeticiones o menos [[salles09 rahimi05]] y 2 en los demás. Ese descanso también va a Hevy; si tú
 habías puesto uno más largo, se queda el tuyo, y si lo cambias en la carpeta «Pulsar», también.</p>""")
     order = _topic("En qué orden", f"""
-<p>En tus rutinas, el orden es el tuyo. Lo que va primero se hace mejor y gana más fuerza, sea un músculo grande o chico [[simao10 simao12]], aunque para
+<p>En tus rutinas, el orden es el tuyo. Lo que va primero se hace mejor y gana más fuerza, sea un músculo grande o chico [[simao10 simao12 acsm26]], aunque para
 crecer casi no importa [[nunes21]]. Solo se adelanta un músculo que hace menos del {dosis.LATE:.0%} de su meta si iba después de otro
 que ya la cumple. El abdomen no, porque cansarlo primero quita apoyo en los ejercicios grandes.</p>
 <p><b>En las que sugiere Pulsar</b>, primero van los músculos que quieres potenciar y después los compuestos. Al principio estás fresco: el mismo ejercicio sale con
@@ -3255,7 +3282,7 @@ dos). De los nuevos van antes los que ganaron en una comparación directa: curl 
 brazos abajo [[maeo23]] y pantorrillas de pie antes que sentado [[kinoshita23]].</p>""")
     sore = _topic("Entrenar con una molestia", f"""
 <p><b>Por qué no te hago parar.</b> En molestias que duran, hacer ejercicio con algo de dolor o sin nada de dolor dio resultados parecidos, aunque la evidencia es débil
-[[tran25]]. En el tendón de Aquiles, seguir corriendo y saltando mientras se vigilaba el dolor no dio peores resultados que parar 6 semanas [[silbernagel07]].</p>
+[[tran25]]. En el tendón de Aquiles, seguir corriendo y saltando con dolor de hasta 5 de 10, que se fuera a la mañana siguiente, no dio peores resultados que parar 6 semanas; todos hacían además ejercicios de pantorrilla a diario [[silbernagel07]].</p>
 <p><b>Los pasos son una regla de Pulsar.</b> Vas con el {", ".join(f"{p * 100:.0f}" for p in molestia.STEPS[1:-1])} y {molestia.STEPS[-1] * 100:.0f}% de tu peso. Con {molestia.EASY} o menos de 10 partes al 70%, con {molestia.EASY + 1} o
 {molestia.MOST} al 50%, y con más esa zona descansa. Si fue un golpe o un tirón, un poco más abajo. Subes un paso con {molestia.GOOD} sesiones seguidas de {molestia.EASY} o menos sin amanecer peor; bajas uno si molesta {molestia.MOST + 1} o
 más, o si amaneces peor. No encontré un estudio que diga cuánto subir cada semana: por eso manda lo que sientes y puedes cambiar el paso a mano.</p>
@@ -3265,16 +3292,19 @@ más, o si amaneces peor. No encontré un estudio que diga cuánto subir cada se
 por su músculo principal y su nombre: es una guía, y tú puedes cambiarlo en cada uno.</p>
 <p><b>No es un diagnóstico.</b> No entrenes esa zona y consulta si {molestia.SIGNS}.</p>
 <p><b>Con un resfrío.</b> A 34 personas les contagiaron un resfrío a propósito y las hicieron entrenar 40 minutos día por medio, a intensidad moderada: no les duró más ni les pegó más fuerte
-que a las que no entrenaron [[weidner98]]. Los síntomas duran unos 7 días [[snyders22]]. Por eso, con nariz o garganta sigues con el {resfrio.pct(2)} de tu peso y una serie menos mientras dure.</p>
-<p>La fiebre baja la fuerza y la resistencia, y ninguna recomendación apoya volver antes de que pase; después conviene hacerlo de a poco [[dick14]]. Con fiebre, pecho o dolor de cuerpo descansas hasta
+que a las que no entrenaron [[weidner98]]. Los síntomas duran unos 7 días [[snyders22]]. Por eso, con nariz o garganta sigues con el {resfrio.pct(2)} de tu peso y una serie menos mientras dure. Si a los 15 minutos te sientes
+peor, para [[dick14]].</p>
+<p>Decidir solo por si es «del cuello para arriba» es una costumbre: en 54 estudios no quedó respaldada. Lo que fue de la mano con volver más tarde fue la fiebre, el dolor de cabeza y el cansancio fuerte
+[[snyders22]]. Por eso, con cualquiera de esas cosas también descansas.</p>
+<p>La fiebre baja la fuerza y la resistencia, y ninguna recomendación apoya volver antes de que pase; después conviene hacerlo de a poco [[dick14]]. Con fiebre o malestar en todo el cuerpo descansas hasta
 pasar un día entero sin eso, y vuelves con {resfrio.EASIER} días al {resfrio.pct(1)} y el resto de la semana al {resfrio.pct(2)}. Esos porcentajes y esos días son una regla de Pulsar: no encontré un estudio que los fije. Lo que
 haces más liviano no cuenta para tu fuerza, y si en {resfrio.LONG} días no dices nada, un resfrío sin fiebre se da por pasado. No entrenes y consulta si {resfrio.SIGNS}.</p>""")
     return f"""<section class='topics'><h3>Gimnasio</h3>
 <p>Toca un tema para ver qué hace Pulsar y en qué estudios se apoya. Los números abren cada estudio.</p>
 {load_}{who}{which}{weight}{volume}{effort}{rest}{order}{choice}{sore}{learn}
 <p class='fine'>Sin Hevy, los dibujos son de <a href='https://github.com/everkinetic/data' target='_blank' rel='noopener noreferrer'>Everkinetic</a> (licencia <a href='https://creativecommons.org/licenses/by-sa/4.0/deed.es' target='_blank' rel='noopener noreferrer'>CC BY-SA 4.0</a>, adaptados) y algunos de Pulsar.</p>
-<p class='fine'>Casi todos estos estudios duran de 6 a 12 semanas y muchos son con principiantes: son promedios, no reglas para cada persona. De algunos
-solo se revisó el resumen, entre ellos Helms (2015) y Costa (2022).</p></section>"""
+<p class='fine'>Casi todos estos estudios duran de 6 a 12 semanas y muchos son con principiantes: son promedios, no reglas para cada persona. Donde dice
+«solo el resumen» no tuve el estudio completo.</p></section>"""
 
 
 def _tables(a: Analysis) -> str:

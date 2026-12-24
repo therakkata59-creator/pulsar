@@ -141,7 +141,7 @@ def gym_card(a: Analysis | None, r: coach.Reading, x: Routine | None, text: str)
     """Hoy toca gimnasio, o nada en particular. ``text``: el botón si todavía no hay una rutina puesta («Elegir mi rutina»)."""
     title, lead, rest = r.headline, r.summary, r.scale >= 3
     if a is not None and (cold := resfrio.current(a)) is not None and cold.step(r.day) == 0:
-        title, lead, rest = "Hoy, descanso", "Con fiebre no se entrena. Vuelves después de pasar un día entero sin ella.", True
+        title, lead, rest = "Hoy, descanso", "Con fiebre o malestar no se entrena. Vuelves después de pasar un día entero sin eso.", True
     if x is None or rest or a is None:  # lo primero es cómo estás; la rutina, si hay, queda a mano
         word = f"Ver mi sesión: <span data-td-n>{_esc(x.name)}</span>" if x else _esc(text)
         button = f"<button type='button' class='cta{' calm' if rest else ''}' {_go(x)}>{word}</button>" if word else ""

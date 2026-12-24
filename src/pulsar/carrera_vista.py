@@ -522,8 +522,8 @@ def _basis(v: View, a: Analysis) -> str:
 
 REASON_FORM = (  # motivo, título y qué hacer: guía práctica, no un diagnóstico
     ("cansancio", "Cansancio o estrés", "Duermes mal, tienes mucho trabajo o las piernas pesadas: baja unos días y vuelve."),
-    ("resfrio", "Resfrío de cuello para arriba", "Nariz o garganta, sin fiebre: puedes trotar suave si te sientes bien."),
-    ("enfermo", "Fiebre o algo de cuello para abajo", "Tos con el pecho apretado, dolor de cuerpo o de estómago: no corras hasta estar un día sin fiebre y sin remedios para bajarla."),
+    ("resfrio", "Resfrío de nariz o garganta", "Sin fiebre y con ánimo: puedes trotar suave. Si a los 15 minutos te sientes peor, para."),
+    ("enfermo", "Fiebre, pecho o cuerpo", "También dolor de estómago, de cabeza fuerte o mucho cansancio: no corras hasta estar un día sin eso y sin remedios para la fiebre."),
 )
 UNWELL_LEVELS = (("facil", "Sin sesiones rápidas"), ("suave", "Solo suave y más corto"), ("corto", "Solo trotes cortos"), ("nada", "No correr"))
 UNWELL_RETURNS = (("lenta", "Lenta", "dos semanas"), ("normal", "Normal", "una semana"), ("rapida", "Rápida", "sigue el plan"))

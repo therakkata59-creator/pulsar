@@ -89,7 +89,7 @@ def next_step(a: Analysis, done: float) -> tuple[str, str]:
     if (cold := resfrio.current(a)) is not None:
         step = cold.step(a.today.date)
         return ("De a poco", f"{'Volviendo de' if cold.back(a.today.date) else 'Con'} un resfrío, trotes suaves de {resfrio.JOG[step]} min o menos: no persigas los kilómetros.") if step else (
-            "Descansa", "Con fiebre no se corre. Vuelves después de un día entero sin ella.")
+            "Descansa", "Con fiebre o malestar no se corre. Vuelves después de un día entero sin eso.")
     target = goal(a)
     if target < SHORTEST:
         return "Vuelve de a poco", "Dos salidas de 20 min, trote y caminata, bastan para empezar."

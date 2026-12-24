@@ -111,7 +111,7 @@ Otras cosas que conviene conocer:
   final, tu plan completo. Tras cada salida y a la mañana siguiente dices cómo estuvo, y con eso subes, te quedas o bajas un paso. Se ve cuándo vuelves si todo va bien, y tu reloj te guía con los tramos. Al cerrarla, tu plan
   queda como estaba. En la canilla los límites son más estrictos. No es un diagnóstico (`trote.py`, `web/molestia.js`).
 - **Con un resfrío** (en la misma hoja de «Tengo una molestia», en Gimnasio y en Correr). Con nariz o garganta sigues con el 80% de tu peso y una serie menos, o con trotes suaves de 30 min o menos,
-  mientras dure. Con fiebre, pecho o dolor de cuerpo descansas hasta pasar un día entero sin eso y vuelves de a poco: 3 días al 60% y el resto de la semana al 80%. Cada día te pregunta cómo sigues,
+  mientras dure. Con fiebre, pecho, dolor de cuerpo o de cabeza fuerte, o mucho cansancio, descansas hasta pasar un día entero sin eso y vuelves de a poco: 3 días al 60% y el resto de la semana al 80%. Cada día te pregunta cómo sigues,
   con un toque. Con un plan de carrera baja tus salidas, también en el reloj, igual que «No me siento bien». Es uno solo para las dos partes, y no cuenta como perder fuerza.
 - **No me siento bien.** Dices qué tienes (cansancio, resfrío o fiebre), por cuántos días (3 a 14), cuánto bajar y cómo volver
   (en dos semanas, en una o al tiro). Pulsar baja esos días, prepara la vuelta y, mientras tanto, no te propone otros cambios. Con «Ya me siento
