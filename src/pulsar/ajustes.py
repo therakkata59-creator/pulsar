@@ -745,7 +745,7 @@ def _by_unwell(s: Session) -> bool:
 
 
 def recovered(plan: Plan, a: Analysis) -> tuple[Plan, str]:
-    """«Ya me siento bien»: desde hoy, la vuelta que elegiste y después el plan de antes."""
+    """«Ya estoy bien»: lo de hoy queda como estaba (nadie pasa de un trote corto a unas series el mismo día) y desde mañana, la vuelta que elegiste y tu plan de antes."""
     today = a.today.date
     if not unwell_now(plan, today):
         raise carrera.BadGoal("Tu plan ya no está ajustado por malestar.")
@@ -753,11 +753,13 @@ def recovered(plan: Plan, a: Analysis) -> tuple[Plan, str]:
     base = _restored(plan, today)
     done = {f.session.id for f in follow(base, a) if f.done}
     coming = [s for s in base.sessions if s.date >= today]
-    fresh = [s if s.id in done else _back(s, a, today, RETURNS[way]) for s in coming]
+    kept = {s.date: s for s in plan.sessions if s.date == today and _by_unwell(s)}
+    fresh = [s if s.id in done else replace(kept[s.date], note=BACK_NOTE) if s.date in kept else _back(s, a, today, RETURNS[way]) for s in coming]
     held = tuple(s for s, new in zip(coming, fresh) if new is not s)
     calm = today + timedelta(days=max((d for d, _ in RETURNS[way]), default=0) - 1)
     info = {**plan.unwell, "hasta": (today - timedelta(days=1)).isoformat(), "calma": max(calm, today - timedelta(days=1)).isoformat()}
-    said = "Qué bueno. " + ("Vuelves de a poco: " + RETURN_WORDS[way] + "." if RETURNS[way] else "Sigue tu plan de antes.")
+    said = ("Qué bueno. " + ("Lo de hoy queda como estaba. " if kept else "")
+            + (f"Vuelves de a poco: {RETURN_WORDS[way]}." if RETURNS[way] else "Desde mañana sigue tu plan de antes." if kept else "Sigue tu plan de antes."))
     return carry(base, fresh, today, unwell=info, held=held), said
 
 
