@@ -2007,7 +2007,10 @@ window.PulsarGraficos = (() => {
         event.preventDefault();
         const before = card.getBoundingClientRect().top;
         arrange(card.open ? null : card);
+        catchUp();  // su gráfico pudo quedar con el período o el tema anterior
         scroller().scrollTop += card.getBoundingClientRect().top - before;  // queda a la misma altura en que la tocaste
+        const asked = card.open && event.target.closest(".gl-note") && card.querySelector(".fu-stop");
+        if (asked) asked.scrollIntoView({behavior: "smooth", block: "center"});  // tocaste «¿Y si paras?»: eso está bajo el gráfico
       }));
       on(twoColumns, "change", () => arrange(null));
     }

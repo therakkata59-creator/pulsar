@@ -139,6 +139,14 @@ html, body { margin: 0; }
 .gl-arc .arc-u { fill: var(--ink2); font-size: 10px; font-weight: 500; letter-spacing: 0; }
 .glance .row-in { margin: 12px 13px 13px; }
 .glance[open], .gl-wide, .gl-alone { grid-column: 1 / -1; }
+/* abierta, el gráfico completo ocupa el lugar del chico */
+.glance[open]:has(.gl-charts) :is(.gl-plot, .gl-when, .gl-note) { display: none; }
+.glance[open]:has(.gl-charts) .gl-said { padding-bottom: 12px; }
+.gl-charts { padding: 0 11px 2px; }
+.gl-charts .explore-bar { margin: 0; padding: 0 0 2px; }
+.gl-charts .explore-hint { display: none; }
+.gl-charts > .chart { margin: 8px 0 0; padding: 0; border: 0; background: none; box-shadow: none; }
+.gl-charts > .chart + .chart { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--grid); border-radius: 0; }
 .glance[open]:not(.gl-arco) .gl-plot { height: 120px; }
 /* «Cuerpo» va ancha: el texto a un lado y el arco al otro */
 .gl-arco summary { display: grid; grid-template-columns: minmax(0, 1fr) 150px; align-items: center; }
@@ -290,6 +298,8 @@ div.row, .row summary, .fold > summary { display: flex; align-items: center; gap
   box-shadow: 0 1px 3px rgba(16, 24, 40, 0.12); }
 .explore-grid { display: grid; grid-template-columns: minmax(0, 1fr) 350px; gap: 18px 22px; align-items: start; }
 .explore-charts { grid-column: 1; grid-row: 1; min-width: 0; }
+:root[data-tab="hoy"] .explore-grid:not(:has(#forma)) { grid-template-columns: minmax(0, 1fr); }  /* sin gráficos al lado, «Tu día» va a todo el ancho */
+:root[data-tab="hoy"] .explore-grid:not(:has(#forma)) .day-panel { grid-column: 1; position: static; max-height: none; }
 .day-panel { grid-column: 2; grid-row: 1; position: sticky; top: 66px; max-height: calc(100vh - 80px);
   display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .group { margin: 0 0 26px; }

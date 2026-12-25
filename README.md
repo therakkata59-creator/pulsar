@@ -34,7 +34,7 @@ La app está ordenada en pestañas (abajo en el teléfono, arriba en el PC). Cad
 
 | Pestaña | Qué tiene |
 |---|---|
-| **Hoy** | Qué te conviene hoy, tus números con su gráfico (Fitness, Fatiga, Frescura, Fuerza, Fase), cómo te fue, tu semana y los gráficos de tu forma física. |
+| **Hoy** | Qué te conviene hoy, tus números con su gráfico (Fitness, Fatiga, Frescura, Fuerza, Fase), cómo te fue y tu semana. Al tocar un número se abre su gráfico completo. |
 | **Gimnasio** | Tu próxima sesión, entrenar anotando cada serie, tu progreso y tus ajustes. Con o sin Hevy. |
 | **Recuperación** | De un vistazo, en una pantalla: si algo cambió en tu cuerpo; tu noche, con sus fases y lo que te faltó dormir; y tu VFC, pulso en reposo, respiración, temperatura de la piel (si tu reloj la mide) y estrés, cada uno con su rango. Al tocar uno se abre su detalle. Debajo, el sueño que te falta, qué tan regulares son tus horarios y tu diario. |
 | **Correr** (o **Cardio**, si casi no corres) | Tu plan para una carrera, tu semana, la intensidad y cómo vas al correr. En Cardio, los minutos que llevas de los 150 de la semana y cómo llegar. |
@@ -55,7 +55,7 @@ de fuerza o más; 4 salidas a correr o más):
 - **Fuerza.** Cómo cambia tu 1RM estimado en 6 semanas, con Hevy. Si entrenas en varios gimnasios, los kilos de uno nunca se comparan con los
   de otro: termina el nombre de cada rutina con el gimnasio, como «Tirón (Centro)», y Pulsar lo reconoce. Sin Hevy, tus sesiones por semana
   según el reloj. La página no te recuerda que falta: si algún día quieres usarlo, está en el menú **⋯**.
-- **Fitness** y **Fase.** Tu forma física y hacia dónde va: si estás construyéndola, manteniéndola o perdiéndola. Los gráficos están más abajo.
+- **Fitness** y **Fase.** Tu forma física y hacia dónde va: si estás construyéndola, manteniéndola o perdiéndola. Cada tarjeta se abre al tocarla y muestra su gráfico completo, con el período que elijas.
 - **Al correr**, **Puedes correr** y **Tu carrera.** Si corres mejor que hace unas semanas, hasta cuánto alargar una salida y cuánto falta.
 
 Otras cosas que conviene conocer:

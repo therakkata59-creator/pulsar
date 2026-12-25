@@ -221,14 +221,15 @@ def _answer_row(x: coach.Answer, tabs: dict[str, str]) -> str:
 
 
 def _card(kind: str, token: str, label: str, value: str, drawing: str, *, inside: str, help_text: str = "", sub: str = "", note: str = "",
-          wide: bool = False, ends: tuple[str, str] | None = ("hace 6 semanas", "hoy")) -> str:
+          wide: bool = False, ends: tuple[str, str] | None = ("hace 6 semanas", "hoy"), charts_in: str = "") -> str:
     """Una tarjeta de «Hoy»: el nombre, su valor en grande y su dibujo. Al tocarla se abre ahí mismo, a todo el ancho, con la explicación
-    (graficos.js la deja en la fila en que la tocaste)."""
+    (graficos.js la deja en la fila en que la tocaste). ``charts_in``: su gráfico completo, con el período; ocupa el lugar del dibujo chico."""
     when = f"<span class='gl-when'><span>{ends[0]}</span><span>{ends[1]}</span></span>" if ends and drawing else ""
     return (f"<details class='glance gl-{kind}{' gl-wide' if wide else ''}' data-glance style='{_colors(token)}'><summary>"
             f"<span class='gl-said'><small>{_esc(label)}</small>" + (f"<span class='gl-help'>{_esc(help_text)}</span>" if help_text else "")
             + f"<b>{value}</b>" + (f"<span class='gl-sub'>{sub}</span>" if sub else "") + (f"<span class='gl-note'>{_esc(note)}</span>" if note else "")
-            + f"</span><span class='gl-plot'>{drawing}</span>{when}</summary><div class='row-in'>{inside}</div></details>")
+            + f"</span><span class='gl-plot'>{drawing}</span>{when}</summary>"
+            + (f"<div class='gl-charts'>{charts_in}</div>" if charts_in else "") + f"<div class='row-in'>{inside}</div></details>")
 
 
 def _told(x: coach.Answer, tabs: dict[str, str]) -> str:
@@ -322,8 +323,19 @@ def _band_story(a: Analysis) -> str:
     return f"{text}<h4>Si {next_.when} toca…</h4><ul class='fs'>{rows}</ul>"
 
 
-def _number_cards(a: Analysis, found: dict[str, coach.Answer], tabs: dict[str, str], race: carrera_vista.View | None = None) -> dict[str, str]:
-    """Tus números con su gráfico de 6 semanas: Fitness, Fatiga, Frescura, Fuerza, Fase y cómo corres. Por la respuesta que explica cada uno."""
+# el gráfico completo de cada tarjeta de «Cómo estás»: se ve al abrirla
+CARD_CHARTS = {"fitness": ("c-ctl",), "fatiga": ("c-band", "c-load"), "hoy": ("c-tsb",), "entrenamiento": ("c-states",)}
+
+
+def _number_cards(a: Analysis, found: dict[str, coach.Answer], tabs: dict[str, str], race: carrera_vista.View | None = None,
+                  built: dict[str, str] | None = None) -> dict[str, str]:
+    """Tus números con su gráfico de 6 semanas: Fitness, Fatiga, Frescura, Fuerza, Fase y cómo corres. Por la respuesta que explica cada uno.
+
+    ``built``: los gráficos completos ya armados; cada tarjeta lleva dentro los suyos (CARD_CHARTS)."""
+    def full(key: str) -> str:
+        mine = "".join((built or {}).get(name, "") for name in CARD_CHARTS[key])
+        return _periods(a) + mine if mine else ""
+
     d, week = a.today, a.day(a.today.date - timedelta(days=7))
     out = {}
     if body := _body_card(a, found["recuperacion"], tabs) if "recuperacion" in found else "":
@@ -332,22 +344,22 @@ def _number_cards(a: Analysis, found: dict[str, coach.Answer], tabs: dict[str, s
         stop = futuro.pause(a, [f.session.date for f in race.seen if not f.done and f.session.kind != "descanso"] if race and not race.over else ())
         out["fitness"] = _card(
             "area", "@ctl", "Fitness", fmt(d.ctl), drawing, help_text="tu base de 6 semanas", sub=_moved(d.ctl, week.ctl if week else None, good_when_up=True),
-            note=FITNESS_ASKS if stop else "",
+            note=FITNESS_ASKS if stop else "", charts_in=full("fitness"),
             inside=stop + "<p>Es tu forma física: lo que has entrenado en las últimas 6 semanas. Se construye de a poco y también se pierde de a poco. Hacia dónde va lo dice «Fase».</p>")
     recent = a.days[-vistazo.DAYS:]
     if drawing := vistazo.band([x.atl for x in recent], [franja.limits(x.ctl) for x in recent], name="franja"):
         now = franja.place(d.atl, d.ctl)
         out["fatiga"] = _card("franja", "@atl", "Fatiga", fmt(d.atl), drawing, help_text="tu carga de estos días", sub=f"<span class='chip'><i class='fr-dot fr-{now}' aria-hidden='true'></i>{BAND_WORDS[now]}</span>",
-                              inside=_band_story(a) + (f"<p class='figures'>{_moved(d.atl, week.atl)}</p>" if week else ""))
+                              charts_in=full("fatiga"), inside=_band_story(a) + (f"<p class='figures'>{_moved(d.atl, week.atl)}</p>" if week else ""))
     if drawing := vistazo.sides(vistazo.recent(a, "tsb"), "descansado", "cansado", least=8, name="frescura"):
         out["hoy"] = _card("lados", "@pos", "Frescura", fmt(d.tsb, signed=True), drawing, inside=_freshness_story(a) + _told(found["hoy"], tabs), help_text="Fitness − Fatiga",
-                           sub=_chip(d.fatigue, states.FATIGUE_STATES))
+                           sub=_chip(d.fatigue, states.FATIGUE_STATES), charts_in=full("hoy"))
     if "fuerza" in found and (card := _strength_card(a, found["fuerza"], tabs)):
         out["fuerza"] = card
     if d.ramp is not None and d.phase is not None and (
             drawing := vistazo.sides(vistazo.recent(a, "ramp"), "subiendo", "bajando", least=5, name="fase", unit="%")):
         out["entrenamiento"] = _card("lados", "@ctl", "Fase", f"{fmt(d.ramp, 1, signed=True)}%", drawing, inside=_told(found["entrenamiento"], tabs),
-                                     help_text="tu Fitness en 7 días", sub=_chip(d.phase, states.PHASES))
+                                     help_text="tu Fitness en 7 días", sub=_chip(d.phase, states.PHASES), charts_in=full("entrenamiento"))
     if "correr" in found and coach.stale_runs(a) is None and d.level is not None and d.trend is not None and (
             drawing := vistazo.sides(vistazo.recent(a, "trend"), "mejor que antes", "peor que antes", least=0.25, name="correr", digits=1)):
         before = a.day(d.date - timedelta(days=vistazo.DAYS))
@@ -371,7 +383,8 @@ def _muscle_bars(x: coach.Answer, a: Analysis | None, tabs: dict[str, str], labe
 
 
 def _today_panel(r: coach.Reading, tabs: dict[str, str], *, a: Analysis | None = None, gym_plan: str = "", routine: hoy.Routine | None = None,
-                 done: entreno.Review | None = None, race: carrera_vista.View | None = None, in_app: bool = False) -> str:
+                 done: entreno.Review | None = None, race: carrera_vista.View | None = None, in_app: bool = False,
+                 built: dict[str, str] | None = None) -> str:
     """Lo primero que se ve: qué te toca hoy (hoy.py) y cómo estás, en tarjetas con su curva.
 
     ``routine``: tu rutina de hoy; ``gym_plan``: el botón si tienes rutinas, pero ninguna puesta para hoy.
@@ -398,7 +411,7 @@ def _today_panel(r: coach.Reading, tabs: dict[str, str], *, a: Analysis | None =
     if done and done.rest:
         rest = done.rest.removeprefix("Deja descansar ").rstrip(".").replace("; ", ", ")
         coming.append(_row("Deja descansar", rest[:1].upper() + rest[1:]))
-    drawn = _number_cards(a, found, tabs, race) if a is not None else {}
+    drawn = _number_cards(a, found, tabs, race, built) if a is not None else {}
     cards = "".join(drawn[k] for k in SEEN if k in drawn)
     listed = [_answer_row(found[k], tabs) for k in (*(k for k in SEEN if k not in drawn), *LISTED) if k in found]
     if race and not race.over and not planned and not off and race.coming and "correr" in tabs:
@@ -3525,8 +3538,6 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
         f"{fmt_date(a.days[0].date)} · {races_text}"
     )
     reading = coach.read(a, races_hint="con el botón «Carreras»" if in_app else "con .\\pulsar.cmd carrera AAAA-MM-DD")
-    form = _group("Tu forma física", "Tu base, tu cansancio y cómo se combinan, día a día.",
-                  _periods(a) + built["c-ctl"] + built["c-band"] + built["c-tsb"] + built["c-states"] + built["c-load"], group_id="forma")
     garmin = "".join(built.get(k, "") for k in ("c-cmp-ctl", "c-cmp-atl", "c-cmp-level", "c-scatter"))
     part = gym_part(a, built, in_app=in_app)
     suggested = part.suggested
@@ -3535,7 +3546,7 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
     # si lo tuyo es el cardio de gimnasio, cuentan los minutos: calificar kilómetros de una carrera antigua no viene al caso
     splits = kilometros.recent(a) if who.runner or race else []
     inside = {
-        "hoy": form,
+        "hoy": "",  # sus gráficos van dentro de las tarjetas de «Cómo estás»
         "gimnasio": part.html,
         "recuperacion": _body_windows(_recovery(a, built, in_app), ciclo_vista.window(a, race, in_app)),
         "correr": _moving(a, race, built, in_app, who.runner, splits),
@@ -3552,18 +3563,22 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
 <button type="button" data-theme-choice="dark" aria-pressed="false">Oscuro</button></div></div>
 <p class="note">Estos índices orientan; no reemplazan cómo te sientes ni el consejo de un entrenador o de un médico.</p>""",
     }
-    tabs = {key: TAB_LABELS[key] for key in TABS if inside[key]}
+    tabs = {key: TAB_LABELS[key] for key in TABS if inside[key] or key == "hoy"}
     if "correr" in tabs and not who.runner:
         tabs["correr"] = "Cardio"
     done = entreno.reviews(a)
     training = _training_card(done, a.today.date, gym.pictures(a.gym), columnas.charts(a, done, splits), {str(r.activity_id): r.tip for r in splits if r.tip})
     fresh = done[0] if done and done[0].day == a.today.date else None  # hoy ya entrenaste: lo primero es saber cómo te fue
     head = f"""{_sync_note(a) if in_app else ''}{training if fresh else ''}
-{_today_panel(reading, tabs, a=a, gym_plan="Elegir mi rutina" if part.plan else "", routine=part.first, done=fresh, race=race, in_app=in_app)}
+{_today_panel(reading, tabs, a=a, gym_plan="Elegir mi rutina" if part.plan else "", routine=part.first, done=fresh, race=race, in_app=in_app, built=built)}
 {'' if fresh else training}
 {_week_card(a)}
 {_howto(in_app, who, bool(a.gym))}
 <button type="button" class="howto-open" data-howto-open>¿Cómo uso Pulsar?</button>"""
+    # con pocos días todavía no hay alguna tarjeta: su gráfico no se pierde, queda abajo
+    alone = "".join(built[name] for names in CARD_CHARTS.values() for name in names if f'data-chart="{name}"' not in head)
+    if alone:
+        inside["hoy"] = _group("Tu forma física", "Tu base, tu cansancio y cómo se combinan, día a día.", _periods(a) + alone, group_id="forma")
     body = f"""<div class="tabbed" data-tabbed>{cuerpo.symbols() if a.gym or suggested or who.runner or race else ''}
 {_tabs_nav(tabs)}
 {_in("hoy", head)}
