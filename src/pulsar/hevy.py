@@ -38,7 +38,7 @@ KEY_FILE = "hevy.json"
 USER_AGENT = "Pulsar"
 PAGE_SIZE = 10  # el máximo que acepta la API para entrenamientos y cambios
 TEMPLATE_PAGE_SIZE = 100
-TEMPLATE_DAYS = 30
+TEMPLATE_DAYS = 1
 META_TEMPLATES = "hevy_ejercicios"  # cuándo se pidió la lista de ejercicios
 TIMEOUT_S = 30
 RETRIES = 3
@@ -497,14 +497,21 @@ def use_figures(conn: Any, found: Mapping[str, str]) -> None:
 
 
 def old_templates(conn: Any) -> bool:
-    """Los ejercicios (y sus imágenes) se vuelven a pedir una vez al mes."""
-    return (db.get_meta(conn, META_TEMPLATES) or "") < (date.today() - timedelta(days=TEMPLATE_DAYS)).isoformat()
+    """Los ejercicios (y sus imágenes) se vuelven a pedir una vez al día: así llega una foto que cambiaste."""
+    return (db.get_meta(conn, META_TEMPLATES) or "") <= (date.today() - timedelta(days=TEMPLATE_DAYS)).isoformat()
 
 
 def missing_templates(conn: Any) -> bool:
     return conn.execute(
         """SELECT 1 FROM hevy_sets s LEFT JOIN hevy_templates t ON t.template_id = s.template_id
            WHERE s.template_id IS NOT NULL AND s.template_id NOT LIKE 'pulsar-%' AND t.template_id IS NULL LIMIT 1""").fetchone() is not None
+
+
+def missing_pictures(conn: Any) -> bool:
+    """¿Hay un ejercicio creado por ti, que has hecho, sin foto? Se vuelve a preguntar en cada actualización: aparece apenas se la pones."""
+    return conn.execute(
+        """SELECT 1 FROM hevy_templates t JOIN hevy_sets s ON s.template_id = t.template_id
+           LEFT JOIN hevy_images i ON i.template_id = t.template_id WHERE t.is_custom = 1 AND i.template_id IS NULL LIMIT 1""").fetchone() is not None
 
 
 # ------------------------------------------------------------ sincronizar
@@ -573,7 +580,7 @@ def sync(conn: Any, api: HevyApi, *, progress: Callable[[int, int], None] = _no_
         for (workout_id,) in conn.execute("SELECT workout_id FROM hevy_workouts WHERE source = 'api'").fetchall():
             if workout_id not in seen:
                 result.deleted += delete_workout(conn, workout_id)
-    if missing_templates(conn) or old_templates(conn):
+    if missing_templates(conn) or old_templates(conn) or missing_pictures(conn):
         store_templates(conn, api.templates())
     db.set_meta(conn, META_SINCE, _utc_text(started))
     db.set_meta(conn, META_SYNCED, db.now_iso())
