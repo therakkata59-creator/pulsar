@@ -14,7 +14,7 @@ from datetime import date, timedelta
 from html import escape
 from typing import Any
 
-from . import ajustes, carrera, charts, corredor, futuro, hoy, insights, leccion, molestia, plan_semanal, reloj, resfrio, traer, trote
+from . import ajustes, carrera, charts, corredor, futuro, hoy, huella, insights, leccion, molestia, plan_semanal, reloj, resfrio, traer, trote
 from .ajustes import Followed, Proposal
 from .analysis import Analysis
 from .carrera import Plan, Session
@@ -207,7 +207,8 @@ def _inside(v: View, f: Followed, in_app: bool) -> str:
         done = f"<p class='rc-done'>Corriste {fmt(km)} km{pace}, el {fmt_short(date.fromisoformat(f.run.date), today)}.</p>{_result(f)}{_learned(v.lessons.get(s.id))}"
     note = f"<p class='rc-note'>{_esc(s.note)}</p>" if s.note else ""
     why = f"<p class='rc-why'>{_esc(carrera.WHY[s.kind])}</p>" if s.kind in carrera.WHY else ""
-    return f"{done}{note}{shape(s.steps)}{steps_html(s.steps) if s.steps else ''}{why}{_watch(plan, f, today, in_app)}{_mine(v, f, in_app)}"
+    drawn = "class='hu'" in done  # si ya se ve lo que corriste, no se repite lo que pedía
+    return f"{done}{note}{'' if drawn else shape(s.steps)}{steps_html(s.steps) if s.steps else ''}{why}{_watch(plan, f, today, in_app)}{_mine(v, f, in_app)}"
 
 
 def _mine(v: View, f: Followed, in_app: bool) -> str:
@@ -230,19 +231,8 @@ def _result(f: Followed) -> str:
     c = f.check
     if c is None:
         return ""
-    bars = ""
-    if len(c.paces) > 1 and c.asked:
-        low, high = c.asked
-        gone = "".join("<span class='is-gone'><i style='height:18%'></i><small>no</small></span>" for _ in range(c.missing))
-        bottom, top = min(*c.paces, low) * 0.97, max(*c.paces, high) * 1.015
-
-        def at(v: float) -> float:
-            return (v - bottom) / (top - bottom) * 100
-
-        bars = (f"<div class='rc-reps'><em style='bottom:{at(low):.0f}%;height:{max(at(high) - at(low), 3):.0f}%'></em>"
-                + "".join(f"<span><i style='height:{at(v):.0f}%'></i><small>{_pace(v)}</small></span>" for v in c.paces)
-                + f"{gone}</div><p class='rc-reps-key'>Tus tramos, en minutos por km. La franja es lo que pedía el plan.</p>")
-    return f"<p class='rc-check rc-is-{c.level}'><b>{c.word}.</b> {_esc(c.text)}</p>{bars}"
+    trace = huella.measured(f.session.kind, f.session.steps, c)
+    return f"<p class='rc-check rc-is-{c.level}'><b>{c.word}.</b> {_esc(c.text)}</p>{huella.big(trace) if trace else ''}"
 
 
 def _learned(x: leccion.Lesson | None) -> str:
@@ -428,6 +418,8 @@ def _week(v: View, number: int, here: int, in_app: bool) -> str:
             items.append((day, 1, f"<div class='rc-g{' is-done' if done else ''}'><span class='rc-day'>{WEEKDAYS[day.weekday()][:3].capitalize()}<b>{day.day}</b></span>{GYM_ICON}"
                                   f"<span class='rc-what'><b>Gimnasio · {_esc(title)}</b><small>{'Hecho' if done else 'Tu semana de gimnasio'}</small></span></div>"))
     sent = [reloj.state(plan, f.session) for f in runs if f.state in ("hoy", "pendiente")]
+    traces = {f.session.id: huella.of(f) for f in runs}
+    longest = max((t.seconds for t in traces.values() if t), default=0.0)
     for f in rows:
         s = f.session
         old = f.state in ("hoy", "pendiente") and reloj.state(plan, s) == "viejo"
@@ -435,18 +427,23 @@ def _week(v: View, number: int, here: int, in_app: bool) -> str:
         size = (("La sacaste tú" if s.note.startswith("La sacaste") else s.note.split(": ", 1)[0] if s.note.startswith("Cuidando ") else "Tu cuerpo lo necesitaba") if s.kind == "descanso" else _size(s))
         if f.run is not None and f.run.distance_m and f.run.duration_s:  # ya corrida: lo que hiciste, no lo que tocaba
             ran = round(ajustes.km_of(f.run), 1)
-            size = f"Corriste {fmt(ran, 0 if ran % 1 == 0 else 1)} km a {_pace(f.run.distance_m / f.run.duration_s)}"
+            size = f"{fmt(ran, 0 if ran % 1 == 0 else 1)} km a {_pace(f.run.distance_m / f.run.duration_s)}"
+            size = f"Corriste {size}" if mark == "Hecha" else size
         elif f.state == "hoy" and (pulse := _pulse(s)):
             size += f" · {pulse}"
+        # lo hecho se ve en la huella, que va llena: solo se escribe si hay algo más que decir
+        word = "<i class='km-say'>Hecha. </i>" if mark == "Hecha" else f"<em>{mark}</em> · " if mark else ""
+        size = size[:1].lower() + size[1:] if word and size.startswith("Unos ") else size
+        trace = traces.get(s.id)
         items.append((s.date, 0, f"<details class='rc-s is-{f.state} rc-k-{s.kind}{f' rc-is-{f.check.level}' if f.check else ''}'><summary><span class='rc-day'>{WEEKDAYS[s.date.weekday()][:3].capitalize()}<b>{s.date.day}</b></span>"
-                     f"{icon(s.kind)}<span class='rc-what'><b>{_esc(plain_name(s.name))}</b><small>{_esc(size)}</small></span>{f'<em>{mark}</em>' if mark else ''}</summary>"
+                     f"<span class='rc-what'><b>{_esc(plain_name(s.name))}</b><small>{word}{_esc(size)}</small></span>{huella.small(trace, longest) if trace else icon(s.kind)}</summary>"
                      f"<div class='rc-in'>{_inside(v, f, in_app)}</div></details>"))
     end = start + timedelta(days=6)
     days = f"{start.day} al {fmt_short(end, v.today)}" if start.month == end.month else f"{fmt_short(start, v.today)} al {fmt_short(end, v.today)}"
     empty = "<p class='sub muted'>Sin sesiones esta semana.</p>"
     said = f"<b>{fmt(made, 0)}</b> de {fmt(km, 0)} km" if number <= here else f"<b>{fmt(km, 0)}</b> km"
     ready = "<span class='rc-sent'>En tu Garmin</span>" if in_app and sent and set(sent) == {"listo"} else ""  # se dice una vez, no en cada salida
-    return (f"<div class='rc-week' data-rc-week='{number}'{'' if number == here else ' hidden'}><div class='rc-week-head'><h4>Semana {number} <small>de {plan.weeks}</small></h4><small>{days}</small></div>"
+    return (f"<div class='rc-week is-hu' data-rc-week='{number}'{'' if number == here else ' hidden'}><div class='rc-week-head'><h4>Semana {number} <small>de {plan.weeks}</small></h4><small>{days}</small></div>"
             f"<p class='rw-km'><span>{said}</span><i class='rc-phase rc-p-{phase}'>{PHASES[phase]}</i></p>{_bar(runs, km, made)}"
             f"<div class='rw-list'>{''.join(html for _, _, html in sorted(items, key=lambda x: x[:2])) or empty}</div>"
             f"<div class='rw-foot'>{ready}<p>{PHASE_TEXT[phase]}</p></div></div>")

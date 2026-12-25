@@ -41,6 +41,7 @@ from . import (
     ciclo_vista,
     coach,
     columnas,
+    curva,
     corredor,
     cuerpo,
     descanso,
@@ -604,7 +605,7 @@ def _mood(r: entreno.Review) -> str:
 
 
 def _session_title(title: str) -> str:
-    """El nombre sin el código que le ponen Garmin Coach y los planes: «01 · Zona 2 (45') · Escaladora» → «Zona 2 · Escaladora»."""
+    """El nombre sin el código que le ponen Garmin Coach y los planes: «07 · Suave (30') · Remo» → «Suave · Remo»."""
     short = re.sub(r"^(?:Pulsar\s+|S?\d{1,2}(?: (?:Lun|Mar|Mié|Jue|Vie|Sáb|Dom))?\s*[·•-]\s+)", "", title)
     return re.sub(r"\s*\(\d+['’′]?\)", "", short).strip() or title
 
@@ -2491,7 +2492,7 @@ def _moving(a: Analysis, race: carrera_vista.View | None, built: dict[str, str],
         form = corredor.progress_card(a, race.plan.goal.km if race.plan.goal.race else None, paces=race.plan.origin == "garmin")
         better = _gy_fold("Más datos al correr", better)
     return carrera_vista.card(a, race, in_app=in_app, better=better, stats=_training(a, built), cardio=week, running=running, form=form,
-                              kms=kilometros.card(a, splits, _run_numbers), last=kilometros.teaser(a, splits))
+                              kms=kilometros.card(a, splits, _run_numbers, curva.draw), last=kilometros.teaser(a, splits))
 
 
 def _tabs_nav(tabs: dict[str, str]) -> str:

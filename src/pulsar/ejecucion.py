@@ -13,8 +13,9 @@ para decidir si conviene mover los ritmos. En la cinta el ritmo del reloj no es 
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from statistics import median
 from typing import Any
 
@@ -48,6 +49,21 @@ class Rep:
     asked: tuple[float, float]  # m/s: entre qué y qué lo pedía
     span: tuple[float, float] = (0.0, 0.0)  # qué parte de la salida ocupó, de 0 a 1
     thirds: tuple[float, ...] = ()  # m/s al principio, al medio y al final, si es largo
+    at: tuple[int, int] = (0, 0)  # entre qué pasos de STEP_S de la grabación cayó
+
+
+@dataclass(frozen=True)
+class Stretch:
+    """Un pedazo de lo que corriste, en orden: con eso se dibuja la huella de la sesión (huella.py)."""
+
+    kind: str  # antes | tramo | entre | despues
+    seconds: float
+    speed: float  # m/s, sin los cerros
+    rep: int = -1  # qué tramo de los pedidos es
+    walked: bool = False  # casi todo caminando o sin avanzar
+    beats: tuple[float, ...] = ()  # tu pulso, de principio a fin, en partes iguales
+    peak: float | None = None  # lo más alto que llegó
+    rested: float | None = None  # y lo más bajo
 
 
 @dataclass(frozen=True)
@@ -59,6 +75,7 @@ class Check:
     asked: tuple[float, float] | None = None  # m/s: el rango pedido
     reps: tuple[Rep, ...] = ()  # cada tramo que pedía, hecho o no
     story: str = ""  # qué falló (``story``)
+    trail: tuple[Stretch, ...] = ()  # la sesión entera, pedazo a pedazo
 
     @property
     def missing(self) -> int:
@@ -184,8 +201,9 @@ def state(v: float, low: float, high: float) -> str:
     return "rapida" if v > high * RUSHED else "ritmo" if v >= low * ON_PACE else "cerca" if v >= low * REP_OK else "lenta"
 
 
-def reps(steps: Sequence[Mapping[str, Any]], track: Track) -> tuple[tuple[Rep, ...], list[float]] | None:
-    """Cada tramo a ritmo que pedía la sesión, en orden, con lo que hiciste, y el pulso al final de cada uno. None si no hay con qué medir.
+def reps(steps: Sequence[Mapping[str, Any]], track: Track) -> tuple[tuple[Rep, ...], list[float], list[float], list[float | None]] | None:
+    """Cada tramo a ritmo que pedía la sesión, en orden, con lo que hiciste, el pulso al final de cada uno, y los metros acumulados y el pulso
+    de toda la grabación. None si no hay con qué medir.
 
     Buscar los mejores tramos siempre encuentra algo, aunque pares antes: el calentamiento o el trote del final. Por eso cada uno cuenta solo si se
     acerca más al ritmo pedido que a tu trote de ese día; dentro del calentamiento se pide bastante más. Lo que falta, se dice que faltó."""
@@ -220,11 +238,48 @@ def reps(steps: Sequence[Mapping[str, Any]], track: Track) -> tuple[tuple[Rep, .
             seconds, bottom, top = parts[i]
             if n < len(mine):
                 w = mine[n]
-                out.append((i, Rep(w.speed, state(w.speed, bottom, top), seconds, (bottom, top), (metres[w.at] / total, metres[w.at + w.size] / total), thirds(w))))
+                out.append((i, Rep(w.speed, state(w.speed, bottom, top), seconds, (bottom, top), (metres[w.at] / total, metres[w.at + w.size] / total), thirds(w), (w.at, w.at + w.size))))
                 pulses += [w.beat] if w.beat else []
             else:
                 out.append((i, Rep(None, "falta", seconds, (bottom, top))))
-    return tuple(r for _, r in sorted(out, key=lambda x: x[0])), pulses
+    return tuple(r for _, r in sorted(out, key=lambda x: x[0])), pulses, metres, beats
+
+
+PIECE_M, PIECE_S = 1000.0, 20  # el trote largo se corta por kilómetro; un pedazo más corto que esto no se dibuja
+BEAT_S, MOST_BEATS = 30, 12  # cada cuánto va un punto del pulso, y cuántos por pedazo a lo más
+
+
+def trail(found: Sequence[Rep], metres: Sequence[float], beats: Sequence[float | None] = ()) -> tuple[Stretch, ...]:
+    """Lo que corriste de principio a fin: cada tramo a ritmo y lo que hubo antes, entremedio y después."""
+    out: list[Stretch] = []
+
+    def pulse(a: int, b: int) -> dict[str, Any]:
+        n = min(max(round((b - a) * STEP_S / BEAT_S), 1), MOST_BEATS)
+        n = 3 * math.ceil(n / 3) if (b - a) * STEP_S >= LONG_PART_S else n  # un tramo largo se mira por tercios
+        cuts = [a + round((b - a) * k / n) for k in range(n + 1)]
+        parts = [[x for x in beats[i:j] if x] for i, j in zip(cuts, cuts[1:])]
+        known = [x for part in parts for x in part]
+        return {"beats": tuple(sum(p) / len(p) for p in parts), "peak": max(known), "rested": min(known)} if all(parts) else {}
+
+    def easy(kind: str, a: int, b: int) -> None:
+        cuts = [a]
+        for i in range(a + 1, b) if kind != "entre" else ():  # el calentamiento y la vuelta a la calma, kilómetro a kilómetro
+            if metres[i] - metres[cuts[-1]] >= PIECE_M and metres[b] - metres[i] >= PIECE_M * 0.4:
+                cuts.append(i)
+        for i, j in zip(cuts, [*cuts[1:], b]):
+            seconds = (j - i) * STEP_S
+            if seconds >= PIECE_S:
+                speed = (metres[j] - metres[i]) / seconds
+                out.append(Stretch(kind, seconds, speed, walked=speed < WALK_SPEED, **pulse(i, j)))
+
+    done = sorted(((r.at, n, r) for n, r in enumerate(found) if r.speed), key=lambda x: x[0])
+    here, last = 0, len(metres) - 1
+    for k, ((a, b), n, r) in enumerate(done):
+        easy("entre" if k else "antes", here, max(a, here))
+        out.append(Stretch("tramo", (b - a) * STEP_S, r.speed or 0.0, n, **pulse(a, b)))
+        here = b
+    easy("despues" if done else "antes", min(here, last), last)
+    return tuple(out)
 
 
 def _pace(v: float) -> str:
@@ -238,7 +293,7 @@ def check(kind: str, km: float, steps: Sequence[Mapping[str, Any]], run: Activit
     short = kind != "caminata" and done < km * ENOUGH
     outdoor = run.type_key in efficiency.EFFICIENCY_TYPES
     if outdoor and track and (found := reps(steps, track)):
-        return _fast(kind, *found, threshold)
+        return replace(_fast(kind, found[0], found[1], threshold), trail=trail(found[0], found[2], found[3]))
     if short:
         return Check("corta", f"Corriste {fmt(done)} de los {fmt(km, 0 if km % 1 == 0 else 1)} km.")
     if kind in ("umbral", "series", "ritmo", "cambios"):

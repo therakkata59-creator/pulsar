@@ -110,6 +110,18 @@ def follow(plan: Plan, a: Analysis) -> list[Followed]:
     return out
 
 
+def plan_ceiling(steps: Any) -> int | None:
+    """El pulso más alto que pedía una sesión suave del plan."""
+    if isinstance(steps, Mapping):
+        fc = steps.get("fc")
+        found = [int(fc[1])] if isinstance(fc, (list, tuple)) and len(fc) == 2 else []
+        found += [x for x in (plan_ceiling(steps.get("pasos")),) if x]
+        return max(found, default=None)
+    if isinstance(steps, (list, tuple)):
+        return max((x for x in map(plan_ceiling, steps) if x), default=None)
+    return None
+
+
 _seen: dict[tuple[Any, ...], ejecucion.Check | None] = {}  # medir una sesión toma un rato y se pide varias veces por página
 
 
@@ -117,7 +129,7 @@ def _check(s: Session, run: ActivityMetrics, a: Analysis) -> ejecucion.Check | N
     if s.kind in ("carrera", "descanso"):
         return None
     before = a.day(date.fromisoformat(run.date) - timedelta(days=1))
-    level, top, beat = before.level if before else None, carrera.easy_hr(a)[1], carrera.threshold_hr(a)
+    level, top, beat = before.level if before else None, plan_ceiling(s.steps) or carrera.easy_hr(a)[1], carrera.threshold_hr(a)
     track = a.tracks.get(run.activity_id, ())
     key = (run.activity_id, run.date, run.distance_m, run.ef_adj, len(track), round(sum((x[2] or 0) + (x[1] or 0) for x in track), 1), s.id, s.km, json.dumps(s.steps), level, top, beat)
     if key not in _seen:

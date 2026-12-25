@@ -125,7 +125,7 @@ TIME = re.compile(r"(?<!\d)(\d{1,2}):([0-5]\d)(?::([0-5]\d))?(?!\d)")
 
 
 def clean(name: str) -> str:
-    """«S03 Jue · Umbral 3x1,5 km» → «Umbral 3x1,5 km»."""
+    """«S06 Mié · Umbral 4x1,2 km» → «Umbral 4x1,2 km»."""
     return PREFIX.sub("", name).strip()[:80] or name.strip()[:80] or "Entrenamiento"
 
 

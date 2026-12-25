@@ -59,6 +59,26 @@ class Split:
 
 
 @dataclass(frozen=True)
+class Spot:
+    """Un punto de la curva de una salida (curva.py)."""
+
+    km: float
+    pace: float | None  # segundos por km en plano, sin contar lo que estuviste sin avanzar
+    hr: float | None
+    cadence: float | None = None  # pasos por minuto, mientras corrías
+    alt: float | None = None  # a qué altura ibas, en metros
+
+
+@dataclass(frozen=True)
+class Halt:
+    """Un rato en que paraste o caminaste."""
+
+    km: float
+    seconds: float
+    walked: bool  # si no, estabas sin avanzar
+
+
+@dataclass(frozen=True)
 class ActivityMetrics:
     activity_id: int
     date: str
@@ -83,6 +103,8 @@ class ActivityMetrics:
     gap_speed: float | None = None  # m/s ajustada por pendiente
     cadence: float | None = None
     splits: tuple[Split, ...] = ()  # kilómetro a kilómetro, solo en tus últimas salidas
+    film: tuple[Spot, ...] = ()  # la misma salida, punto a punto
+    halts: tuple[Halt, ...] = ()  # dónde paraste o caminaste
     workout_id: int | None = None  # el entrenamiento de Garmin que seguiste
 
 
@@ -250,18 +272,79 @@ def splits(samples: Sequence[tuple[float | None, float | None, float | None, flo
     return tuple(out)
 
 
-def _run_splits(conn: sqlite3.Connection) -> dict[int, tuple[Split, ...]]:
-    """El kilómetro a kilómetro de tus últimas salidas a correr."""
+SPOTS = 56  # puntos de la curva de una salida
+SPOT_M = 100.0  # y cada cuántos metros, como mucho de seguido
+BLUR, BLUR_M = 0.045, (320.0, 900.0)  # cada punto promedia esta parte de la salida: menos es el ruido del GPS
+HALT_S, HALT_GAP_S = 30.0, 15.0  # desde cuánto se anota una pausa; dos separadas por menos que esto son una
+
+
+def film(samples: Sequence[Step]) -> tuple[tuple[Spot, ...], tuple[Halt, ...]]:
+    """La salida punto a punto y dónde paraste o caminaste, con muestras (segundos, metros, velocidad, velocidad en plano, pulso,
+    cadencia, altura)."""
+    valid = [(t, m, v, g, hr, c, alt) for t, m, v, g, hr, c, alt in samples if t is not None and m is not None]
+    if len(valid) < 30 or valid[-1][1] - valid[0][1] < 500:
+        return (), ()
+    begin, total = valid[0][1], valid[-1][1] - valid[0][1]
+    beats = [c for _, _, v, _, _, c, _ in valid if c and v and v >= WALK_SPEED]
+    twice = 2.0 if beats and median(beats) < 110 else 1.0  # algunos relojes cuentan los pasos de un solo pie
+    # (metros, segundos corriendo, metros en plano, pulso × segundos, segundos con pulso, pasos × segundos, segundos con pasos)
+    legs, halts = [], []
+    for (t0, m0, v, g, hr, c, _), (t1, m1, *_) in zip(valid, valid[1:]):
+        step = t1 - t0
+        if step <= 0 or m1 < m0:
+            continue
+        # el reloj puede no anotar nada mientras estás parado: un salto largo sin metros también es una pausa
+        still = v is None and m1 - m0 < STILL_SPEED * step or v is not None and v < STILL_SPEED or step > efficiency.MAX_GAP_S and m1 - m0 < STILL_SPEED * step
+        walked = not still and v is not None and c is not None and v < WALK_SPEED and c * twice < WALK_CADENCE
+        if still or walked:
+            if halts and halts[-1][3] == walked and t0 - halts[-1][2] <= HALT_GAP_S:
+                halts[-1][1], halts[-1][2] = halts[-1][1] + step, t1
+            else:
+                halts.append([m0 - begin, step, t1, walked])
+        flat = (g if g is not None else v) if v else None
+        run = 0.0 if still or flat is None or step > 30 else step
+        paced = run if c and not walked else 0.0
+        legs.append((m0 - begin, run, (flat or 0.0) * run, (hr or 0.0) * step, step if hr else 0.0, (c or 0.0) * twice * paced, paced))
+    if not legs:
+        return (), ()
+    size = max(SPOT_M, total / SPOTS)
+    half = min(max(total * BLUR, BLUR_M[0]), BLUR_M[1]) / 2
+    out, lo, hi, n = [], 0, 0, max(2, round(total / size))
+    sums = [0.0] * 6
+    heights = [(m - begin, alt) for _, m, _, _, _, _, alt in valid if alt is not None]
+    place = 0
+    for i in range(n):
+        at = (i + 0.5) * total / n
+        while hi < len(legs) and legs[hi][0] <= at + half:
+            sums = [a + b for a, b in zip(sums, legs[hi][1:])]
+            hi += 1
+        while lo < hi and legs[lo][0] < at - half:
+            sums = [a - b for a, b in zip(sums, legs[lo][1:])]
+            lo += 1
+        while place + 1 < len(heights) and heights[place + 1][0] <= at:
+            place += 1
+        ran, metres, pulse, timed, steps, stepped = sums
+        out.append(Spot(round(at / 1000, 3), 1000 * ran / metres if ran >= 5 and metres > 1 else None, pulse / timed if timed > 1 else None,
+                        steps / stepped if stepped > 5 else None, heights[place][1] if heights else None))
+    return tuple(out), tuple(Halt(round(m / 1000, 2), round(s), walked) for m, s, _, walked in halts if s >= HALT_S)
+
+
+Run = tuple[tuple[Split, ...], tuple[Spot, ...], tuple[Halt, ...]]
+
+
+def _run_splits(conn: sqlite3.Connection) -> dict[int, Run]:
+    """El kilómetro a kilómetro de tus últimas salidas a correr, su curva y sus pausas."""
     recent = [r[0] for r in conn.execute("SELECT activity_id FROM activities WHERE type_key LIKE '%running%' AND "
                                          "distance_m >= 1000 ORDER BY start_gmt DESC LIMIT ?", (SPLIT_RUNS,))]
-    out: dict[int, tuple[Split, ...]] = {}
+    out: dict[int, Run] = {}
     for i in recent:
         rows = conn.execute("SELECT t_s, hr, altitude, distance_m, speed, gap_speed, cadence, power, idx FROM activity_samples "
                             "WHERE activity_id = ? ORDER BY idx", (i,)).fetchall()
         raw = conn.execute("SELECT raw_gz FROM activity_details WHERE activity_id = ?", (i,)).fetchone()
         feet = _feet(raw[0]) if raw and raw[0] else {}
         parts = on_flat(splits([tuple(r)[:4] for r in rows]), [(r[0], r[3], r[4], r[5]) for r in rows])
-        out[i] = with_technique(parts, [(r[0], r[3], r[4], r[6], r[7], *feet.get(r[8], (None, None))) for r in rows])
+        out[i] = (with_technique(parts, [(r[0], r[3], r[4], r[6], r[7], *feet.get(r[8], (None, None))) for r in rows]),
+                  *film([(r[0], r[3], r[4], r[5], r[1], r[6], r[2]) for r in rows]))
     return out
 
 
@@ -474,7 +557,7 @@ def analyze(conn: sqlite3.Connection, today: date | None = None, now: datetime |
             elev_gain=r["elev_gain"],
             gap_speed=r["avg_gap_speed"],
             cadence=r["avg_cadence"],
-            splits=by_km.get(r["activity_id"], ()),
+            splits=(known := by_km.get(r["activity_id"], ((), (), ())))[0], film=known[1], halts=known[2],
             workout_id=r["workout_id"],
         )
         for r, trimp, method, domain, summary, run, drift in partial

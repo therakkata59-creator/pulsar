@@ -13,15 +13,15 @@ Son reglas simples de entrenamiento: orientan, no diagnostican. Los estudios que
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from html import escape
 from statistics import mean, median
 from typing import Any
 
-from . import carrera, entreno, insights
-from .analysis import ActivityMetrics, Analysis, Split
+from . import ajustes, carrera, entreno, huella, insights
+from .analysis import ActivityMetrics, Analysis, Halt, Split, Spot
 from .formats import fmt, fmt_short, join_words
 
 SHOWN = 14  # las mismas salidas que tienen su kilómetro a kilómetro (analysis.SPLIT_RUNS)
@@ -108,6 +108,12 @@ class Run:
     text: str = ""
     findings: tuple[Finding, ...] = ()
     review: entreno.Review | None = None
+    film: tuple[Spot, ...] = ()  # la salida punto a punto (curva.py)
+    halts: tuple[Halt, ...] = ()  # dónde paraste o caminaste
+    beat: float | None = None  # tu pulso promedio y el más alto
+    peak: float | None = None
+    climbed: float | None = None  # metros que subiste en total
+    trace: huella.Trace | None = None  # tus series contra lo pedido, si las tenía
 
     @property
     def level(self) -> str:
@@ -131,18 +137,6 @@ def _floors(a: Analysis) -> tuple[float, ...]:
     return a.athlete.zone_floors or tuple(a.athlete.hr_max * p for p in (0.5, 0.6, 0.7, 0.8, 0.9))
 
 
-def _plan_ceiling(steps: Any) -> int | None:
-    """El pulso más alto que pedía una sesión suave del plan."""
-    if isinstance(steps, Mapping):
-        fc = steps.get("fc")
-        found = [int(fc[1])] if isinstance(fc, (list, tuple)) and len(fc) == 2 else []
-        found += [x for x in (_plan_ceiling(steps.get("pasos")),) if x]
-        return max(found, default=None)
-    if isinstance(steps, (list, tuple)):
-        return max((x for x in map(_plan_ceiling, steps) if x), default=None)
-    return None
-
-
 def _kind(a: Analysis, x: ActivityMetrics, planned: Any) -> tuple[str, int | None]:
     """Qué tipo de salida era y, si era suave, hasta qué pulso: el de tu plan o el mismo límite suave que usa el plan de carrera (sale de
     tu pulso de umbral; las zonas de Garmin cambian según cómo estén configuradas y las básicas lo dejan muy abajo)."""
@@ -155,7 +149,7 @@ def _kind(a: Analysis, x: ActivityMetrics, planned: Any) -> tuple[str, int | Non
         kind = entreno.intent(x.name) or "libre"
     if kind != "suave":
         return kind, None
-    asked = _plan_ceiling(session.steps) if session is not None else None
+    asked = ajustes.plan_ceiling(session.steps) if session is not None else None
     return kind, asked or carrera.easy_hr(a)[1]
 
 
@@ -490,7 +484,7 @@ def _findings(a: Analysis, x: ActivityMetrics, kind: str, kms: Sequence[Km], cei
         series = review is not None and review.asked_kind == "series"
         each = " · ".join(f"{n}{'ª' if series else 'º'} {clock(1000 / r.speed) if r.speed else 'sin hacer'}" for n, r in enumerate(check.reps, 1))
         ok = sum(r.state in ("ritmo", "rapida") for r in check.reps)
-        fine = check.level in ("cumplida", "mejor") and not check.missing
+        fine = check.level in ("cumplida", "mejor") and not check.missing and ok >= len(check.reps) / 2
         if len(check.reps) == 1:
             out.append(Finding("bien" if fine else "ojo", "Tu tramo a ritmo", check.text, clock(1000 / check.reps[0].speed) if check.reps[0].speed else "sin hacer"))
         else:
@@ -585,7 +579,8 @@ def analyze(a: Analysis, x: ActivityMetrics, planned: Any = None, *, others: Seq
     return Run(x.activity_id, date.fromisoformat(x.date), entreno.clean_name(x.name) or "Correr", (x.distance_m or 0) / 1000,
                x.duration_s or 0, kind, typical, ceiling, tuple(judged), review.headline if notable else _headline(kind, judged, ceiling, findings),
                _summary(kind, judged, ceiling), review.lesson.tip if review is not None and review.lesson else _tip(kind, judged, ceiling, typical, x.decoupling, findings), text=review.text if notable or (kind == "fuerte" and review) else "",
-               findings=findings, review=review)
+               findings=findings, review=review, film=x.film, halts=x.halts, beat=x.avg_hr, peak=x.max_hr, climbed=x.elev_gain,
+               trace=huella.measured(planned.session.kind, planned.session.steps, check) if kind == "fuerte" and check is not None else None)
 
 
 def recent(a: Analysis) -> list[Run]:
@@ -734,7 +729,7 @@ def _then_and_now(r: Run, others: Sequence[Run]) -> str:
 TIP_ICON = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M5 21V4M5 5h11l-2.5 4L16 13H5'/></svg>"  # una bandera: adónde ir
 
 
-def _panel(r: Run, index: int, today: date, others: Sequence[Run], numbers: Callable[[entreno.Review], str] | None) -> str:
+def _panel(r: Run, index: int, today: date, others: Sequence[Run], numbers: Callable[[entreno.Review], str] | None, drawing: Callable[[Run], str] | None) -> str:
     good, n = r.good, len(r.kms)
     moving = r.seconds - sum(k.still for k in r.kms)
     pace = f"<div><dt>Ritmo</dt><dd>{clock(moving / r.km)}<small> /km</small></dd></div>" if r.km and moving > 0 else ""
@@ -745,7 +740,7 @@ def _panel(r: Run, index: int, today: date, others: Sequence[Run], numbers: Call
              f"<section class='card km-b'><p class='km-summary'>{_esc(r.summary)}</p></section>" if r.summary else "")
     return (f"<div class='km-run' data-km='{index}' data-km-label='{_esc(_label(r, today))}'{' hidden' if index else ''}>"
             f"<section class='card km-b km-hero g-{r.level}'><p class='km-when'>{_esc(_label(r, today))}</p><div class='km-top'>{_ring(r, score)}<div><span class='km-kind'>{KINDS[r.kind]}</span>"
-            f"<p class='km-headline'>{_esc(r.headline)}</p></div><button type='button' class='km-fold' data-km-fold aria-expanded='true' aria-label='Abrir o cerrar el detalle' hidden></button></div>"
+            f"<p class='km-headline'>{_esc(r.headline)}</p></div><button type='button' class='km-fold' data-km-fold aria-expanded='true' aria-label='Abrir o cerrar el detalle' hidden></button></div>{drawing(r) if drawing else ''}"
             f"<dl class='km-stats'><div><dt>Distancia</dt><dd>{fmt(r.km, 1)}<small> km</small></dd></div><div><dt>Tiempo</dt><dd>{insights.clock(r.seconds)}</dd></div>{pace}</dl>"
             + (f"<p class='km-text'>{_esc(r.text)}</p>" if r.text else "") + "</section>"
             + (f"<p class='km-tip'>{TIP_ICON}<span><b>La próxima vez</b>{_esc(r.tip)}</span></p>" if r.tip else "") + found
@@ -758,6 +753,9 @@ def _panel(r: Run, index: int, today: date, others: Sequence[Run], numbers: Call
 
 HOW = ("<details class='km-how'><summary>Cómo se analiza cada salida</summary>"
        "<p>Cada kilómetro se compara con el resto de la misma salida, sin las pausas y con la pendiente descontada (la corrige Garmin), y con tu pulso.</p>"
+       "<p><b>La curva</b> es tu ritmo en plano y tu pulso de principio a fin: más alto es más rápido. Las paradas no cuentan; si caminaste, se ve como un bajón. "
+       "Lo pintado debajo compara cómo partiste con cómo terminaste: naranjo es la parte que conviene mirar, azul la otra y verde lo que salió bien. "
+       "Con series de tu plan se ve en cambio <b>la huella</b>: cada bloque es tan ancho como duró y tan alto como lo rápido que fuiste; un ritmo en amarillo o en rojo quedó lejos de lo que pedía tu plan.</p>"
        "<p><b>Suave:</b> lo bueno es no partir rápido ni pasar tu pulso suave: el que pide tu plan o, si la salida no es de un plan, "
        "el que Pulsar calcula con tu pulso de umbral. "
        "<b>Carrera:</b> ir parejo y, si puedes, cerrar más rápido. <b>Series o umbral:</b> los tramos rápidos son el trabajo; los lentos, "
@@ -767,8 +765,9 @@ HOW = ("<details class='km-how'><summary>Cómo se analiza cada salida</summary>"
        "<p>Son reglas de entrenamiento para orientarte, no un diagnóstico.</p></details>")
 
 
-def card(a: Analysis, runs: Sequence[Run] | None = None, numbers: Callable[[entreno.Review], str] | None = None) -> str:
-    """La ventana «Por km» de Correr. ``numbers``: cómo se muestran las zonas y los números sueltos de una salida (dashboard.py)."""
+def card(a: Analysis, runs: Sequence[Run] | None = None, numbers: Callable[[entreno.Review], str] | None = None, drawing: Callable[[Run], str] | None = None) -> str:
+    """La ventana «Por km» de Correr. ``numbers``: cómo se muestran las zonas y los números sueltos de una salida (dashboard.py); ``drawing``: su
+    dibujo (curva.py)."""
     found = recent(a) if runs is None else list(runs)
     if not found:
         return ""
@@ -781,7 +780,7 @@ def card(a: Analysis, runs: Sequence[Run] | None = None, numbers: Callable[[entr
     pick = f"<div class='km-chips' role='group' aria-label='Elige una salida' data-km-chips hidden>{chips}</div>" if len(found) > 1 else ""
     return (f"<section class='card race-card km-card' aria-labelledby='km-titulo'><div class='wk-head'><div><h3 id='km-titulo'>Tus salidas, a fondo</h3>"
             f"<p class='sub muted' data-km-title aria-live='polite'>{_esc(_label(found[0], today))}</p></div>{nav}</div>{pick}"
-            + "".join(_panel(r, i, today, [o for o in found if o is not r], numbers) for i, r in enumerate(found)) + HOW + "</section>")
+            + "".join(_panel(r, i, today, [o for o in found if o is not r], numbers, drawing) for i, r in enumerate(found)) + HOW + "</section>")
 
 
 def teaser(a: Analysis, runs: Sequence[Run] | None = None) -> str:

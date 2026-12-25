@@ -1295,15 +1295,8 @@ section.yr { max-width: 760px; }
 .rc-is-mejor.rc-check b, .rc-is-cumplida.rc-check b { color: var(--good); }
 :is(.rc-is-costo, .rc-is-corta, .rc-is-fuerte).rc-check b { color: var(--atl); }
 :is(.rc-is-costo, .rc-is-corta, .rc-is-fuerte).rc-s em { color: var(--atl); }
-.rc-reps { position: relative; display: flex; align-items: flex-end; gap: 5px; height: 84px; margin: 4px 0 24px; }
-.rc-reps > em { position: absolute; left: 0; right: 0; background: color-mix(in srgb, var(--ctl) 26%, transparent); border-radius: 4px; }
-.rc-reps span { position: relative; flex: 1 1 0; height: 100%; min-width: 0; }
-.rc-reps span i { position: absolute; left: 22%; right: 22%; bottom: 0; border-radius: 4px 4px 0 0; background: var(--atl); }
-.rc-reps span small { position: absolute; top: calc(100% + 4px); left: 0; right: 0; text-align: center; font-size: 11px; color: var(--ink2); font-variant-numeric: tabular-nums; }
-.rc-reps .is-gone i { background: none; border: 1.5px dashed var(--ink3); border-bottom: 0; }
 .rc-learned { margin: 0 0 12px; padding: 11px 13px; border-radius: 14px; background: var(--surface2); }
 .rc-learned p { margin: 0; font-size: 14px; line-height: 1.42; } .rc-learned p + p { margin-top: 8px; } .rc-learned b { display: block; color: var(--ink2); font-size: 12.5px; font-weight: 650; }
-.rc-reps-key { margin: 0 0 12px; font-size: 12.5px; color: var(--ink2); }
 .rc-finished h3 { margin: 2px 0 8px; }
 .rc-finished .rc-check, .rc-finished p:last-child { margin-bottom: 0; }
 .rc-search { margin: -4px 0 16px; font-size: 14px; color: var(--ink2); }
@@ -3356,3 +3349,92 @@ dialog.vt-sheet[open] { display: flex; flex-direction: column; animation: vt-up 
 .fz-out b { color: var(--ink); font-weight: 600; }
 .pl-list strong.is-force { color: var(--strength-ink); }
 .pl-list strong.is-force + s { margin-top: 1px; }
+
+/* --------------------------------------------------------------- la huella de cada sesión de correr y la curva que la cuenta
+   (Escrito por Matías Hernán). Azul: suave; naranjo: rápido o demasiado rápido; gris: una pausa; punteado: sin hacer. */
+.hu { margin: 16px 0 0; }
+.hu-bars { position: relative; display: flex; align-items: flex-end; gap: 3px; height: 104px; margin-top: 30px; }
+.hu-bars > em { position: absolute; left: 0; right: 0; border-radius: 4px; background: color-mix(in srgb, var(--ink) 13%, transparent); }
+:is(.hu-bars, .hu-mini) i { position: relative; flex: 1 1 0; min-width: 2px; box-sizing: border-box; border-radius: 5px; background: color-mix(in srgb, var(--ctl) 82%, var(--surface)); }
+:is(.hu-bars, .hu-mini) .hu-fuerte { background: var(--atl); }
+:is(.hu-bars, .hu-mini) .hu-pausa { background: color-mix(in srgb, var(--ink) 27%, transparent); }
+:is(.hu-bars, .hu-mini) .is-gone { background: none; border: 1.5px dashed var(--ink3); }
+.hu-bars .is-joined { margin-left: -2px; }
+.hu-bars b { position: absolute; font-style: normal; left: 50%; bottom: calc(100% + 4px); transform: translateX(-50%); color: var(--ink); font-size: 13px; font-weight: 700; line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hu-bars .is-gone b { color: var(--ink2); }
+.hu-bars b.g-mal { color: color-mix(in srgb, var(--km-bad) 78%, var(--ink)); } .hu-bars b.g-ojo { color: color-mix(in srgb, var(--km-warn) 72%, var(--ink)); }
+.viz-root .hu-names { position: relative; display: flex; justify-content: space-between; gap: 10px; min-height: 16px; margin: 6px 0 0; color: var(--ink2); font-size: 12px; line-height: 1.3; }
+.hu-names span:last-child { text-align: right; } .hu-names span:nth-child(2) { text-align: center; }
+.viz-root :is(.hu-note, .cv-note) { margin: 8px 0 0; color: var(--ink2); font-size: 12.5px; line-height: 1.4; }
+.rc-in .hu { margin: 8px 0 14px; }
+
+/* en chico, a la derecha de cada fila de la semana */
+.hu-mini { flex: none; display: flex; justify-content: flex-end; width: 31%; max-width: 128px; height: 34px; }
+.hu-mini > span { display: flex; align-items: flex-end; gap: 1.5px; height: 100%; }
+.hu-mini i { border-radius: 2px; } .hu-mini i:only-child { border-radius: 5px; }
+.hu-mini .is-gone { border-width: 1.3px; }
+:is(.is-hoy, .is-pendiente) > summary .hu-mini .is-gone { border-color: var(--ctl); } :is(.is-hoy, .is-pendiente) > summary .hu-mini .hu-fuerte.is-gone { border-color: var(--atl); }
+:is(.is-hoy, .is-pendiente) > summary .hu-mini .hu-pausa.is-gone { border-color: var(--ink3); }
+.is-hu { --k-largo: var(--k-suave); --k-rectas: var(--k-suave); --k-umbral: var(--atl); --k-series: var(--atl); --k-ritmo: var(--atl); --k-cambios: var(--atl); }  /* los mismos dos colores en toda la semana */
+.is-hu .rw-list :is(.rc-s > summary, .rc-g) { gap: 12px; }
+.is-hu .rw-list .rc-what { flex: 1; min-width: 0; }
+.is-hu .rw-list .rc-what small { line-height: 1.35; }
+.is-hu .rc-s .rc-what em { padding: 0; border: 0; border-radius: 0; background: none; color: var(--ink2); font-size: inherit; font-style: normal; font-weight: 700; }
+.is-hu .is-hoy.rc-s .rc-what em { color: var(--ink); }
+.is-hu .rc-is-mejor.rc-s .rc-what em { background: none; color: var(--good); }
+.is-hu :is(.rc-is-costo, .rc-is-corta, .rc-is-fuerte).rc-s .rc-what em { background: none; color: color-mix(in srgb, var(--atl) 84%, var(--ink)); }
+.is-hu .rw-list .rc-ico { order: 3; margin-left: auto; }  /* tu carrera, un descanso y el gimnasio no llevan huella: su ícono va en ese lugar */
+
+/* la curva */
+.cv { position: relative; margin: 14px 0 0; touch-action: pan-y; -webkit-user-select: none; user-select: none; cursor: default; }
+.cv .is-calido { --t: var(--atl); } .cv .is-frio { --t: var(--ctl); } .cv .is-bien { --t: var(--km-good); } .cv .is-pulso { --t: var(--bad); }
+.viz-root .cv-head { position: relative; height: 40px; margin: 0 38px 4px 0; }
+.cv-head span { position: absolute; bottom: 0; transform: translateX(-50%); color: var(--ink2); font-size: 12.5px; line-height: 1.25; text-align: center; white-space: nowrap; }
+.cv-head b { display: block; color: color-mix(in srgb, var(--t) 86%, var(--ink)); font-size: 19px; font-weight: 800; line-height: 1.15; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.cv-plot { position: relative; margin-right: 38px; }
+.cv-pace { height: 116px; } .cv-pulse { height: 78px; }
+.viz-root .cv-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.cv-plot :is(line, polyline) { fill: none; vector-effect: non-scaling-stroke; }
+.cv-plot line { stroke: color-mix(in srgb, var(--ink) 13%, transparent); stroke-width: 1; }
+.cv-plot polyline { stroke: var(--ink); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+.cv-pulse polyline { stroke: var(--bad); }
+.cv-plot line.cv-top { stroke: var(--bad); stroke-dasharray: 3 4; opacity: .75; }
+.cv-plot :is(polygon, rect) { fill: var(--t); opacity: .3; }
+.cv-plot small { position: absolute; left: calc(100% + 7px); transform: translateY(-50%); color: var(--ink2); font-size: 12px; line-height: 1; font-variant-numeric: tabular-nums; }
+.cv-plot small.cv-top { color: color-mix(in srgb, var(--bad) 82%, var(--ink)); }
+.cv-dot { position: absolute; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border-radius: 50%; background: var(--t); box-shadow: 0 0 0 2px var(--surface); }
+.cv-said { position: absolute; color: var(--ink); font-size: 12.5px; font-weight: 650; line-height: 1.3; white-space: nowrap; }
+.viz-root .cv-title { display: flex; justify-content: space-between; gap: 10px; margin: 12px 0 2px; color: var(--ink2); font-size: 12.5px; font-weight: 600; line-height: 1.3; }
+.viz-root .cv-halts { position: relative; height: 17px; margin: 5px 38px 0 0; color: var(--ink2); font-size: 12px; line-height: 17px; }
+.cv-halts span { position: absolute; transform: translateX(-50%); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cv-halts span::before { content: ""; position: absolute; left: 50%; top: -5px; height: 5px; border-left: 1.5px solid var(--ink3); }
+.cv-read { display: none; }
+.cv.is-live .cv-head { visibility: hidden; }
+.viz-root .cv.is-live .cv-read { position: absolute; top: 0; left: 0; display: block; margin: 0; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cv-line { position: absolute; top: 0; bottom: 0; width: 1.5px; margin-left: -.75px; background: var(--ink2); pointer-events: none; }
+.cv-read small { display: block; color: var(--ink2); font-size: 13px; font-weight: 600; line-height: 1.35; }
+.viz-root .cv-key { display: grid; gap: 3px 14px; margin: 9px 0 0; padding: 0; color: var(--ink2); font-size: 12.5px; line-height: 1.35; list-style: none; }
+.cv-key.is-row { display: flex; flex-wrap: wrap; margin-top: 6px; }
+.cv-key li { position: relative; margin: 0; padding-left: 17px; }
+.cv-key li::before { content: ""; position: absolute; top: .22em; left: 0; width: 10px; height: 10px; box-sizing: border-box; border-radius: 3px; background: color-mix(in srgb, var(--t) 72%, var(--surface)); }
+.cv-key .hu-suave { --t: var(--ctl); } .cv-key .hu-fuerte { --t: var(--atl); } .cv-key .hu-pausa::before { background: color-mix(in srgb, var(--ink) 30%, transparent); }
+.cv-title span { color: var(--ink2); font-weight: 500; font-variant-numeric: tabular-nums; }
+.cv-plot line.cv-cut { stroke: color-mix(in srgb, var(--ink) 8%, transparent); }
+.cv-hills { height: 40px; } .cv-hills polygon { fill: var(--ink2); opacity: .22; } .cv-hills polyline { stroke: var(--ink3); stroke-width: 1.4; }
+.cv-nums { margin: 10px 38px 0 0; padding: 7px 0 0; border-top: 1px solid color-mix(in srgb, var(--ink) 11%, transparent); }
+.viz-root .cv-row { position: relative; height: 19px; margin: 0; font-size: 12.5px; line-height: 19px; font-variant-numeric: tabular-nums; }
+.cv-row span { position: absolute; transform: translateX(-50%); white-space: nowrap; letter-spacing: -.01em; }
+.cv-row small { position: absolute; left: calc(100% + 7px); color: var(--ink2); font-size: 12px; }
+.cv-row.is-km { color: var(--ink2); } .cv-row.is-km span { font-size: 12px; letter-spacing: -.03em; } .cv-row.is-ritmo span { font-weight: 700; } .cv-row.is-pulso span { color: color-mix(in srgb, var(--bad) 82%, var(--ink)); }
+.hu-pulse { position: relative; height: 54px; }
+.viz-root .hu-pulse svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.hu-pulse polygon { fill: var(--bad); opacity: .13; } .hu-pulse polyline { fill: none; stroke: var(--bad); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.hu-table { width: 100%; margin: 12px 0 0; border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.viz-root .hu-table :is(th, td) { position: static; padding: 5px 0; background: none; border-top: 1px solid color-mix(in srgb, var(--ink) 9%, transparent); text-align: right; font-weight: 400; }
+.viz-root .hu-table th:first-child { text-align: left; } .viz-root .hu-table thead th { border-top: 0; border-bottom: 0; padding-bottom: 3px; color: var(--ink2); font-size: 12px; }
+.viz-root .hu-table .hu-pace { font-weight: 750; } .hu-table .hu-gone { color: var(--ink2); }
+.hu-table .g-mal { color: color-mix(in srgb, var(--km-bad) 78%, var(--ink)); } .hu-table .g-ojo { color: color-mix(in srgb, var(--km-warn) 72%, var(--ink)); }
+.hu-bars { cursor: default; } .hu.is-live .hu-bars i:not(.is-on) { opacity: .45; }
+.viz-root .hu-read { display: none; } .hu.is-live .hu-names span { visibility: hidden; }
+.viz-root .hu.is-live .hu-read { position: absolute; inset: 0 0 auto; display: block; margin: 0; overflow: hidden; color: var(--ink); font-size: 13px; font-weight: 650; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+@media (forced-colors: active) { :is(.hu-bars, .hu-mini) i, .cv-dot { forced-color-adjust: none; } }
