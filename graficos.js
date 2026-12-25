@@ -2128,6 +2128,58 @@ window.PulsarGraficos = (() => {
       return show;
     };
     pages($(".week-card"), "week");
+    // La curva de una salida: con el dedo o el ratón encima se lee ese punto; al tocar otra vez ahí mismo, vuelve lo escrito.
+    $$("[data-cv]").forEach(box => {
+      const spots = JSON.parse(box.dataset.cv), plots = Array.from(box.querySelectorAll(".cv-plot"));
+      const read = Object.assign(document.createElement("p"), {className: "cv-read"}), lines = [];
+      read.setAttribute("aria-hidden", "true");
+      box.append(read);
+      let shown = null, from = null;
+      const hide = () => { shown = null; box.classList.remove("is-live"); lines.splice(0).forEach(x => x.remove()); };
+      const show = e => {
+        const area = plots[0].getBoundingClientRect(), x = (e.clientX - area.left) / area.width * 100;
+        const spot = spots.reduce((a, b) => Math.abs(b[0] - x) < Math.abs(a[0] - x) ? b : a);
+        if (spot === shown) return;
+        hide();
+        shown = spot;
+        const [, km, pace, beat, steps, height] = spot, more = document.createElement("small");
+        more.textContent = [beat && `${beat} pulsaciones`, steps && `${steps} pasos`, height !== null && `a ${height} m de altura`].filter(Boolean).join(" · ");
+        read.replaceChildren([km, pace && `${pace} por km`].filter(Boolean).join(" · "), more);
+        plots.forEach(p => {
+          const line = Object.assign(document.createElement("i"), {className: "cv-line"});
+          line.style.left = `${spot[0]}%`;
+          p.append(line);
+          lines.push(line);
+        });
+        box.classList.add("is-live");
+      };
+      on(box, "pointerdown", e => {
+        const before = shown;
+        show(e);
+        from = {x: e.clientX, same: before !== null && before === shown, touch: e.pointerType !== "mouse"};
+      });
+      on(box, "pointermove", e => { if (e.pointerType === "mouse" || from) show(e); });
+      on(box, "pointerup", e => { if (from && from.touch && from.same && Math.abs(e.clientX - from.x) < 8) hide(); from = null; });
+      on(box, "pointercancel", () => { from = null; });  // el dedo iba a desplazar la página
+      on(box, "pointerleave", e => { if (e.pointerType === "mouse") hide(); });
+      on(box, "click", e => e.stopPropagation());  // la tarjeta se cierra al tocar el círculo, no al leer la curva
+    });
+    // La huella de una sesión: al tocar un bloque se leen sus números; el mismo toque los quita.
+    $$("[data-hu]").forEach(box => {
+      const bars = box.querySelector(".hu-bars"), blocks = Array.from(bars.querySelectorAll("[data-t]"));
+      if (!blocks.length) return;
+      const read = Object.assign(document.createElement("p"), {className: "hu-read"});
+      read.setAttribute("aria-live", "polite");
+      box.querySelector(".hu-names").append(read);
+      on(bars, "click", e => {
+        e.stopPropagation();
+        const gap = b => { const r = b.getBoundingClientRect(); return Math.max(r.left - e.clientX, e.clientX - r.right, 0); };
+        const block = blocks.reduce((a, b) => gap(b) < gap(a) ? b : a), same = block.classList.contains("is-on");
+        blocks.forEach(b => b.classList.toggle("is-on", b === block && !same));
+        box.classList.toggle("is-live", !same);
+        read.textContent = same ? "" : block.dataset.t;
+      });
+    });
     // Tus salidas a fondo: se elige una arriba (o con las flechas) y se ve entera.
     const kms = $(".km-card");
     const showKm = pages(kms, "km");
