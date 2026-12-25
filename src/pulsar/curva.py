@@ -96,7 +96,8 @@ def _note(r: Run, beats: Sequence[tuple[float, float]]) -> tuple[int | None, str
                 return i
         return None
 
-    if top and (i := since(top + kilometros.MARGIN + 0.5)) is not None:
+    over = top and any(kilometros._over(k, top) > kilometros.MARGIN for k in r.kms if k.hr)  # la misma cuenta de «Lo que pasó»: por kilómetro
+    if over and (i := since(top + kilometros.MARGIN + 0.5)) is not None:
         return i, "desde aquí, sobre\ntu pulso suave"
     if any(f.title == "Tu pulso se despegó del ritmo" for f in r.findings) and (km := kilometros._unhitched(r.kms)):
         return next((i for i, (x, _) in enumerate(beats) if x >= km - 1), len(beats) - 1), "desde aquí, el mismo\nritmo te costó más"
