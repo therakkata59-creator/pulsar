@@ -3,7 +3,8 @@
 
 Cada kilómetro se compara con el resto de la misma salida, con la pendiente descontada (así una subida no cuenta como un kilómetro malo),
 y con tu pulso: en una salida suave lo bueno es no pasar tu pulso suave; en una carrera, ir parejo; en series o umbral, los tramos
-rápidos son el trabajo. Las pausas no cuentan como ir lento.
+rápidos son el trabajo. Si la sesión era de tu plan, cada kilómetro se mira contra lo que pedía la serie que cae en él (ejecucion.py): sostener el
+esfuerzo no basta si no era el ritmo. Las pausas no cuentan como ir lento.
 
 Además, de cada salida se dice qué pasó: el resultado (el mismo de «Cómo te fue», entreno.py), si partiste rápido, si tu pulso se despegó
 del ritmo y si tu técnica aguantó. La técnica se compara solo contigo: no hay una cadencia ni un contacto con el suelo ideales para todos.
@@ -44,6 +45,7 @@ STOPPED_S, WALKED_S = 45, 60  # desde cuánto se menciona una parada o haber cam
 FINDINGS = 6
 WALKED_KM_S = 30  # caminar más que esto en un kilómetro explica que haya salido más lento
 UNEVEN = 0.06  # kilómetros que varían más que esto (en promedio) ya no son un ritmo parejo
+REP_SHARE, KM_SHARE = 0.5, 0.35  # una serie es de ese kilómetro si cae ahí la mitad de ella, o si llena esta parte del kilómetro
 UNHITCHED = 0.05  # avanzar esta parte menos por latido que al principio: el pulso se despegó del ritmo
 
 
@@ -306,6 +308,55 @@ def _judge(i: int, k: Km, x: _Around) -> tuple[str, str, str]:
     return "bien", "En tu ritmo", "Parejo con el resto de la salida."
 
 
+REP_GRADES = {"ritmo": "top", "rapida": "top", "cerca": "ojo", "lenta": "mal"}
+
+
+def _against_plan(kms: Sequence[Km], check: Any, kind: str) -> list[tuple[str, str, str]]:
+    """Lo mismo que ``_judge``, pero contra las series que pedía tu plan: cuál cayó en cada kilómetro y si fue al ritmo pedido."""
+    total, at, out = sum(k.length for k in kms), 0.0, []
+    done = [(n, r) for n, r in enumerate(check.reps, 1) if r.speed]
+    noun = "serie" if kind == "series" else "tramo"
+    first, last = min((r.span[0] for _, r in done), default=2.0), max((r.span[1] for _, r in done), default=-1.0)
+    told = 0  # la última serie que ya se contó
+    for i, k in enumerate(kms):
+        start, at = at, at + k.length / total
+        here = []
+        for n, r in done:
+            both = min(at, r.span[1]) - max(start, r.span[0])
+            if both > 0 and (both >= (r.span[1] - r.span[0]) * REP_SHARE or both >= (at - start) * KM_SHARE):
+                here.append((both, n, r))
+        walked = f" Caminaste {_span(k.walk)}." if k.walk >= WALKED_KM_S else ""
+        if not done:  # nunca hubo un tramo rápido
+            out.append(("bien", "Calentamiento", "Partir suave prepara las piernas para lo rápido.") if not i else ("ojo", "Sin el tramo rápido", "Aquí tu plan ya pedía ir a ritmo." + walked))
+        elif len(here) > 2 or (len(here) == 2 and here[0][2].seconds < 150):  # series cortas: varias por kilómetro
+            slow = sum(r.state == "lenta" for _, _, r in here)
+            grade = "top" if all(r.state in ("ritmo", "rapida") for _, _, r in here) else "mal" if slow * 2 > len(here) else "ojo"
+            out.append((grade, f"{len(here)} tramos rápidos", f"A {join_words([clock(1000 / r.speed) for _, _, r in here])} por km." + walked))
+        elif here:
+            _, n, r = max(here)
+            if n == told and len(here) == 1:  # el kilómetro que viene después trae solo el final de la misma serie
+                rest = f"Después {'faltó' if check.missing == 1 else 'faltaron'} {f'la {n + 1}ª' if check.missing == 1 and kind == 'series' else f'{check.missing} {noun}' + ('s' if check.missing > 1 else '')}." if check.missing and n == done[-1][0] else ""
+                out.append(("ojo" if rest else REP_GRADES[r.state], f"Final de {'tu tramo a ritmo' if len(check.reps) == 1 else f'la {n}ª serie' if kind == 'series' else f'tu tramo {n}'}", (rest or "Es parte del mismo esfuerzo.") + walked))
+                continue
+            told = n
+            asked = r.asked[1] if r.state == "rapida" else r.asked[0]
+            gap = abs(round(1000 / r.speed - 1000 / asked))
+            grade = "ojo" if r.state == "rapida" and check.story == "apuro" else REP_GRADES[r.state]
+            title = f"{'Tu tramo a ritmo' if len(check.reps) == 1 else f'{n}ª serie' if kind == "series" else f'Tramo {n}'}, a {clock(1000 / r.speed)}"
+            why = {"ritmo": "Justo lo que pedía tu plan.", "rapida": f"{gap} s por km más rápido de lo pedido" + (": esas piernas faltaron después." if check.story == "apuro" else "."),
+                   "cerca": f"Muy cerca: {gap} s por km más lento de lo pedido.", "lenta": f"{gap} s por km más lento de lo pedido: aquí se te fue el ritmo."}[r.state]
+            out.append((grade, title, why + walked))
+        elif at <= first + 0.02 or start < first:
+            out.append(("bien", "Calentamiento", "Partir más lento prepara las piernas para lo rápido."))
+        elif start >= last - 0.02 and check.missing:
+            out.append(("ojo", f"Aquí faltó {'una' if kind == 'series' else 'un'} {noun}" if check.missing == 1 else f"Aquí faltaron {check.missing} {noun}s", "Tu plan pedía seguir a ritmo." + walked))
+        elif start >= last - 0.02:
+            out.append(("bien", "Vuelta a la calma", "Terminar suave es parte de la sesión."))
+        else:
+            out.append(("bien", "Recuperación", "Bajar el ritmo entre esfuerzos es parte de la sesión." + walked))
+    return out
+
+
 def _headline(kind: str, kms: Sequence[Km], ceiling: int | None, findings: Sequence[Finding] = ()) -> str:
     good, n = sum(k.grade in ("top", "bien") for k in kms), len(kms)
     if kind == "suave" and sum(1 for k in kms if _over(k, ceiling) > MARGIN) > n / 2:
@@ -435,11 +486,16 @@ def _findings(a: Analysis, x: ActivityMetrics, kind: str, kms: Sequence[Km], cei
     """Lo que pasó en la salida, primero lo que conviene mirar."""
     out: list[Finding] = []
     pulsed = [k for k in kms if k.hr]
-    if check is not None and check.paces and check.asked:
-        each = " · ".join(clock(1000 / v) for v in check.paces)
-        out.append(Finding("bien" if check.level in ("cumplida", "mejor") else "ojo", "Tus tramos rápidos",
-                           f"{each} por km. El plan pedía entre {clock(1000 / check.asked[1])} y {clock(1000 / check.asked[0])}.",
-                           f"{len(check.paces)}"))
+    if check is not None and check.reps and check.asked:
+        series = review is not None and review.asked_kind == "series"
+        each = " · ".join(f"{n}{'ª' if series else 'º'} {clock(1000 / r.speed) if r.speed else 'sin hacer'}" for n, r in enumerate(check.reps, 1))
+        ok = sum(r.state in ("ritmo", "rapida") for r in check.reps)
+        fine = check.level in ("cumplida", "mejor") and not check.missing
+        if len(check.reps) == 1:
+            out.append(Finding("bien" if fine else "ojo", "Tu tramo a ritmo", check.text, clock(1000 / check.reps[0].speed) if check.reps[0].speed else "sin hacer"))
+        else:
+            out.append(Finding("bien" if fine else "ojo", "Tus series" if series else "Tus tramos rápidos",
+                               f"{each}. Tu plan pedía entre {clock(1000 / check.asked[1])} y {clock(1000 / check.asked[0])} por km.", f"{ok} de {len(check.reps)} a ritmo"))
     if kind == "suave" and ceiling and pulsed:
         inside, n = sum(1 for k in pulsed if _over(k, ceiling) <= MARGIN), len(pulsed)
         out.append(Finding("bien", "Pulso suave, como tocaba", f"{inside} de {n} km sin pasar de {ceiling} pulsaciones.", f"{inside} de {n} km") if inside >= n * 0.8 else
@@ -481,6 +537,10 @@ def _findings(a: Analysis, x: ActivityMetrics, kind: str, kms: Sequence[Km], cei
     still, walked = sum(k.still for k in kms), sum(k.walk for k in kms)
     context = []
     told = review is not None and "Puede ser porque" in review.improve
+    lesson = review.lesson if review is not None else None
+    if lesson is not None:  # lo mismo que dice «Cómo te fue»
+        context.append(Finding("dato", "Por qué pudo pasar", ". ".join(p.text for p in lesson.why) + "."))
+        told = True
     if not told and (why := entreno.reasons(a, date.fromisoformat(x.date))) and (any(f.mood == "ojo" for f in out) or (review is not None and review.scale >= 2)):
         context.append(Finding("dato", "Cómo llegabas ese día", join_words(why[:3])[:1].upper() + join_words(why[:3])[1:] + ". Eso también pesa."))
     if still >= STOPPED_S or walked >= WALKED_S:
@@ -513,16 +573,18 @@ def analyze(a: Analysis, x: ActivityMetrics, planned: Any = None, *, others: Seq
     around = _Around(kind, typical, ceiling, median(warm) if warm else None, 4 if long else 2, usual, rest, len(parts),
                      _fast_start(parts, typical), max(1, len(full) // 3) if fast else 0,
                      max(good)[1] if good and kind in ("suave", "libre") and not fast else -1)
+    check = planned.check if planned is not None else None
+    asked = _against_plan(parts, check, planned.session.kind) if kind == "fuerte" and check is not None and check.reps else None
     judged = []
     for i, k in enumerate(parts):
-        grade, title, why = _judge(i, k, around)
+        grade, title, why = asked[i] if asked else _judge(i, k, around)
         judged.append(replace(k, grade=grade, title=title, why=why, note=_terrain(k)))
     # el resultado es el mismo de «Cómo te fue»; si ahí todo salió normal, manda lo que se ve kilómetro a kilómetro
     notable = review is not None and (review.scale != 1 or kind == "carrera")
-    findings = _findings(a, x, kind, judged, ceiling, others, review, planned.check if planned is not None else None)
+    findings = _findings(a, x, kind, judged, ceiling, others, review, check)
     return Run(x.activity_id, date.fromisoformat(x.date), entreno.clean_name(x.name) or "Correr", (x.distance_m or 0) / 1000,
                x.duration_s or 0, kind, typical, ceiling, tuple(judged), review.headline if notable else _headline(kind, judged, ceiling, findings),
-               _summary(kind, judged, ceiling), _tip(kind, judged, ceiling, typical, x.decoupling, findings), text=review.text if notable or (kind == "fuerte" and review) else "",
+               _summary(kind, judged, ceiling), review.lesson.tip if review is not None and review.lesson else _tip(kind, judged, ceiling, typical, x.decoupling, findings), text=review.text if notable or (kind == "fuerte" and review) else "",
                findings=findings, review=review)
 
 
@@ -699,7 +761,7 @@ HOW = ("<details class='km-how'><summary>Cómo se analiza cada salida</summary>"
        "<p><b>Suave:</b> lo bueno es no partir rápido ni pasar tu pulso suave: el que pide tu plan o, si la salida no es de un plan, "
        "el que Pulsar calcula con tu pulso de umbral. "
        "<b>Carrera:</b> ir parejo y, si puedes, cerrar más rápido. <b>Series o umbral:</b> los tramos rápidos son el trabajo; los lentos, "
-       "recuperación. <b>Libre:</b> cuánto avanzas por cada latido, comparado contigo.</p>"
+       "recuperación; si la sesión es de tu plan, cada serie se compara con el ritmo que pedía. <b>Libre:</b> cuánto avanzas por cada latido, comparado contigo.</p>"
        "<p><b>Tu técnica</b> (cadencia, zancada, contacto con el suelo y rebote) se compara solo contigo: no hay un número ideal para todos.</p>"
        "<p><b>Caminar o parar</b> no cuenta como error.</p>"
        "<p>Son reglas de entrenamiento para orientarte, no un diagnóstico.</p></details>")

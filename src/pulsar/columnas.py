@@ -3,6 +3,7 @@
 
 * Gimnasio: no lleva columnas, sino la imagen de cada ejercicio (dashboard.py). De aquí sale su cambio en dos palabras.
 * Correr: el ritmo de cada kilómetro, con el color de «Por km» (kilometros.py). Más alto es más rápido.
+* Una sesión rápida de tu plan: cada serie contra la franja que pedía, y las que faltaron (ejecucion.py).
 * Cardio con una zona en el nombre: qué parte del tiempo estuviste en ella, contra tus sesiones anteriores y la meta.
 * Fuerza sin series anotadas: cuánto duraron tus últimas sesiones.
 * Si no hay nada de eso, los minutos en cada zona de pulso; y sin pulso, ningún gráfico.
@@ -17,7 +18,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date
 
-from . import entreno, insights, kilometros
+from . import ejecucion, entreno, insights, kilometros, leccion
 from .analysis import ActivityMetrics, Analysis
 from .formats import fmt, fmt_short
 
@@ -32,7 +33,7 @@ class Bar:
     label: str  # abajo: el kilómetro, la zona o el día
     value: str  # arriba; "" si no cabe
     height: float  # de 0 a 1; negativa si cuelga
-    tone: str  # bien | ojo | mal | hoy | antes | igual
+    tone: str  # bien | ojo | mal | hoy | antes | igual | falta
     said: str  # lo mismo, dicho entero para quien no ve el dibujo
     now: bool = False  # es la sesión que se está mirando
 
@@ -41,9 +42,11 @@ class Bar:
 class Chart:
     title: str
     bars: tuple[Bar, ...]
-    kind: str  # km | dias | zonas
+    kind: str  # km | dias | zonas | series
     goal: float | None = None  # a qué altura va la meta, de 0 a 1
     goal_said: str = ""
+    band: tuple[float, float] | None = None  # la franja que pedía tu plan, de 0 a 1
+    note: str = ""  # qué es la franja
 
 
 # ------------------------------------------------------------------ gimnasio
@@ -95,6 +98,38 @@ def run_chart(run: kilometros.Run) -> Chart | None:
     return Chart("Cada kilómetro: más alto, más rápido", tuple(
         Bar(str(k.n) if k.n == 1 or k.n % step == 0 else "", kilometros.clock(k.pace) if i in named else "", 1 - (k.pace - fast) / wide * (1 - LOWEST),
             GRADES[k.grade], f"kilómetro {k.n}: {kilometros.clock(k.pace)}, {kilometros.GRADES[k.grade].lower()}") for i, k in enumerate(run.kms)), "km")
+
+
+REP_TONES = {"ritmo": "bien", "rapida": "bien", "cerca": "ojo", "lenta": "mal", "falta": "falta"}
+REP_LOW = 0.34  # la más lenta, y el hueco de la que no hiciste
+
+
+def rep_chart(kind: str, c: ejecucion.Check) -> Chart | None:
+    """Cada tramo a ritmo contra lo que pedía tu plan. Uno solo y largo se ve por tercios."""
+    if not c.asked or not any(r.speed for r in c.reps):
+        return None
+    if len(c.reps) == 1:
+        r = c.reps[0]
+        if not r.thirds:
+            return None
+        names, rows = ("Al principio", "Al medio", "Al final"), [(v, ejecucion.state(v, *r.asked)) for v in r.thirds]
+    else:
+        names, rows = tuple(f"{i}{'ª' if kind == 'series' else 'º'}" for i in range(1, len(c.reps) + 1)), [(r.speed, r.state) for r in c.reps]
+    paces = [1000 / v if v else None for v, _ in rows]
+    low, high = 1000 / c.asked[1], 1000 / c.asked[0]
+    known = [p for p in paces if p]
+    fast, wide = min(low, *known), max(max(high, *known) - min(low, *known), SPREAD)
+
+    def at(pace: float) -> float:
+        return 1 - (pace - fast) / wide * (1 - REP_LOW)
+
+    crowded = len(rows) > 7
+    bars = tuple(Bar(name, ("" if crowded and i % 2 else kilometros.clock(p)) if p else "no", at(p) if p else REP_LOW,
+                     "ojo" if state == "rapida" and c.story == "apuro" else REP_TONES[state], f"{name}: {kilometros.clock(p) if p else 'sin hacer'}")
+                 for i, (name, p, (_, state)) in enumerate(zip(names, paces, rows)))
+    asked = f"{kilometros.clock(low)} a {kilometros.clock(high)} por km"
+    title = leccion.count(kind, c) if len(c.reps) > 1 else c.text
+    return Chart(title, bars, "series", band=(at(high), at(low)), note=f"La franja es lo pedido: {asked}")
 
 
 # ------------------------------------------------------------------ cardio y fuerza
@@ -158,12 +193,14 @@ def charts(a: Analysis, found: Sequence[entreno.Review], runs: Sequence[kilometr
         if r.exercises:  # con sus imágenes no hace falta un gráfico
             continue
         x, chart = seen.get(r.key), None
-        if r.kind == "correr" and r.key in known:
+        if r.asked is not None and x is not None:
+            chart = rep_chart(r.asked_kind, r.asked)
+        if chart is None and r.kind == "correr" and r.key in known:
             chart = run_chart(known[r.key])
-        elif x is not None and r.kind == "cardio":
+        elif chart is None and x is not None and r.kind == "cardio":
             target = entreno.target_zone(x.name)
             chart = zone_chart(a, x, target) if target and x.zones_s else None
-        elif x is not None and r.kind == "fuerza":
+        elif chart is None and x is not None and r.kind == "fuerza":
             chart = minutes_chart(a, x, insights.is_strength)
         if chart := chart or pulse_chart(r.zones):
             out[r.key] = chart

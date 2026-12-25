@@ -3,7 +3,8 @@
 
 * Con tramos rápidos (umbral, series, ritmo de carrera, cambios): se buscan en la grabación del reloj tus mejores tramos de la misma
   duración que pedía el plan, sin que se pisen, y se compara su ritmo (sin los cerros) con el pedido. No importa si apretaste el botón
-  de vuelta ni si los hiciste con el entrenamiento cargado en el reloj.
+  de vuelta ni si los hiciste con el entrenamiento cargado en el reloj. Un pedazo del calentamiento no cuenta como tramo: si paraste antes,
+  se dice cuántos faltaron (``reps``) y qué falló (``story``). Qué hacer con eso lo dice leccion.py.
 * Suaves y largas: cuánto tiempo pasaste sobre tu pulso suave y si, con el mismo pulso, fuiste más rápido o más lento que tu nivel.
 
 El resultado es una palabra (mejor, cumplida, costo, corta o fuerte) y lo que vale para el plan: ajustes.py junta las últimas sesiones
@@ -14,15 +15,20 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from statistics import median
 from typing import Any
 
 from . import efficiency, insights
 from .analysis import ActivityMetrics
-from .formats import fmt
+from .formats import fmt, join_words
 
 BETTER, WORSE = 1.005, 0.985  # cuánto hay que salirse del rango pedido para que cuente como mejor o peor: menos que eso es el GPS
 REP_OK = 0.955  # un tramo está hecho si llegó al menos a esta parte del ritmo pedido
 ENOUGH = 0.7  # de los tramos (o de los kilómetros) para no contarla como corta
+ON_PACE, RUSHED = 0.99, 1.015  # a ritmo: desde un 1% bajo el rango (el GPS); más de un 1,5% sobre él ya es apurarse
+NEAR_LATER, NEAR_WARM = 0.4, 0.75  # 0: tu trote de ese día; 1: lo pedido. Desde dónde un tramo se cuenta como hecho, y dentro del calentamiento
+WALK_SPEED = 1.9  # m/s: más lento que esto es caminar
+LONG_PART_S = 480  # un tramo de 8 minutos o más se mira también por tercios: así se ve si se te fue al final
 EASY_OVER, EASY_BEATS = 0.30, 3  # parte del tiempo sobre tu pulso suave, con unos latidos de margen
 EF_BETTER, EF_WORSE = 1.03, 0.96
 THRESHOLD_BEATS = 5  # si para ir más rápido tu pulso se fue de largo, no es que estés mejor
@@ -33,16 +39,35 @@ WORDS = {"mejor": "Mejor", "cumplida": "Hecha", "costo": "Costó", "corta": "Cor
 
 
 @dataclass(frozen=True)
+class Rep:
+    """Un tramo a ritmo de la sesión."""
+
+    speed: float | None  # m/s; None si no lo hiciste
+    state: str  # ritmo | rapida | cerca | lenta | falta
+    seconds: float  # lo que debía durar
+    asked: tuple[float, float]  # m/s: entre qué y qué lo pedía
+    span: tuple[float, float] = (0.0, 0.0)  # qué parte de la salida ocupó, de 0 a 1
+    thirds: tuple[float, ...] = ()  # m/s al principio, al medio y al final, si es largo
+
+
+@dataclass(frozen=True)
 class Check:
     level: str  # mejor | cumplida | costo | corta | fuerte
     text: str
     ratio: float | None = None  # tu ritmo contra el pedido (1,02 = 2% más rápido); None si no se midió
     paces: tuple[float, ...] = ()  # m/s de cada tramo, en orden
     asked: tuple[float, float] | None = None  # m/s: el rango pedido
+    reps: tuple[Rep, ...] = ()  # cada tramo que pedía, hecho o no
+    story: str = ""  # qué falló (``story``)
+
+    @property
+    def missing(self) -> int:
+        """Los tramos que no hiciste."""
+        return sum(r.speed is None for r in self.reps)
 
     @property
     def word(self) -> str:
-        return WORDS[self.level]
+        return "Incompleta" if self.missing else WORDS[self.level]
 
 
 Track = Sequence[tuple[float | None, float | None, float | None, float | None]]  # (segundo, pulso, velocidad, velocidad sin cerros)
@@ -73,12 +98,18 @@ def _grid(track: Track) -> tuple[list[float], list[float | None]] | None:
     return (metres, beats) if covered >= MIN_COVER * (end - points[0][0]) else None
 
 
-def best_parts(track: Track, seconds: Sequence[float]) -> list[tuple[int, float, float | None]] | None:
-    """Tus mejores tramos de esas duraciones, sin que se pisen: (dónde parte, m/s, pulso al final), en orden."""
-    grid = _grid(track)
-    if grid is None:
-        return None
-    metres, beats = grid
+@dataclass(frozen=True)
+class _Window:
+    """Un tramo de la grabación: dónde parte y cuánto dura (en pasos de STEP_S), a qué velocidad y con qué pulso al final."""
+
+    at: int
+    size: int
+    speed: float
+    beat: float | None
+
+
+def _windows(metres: Sequence[float], beats: Sequence[float | None], seconds: Sequence[float]) -> list[tuple[float, _Window]]:
+    """Tus mejores tramos de esas duraciones, sin que se pisen: (duración pedida, tramo)."""
     taken = [False] * len(metres)
     found = []
     for s in sorted(seconds, reverse=True):
@@ -91,13 +122,109 @@ def best_parts(track: Track, seconds: Sequence[float]) -> list[tuple[int, float,
             if (best is None or gain > best[1]) and not any(taken[i:i + size:5]):
                 best = (i, gain)
         if best is None:
-            break
+            continue
         i, gain = best
         for k in range(i, i + size):
             taken[k] = True
-        last = [b for b in beats[i + size - max(size // 3, 1):i + size] if b]
-        found.append((i, gain / (size * STEP_S), sum(last) / len(last) if last else None))
-    return sorted(found)
+        last = [x for x in beats[i + size - max(size // 3, 1):i + size] if x]
+        found.append((s, _Window(i, size, gain / (size * STEP_S), sum(last) / len(last) if last else None)))
+    return found
+
+
+def _warm(steps: Sequence[Mapping[str, Any]], metres: Sequence[float]) -> int:
+    """Hasta dónde llega el calentamiento que pedía la sesión, en pasos de STEP_S. 0: partía directo a ritmo."""
+    flat = [q for p in steps for q in (p["pasos"] * p["x"] if "x" in p else [p])]
+    before = flat[:next((i for i, p in enumerate(flat) if "v" in p), 0)]
+    at = min(round(sum(p.get("s") or 0 for p in before) / STEP_S), len(metres) - 1)
+    far = metres[at] + sum(0 if p.get("s") else p.get("m") or 0 for p in before)
+    while at < len(metres) - 1 and metres[at] < far:
+        at += 1
+    return at
+
+
+def _easy_speed(metres: Sequence[float], windows: Sequence[_Window], low: float) -> float:
+    """A qué velocidad ibas fuera de los tramos rápidos, sin contar lo caminado: contra esto se nota si un tramo fue a ritmo."""
+    inside = [False] * len(metres)
+    for w in windows:
+        inside[w.at:w.at + w.size] = [True] * w.size
+    half_minute = round(30 / STEP_S)
+    out = [(metres[i + half_minute] - metres[i]) / 30 for i in range(0, len(metres) - half_minute, half_minute) if not any(inside[i:i + half_minute])]
+    jog = [v for v in out if v >= WALK_SPEED]
+    return min(median(jog) if len(jog) >= 3 else low * 0.8, low * 0.9)
+
+
+def _from_start(metres: Sequence[float], beats: Sequence[float | None], w: _Window, low: float) -> _Window:
+    """Un tramo largo, contado desde que tomaste el ritmo: si se te fue a la mitad, el mejor tramo toma un pedazo del calentamiento en vez del final."""
+    step, last = round(120 / STEP_S), len(metres) - 1 - w.size
+
+    def fast(i: int, size: int) -> bool:
+        return (metres[i + size] - metres[i]) / (size * STEP_S) >= low * REP_OK
+
+    if w.size < 3 * step or fast(w.at, w.size // 3):
+        return w
+    at = next((i for i in range(w.at, min(w.at + w.size - step, last + 1)) if fast(i, step)), None)
+    return w if at is None else _Window(at, w.size, (metres[at + w.size] - metres[at]) / (w.size * STEP_S), w.beat)
+
+
+def _covered(metres: Sequence[float], w: _Window, length: float) -> _Window:
+    """Un tramo que se pide en metros termina al completarlos: si fuiste más rápido de lo pedido, el resto de la ventana ya es trote."""
+    end, best = w.at + w.size, w
+    j = w.at
+    for i in range(w.at, end):
+        while j < end and metres[j] - metres[i] < length:
+            j += 1
+        if metres[j] - metres[i] < length:
+            break
+        if j - i < best.size:
+            best = _Window(i, j - i, (metres[j] - metres[i]) / ((j - i) * STEP_S), w.beat)
+    return best
+
+
+def state(v: float, low: float, high: float) -> str:
+    return "rapida" if v > high * RUSHED else "ritmo" if v >= low * ON_PACE else "cerca" if v >= low * REP_OK else "lenta"
+
+
+def reps(steps: Sequence[Mapping[str, Any]], track: Track) -> tuple[tuple[Rep, ...], list[float]] | None:
+    """Cada tramo a ritmo que pedía la sesión, en orden, con lo que hiciste, y el pulso al final de cada uno. None si no hay con qué medir.
+
+    Buscar los mejores tramos siempre encuentra algo, aunque pares antes: el calentamiento o el trote del final. Por eso cada uno cuenta solo si se
+    acerca más al ritmo pedido que a tu trote de ese día; dentro del calentamiento se pide bastante más. Lo que falta, se dice que faltó."""
+    grid, parts = _grid(track), fast_parts(steps)
+    if grid is None or not parts:
+        return None
+    metres, beats = grid
+    total = metres[-1] or 1.0
+    found = _windows(metres, beats, [p[0] for p in parts])
+    if len(parts) == 1 and found and parts[0][0] >= LONG_PART_S:
+        found = [(s, _from_start(metres, beats, w, parts[0][1])) for s, w in found]
+    lengths = {p["m"] / (sum(p["v"]) / 2): p["m"] for x in steps for p in (x["pasos"] if "x" in x else [x]) if "v" in p and not p.get("s")}
+    found = [(s, _covered(metres, w, lengths[s]) if s in lengths else w) for s, w in found]
+    warm, easy = _warm(steps, metres), _easy_speed(metres, [w for _, w in found], min(p[1] for p in parts))
+    out, pulses = [], []
+    for each in dict.fromkeys(p[0] for p in parts):
+        asked = [i for i, p in enumerate(parts) if p[0] == each]
+        low = min(parts[i][1] for i in asked)
+
+        def thirds(w: _Window) -> tuple[float, ...]:
+            third = w.size // 3
+            return tuple((metres[w.at + (k + 1) * third] - metres[w.at + k * third]) / (third * STEP_S) for k in range(3)) if each >= LONG_PART_S else ()
+
+        def counts(w: _Window) -> bool:
+            if max([w.speed, *thirds(w)]) >= low * REP_OK:
+                return True
+            near = (w.speed - easy) / (low - easy)
+            return near >= (NEAR_WARM if w.at + w.size <= warm + w.size / 2 else NEAR_LATER)
+
+        mine = sorted((w for s, w in found if s == each and counts(w)), key=lambda w: w.at)
+        for n, i in enumerate(asked):
+            seconds, bottom, top = parts[i]
+            if n < len(mine):
+                w = mine[n]
+                out.append((i, Rep(w.speed, state(w.speed, bottom, top), seconds, (bottom, top), (metres[w.at] / total, metres[w.at + w.size] / total), thirds(w))))
+                pulses += [w.beat] if w.beat else []
+            else:
+                out.append((i, Rep(None, "falta", seconds, (bottom, top))))
+    return tuple(r for _, r in sorted(out, key=lambda x: x[0])), pulses
 
 
 def _pace(v: float) -> str:
@@ -110,11 +237,8 @@ def check(kind: str, km: float, steps: Sequence[Mapping[str, Any]], run: Activit
     done = (run.distance_m or 0.0) / 1000
     short = kind != "caminata" and done < km * ENOUGH
     outdoor = run.type_key in efficiency.EFFICIENCY_TYPES
-    parts = fast_parts(steps) if outdoor else []
-    if parts and track:
-        found = best_parts(track, [p[0] for p in parts])
-        if found:
-            return _fast(kind, parts, found, threshold)
+    if outdoor and track and (found := reps(steps, track)):
+        return _fast(kind, *found, threshold)
     if short:
         return Check("corta", f"Corriste {fmt(done)} de los {fmt(km, 0 if km % 1 == 0 else 1)} km.")
     if kind in ("umbral", "series", "ritmo", "cambios"):
@@ -122,28 +246,59 @@ def check(kind: str, km: float, steps: Sequence[Mapping[str, Any]], run: Activit
     return _easy(run, track, easy_top, level)
 
 
-def _fast(kind: str, parts: Sequence[tuple[float, float, float]], found: Sequence[tuple[int, float, float | None]], threshold: float) -> Check:
-    low, high = min(p[1] for p in parts), max(p[2] for p in parts)
-    asked = sum((p[1] + p[2]) / 2 * p[0] for p in parts) / sum(p[0] for p in parts)
-    speeds = [v for _, v, _ in found]
-    good = [v for v in speeds if v >= low * REP_OK]
-    ratio = sum(speeds) / len(speeds) / asked
-    said = f"pedía entre {_pace(high)} y {_pace(low)}"
-    if len(good) < len(parts) * ENOUGH:
-        what = f"{len(good)} de {len(parts)} tramos a ritmo" if len(parts) > 1 else "El tramo a ritmo no llegó a lo pedido"
-        return Check("corta", f"{what}: {said} por km.", ratio, tuple(speeds), (low, high))
-    mine = _pace(sum(speeds) / len(speeds))
-    beats = [b for _, _, b in found if b]
-    hot = kind == "umbral" and bool(beats) and sum(beats) / len(beats) > threshold + THRESHOLD_BEATS
+def story(found: Sequence[Rep]) -> str:
+    """Qué falló en los tramos a ritmo: ninguna (no los hiciste) | apuro (más rápido de lo pedido y después no alcanzó) | final (partiste a ritmo y se te
+    fue) | faltaron (a ritmo, pero no todos) | lento (no llegaste al ritmo desde el principio). "" si salió."""
+    done = [r for r in found if r.speed]
+    if not done:
+        return "ninguna"
+    missing = len(done) < len(found)
+    alone = len(found) == 1 and bool(done[0].thirds)
+    states = [state(v, *done[0].asked) for v in done[0].thirds] if alone else [r.state for r in done]
+    speeds = done[0].thirds if alone else tuple((r.speed or 0) / sum(r.asked) for r in done)
+    slow = [i for i, s in enumerate(states) if s in ("cerca", "lenta")]
+    if not missing and "lenta" not in states and len(slow) * 2 <= len(states):
+        return ""
+    rushed = next((i for i, s in enumerate(states) if s == "rapida"), None)
+    if rushed is not None and (missing or any(i > rushed for i in slow)):
+        return "apuro"
+    began = states[0] not in ("lenta", "cerca") or alone and states[1] in ("ritmo", "rapida")  # el primer tercio puede traer un pedazo del calentamiento
+    if began and slow and speeds[-1] < speeds[0]:
+        return "final"
+    return "faltaron" if missing and not slow else "lento"
+
+
+def _fast(kind: str, found: tuple[Rep, ...], beats: Sequence[float], threshold: float) -> Check:
+    low, high = min(r.asked[0] for r in found), max(r.asked[1] for r in found)
+    done = [r for r in found if r.speed]
+    said, count = f"pedía entre {_pace(high)} y {_pace(low)}", len(found)
+    if not done:
+        what = "los tramos rápidos" if count > 1 else "el tramo rápido"
+        return Check("corta", f"No se ve{'n' if count > 1 else ''} {what} en lo que grabó tu reloj: {said} por km.", None, (), (low, high), found, "ninguna")
+    speeds = tuple(r.speed or 0.0 for r in done)
+    asked = sum(sum(r.asked) / 2 * r.seconds for r in done) / sum(r.seconds for r in done)
     speed = sum(speeds) / len(speeds)
+    ratio, mine, missing, told = speed / asked, _pace(speed), count - len(done), story(found)
+
+    def level(name: str, text: str, measured: float | None = ratio) -> Check:
+        return Check(name, text, measured, speeds, (low, high), found, (told or "lento") if name in ("corta", "costo") or missing else "")
+
+    if sum(r.speed >= low * REP_OK for r in done if r.speed) < count * ENOUGH:
+        if count == 1:
+            return level("corta", f"Fuiste a {mine} por km: {said}." + (" Partiste a ritmo y después se te fue." if told in ("final", "apuro") else ""))
+        each = join_words([_pace(v) for v in speeds])
+        return level("corta", (f"Hiciste {len(done)} de {count}: {each}. " if missing else f"Fuiste a {each}. ") + f"{said[:1].upper()}{said[1:]} por km.")
+    if speed <= low * WORSE:
+        return level("costo", f"{f'Hiciste {len(done)} de {count}, ' if missing else 'Fuiste '}a {mine} por km: {said}.")
+    if missing:  # aunque las que hiciste salieran rápidas: no la terminaste
+        return level("cumplida", f"Hiciste {len(done)} de {count}, a {mine} por km: {said}.")
+    hot = kind == "umbral" and bool(beats) and sum(beats) / len(beats) > threshold + THRESHOLD_BEATS
     better = speed >= high * BETTER
     if better and not hot:
-        return Check("mejor", f"Fuiste a {mine} por km y {said}: te quedó corta.", ratio, tuple(speeds), (low, high))
+        return level("mejor", f"Fuiste a {mine} por km y {said}: te quedó corta.")
     if better:
-        return Check("fuerte", f"Fuiste a {mine} por km y {said}, pero con el pulso muy alto: en umbral sirve más quedarse en el ritmo.", None, tuple(speeds), (low, high))
-    if speed <= low * WORSE:
-        return Check("costo", f"Fuiste a {mine} por km y {said}.", ratio, tuple(speeds), (low, high))
-    return Check("cumplida", f"Fuiste a {mine} por km{', justo lo pedido' if low <= speed <= high else ', apenas más rápido' if speed > high else ', apenas más lento'}: {said}.", ratio, tuple(speeds), (low, high))
+        return level("fuerte", f"Fuiste a {mine} por km y {said}, pero con el pulso muy alto: en umbral sirve más quedarse en el ritmo.", None)
+    return level("cumplida", f"Fuiste a {mine} por km{', justo lo pedido' if low <= speed <= high else ', apenas más rápido' if speed > high else ', apenas más lento'}: {said}.")
 
 
 def _easy(run: ActivityMetrics, track: Track, top: float, level: float | None) -> Check:
@@ -154,7 +309,7 @@ def _easy(run: ActivityMetrics, track: Track, top: float, level: float | None) -
         timed += t1 - t0
         over += t1 - t0 if hr > top + EASY_BEATS else 0.0
     if timed > 300 and over / timed > EASY_OVER:
-        return Check("fuerte", f"El {fmt(over / timed * 100, 0)}% del tiempo fue sobre tu pulso suave ({fmt(top, 0)}). Más lento te sirve más: llegas entero a la próxima.")
+        return Check("fuerte", f"El {fmt(over / timed * 100, 0)}% del tiempo fue sobre tu pulso suave ({fmt(top, 0)}). Más lento te sirve más: llegas con piernas a la próxima.")
     change = run.ef_adj / level if run.ef_adj and level else None
     if change is not None and change >= EF_BETTER:
         return Check("mejor", f"Con el mismo pulso fuiste un {fmt((change - 1) * 100, 0)}% más rápido que tu nivel.")

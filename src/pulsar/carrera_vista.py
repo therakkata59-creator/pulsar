@@ -14,7 +14,7 @@ from datetime import date, timedelta
 from html import escape
 from typing import Any
 
-from . import ajustes, carrera, charts, corredor, futuro, hoy, insights, molestia, plan_semanal, reloj, resfrio, traer, trote
+from . import ajustes, carrera, charts, corredor, futuro, hoy, insights, leccion, molestia, plan_semanal, reloj, resfrio, traer, trote
 from .ajustes import Followed, Proposal
 from .analysis import Analysis
 from .carrera import Plan, Session
@@ -28,7 +28,6 @@ PHASE_TEXT = {
     "puesta": "Bajan los kilómetros y se mantiene el ritmo, para llegar con las piernas frescas sin perder forma.",
     "carrera": "Poco y suave. El trabajo ya está hecho: ahora toca llegar con ganas.",
 }
-CHECKS = {"mejor": "Mejor", "cumplida": "Hecha", "costo": "Costó", "corta": "Corta", "fuerte": "Muy fuerte"}
 STATES = {"hecha": "Hecha", "otro-dia": "Hecha otro día", "hoy": "Hoy", "pendiente": "", "sin-hacer": "Sin hacer"}
 DAYS = ("L", "M", "X", "J", "V", "S", "D")
 # El ícono de cada tipo de sesión: trazos simples en un cuadro de 24 (el color lo pone la hoja de estilos)
@@ -60,6 +59,7 @@ class View:
     today: date
     moves: Mapping[str, tuple[date, ...]] = field(default_factory=dict)  # a qué días se puede pasar cada sesión que falta
     gym: Mapping[date, tuple[str, bool]] = field(default_factory=dict)  # día -> (rutina de gimnasio, ya hecha)
+    lessons: Mapping[str, leccion.Lesson] = field(default_factory=dict)  # las que no salieron: qué pasó y qué hacer
 
     @property
     def now(self) -> Followed | None:
@@ -82,7 +82,7 @@ def view(a: Analysis) -> View | None:
     seen = tuple(ajustes.follow(plan, a))
     moves = {f.session.id: tuple(ajustes.move_days(plan, a, f.session)) for f in seen
              if not f.done and f.session.date >= a.today.date and f.session.kind not in ("carrera", "descanso")}
-    return View(plan, seen, ajustes.proposal(plan, a), a.today.date, moves, gym_days(a, plan))
+    return View(plan, seen, ajustes.proposal(plan, a), a.today.date, moves, gym_days(a, plan), leccion.troubles(a, plan, seen))
 
 
 def gym_days(a: Analysis, plan: Plan) -> dict[date, tuple[str, bool]]:
@@ -204,7 +204,7 @@ def _inside(v: View, f: Followed, in_app: bool) -> str:
     if f.run is not None:
         km = ajustes.km_of(f.run)
         pace = f" a {insights.pace(f.run.distance_m / f.run.duration_s)}" if f.run.distance_m and f.run.duration_s else ""
-        done = f"<p class='rc-done'>Corriste {fmt(km)} km{pace}, el {fmt_short(date.fromisoformat(f.run.date), today)}.</p>{_result(f)}"
+        done = f"<p class='rc-done'>Corriste {fmt(km)} km{pace}, el {fmt_short(date.fromisoformat(f.run.date), today)}.</p>{_result(f)}{_learned(v.lessons.get(s.id))}"
     note = f"<p class='rc-note'>{_esc(s.note)}</p>" if s.note else ""
     why = f"<p class='rc-why'>{_esc(carrera.WHY[s.kind])}</p>" if s.kind in carrera.WHY else ""
     return f"{done}{note}{shape(s.steps)}{steps_html(s.steps) if s.steps else ''}{why}{_watch(plan, f, today, in_app)}{_mine(v, f, in_app)}"
@@ -233,6 +233,7 @@ def _result(f: Followed) -> str:
     bars = ""
     if len(c.paces) > 1 and c.asked:
         low, high = c.asked
+        gone = "".join("<span class='is-gone'><i style='height:18%'></i><small>no</small></span>" for _ in range(c.missing))
         bottom, top = min(*c.paces, low) * 0.97, max(*c.paces, high) * 1.015
 
         def at(v: float) -> float:
@@ -240,8 +241,15 @@ def _result(f: Followed) -> str:
 
         bars = (f"<div class='rc-reps'><em style='bottom:{at(low):.0f}%;height:{max(at(high) - at(low), 3):.0f}%'></em>"
                 + "".join(f"<span><i style='height:{at(v):.0f}%'></i><small>{_pace(v)}</small></span>" for v in c.paces)
-                + "</div><p class='rc-reps-key'>Tus tramos, en minutos por km. La franja es lo que pedía el plan.</p>")
+                + f"{gone}</div><p class='rc-reps-key'>Tus tramos, en minutos por km. La franja es lo que pedía el plan.</p>")
     return f"<p class='rc-check rc-is-{c.level}'><b>{c.word}.</b> {_esc(c.text)}</p>{bars}"
+
+
+def _learned(x: leccion.Lesson | None) -> str:
+    """Si no salió: por qué pudo ser y qué hacer la próxima vez."""
+    if x is None:
+        return ""
+    return (f"<div class='rc-learned'><p><b>Por qué pudo pasar</b>{_esc('. '.join(p.text for p in x.why))}.</p><p><b>La próxima vez</b>{_esc(x.tip.removeprefix('La próxima vez ')[:1].upper() + x.tip.removeprefix('La próxima vez ')[1:])}</p></div>")
 
 
 # ------------------------------------------------------------------ los cambios
@@ -252,7 +260,7 @@ def change_box(v: View, in_app: bool, *, title: bool = True) -> str:
     p = v.change
     if p is None:
         return ""
-    rows = "".join(f"<li><span>{_day(c.date, v.today)}</span><s>{_esc(c.before)}</s><b>{_esc(c.after)}</b></li>" for c in p.changes)
+    rows = "".join(f"<li><span>{_day(c.date, v.today)}</span><s>{_esc(plain_name(c.before))}</s><b>{_esc(plain_name(c.after))}</b></li>" for c in p.changes)
     dates = {c.date for c in p.changes}
     on_watch = any(s.garmin and (s.date in dates or p.kind == "ritmos") for s in v.plan.sessions if s.date >= v.today)
     yes = ("Rehacer desde hoy" if p.alt is not None else "Cambiar") + (" y actualizar el reloj" if on_watch else "")
@@ -423,7 +431,7 @@ def _week(v: View, number: int, here: int, in_app: bool) -> str:
     for f in rows:
         s = f.session
         old = f.state in ("hoy", "pendiente") and reloj.state(plan, s) == "viejo"
-        mark = (CHECKS[f.check.level] if f.check else "") or STATES[f.state] or ("Cambió" if old else "")
+        mark = (f.check.word if f.check else "") or STATES[f.state] or ("Cambió" if old else "")
         size = (("La sacaste tú" if s.note.startswith("La sacaste") else s.note.split(": ", 1)[0] if s.note.startswith("Cuidando ") else "Tu cuerpo lo necesitaba") if s.kind == "descanso" else _size(s))
         if f.run is not None and f.run.distance_m and f.run.duration_s:  # ya corrida: lo que hiciste, no lo que tocaba
             ran = round(ajustes.km_of(f.run), 1)
@@ -571,7 +579,8 @@ def unwell_box(v: View, in_app: bool) -> str:
 def pace_card(v: View, in_app: bool) -> str:
     """«Tus ritmos»: cómo te vienen saliendo las sesiones rápidas, con qué 10 km se calculan y lo que ya cambió."""
     plan, today = v.plan, v.today
-    if v.over or plan.origin == "garmin":  # un plan que trajiste usa sus propios ritmos
+    brought = plan.origin == "garmin"
+    if v.over or brought and not plan.pace_log:  # un plan que trajiste usa sus propios ritmos, salvo que ya hayas cambiado alguno
         return ""
     st = ajustes.pace_status(v.seen)
     bars = ""
@@ -591,14 +600,14 @@ def pace_card(v: View, in_app: bool) -> str:
                "<button type='button' class='pill' data-race-pace='20'><span class='label'>Más lentos · +20 s</span></button></div>" if in_app and not v.over else "")
     log = ""
     if plan.pace_log:
-        rows = "".join(f"<li><span>{fmt_short(date.fromisoformat(x['fecha']), today)}</span><b>{insights.clock(x['antes'])} → {insights.clock(x['despues'])}</b>"
+        rows = "".join(f"<li><span>{fmt_short(date.fromisoformat(x['fecha']), today)}</span><b>{insights.clock(x['antes'])} → {insights.clock(x['despues'])}{' por km' if x.get('tipos') else ''}</b>"
                        f"<small>{_esc('Lo cambiaste tú' if x['quien'] == 'tú' else str(x['por'])[:1].upper() + str(x['por'])[1:])}</small></li>"
                        for x in reversed(plan.pace_log))
         undo = ("<button type='button' class='link' data-race-pace-undo><span class='label'>Deshacer el último cambio</span></button>" if in_app else "")
         log = f"<details class='rc-pace-log'><summary>Cambios de ritmo ({len(plan.pace_log)})</summary><ul>{rows}</ul>{undo}</details>"
-    return (f"<div class='rc-pace'><div class='rc-pace-head'><h4>Tus ritmos</h4><span class='rc-ps rc-ps-{st.key}'>{st.word}</span></div>"
-            f"<p class='sub muted'>{_esc(st.text)}</p>{bars}<div class='rc-pace-ref'><p>Tus ritmos se calculan como si hoy corrieras 10 km en <b>{ref}</b>.</p>"
-            f"{buttons}</div>{log}</div>")
+    basis = "" if brought else f"<div class='rc-pace-ref'><p>Tus ritmos se calculan como si hoy corrieras 10 km en <b>{ref}</b>.</p>{buttons}</div>"
+    return (f"<div class='rc-pace'><div class='rc-pace-head'><h4>{'Los ritmos de tu plan' if brought else 'Tus ritmos'}</h4><span class='rc-ps rc-ps-{st.key}'>{st.word}</span></div>"
+            f"<p class='sub muted'>{_esc(st.text)}</p>{bars}{basis}{log}</div>")
 
 
 def _tip(v: View) -> str:

@@ -7,6 +7,7 @@ y deja el resto para quien quiera mirarlo. Si no hay nada que valga la pena deci
 * Gimnasio: cada ejercicio contra la vez anterior en la misma rutina, porque en otro gimnasio el peso no se compara. Con el
   mismo peso mandan las repeticiones; si el peso cambió, tu 1RM estimado. También se revisa si llegaste a lo que tocaba y
   si todas las series quedaron idénticas a las de la vez anterior: Hevy las copia al empezar y es fácil olvidar cambiarlas.
+* Una sesión de tu plan de carrera: contra lo que pedía. Si no salió, qué pasó, por qué pudo ser y qué hacer (leccion.py).
 * Correr: tu eficiencia de esa salida contra tu nivel de las semanas anteriores, el tiempo en cada zona contra lo que dice
   el nombre de la sesión («Rodaje», «Umbral»…), la distancia contra tu salida más larga del mes (Frandsen y cols., 2025) y
   cuánto se despegó tu pulso en los fondos. Poder conversar es una buena señal de ir suave: en los estudios, la prueba del
@@ -24,7 +25,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from statistics import mean, median
 
-from . import ajustes, avance, carrera, fuerza, gym, insights, molestia, musculos, programa, progresion, semana, trote
+from . import ajustes, avance, carrera, ejecucion, fuerza, gym, insights, leccion, molestia, musculos, programa, progresion, semana, trote
 from .analysis import ActivityMetrics, Analysis, Split
 from .formats import fmt, fmt_short, join_words
 
@@ -111,6 +112,9 @@ class Review:
     record: Fact | None = None  # lo mismo que ``best``, si fue un récord: qué, cuánto y cuánto era antes
     moves: tuple[Move, ...] = ()  # los pesos que cambian la próxima vez
     tail: str = ""  # lo que ``next`` dice además de esos pesos
+    lesson: leccion.Lesson | None = None  # si no salió lo que pedía tu plan: qué pasó, por qué y qué hacer
+    asked: ejecucion.Check | None = None  # sus tramos a ritmo contra lo pedido, si los tenía
+    asked_kind: str = ""  # qué sesión era: series, umbral…
 
 
 def _plural(n: int, one: str, many: str) -> str:
@@ -583,7 +587,8 @@ def _ceiling(a: Analysis, zone: int) -> str:
 
 
 PLAN_HEAD = {"mejor": (0, "Mejor que lo que pedía tu plan"), "cumplida": (1, "Sesión del plan cumplida"), "costo": (3, "Te costó llegar a lo pedido"),
-             "corta": (2, "La sesión quedó corta"), "fuerte": (3, "Más fuerte de lo que pedía tu plan")}
+             "corta": (3, "La sesión quedó corta"), "fuerte": (3, "Más fuerte de lo que pedía tu plan")}  # si no salió, el titular lo pone leccion.py
+FAST_KINDS = ("umbral", "series", "ritmo", "cambios")
 
 
 def plan_runs(a: Analysis) -> tuple[dict[int, ajustes.Followed], ajustes.Followed | None]:
@@ -601,7 +606,7 @@ def _run(a: Analysis, x: ActivityMetrics, spikes: dict[int, insights.Spike], *, 
     day, today = date.fromisoformat(x.date), a.today.date
     km = (x.distance_m or 0.0) / 1000
     speed = (x.distance_m or 0.0) / x.duration_s if x.duration_s else 0.0
-    aim = intent(x.name)
+    aim = "fuerte" if planned is not None and planned.session.kind in FAST_KINDS else intent(x.name)
     race = next((name for when, name, _ in a.races if when == x.date), None)
     before = a.day(day - timedelta(days=1))
     level = before.level if before else None
@@ -645,9 +650,11 @@ def _run(a: Analysis, x: ActivityMetrics, spikes: dict[int, insights.Spike], *, 
 
     # lo mejor
     best = ""
+    failed = check is not None and care is None and bool(check.missing or check.level in ("costo", "corta", "fuerte"))
     if records:
         best = ". ".join(records[:2]) + "."
-        scale, headline = min(scale, 0), "Nuevo récord" if len(records) == 1 else "Nuevos récords"
+        if not failed:  # si la sesión no salió, eso va primero; el récord se ve igual, más abajo
+            scale, headline = min(scale, 0), "Nuevo récord" if len(records) == 1 else "Nuevos récords"
     elif ef is not None and ef >= EF_GOOD and aim != "fuerte":
         best = (f"Con el mismo pulso corriste un {fmt(ef, 0)}% más rápido que tu nivel de las últimas semanas."
                 + (" Una parte puede ser el terreno o el clima." if ef >= EF_HUGE else ""))
@@ -688,6 +695,16 @@ def _run(a: Analysis, x: ActivityMetrics, spikes: dict[int, insights.Spike], *, 
         elif limit is not None:
             following = f"En tu próxima salida no pases de {fmt(limit.limit_km)} km: un 10% sobre tu más larga del mes."
 
+    lesson = None
+    if failed and planned is not None:  # qué pasó, por qué pudo ser y qué hacer, como lo diría quien te entrena
+        whole = carrera.load(a)
+        extra = f"Respeta los kilómetros: eran {fmt(plan, 0 if plan == int(plan) else 1)} e hiciste {fmt(km)}" if over and plan else ""
+        extra = extra.removesuffix(",0")
+        lesson = leccion.look(a, planned, newest=newest, plan=whole, extra=extra, change=ajustes.proposal(whole, a) if newest else None)
+    if lesson is not None:
+        scale, headline = max(scale, 2), lesson.title
+        improve = "" if improve.startswith("Con el mismo pulso") else improve  # eso ya lo dice la lección
+
     week_start = insights.monday(day).isoformat()
     week = [y for y in insights.runs(a) if week_start <= y.date <= x.date]
     facts = [Fact("Sesión del plan", planned.session.name, ajustes_state(planned))] if planned is not None else []
@@ -716,7 +733,8 @@ def _run(a: Analysis, x: ActivityMetrics, spikes: dict[int, insights.Spike], *, 
         stats.append(Fact("Ritmo", insights.pace(ran).split()[0], "/km"))
     return Review(key=str(x.activity_id), kind="correr", day=day, end=_end(x), title=clean_name(x.name) or "Correr",
                   stats=tuple(stats), scale=scale, headline=headline, text=text, best=best, improve=improve,
-                  next=following, facts=tuple(facts), zones=x.zones_s, splits=x.splits,
+                  next=following, facts=tuple(facts), zones=x.zones_s, splits=x.splits, lesson=lesson, asked=check if check is not None and check.reps else None,
+                  asked_kind=planned.session.kind if planned is not None else "",
                   record=_record(*records[0].split(": ", 1), len(records) - 1) if records else None)  # type: ignore[arg-type]
 
 

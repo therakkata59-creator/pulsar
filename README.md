@@ -70,7 +70,9 @@ Otras cosas que conviene conocer:
   quitas el plan vuelven a su lugar.
 - **En qué se basa tu plan.** En tu historia: tus mejores tramos, cuánto vienes mejorando, tu mejor forma del año, los kilómetros que ya aguantaste, tu ritmo
   real cuando corres suave y los días en que haces pierna en el gimnasio. El plan lo muestra con números y con un gráfico de tu camino a la meta.
-- **Cómo te salió cada sesión.** Después de correr, compara cada tramo rápido con lo que pedía el plan y cada salida suave con tu pulso.
+- **Cómo te salió cada sesión.** Después de correr, compara cada tramo rápido con lo que pedía el plan y cada salida suave con tu pulso. Si algo no salió,
+  lo dice en Hoy: qué pasó (también las series que faltaron), por qué pudo ser según tus datos y qué hacer ahora. Si el ritmo pedía más de lo que hoy
+  puedes, ofrece bajarlo con un botón y se puede deshacer. Al día siguiente la explicación sigue abierta, debajo de lo que toca.
 - **Cambios en tu plan.** Solo cuando hace falta: amaneciste sin recuperarte y hoy toca algo exigente, llevas días sin correr o acumulas mucha carga. También
   si te saltaste una sesión clave hace uno o dos días, la propone en un día suave de los próximos;
   si mejoras: una carrera o un tramo mejor que lo previsto, o dos sesiones rápidas que te quedaron cortas, suben los ritmos; si te cuestan, bajan. Te
@@ -478,7 +480,8 @@ Código en `src/pulsar/`:
 | `nube.py` | Lo que corre en GitHub Actions: actualizar, agregar cuentas, carreras y el almacén cifrado. |
 | `nube_instalar.py`, `nube_web.py`, `web/nube/` | El instalador `pulsar nube` y la página del iPhone (que también instala Pulsar en el GitHub de otras personas; `sello.js` cifra la llave para los secretos de GitHub). |
 | `carrera.py`, `ajustes.py` | Tu plan de carrera: tu forma, la meta razonable, las sesiones y cuándo conviene cambiarlas. |
-| `ejecucion.py` | Cómo te salió cada sesión del plan, tramo por tramo. |
+| `ejecucion.py` | Cómo te salió cada sesión del plan, tramo por tramo, y qué tramos faltaron. |
+| `leccion.py` | Cuando una sesión no sale: qué pasó, por qué pudo ser y qué hacer ahora. |
 | `traer.py` | Usar como plan los entrenamientos que ya están en tu calendario de Garmin. |
 | `reloj.py`, `entrenador.py` | Mandar las sesiones a Garmin y atender lo que pide la página sobre el plan. |
 | `carrera_vista.py`, `web/carrera.js` | Cómo se ve el plan y el formulario que opina de tu meta. |

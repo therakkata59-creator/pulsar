@@ -310,6 +310,7 @@ def training_notice(a: Analysis) -> Notice | None:
     if found is None:
         return None
     return Notice("entreno", found.key, TRAINING_TITLES.get(found.kind, "Así te fue en tu entrenamiento"),
+                  "No salió como pedía tu plan. Toca para ver qué pudo pasar y qué hacer ahora." if found.lesson else
                   "Ya está revisado. Toca para ver lo mejor, qué corregir y qué sigue.", "entreno",
                   found.end + timedelta(hours=TRAINING_HOURS))
 
@@ -318,6 +319,8 @@ def plan_notice(a: Analysis) -> Notice | None:
     """Conviene cambiar algo de tu plan de carrera. Lo de hoy sirve solo hoy."""
     found = ajustes.proposal(carrera.load(a), a)
     if found is None:
+        return None
+    if any(r.lesson and r.lesson.change == found.id for r in entreno.reviews(a, 4)):  # ya lo dice el aviso de ese entrenamiento
         return None
     today = found.kind == "cuerpo"
     end = datetime.combine(a.today.date, datetime.min.time()) + timedelta(days=1)
