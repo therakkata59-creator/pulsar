@@ -2801,10 +2801,10 @@ GYM_REFS: dict[str, tuple[str, str]] = {
 # De estos solo se ha leído el resumen: se dice en la lista. Al conseguir el estudio completo y revisar su regla, se borra de aquí.
 SUMMARY_ONLY = (
     "Armour y cols. (2019)", "Bosquet y cols. (2013)", "Costa y cols. (2022)", "Coyle (1998)", "Cuyul-Vásquez y cols. (2022)", "Esculier y cols. (2018)", "Foster (1998)",
-    "Foster y cols. (2001)", "Helms y cols. (2015)", "Hottenrott y cols. (2016)", "Impellizzeri y cols. (2020)", "Kassiano y cols. (2024)", "Kassiano y cols. (2025)", "Kassiano y cols. (2026)", "Knowles y cols. (2018)",
-    "Kodama y cols. (2009)", "Lauersen y cols. (2018)", "Le Meur y cols. (2013)", "Maeo y cols. (2023)", "Minetti y cols. (2002)", "Montain y cols. (2007)", "Morán-Navarro y cols. (2017)",
+    "Foster y cols. (2001)", "Helms y cols. (2015)", "Hottenrott y cols. (2016)", "Kassiano y cols. (2024)", "Kassiano y cols. (2025)", "Kassiano y cols. (2026)", "Knowles y cols. (2018)",
+    "Kodama y cols. (2009)", "Lauersen y cols. (2018)", "Le Meur y cols. (2013)", "Maeo y cols. (2023)", "Minetti y cols. (2002)", "Montain y cols. (2007)", "Muniz-Pumares y cols. (2025)", "Morán-Navarro y cols. (2017)",
     "Nunes y cols. (2021)", "Refalo y cols. (2024)", "Riegel (1981)", "Rønnestad y cols. (2007)", "Simão y cols. (2005)", "Singh y cols. (2007)", "Smyth (2018)", "Soares y cols. (2015)",
-    "Szymanek y cols. (2020)", "Townshend y cols. (2010)", "Tran y cols. (2025)", "Trowell y cols. (2024)", "Van Hooren y cols. (2024). Cuánto cargan", "Varović y cols. (2025)", "Warden y cols. (2021)", "Watson y cols. (2015)",
+    "Toresdahl y cols. (2023)", "Townshend y cols. (2010)", "Tran y cols. (2025)", "Trowell y cols. (2024)", "Van Hooren y cols. (2024). Cuánto cargan", "Varović y cols. (2025)", "Warden y cols. (2021)", "Watson y cols. (2015)",
     "Weidner y cols. (1998)", "Zhang y cols. (2016)", "Zourdos y cols. (2016)")
 
 
@@ -2814,29 +2814,150 @@ def _ref(text: str, url: str) -> str:
             + (f" <a href='{url}' target='_blank' rel='noopener noreferrer'>Ver</a>" if url else "") + "</li>")
 
 
+RUN_REFS: dict[str, tuple[str, str]] = {  # los de correr: los usan la lista de abajo y el paper de «papel/trote.tex»
+    "frandsen25": (
+        "Frandsen y cols. (2025). ¿Cuánto correr es demasiado? Sesiones de alto riesgo en 5.200 corredores. Br J Sports Med 59:1203–1210.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC12421110/"),
+    "bosquet07": (
+        "Bosquet y cols. (2007). Efectos de la puesta a punto en el rendimiento: un metaanálisis. Med Sci Sports Exerc 39:1358–1365.",
+        "https://pubmed.ncbi.nlm.nih.gov/17762369/"),
+    "vesterinen16": (
+        "Vesterinen y cols. (2016). Entrenamiento guiado por VFC en corredores recreativos. Med Sci Sports Exerc 48:1347–1354.",
+        "https://pubmed.ncbi.nlm.nih.gov/26909534/"),
+    "nuuttila22": (
+        "Nuuttila y cols. (2022). Entrenamiento individualizado según la recuperación en corredores recreativos. Med Sci Sports Exerc 54:1690–1701.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC9473708/"),
+    "munoz14": (
+        "Muñoz y cols. (2014). ¿Mejora el entrenamiento polarizado a los corredores recreativos? Int J Sports Physiol Perform 9:265–272.",
+        "https://pubmed.ncbi.nlm.nih.gov/23752040/"),
+    "rosenblat25": (
+        "Rosenblat y cols. (2025). Qué distribución de la intensidad mejora más: metaanálisis con datos individuales. Sports Med 55:655–673.",
+        "https://doi.org/10.1007/s40279-024-02149-3"),
+    "vickers16": (
+        "Vickers y Vertosick (2016). Tiempos de carrera en 2.303 corredores recreativos. BMC Sports Sci Med Rehabil 8:26.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC5000509/"),
+    "fokkema20": (
+        "Fokkema y cols. (2020). Volumen, salida más larga, rendimiento y lesiones en media y maratón. Scand J Med Sci Sports 30:1692–1704.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC7496388/"),
+    "smyth21": (
+        "Smyth y Lawlor (2021). Puestas a punto más largas y maratones más rápidos, en 158.000 corredores. Front Sports Act Living 3:735220.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC8506252/"),
+    "feely23": (
+        "Feely y cols. (2023). Lo que cuesta una pausa antes del maratón. Front Sports Act Living 4:1096124.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC9871827/"),
+    "riegel81": (
+        "Riegel (1981). Récords y resistencia humana. American Scientist 69:285–290.",
+        ""),
+    "lemeur13": (
+        "Le Meur y cols. (2013). VFC más alta en atletas sobrecargados por el entrenamiento. Med Sci Sports Exerc 45:2061–2071.",
+        "https://pubmed.ncbi.nlm.nih.gov/24136138/"),
+    "silbernagel07": (
+        "Silbernagel y cols. (2007). Seguir corriendo, guiándose por el dolor, durante la recuperación del tendón de Aquiles. Am J Sports Med 35:897–906.",
+        "https://pubmed.ncbi.nlm.nih.gov/17307888/"),
+    "warden21": (
+        "Warden y cols. (2021). Cuánto cargar para volver a correr tras una lesión por estrés de la tibia o del pie. J Orthop Sports Phys Ther 51:322–330.",
+        "https://pubmed.ncbi.nlm.nih.gov/33962529/"),
+    "george24": (
+        "George y cols. (2024). Criterios y pautas para volver a correr tras una lesión por estrés de la tibia: revisión de 50 estudios. Sports Med 54:2247–2265.",
+        "https://pubmed.ncbi.nlm.nih.gov/39141251/"),
+    "esculier18": (
+        "Esculier y cols. (2018). Educar, sumar ejercicios o cambiar la técnica en 69 corredores con dolor de rodilla. Br J Sports Med 52:659–666.",
+        "https://pubmed.ncbi.nlm.nih.gov/28476901/"),
+    "vanhooren24": (
+        "Van Hooren y cols. (2024). Cuánto cargan la rodilla, la tibia y el tendón de Aquiles la velocidad, los cerros y la cadencia. Scand J Med Sci Sports 34:e14570.",
+        "https://pubmed.ncbi.nlm.nih.gov/38389144/"),
+    "heiderscheit11": (
+        "Heiderscheit y cols. (2011). Dar más pasos por minuto y la carga de cadera, rodilla y tobillo al correr. Med Sci Sports Exerc 43:296–302.",
+        "https://pubmed.ncbi.nlm.nih.gov/20581720/"),
+    "smyth20": (
+        "Smyth y Muniz-Pumares (2020). Velocidad crítica calculada con datos de entrenamiento y rendimiento en maratón. Med Sci Sports Exerc 52:2637–2645.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC7664951/"),
+    "smyth22": (
+        "Smyth y cols. (2022). Durabilidad: desacople del pulso en 82.303 maratonistas. Sports Med 52:2283–2295.",
+        "https://link.springer.com/article/10.1007/s40279-022-01680-5"),
+    "smyth18": (
+        "Smyth (2018). Partir rápido y terminar lento: el ritmo de 1,7 millones de maratonistas aficionados. J Sports Anal 4:229–242.",
+        "https://doi.org/10.3233/JSA-170205"),
+    "haney11": (
+        "Haney y Mercer (2011). Cuánto varía el ritmo en una maratón. Int J Exerc Sci 4:133–140.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC4738997/"),
+    "nikolaidis19": (
+        "Nikolaidis y cols. (2019). El ritmo de mujeres y hombres en media maratón y maratón. Medicina 55:14.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC6358870/"),
+    "minetti02": (
+        "Minetti y cols. (2002). Cuánta energía cuesta caminar y correr en subida y en bajada. J Appl Physiol 93:1039–1046.",
+        "https://pubmed.ncbi.nlm.nih.gov/12183501/"),
+    "townshend10": (
+        "Townshend y cols. (2010). Cómo se regula el ritmo al correr en cerros. Med Sci Sports Exerc 42:160–169.",
+        "https://pubmed.ncbi.nlm.nih.gov/20010117/"),
+    "coyle98": (
+        "Coyle (1998). Por qué sube el pulso en el ejercicio largo y qué hace la falta de agua. Int J Sports Med 19:S121–S124.",
+        "https://pubmed.ncbi.nlm.nih.gov/9694416/"),
+    "montain07": (
+        "Montain y cols. (2007). El rendimiento en maratón con calor. Sports Med 37:320–323.",
+        "https://pubmed.ncbi.nlm.nih.gov/17465598/"),
+    "hottenrott16": (
+        "Hottenrott y cols. (2016). Alternar trote y caminata en una maratón. J Sci Med Sport 19:64–68.",
+        "https://pubmed.ncbi.nlm.nih.gov/25467199/"),
+    "munizpumares25": (
+        "Muniz-Pumares y cols. (2025). Distribución de la intensidad según el nivel, en 151.813 maratones. Sports Med 55:1023–1035.",
+        "https://doi.org/10.1007/s40279-024-02137-7"),
+    "bok22": (
+        "Bok y cols. (2022). Métodos subjetivos para medir la intensidad: la prueba del habla. Sports Med 52:2085–2109.",
+        "https://pubmed.ncbi.nlm.nih.gov/35507232/"),
+    "foster98": (
+        "Foster (1998). Monitoreo del entrenamiento: monotonía y tensión. Med Sci Sports Exerc 30:1164–1168.",
+        ""),
+    "banister91": (
+        "Banister (1991). Modelo de impulso-respuesta del entrenamiento (Fitness y Fatiga).",
+        ""),
+    "qin25": (
+        "Qin y cols. (2025). La carga reciente contra la habitual y las lesiones: metaanálisis de 22 estudios. BMC Sports Sci Med Rehabil 17:285.",
+        "https://doi.org/10.1186/s13102-025-01332-x"),
+    "nakaoka21": (
+        "Nakaoka y cols. (2021). La carga reciente contra la habitual y las lesiones en 435 corredores. Sports Med 51:2437–2447.",
+        "https://doi.org/10.1007/s40279-021-01483-0"),
+    "impellizzeri20": (
+        "Impellizzeri y cols. (2020). Problemas de medir la carga para prevenir lesiones. J Athl Train 55:893–901.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC7534938/"),
+    "knopp24": (
+        "Knopp y cols. (2024). Lo que piden 92 planes de maratón en sus últimas 12 semanas. Sports Med Open 10:50.",
+        "https://doi.org/10.1186/s40798-024-00717-5"),
+    "wang23": (
+        "Wang y cols. (2023). La puesta a punto en deportes de resistencia: metaanálisis. PLoS One 18:e0282838.",
+        "https://doi.org/10.1371/journal.pone.0282838"),
+    "fredette22": (
+        "Fredette y cols. (2022). El entrenamiento y las lesiones al correr: revisión de 36 estudios. J Athl Train 57:650–671.",
+        "https://doi.org/10.4085/1062-6050-0195.21"),
+    "toresdahl23": (
+        "Toresdahl y cols. (2023). Cómo entrenaron y cuánto se lesionaron 735 inscritos en la maratón de Nueva York. Br J Sports Med 57:146–152.",
+        "https://doi.org/10.1136/bjsports-2022-105670"),
+    "silva24": (
+        "Silva Oliveira y cols. (2024). Entrenar en polos contra otros repartos de la intensidad: metaanálisis. Sports Med 54:2071–2095.",
+        "https://doi.org/10.1007/s40279-024-02034-z"),
+    "manresa21": (
+        "Manresa-Rocamora y cols. (2021). Guiar el entrenamiento por la VFC: metaanálisis. Int J Environ Res Public Health 18:10299.",
+        "https://doi.org/10.3390/ijerph181910299"),
+    "haugen22": (
+        "Haugen y cols. (2022). Cómo entrenan los mejores fondistas del mundo. Sports Med Open 8:46.",
+        "https://doi.org/10.1186/s40798-022-00438-7"),
+    "casado23": (
+        "Casado y cols. (2023). Series a umbral con mucho volumen suave. Int J Environ Res Public Health 20:3782.",
+        "https://doi.org/10.3390/ijerph20053782"),
+    "zouhal24": (
+        "Zouhal y cols. (2024). Descansar quieto o en movimiento entre series: revisión. Sports Med Open 10:21.",
+        "https://doi.org/10.1186/s40798-024-00673-0"),
+    "smyth21b": (
+        "Smyth (2021). Cuándo y a quiénes les pega el muro en la maratón. PLoS One 16:e0251513.",
+        "https://doi.org/10.1371/journal.pone.0251513"),
+    "emig20": (
+        "Emig y Peltonen (2020). El rendimiento de 14.000 corredores, visto en sus entrenamientos. Nat Commun 11:4936.",
+        "https://doi.org/10.1038/s41467-020-18737-6"),
+}
+
+
 def _studies() -> str:
     refs = [
-        ("Frandsen y cols. (2025). ¿Cuánto correr es demasiado? Sesiones de alto riesgo en 5.200 corredores. "
-         "Br J Sports Med 59:1203–1210.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC12421110/"),
-        ("Bosquet y cols. (2007). Efectos de la puesta a punto en el rendimiento: un metaanálisis. "
-         "Med Sci Sports Exerc 39:1358–1365.", "https://pubmed.ncbi.nlm.nih.gov/17762369/"),
-        ("Vesterinen y cols. (2016). Entrenamiento guiado por VFC en corredores recreativos. "
-         "Med Sci Sports Exerc 48:1347–1354.", "https://pubmed.ncbi.nlm.nih.gov/26909534/"),
-        ("Nuuttila y cols. (2022). Entrenamiento individualizado según la recuperación en corredores recreativos. "
-         "Med Sci Sports Exerc 54:1690–1701.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC9473708/"),
-        ("Muñoz y cols. (2014). ¿Mejora el entrenamiento polarizado a los corredores recreativos? "
-         "Int J Sports Physiol Perform 9:265–272.", "https://pubmed.ncbi.nlm.nih.gov/23752040/"),
-        ("Rosenblat y cols. (2025). Qué distribución de la intensidad mejora más: metaanálisis con datos individuales. "
-         "Sports Med 55:655–673.", "https://doi.org/10.1007/s40279-024-02149-3"),
-        ("Vickers y Vertosick (2016). Tiempos de carrera en 2.303 corredores recreativos. "
-         "BMC Sports Sci Med Rehabil 8:26.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC5000509/"),
-        ("Fokkema y cols. (2020). Volumen, salida más larga, rendimiento y lesiones en media y maratón. "
-         "Scand J Med Sci Sports 30:1692–1704.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC7496388/"),
-        ("Smyth y Lawlor (2021). Puestas a punto más largas y maratones más rápidos, en 158.000 corredores. "
-         "Front Sports Act Living 3:735220.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC8506252/"),
-        ("Feely y cols. (2023). Lo que cuesta una pausa antes del maratón. Front Sports Act Living 4:1096124.",
-         "https://pmc.ncbi.nlm.nih.gov/articles/PMC9871827/"),
-        ("Riegel (1981). Récords y resistencia humana. American Scientist 69:285–290.", ""),
         ("Craven y cols. (2022). Efectos de una noche de poco sueño en el rendimiento físico: un metaanálisis. "
          "Sports Med 52:2669–2690.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC9584849/"),
         ("Miller y cols. (2022). Seis relojes y anillos contra un laboratorio del sueño. Sensors 22:6317.",
@@ -2847,8 +2968,6 @@ def _studies() -> str:
          "jóvenes. J Physiol 598:1523–1536.", "https://pubmed.ncbi.nlm.nih.gov/32078168/"),
         ("Knowles y cols. (2018). Dormir poco y la fuerza muscular: revisión de 17 estudios. J Sci Med Sport 21:959–968.",
          "https://pubmed.ncbi.nlm.nih.gov/29422383/"),
-        ("Le Meur y cols. (2013). VFC más alta en atletas sobrecargados por el entrenamiento. Med Sci Sports Exerc "
-         "45:2061–2071.", "https://pubmed.ncbi.nlm.nih.gov/24136138/"),
         ("Natarajan y cols. (2021). La respiración de noche medida con relojes y la COVID-19. npj Digit Med 4:136.",
          "https://pmc.ncbi.nlm.nih.gov/articles/PMC8443549/"),
         ("Leota y cols. (2025). Entrenar de noche: cuánto, a qué hora y cómo se duerme después. Nat Commun 16.",
@@ -2865,24 +2984,12 @@ def _studies() -> str:
          "https://pubmed.ncbi.nlm.nih.gov/26039963/"),
         ("Bull y cols. (2020). Las recomendaciones de la OMS sobre actividad física y conducta sedentaria. Br J Sports Med 54:1451–1462.",
          "https://pubmed.ncbi.nlm.nih.gov/33239350/"),
-        ("Silbernagel y cols. (2007). Seguir corriendo, guiándose por el dolor, durante la recuperación del tendón de Aquiles. Am J Sports Med 35:897–906.",
-         "https://pubmed.ncbi.nlm.nih.gov/17307888/"),
         ("Weidner y cols. (1998). Entrenar con un resfrío: cuánto dura y qué tan fuerte es. Med Sci Sports Exerc 30:1578–1583.",
          "https://pubmed.ncbi.nlm.nih.gov/9813869/"),
         ("Dick y Diehl (2014). La fiebre en quienes hacen deporte: revisión. Sports Health 6:225–231.",
          "https://pubmed.ncbi.nlm.nih.gov/24790692/"),
         ("Snyders y cols. (2022). Enfermedad respiratoria aguda y volver al deporte: metaanálisis de 54 estudios. Br J Sports Med 56:223–231.",
          "https://pubmed.ncbi.nlm.nih.gov/34789459/"),
-        ("Warden y cols. (2021). Cuánto cargar para volver a correr tras una lesión por estrés de la tibia o del pie. J Orthop Sports Phys Ther 51:322–330.",
-         "https://pubmed.ncbi.nlm.nih.gov/33962529/"),
-        ("George y cols. (2024). Criterios y pautas para volver a correr tras una lesión por estrés de la tibia: revisión de 50 estudios. Sports Med 54:2247–2265.",
-         "https://pubmed.ncbi.nlm.nih.gov/39141251/"),
-        ("Esculier y cols. (2018). Educar, sumar ejercicios o cambiar la técnica en 69 corredores con dolor de rodilla. Br J Sports Med 52:659–666.",
-         "https://pubmed.ncbi.nlm.nih.gov/28476901/"),
-        ("Van Hooren y cols. (2024). Cuánto cargan la rodilla, la tibia y el tendón de Aquiles la velocidad, los cerros y la cadencia. Scand J Med Sci Sports 34:e14570.",
-         "https://pubmed.ncbi.nlm.nih.gov/38389144/"),
-        ("Heiderscheit y cols. (2011). Dar más pasos por minuto y la carga de cadera, rodilla y tobillo al correr. Med Sci Sports Exerc 43:296–302.",
-         "https://pubmed.ncbi.nlm.nih.gov/20581720/"),
         ("Faust y cols. (2020). Acostarse a otra hora y el pulso en reposo. npj Digit Med 3:39.",
          "https://pmc.ncbi.nlm.nih.gov/articles/PMC7090013/"),
         ("Pietilä y cols. (2018). Alcohol y recuperación en las primeras horas de sueño, en 4.098 personas. JMIR Ment Health 5:e23.",
@@ -2905,31 +3012,11 @@ def _studies() -> str:
          "https://pmc.ncbi.nlm.nih.gov/articles/PMC10782501/"),
         ("Esmaeilpour y cols. (2024). Detección de infecciones respiratorias con relojes en 470 trabajadores de la salud. "
          "JMIR Form Res 8:e53716.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC11292157/"),
-        ("Smyth y Muniz-Pumares (2020). Velocidad crítica calculada con datos de entrenamiento y rendimiento "
-         "en maratón. Med Sci Sports Exerc 52:2637–2645.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC7664951/"),
-        ("Smyth y cols. (2022). Durabilidad: desacople del pulso en 82.303 maratonistas. Sports Med 52:3003–3019.",
-         "https://link.springer.com/article/10.1007/s40279-022-01680-5"),
-        ("Smyth (2018). Partir rápido y terminar lento: el ritmo de 1,7 millones de maratonistas aficionados. J Sports Anal 4:229–242.",
-         "https://doi.org/10.3233/JSA-170205"),
-        ("Haney y Mercer (2011). Cuánto varía el ritmo en una maratón. Int J Exerc Sci 4:133–140.",
-         "https://pmc.ncbi.nlm.nih.gov/articles/PMC4738997/"),
-        ("Nikolaidis y cols. (2019). El ritmo de mujeres y hombres en media maratón y maratón. Medicina 55:14.",
-         "https://pmc.ncbi.nlm.nih.gov/articles/PMC6358870/"),
-        ("Minetti y cols. (2002). Cuánta energía cuesta caminar y correr en subida y en bajada. J Appl Physiol 93:1039–1046.",
-         "https://pubmed.ncbi.nlm.nih.gov/12183501/"),
-        ("Townshend y cols. (2010). Cómo se regula el ritmo al correr en cerros. Med Sci Sports Exerc 42:160–169.",
-         "https://pubmed.ncbi.nlm.nih.gov/20010117/"),
-        ("Coyle (1998). Por qué sube el pulso en el ejercicio largo y qué hace la falta de agua. Int J Sports Med 19:S121–S124.",
-         "https://pubmed.ncbi.nlm.nih.gov/9694416/"),
-        ("Montain y cols. (2007). El rendimiento en maratón con calor. Sports Med 37:320–323.",
-         "https://pubmed.ncbi.nlm.nih.gov/17465598/"),
-        ("Hottenrott y cols. (2016). Alternar trote y caminata en una maratón. J Sci Med Sport 19:64–68.",
-         "https://pubmed.ncbi.nlm.nih.gov/25467199/"),
         ("Prigent y cols. (2022). Cómo cambian el pulso y la técnica en una media maratón. Front Physiol 13:814172.",
          "https://pmc.ncbi.nlm.nih.gov/articles/PMC8874325/"),
         ("Hunter y cols. (2026). Durabilidad del pulso y de la técnica durante una maratón. J Sports Sci 44:131–145.",
          "https://pubmed.ncbi.nlm.nih.gov/41102929/"),
-        ("Szymanek y cols. (2020). La cadencia y las lesiones en 381 corredores aficionados. Int J Sports Phys Ther 15:221–228.",
+        ("Szymanek y cols. (2020). La cadencia y las lesiones en 381 militares que corrían. Int J Sports Phys Ther 15:221–228.",
          "https://pmc.ncbi.nlm.nih.gov/articles/PMC7134352/"),
         ("Smith y cols. (2022). Qué tan bien miden el rebote los aparatos para correr. PLoS One 17:e0277810.",
          "https://pmc.ncbi.nlm.nih.gov/articles/PMC9671438/"),
@@ -2937,19 +3024,8 @@ def _studies() -> str:
          "https://pubmed.ncbi.nlm.nih.gov/38752790/"),
         ("Van Hooren y cols. (2024). La técnica y la economía al correr: metaanálisis de 51 estudios. Sports Med 54:1269–1316.",
          "https://pmc.ncbi.nlm.nih.gov/articles/PMC11127892/"),
-        ("Muniz-Pumares y cols. (2024). Distribución de la intensidad en 151.813 maratonistas. Sports Med Open "
-         "10:59.", "https://link.springer.com/article/10.1186/s40798-024-00717-5"),
-        ("Bok y cols. (2022). Métodos subjetivos para medir la intensidad: la prueba del habla. Sports Med 52:2085–2109.",
-         "https://pubmed.ncbi.nlm.nih.gov/35507232/"),
-        ("Foster (1998). Monitoreo del entrenamiento: monotonía y tensión. Med Sci Sports Exerc 30:1164–1168.", ""),
-        ("Banister (1991). Modelo de impulso-respuesta del entrenamiento (Fitness y Fatiga).", ""),
-        ("Qin y cols. (2025). La carga reciente contra la habitual y las lesiones: metaanálisis de 22 estudios. BMC Sports Sci Med Rehabil 17:285.",
-         "https://doi.org/10.1186/s13102-025-01332-x"),
-        ("Nakaoka y cols. (2021). La carga reciente contra la habitual y las lesiones en 435 corredores. Sports Med 51:2437–2447.",
-         "https://doi.org/10.1007/s40279-021-01483-0"),
-        ("Impellizzeri y cols. (2020). Problemas de medir la carga para prevenir lesiones. J Athl Train 55:893–901.",
-         "https://pmc.ncbi.nlm.nih.gov/articles/PMC7534938/"),
-        *futuro.REFS,
+        *RUN_REFS.values(),
+        *futuro.REFS.values(),
     ]
     return ("<section><h3>Estudios en los que se basa</h3><p>Donde dice «solo el resumen» no tuve el estudio completo.</p>"
             f"<ul class='refs'>{''.join(_ref(*x) for x in refs)}</ul></section>")
@@ -3000,7 +3076,7 @@ atenuada si hay pocas carreras recientes. Ojo: no está corregida por calor, que
 <p>Va desde un {fmt(states.VERY_FRESH, 0)}% bajo tu Fitness hasta un {fmt(-states.OVERLOAD, 0)}% sobre él: son los mismos límites con que tu Frescura pasa a «muy fresco» y a «sobrecarga». Garmin hace
 algo parecido con su carga aguda, que se queda en lo óptimo entre 0,8 y 1,5 veces su carga crónica, pero le da muy poca carga a la fuerza.</p>
 <p>Al juntar 22 estudios de deportes como fútbol, tenis y rugby (ninguno de corredores ni de gimnasio), las lesiones fueron menos frecuentes con una carga reciente de 0,8 a 1,3 veces la de costumbre, aunque sus autores piden usarlo con cautela (Qin y cols., 2025). En
-corredores, pasarse no se asoció a más lesiones, sino a menos (Nakaoka y cols., 2021; Frandsen y cols., 2025), y hay críticas de fondo a esta forma de comparar (Impellizzeri y cols., 2020). Por eso la
+corredores los estudios no coinciden: en dos, pasarse fue de la mano con menos lesiones (Nakaoka y cols., 2021; Frandsen y cols., 2025); en 735 que preparaban una maratón, los días con 1,5 veces o más, con algo más (Toresdahl y cols., 2023). Y hay críticas de fondo a esta forma de comparar (Impellizzeri y cols., 2020). Por eso la
 franja dice si haces más o menos que de costumbre; no calcula tu riesgo de lesión. Al correr, lo que sí pesó fue una salida mucho más larga que las del último mes, y eso se mira aparte.</p>
 <p>«Si mañana toca…» suma a tu Fatiga y a tu Fitness, con las fórmulas de arriba, una sesión como las tuyas: la del medio de tus últimas {franja.WINDOW // 7} semanas de cada tipo y tu salida más larga del mes.
 Si hoy todavía no entrenas, lo calcula para hoy.</p></section>
@@ -3050,7 +3126,7 @@ dice si dormiste como siempre, no si te alcanzó; eso lo dice la raya, que es lo
 una noche suelta varía más. En los demás datos, el rango de 7 días sale de tus promedios de los {senales.WEEK_BASE} días anteriores; muestra lo que
 se mantiene, pero no cambia el consejo del día. Una VFC alta suele ser descanso; pero en atletas con
 semanas de mucha carga también subió cuando ya estaban sobrecargados (Le Meur y cols., 2013), y por eso con carga alta no se
-toma como buena señal. En dos estudios con corredores, salirse por arriba contó igual que salirse por abajo (Vesterinen y cols., 2016; Nuuttila y cols., 2022). Pulsar la muestra, pero no
+toma como buena señal. En dos estudios con corredores, los investigadores bajaban la carga igual si se salía por arriba o por abajo (Vesterinen y cols., 2016; Nuuttila y cols., 2022). Pulsar la muestra, pero no
 baja tu día por eso: sola no basta, y casi nunca se ve junto a otra señal.</p>
 <p>La respiración es la de mientras duermes: casi no cambia de una noche a otra y suele subir al enfermarse (Natarajan y
 cols., 2021); en adultos sanos va de 12 a 19 por minuto. La temperatura de la piel es la diferencia con tu nivel de siempre, según Garmin; no es la temperatura de tu
@@ -3083,7 +3159,7 @@ Después van las causas que el reloj no puede ver.</p>
 <p>En qué se apoya: en 4 millones de noches, entrenar más fuerte y más cerca de dormirse fue de la mano con un pulso más alto y una VFC más baja;
 terminando 4 horas antes, no (Leota y cols., 2025). Acostarse aunque sea 30 minutos más tarde subió el pulso en reposo hasta el día siguiente (Faust y cols., 2020).
 El alcohol sube el pulso y baja la VFC, también con poco (Pietilä y cols., 2018). Una pieza a más de 24 °C hizo algo parecido en mayores de 65 años
-(O'Connor y cols., 2025). Al resfriarse suben la respiración y el pulso (Natarajan y cols., 2021). En la segunda mitad del ciclo
+(O'Connor y cols., 2025). Al enfermarse suele subir la respiración de noche: se midió con COVID-19 (Natarajan y cols., 2021). En la segunda mitad del ciclo
 menstrual suben la temperatura, el pulso y la respiración (Goodale y cols., 2019; Alzueta y cols., 2022); solo se nombra si tu perfil de
 Garmin dice que eres mujer. Son cosas que van juntas en grupos de personas: en tu caso, son posibles causas y no un diagnóstico.</p></section>
 <section><h3>Cuándo te aviso que algo cambió en tu cuerpo</h3>
@@ -3092,7 +3168,7 @@ compara con la mediana de tus {senales.BASE_DAYS} días anteriores; se sale de l
 que sueles variar. Con {senales.ALERT} o más a la vez hacia el lado malo, el resumen te avisa y te sugiere ir suave. Es poco frecuente a
 propósito: un aviso que suena siempre se ignora.</p>
 <p>No es un diagnóstico. En un estudio con relojes y avisos parecidos, solo entre 4 y 10% terminó siendo una infección
-(Esmaeilpour y cols., 2024): casi siempre hay otra explicación.</p></section>
+(Esmaeilpour y cols., 2024): lo más común es que haya otra explicación, o que no se encuentre ninguna.</p></section>
 <section><h3>Cómo te fue</h3>
 <p>Lo que ves cambia con lo que hiciste. En el gimnasio, la imagen de cada ejercicio con cuánto cambió desde la vez anterior: verde si subió, ámbar si bajó y azul si es nuevo. Al tocarlo se abren sus series. Al correr, el mismo dibujo
 de «Por km»: la curva de tu salida o, con series, su huella. En el resto hay columnas. En el cardio con una zona en el nombre, qué parte del tiempo estuviste en ella, con tus sesiones anteriores a la izquierda. Si no hay con qué comparar, los
@@ -3100,7 +3176,7 @@ minutos en cada zona de pulso.</p>
 {lifts}<p>Al correr, tu eficiencia se compara con tu nivel del día anterior: desde +{fmt(entreno.EF_GOOD, 0)}% fue mejor que lo habitual y
 desde {fmt(entreno.EF_BAD, 0)}%, peor. Si el nombre de la sesión dice que era suave (rodaje, largo, zona 2…), se espera al menos
 {fmt(entreno.EASY_OK * 100, 0)}% del tiempo en zonas 1 y 2; si dice «zona 2», al menos {fmt(entreno.ZONE_IN * 100, 0)}% en ella. Poder conversar
-sin cortarte es una forma probada de saber que vas suave (Bok y cols., 2022). Las zonas son las que tienes en Garmin: si
+sin cortarte es una forma probada de saber que vas suave (Bok y cols., 2022); los porcentajes son una regla mía. Las zonas son las que tienes en Garmin: si
 están mal puestas, esto también se equivoca.</p></section>
 <section><h3>Tus salidas, a fondo</h3>
 <p>Cada kilómetro se compara con el resto de esa misma salida. «Inicio» y «Final» son el primer y el último tercio. Los estudios dicen qué mirar; los márgenes desde los que se avisa son una regla mía.</p>
@@ -3113,10 +3189,10 @@ los kilómetros se alejan en promedio más de un {fmt(kilometros.UNEVEN * 100, 0
 final de 82.303 maratonistas (Smyth y cols., 2022). El kilómetro que se nombra es el primero desde el que avanzas un {fmt(kilometros.UNHITCHED * 100, 0)}% menos por latido que al principio y ya no lo recuperas.
 Con calor, además, los corredores más lentos pierden más tiempo que los de élite (Montain y cols., 2007).</p>
 <p><b>La técnica.</b> Con el cansancio, a la misma velocidad cada pie pasa más tiempo en el suelo (Trowell y cols., 2024); también se vio en aficionados durante una media maratón (Prigent y cols., 2022).
-Pero ir más lento ya cambia la técnica por sí solo: en 69 maratonistas, a quienes más se les despegó el pulso también se les deterioró más la técnica, pero esa diferencia desapareció al descontar la velocidad (Hunter y cols., 2026). Por eso primero se calcula cuánto contacto es
+Pero ir más lento ya cambia la técnica por sí solo: en 69 maratonistas, a quienes más se les despegó el pulso también se les deterioró más la técnica, pero casi toda esa diferencia desapareció al descontar la velocidad (Hunter y cols., 2026). Por eso primero se calcula cuánto contacto es
 normal en ti a cada ritmo, con tus otras salidas, y solo se avisa si al final pasó {fmt(kilometros.HEAVY_FEET, 0)} milésimas de eso.</p>
-<p><b>Por qué no hay un número ideal.</b> Entre corredores, el contacto y la zancada casi no se relacionan con gastar menos energía, y la cadencia, poco (Van Hooren y cols., 2024). En 381 aficionados, los
-que se lesionaron tenían la misma cadencia que los demás (Szymanek y cols., 2020). El rebote que miden los aparatos sirve para compararte contigo, pero el valor exacto cambia de uno a otro (Smith y cols., 2022).</p>
+<p><b>Por qué no te doy un número ideal.</b> Entre corredores, el contacto y la zancada casi no se relacionan con gastar menos energía, y la cadencia, poco (Van Hooren y cols., 2024). En 381 militares que corrían, los
+que se lesionaron tenían la misma cadencia que los demás, aunque fueron pocos (Szymanek y cols., 2020). El rebote que miden los aparatos sirve para compararte contigo, pero el valor exacto cambia de uno a otro (Smith y cols., 2022).</p>
 <p><b>Caminar a ratos.</b> En una maratón, quienes alternaron trote y caminata llegaron en un tiempo parecido y con menos dolor (Hottenrott y cols., 2016). No se marca como error.</p></section>
 <section><h3>Tu semana</h3>
 <p>De lunes a domingo, contra el promedio de tus {semana.USUAL_WEEKS} semanas anteriores. Solo se nombra lo que cambió lo
@@ -3128,7 +3204,7 @@ solo, por orden: tu cuerpo, la carga, el sueño (si dormiste menos que de costum
 «{coach.LABELS['fuerza']}»; con {insights.MIN_RUNS} salidas a correr o más, los de correr. El día que ya entrenaste, arriba va cómo te fue y después, qué viene mañana.</p></section>
 <section><h3>Picos de distancia y monotonía</h3>
 <p>Cada salida se compara con la más larga de los {insights.SPIKE_WINDOW} días anteriores: hasta +10% sin pico,
-+10 a +30% pequeño, +30 a +100% moderado y más del doble grande. En más de 5.000 corredores con reloj, pasarse de un 10% se asoció a más
++10 a +30% pequeño, +30 a +100% moderado y más del doble grande. En más de 5.000 corredores con reloj, que una sola salida pasara en más de un 10% a la más larga del mes se asoció a más
 lesiones, y más aún sobre el doble; el cambio del total de la semana no mostró esa relación (Frandsen y cols., 2025). <b>Monotonía</b> = carga media de 7 días ÷ su
 desviación estándar; <b>tensión</b> = carga de la semana × monotonía.</p></section>
 <section><h3>Puesta a punto</h3>
@@ -3140,7 +3216,7 @@ habitual (en promedio, bajar el volumen 41–60% sin tocar la intensidad).</p></
 <p>Con tus mejores tiempos de 2 a 40 minutos de las últimas 16 semanas (1 km, milla, 5 km...) se ajusta la recta
 <code>distancia = VC × tiempo + D′</code>. En maratón, los corredores sostienen en promedio ~85% de su VC (los más
 rápidos ~93%, los más lentos ~79%). El <b>desacople</b> compara latidos por metro entre la primera y la segunda mitad
-de cada fondo de 1 hora o más, sin los primeros 10 minutos: los corredores que lo mantienen bajo rinden mejor en maratón (Smyth y cols., 2022).</p></section>
+de cada fondo de 1 hora o más, sin los primeros 10 minutos. En maratón, comparando los kilómetros 35 a 40 con los 5 a 10, los corredores que lo mantuvieron bajo rindieron mejor (Smyth y cols., 2022).</p></section>
 <section><h3>Carreras</h3>
 <p>Las líneas punteadas marcan carreras: las que marcaste como «Carrera» en Garmin y {races_hint}.</p></section>
 {_studies()}
@@ -3172,17 +3248,20 @@ se acerca más a ese ritmo que a tu trote de ese día (dentro del calentamiento 
 carga, tu VFC y tu pulso en reposo, cuántos días llevabas sin nada rápido y si el ritmo pedía más de lo que hoy se calcula para ti. Son posibles causas, no un diagnóstico. Los consejos son reglas simples de
 entrenamiento, propias de Pulsar: no se repite ni se compensa la sesión y se sigue con el plan. Basta una sesión para proponer ritmos más lentos si, además de no llegar, pedía al menos un {fmt(ajustes.HARD_ASK * 100, 0)}% más de lo tuyo; se baja
 el {fmt(ajustes.DAMP * 100, 0)}% de esa diferencia. Si te apuraste al principio, el ritmo estaba bien y no se toca. En un plan que trajiste de Garmin cambian solo las sesiones de ese tipo.</p>
-<p><b>Lo razonable y lo ambicioso.</b> En 10 semanas, 30 aficionados que ya corrían 5 o 6 días por semana mejoraron entre 3,5 y 5% en 10 km (Muñoz y cols., 2014). En 12 semanas mejoraron un 2,9% con un plan fijo y
+<p><b>Lo razonable y lo ambicioso.</b> En 10 semanas, 30 aficionados que corrieron 5 o 6 días por semana mejoraron entre 3,5 y 5% en 10 km (Muñoz y cols., 2014). En 12 semanas mejoraron un 2,9% con un plan fijo y
 un 6,2% con uno que se ajustaba a su recuperación (Nuuttila y cols., 2022). De ahí salen los dos límites: {fmt(gains[0])}% y {fmt(gains[1])}% en {weeks} semanas, con 4 días por semana.
 Cambian con los días que corres, con las semanas que quedan y si vienes de correr poco. Más allá de lo ambicioso, la app te lo dice, pero la decisión es tuya.</p>
-<p><b>Los kilómetros.</b> Parten de los que corres hoy y suben hasta un 10% por semana (15% si corres menos de 25 km), con una semana más suave cada cuatro: es una regla práctica,
-porque subir el total de la semana no se asoció a más lesiones. Lo que sí pesó fue una sola salida mucho más larga que las del mes: por eso ninguna pasa en más de un 10% a la mayor (Frandsen y cols., 2025). Al final, dos semanas de puesta a punto, o tres en maratón: baja el volumen y
-se mantiene el ritmo (Bosquet y cols., 2007; Smyth y Lawlor, 2021). La salida larga que conviene haber hecho sale de 997 corredores de media y maratón (Fokkema y cols., 2020). En media, haber
-corrido más de 21 km de una vez fue de la mano con llegar unos 4 minutos antes; el plan llega hasta 19, que fue lo habitual, porque parte de esa diferencia puede ser de quienes ya eran más rápidos.</p>
-<p><b>Las sesiones.</b> La mayoría son suaves, con tu pulso entre {low} y {high} (de 72 a 89% de tu pulso de umbral), y una o dos por semana llevan ritmo. Entre repartir la intensidad en «pirámide» o en
-«polos» no hubo diferencias, tampoco en los tiempos de carrera; a los aficionados la pirámide les subió algo más el VO2max, pero puede ser casualidad (Rosenblat y cols., 2025). Las rápidas quedan lejos de la larga y, si planificas tu semana de gimnasio, no
+<p><b>Los kilómetros.</b> Parten de los que corres hoy y suben hasta un 10% por semana (15% si corres menos de 25 km), con una semana más suave cada cuatro. Es una regla prudente, no una ley: una revisión de 36 estudios
+no encontró respaldo para ese 10% (Fredette y cols., 2022), y subir el total de la semana no se asoció a más lesiones. Lo que sí pesó fue una sola salida mucho más larga que las del mes: por eso ninguna pasa en más de un 10% a la mayor (Frandsen y cols., 2025). Al final, dos semanas de puesta a punto, o tres en maratón: baja el volumen y
+se mantiene el ritmo (Bosquet y cols., 2007; Wang y cols., 2023; Smyth y Lawlor, 2021). En 997 corredores (Fokkema y cols., 2020), preparar una maratón sin pasar de 25 km de una vez fue de la mano con llegar unos 13 minutos después; de ahí sale la salida larga que conviene haber hecho.
+En media, haber pasado de 21 km fue de la mano con llegar unos 4 minutos antes: el plan puede llegar a {carrera.long_cap(carrera.HALF, 9):.0f}, si te caben en 2 horas y media y en los kilómetros de tu semana. Los 15 km que conviene haber hecho antes de una media son una regla mía.</p>
+<p><b>Las sesiones.</b> La mayoría son suaves, con tu pulso entre {low} y {high} (de 72 a 89% de tu pulso de umbral, una regla mía: si puedes conversar, vas bien), y una o dos por semana llevan ritmo. Lo que va a ritmo no pasa de cerca de un {fmt(carrera.FAST_SHARE * 100, 0)}% del tiempo de la semana, otra regla mía: los mejores fondistas corren suave el 80% de sus
+kilómetros o más (Haugen y cols., 2022) y 92 planes de maratón, entre un 76 y un 82% (Knopp y cols., 2024). Por eso, si la larga ya termina a ritmo de carrera, esa semana lleva solo una rápida más. Entre repartir la intensidad en «pirámide» o en
+«polos» no hubo diferencias, tampoco en los tiempos de carrera; a los aficionados la pirámide les subió algo más el VO2max, pero puede ser casualidad (Rosenblat y cols., 2025). En otra revisión, los polos se lo
+subieron algo más a personas muy entrenadas, y los tiempos fueron iguales (Silva Oliveira y cols., 2024). Las rápidas quedan lejos de la larga y, si planificas tu semana de gimnasio, no
 al día siguiente de hacer pierna.</p>
-<p><b>Cuándo propone un cambio.</b> Hoy toca algo exigente y tu VFC de 7 días está bajo tu rango, o varias señales cambiaron a la vez: se corre suave y lo exigente pasa a otro día, si cabe. Llevas
+<p><b>Cuándo propone un cambio.</b> Hoy toca algo exigente y tu VFC de 7 días está bajo tu rango, o varias señales cambiaron a la vez: se corre suave y lo exigente pasa a otro día, si cabe.
+Guiarse así por la VFC rindió apenas mejor que un plan fijo, y puede ser casualidad (Manresa-Rocamora y cols., 2021): por eso es una propuesta y no una orden. Llevas
 {ajustes.PAUSE_DAYS} días sin correr, o hiciste menos del {fmt(ajustes.FEW * 100, 0)}% de los kilómetros de dos semanas: se rehace desde lo que corres hoy; en maratón, una pausa de 7 a 13 días costó cerca de un 4%, y una de 3 a 4 semanas, cerca de un 8% en hombres y un 4% en mujeres (Feely y cols., 2023). Llevas
 {ajustes.HEAVY_DAYS} días con sobrecarga: la semana baja un 25%. Si hace uno o dos días no hiciste una sesión clave (larga o con ritmo), pasa a un día suave de los
 {ajustes.MOVE_DAYS} siguientes, siempre que no quede pegada a otra exigente ni en la última semana; si no cabe, se deja. Después de una pausa puedes elegir
@@ -3206,8 +3285,8 @@ de lo que duraba tu salida, sin correr dos días seguidos. Después, todo suave 
 recuperar los minutos antes que la velocidad, es lo que recomiendan quienes tratan lesiones de la tibia (Warden y cols., 2021; George y cols., 2024), aunque casi todo viene de la experiencia clínica
 y no de experimentos. Los minutos y los porcentajes son una regla de Pulsar. Subes con {molestia.GOOD} salidas seguidas de {molestia.EASY} o menos sin amanecer peor, te quedas con {molestia.EASY + 1} o {molestia.MOST}, y bajas con más o si amaneces peor.
 En corredores con dolor en la rodilla, aprender a ajustar la carga según lo que sienten funcionó igual que sumar ejercicios o cambiar la técnica (Esculier y cols., 2018).</p>
-<p>En la canilla soy más estricto, porque puede ser el hueso y ahí no se corre con dolor (Warden y cols., 2021): subes con 1 o menos, bajas con 4 o más y, si descansas, vuelves tras 5 días así. Las subidas cargan más la
-tibia y el tendón de Aquiles; las bajadas y la velocidad, la rodilla; y dar más pasos por minuto baja la carga en los tres (Van Hooren y cols., 2024) y también en la cadera (Heiderscheit y cols., 2011).
+<p>En la canilla soy más estricto, porque puede ser el hueso y ahí no se corre con dolor (Warden y cols., 2021): si descansas, vuelves tras 5 días sin dolor. Subir con 1 o menos y bajar con 4 o más es una regla mía. Las subidas cargan más la
+tibia y el tendón de Aquiles; las bajadas y la velocidad, la rodilla; y dar más pasos por minuto baja la carga en los tres (Van Hooren y cols., 2024) y, con un 10% más, también en la cadera (Heiderscheit y cols., 2011).
 Esas salidas no cuentan para tu eficiencia ni para tus ritmos. No es un diagnóstico: no corras y consulta si {trote.SIGNS}.</p>
 {futuro.explain()["carrera"]}
 <p><b>Un plan que ya tenías en Garmin.</b> Pulsar lee los entrenamientos de correr de tu calendario, una vez al día, y tú eliges cuáles son de tu carrera. Se usan tal como están: sus pasos, ritmos y zonas.
@@ -3659,7 +3738,7 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
         "mas": f"""{anual.card(a, functools.partial(_picture, gym.pictures(a.gym)))}{_health(a, in_app)}<details class="group garmin" data-lazy-group><summary><h2>¿Cuadra con Garmin?</h2>
 <p>Garmin calcula su carga con otro método, así que importa que se muevan juntas, no que valgan lo mismo.</p></summary>
 {_periods(a)}{garmin}</details>
-{papel_vista.card() if in_app and (a.gym or programa.saved(a)) else ''}<details class="group explain-group"><summary><h2>Cómo se calcula</h2>
+{papel_vista.cards(running=who.runner or bool(race)) if in_app else ''}<details class="group explain-group"><summary><h2>Cómo se calcula</h2>
 <p>Las fórmulas de cada número y los estudios en los que se basan.</p></summary>
 <section class="card">{_explain(a, races_hint)}</section></details>
 {_tables(a)}

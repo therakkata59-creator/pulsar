@@ -10,7 +10,7 @@ no que una provoque la otra en tu caso.
 * Acostarse más tarde que de costumbre: desde 30 minutos ya sube el pulso en reposo de esa noche y del día siguiente (Faust y cols., 2020).
 * Alcohol: sube el pulso y baja la VFC de la noche, según la dosis, también con poco (Pietilä y cols., 2018).
 * Pieza calurosa: sobre 24 °C, más pulso y menos VFC, en personas de 65 años o más (O'Connor y cols., 2025).
-* Resfriarse: la respiración y el pulso suben y la VFC baja (Natarajan y cols., 2021).
+* Enfermarse: la respiración de noche sube; se midió con COVID-19 (Natarajan y cols., 2021).
 * Segunda mitad del ciclo menstrual: suben la temperatura de la piel, el pulso y la respiración (Goodale y cols., 2019; Alzueta y cols.,
   2022). En la VFC los estudios no coinciden, así que ahí no se nombra. Solo se nombra si tu perfil de Garmin dice que eres mujer.
 """

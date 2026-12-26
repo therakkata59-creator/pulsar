@@ -327,6 +327,13 @@ class Opinion:
 
 
 JUMP, JUMP_KM, LONG_JUMP = 1.3, 5.0, 1.15
+MUCH_FAST, FULL_WEEK = 0.26, 20.0  # 92 planes de maratón piden de 18 a 24% a ritmo (Knopp y cols., 2024); se mira en semanas de 20 km o más
+
+
+def _fast_part(sessions: Sequence[Session], week: int) -> float:
+    """Qué parte del tiempo de esa semana va a ritmo."""
+    seen = [s for s in sessions if s.week == week]
+    return sum(carrera.paced(s.steps) for s in seen) / max(sum(s.seconds for s in seen), 1)
 
 
 def review(plan: Plan, a: Analysis) -> list[Opinion]:
@@ -364,6 +371,9 @@ def review(plan: Plan, a: Analysis) -> list[Opinion]:
         last_full = weeks[-2]
         out.append(Opinion(True, "Baja los kilómetros antes de la carrera, para llegar con las piernas frescas.") if last_full <= peak * 0.8 else
                    Opinion(False, "La última semana antes de la carrera casi no baja los kilómetros: conviene llegar con una semana más liviana."))
+    heavy = max(((share, n) for n in range(here, plan.weeks) if weeks[n - 1] >= FULL_WEEK and (share := _fast_part(sessions, n)) > MUCH_FAST), default=None)
+    if heavy:
+        out.append(Opinion(False, f"En la semana {heavy[1]}, cerca del {round(heavy[0] * 20) * 5}% del tiempo va a ritmo; lo habitual es alrededor del 20%. Si llegas con cansancio, corre la larga toda suave."))
     hard = [s for s in ahead if s.hard]
     close = next(((x, y) for x, y in zip(hard, hard[1:]) if (y.date - x.date).days == 1), None)
     if close:

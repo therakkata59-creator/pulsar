@@ -1,0 +1,421 @@
+% Escrito por Matías Hernán
+% El paper de correr. Lo que va entre <<dobles ángulos>> lo pone hacer.py con los números del código (trote.py).
+\documentclass[10pt,twocolumn,letterpaper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish,es-tabla,es-noshorthands,es-noindentfirst]{babel}
+\usepackage{newtxtext,newtxmath}
+\usepackage[letterpaper,top=2.1cm,bottom=1.9cm,left=1.65cm,right=1.65cm,columnsep=0.68cm,headheight=14pt]{geometry}
+\usepackage{microtype}
+\usepackage{xcolor,booktabs,tabularx,array,caption,enumitem,titlesec,fancyhdr,cite,amsmath,flushend}
+\usepackage{tikz,pgfplots}
+\pgfplotsset{compat=1.17}
+\usetikzlibrary{arrows.meta,positioning,calc,shapes.geometric,shapes.misc,patterns}
+\definecolor{azul}{HTML}{1757AC}
+\definecolor{azulclaro}{HTML}{E9F1FB}
+\definecolor{azulmedio}{HTML}{84B9F3}
+\definecolor{naranjo}{HTML}{F47230}
+\definecolor{naranjoclaro}{HTML}{FDEBE1}
+\definecolor{gris}{HTML}{A7ADB8}
+\definecolor{grisclaro}{HTML}{F2F3F5}
+\definecolor{tinta}{HTML}{191919}
+\definecolor{suave}{HTML}{5B606A}
+\usepackage[unicode,colorlinks,linkcolor=azul,citecolor=azul,urlcolor=azul,
+  pdftitle={Cómo Pulsar prepara una carrera},pdfauthor={Matías Hernán},
+  pdfsubject={Reglas, evidencia y límites},pdfkeywords={correr, media maratón, maratón, salida larga, umbral, puesta a punto},pdflang={es}]{hyperref}
+\captionsetup{font=small,labelfont={bf,color=azul},labelsep=period,justification=justified,singlelinecheck=false,skip=5pt}
+\titleformat{\section}{\large\bfseries\color{azul}}{\thesection.}{0.45em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.45em}{}
+\titlespacing*{\section}{0pt}{11pt plus 3pt minus 2pt}{4pt}
+\titlespacing*{\subsection}{0pt}{8pt plus 2pt minus 1pt}{3pt}
+\setlist{leftmargin=1.25em,itemsep=2pt,topsep=3pt,parsep=0pt}
+\setlength{\parskip}{0pt}
+\setlength{\parindent}{1em}
+\setlength{\textfloatsep}{12pt plus 3pt minus 3pt}
+\setlength{\dbltextfloatsep}{12pt plus 3pt minus 3pt}
+\renewcommand{\arraystretch}{1.12}
+\renewcommand{\topfraction}{0.92}\renewcommand{\dbltopfraction}{0.92}\renewcommand{\textfraction}{0.06}
+\renewcommand{\floatpagefraction}{0.85}\renewcommand{\dblfloatpagefraction}{0.85}
+\setcounter{topnumber}{3}\setcounter{dbltopnumber}{2}\setcounter{totalnumber}{5}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\color{suave}Matías Hernán}
+\fancyhead[R]{\small\color{suave}Cómo Pulsar prepara una carrera}
+\fancyfoot[C]{\small\color{suave}\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\DeclareRobustCommand{\firme}{\tikz[baseline=-0.6ex]{\foreach \x in {0,1,2}\fill[azul] (\x*0.19,0) circle (0.065);}}
+\DeclareRobustCommand{\probable}{\tikz[baseline=-0.6ex]{\foreach \x in {0,1}\fill[azul] (\x*0.19,0) circle (0.065);\draw[azul,line width=0.5pt] (0.38,0) circle (0.058);}}
+\DeclareRobustCommand{\propia}{\tikz[baseline=-0.6ex]{\fill[naranjo] (0,0) circle (0.065);\foreach \x in {1,2}\draw[naranjo,line width=0.5pt] (\x*0.19,0) circle (0.058);}}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcommand{\nota}[1]{{\footnotesize\color{suave}#1}}
+\emergencystretch=1.5em
+
+\begin{document}
+\twocolumn[{%
+\begin{center}
+{\LARGE\bfseries Cómo Pulsar prepara una carrera:\\[3pt] reglas, evidencia y límites\par}
+\vspace{9pt}
+{\large Matías Hernán\par}
+\vspace{2pt}
+{\small\color{suave} Proyecto Pulsar · Documento técnico, sin revisión por pares · Versión <<version>>, <<fecha>>\par}
+\end{center}
+\vspace{5pt}
+\begin{center}
+\begin{minipage}{0.92\textwidth}
+\small
+\textbf{\color{azul}Resumen.} Pulsar es una aplicación que arma planes para correr, desde 5 km hasta maratón, manda cada sesión al reloj y corrige el plan según lo que se corre. Este documento explica qué hay
+detrás: cómo estima la forma de hoy y un tiempo razonable, cuántos kilómetros pone cada semana, hasta dónde llega la salida larga, qué parte va suave y cuál rápida, cómo baja la carga antes de la carrera y qué hace cuando algo
+no sale. Cada regla se contrasta con los estudios en que se apoya: se citan <<estudios>> trabajos, <<completos>> leídos en su texto y <<resumenes>> conocidos solo por su resumen. Lo mejor respaldado es simple: correr más kilómetros, la mayoría
+suaves, y bajar el volumen en las últimas dos o tres semanas sin dejar lo rápido. Que ninguna salida pase por mucho a la más larga del mes se apoya en un estudio muy grande, pero en uno solo. Varios números concretos, como el <<rapido>>\% del tiempo
+a ritmo, la banda de pulso o la semana suave cada <<suave_cada>>, son decisiones de Pulsar. El texto dice siempre cuáles son.\par
+\vspace{4pt}
+\textbf{\color{azul}Palabras clave:} correr · media maratón · maratón · salida larga · umbral · puesta a punto · plan de entrenamiento.
+\end{minipage}
+\end{center}
+\vspace{4pt}
+\begin{center}
+\fcolorbox{azul}{azulclaro}{\begin{minipage}{0.92\textwidth}\small\setlength{\parindent}{0pt}\vspace{2pt}
+\textbf{\color{azul}En una mirada}\\[3pt]
+\begin{tabularx}{\textwidth}{@{}>{\bfseries}p{2.15cm}L@{\hspace{14pt}}>{\bfseries}p{2.15cm}L@{}}
+Kilómetros & Parten de los que ya se corren y suben hasta un <<sube>>\% por semana. & Lo rápido & Una o dos sesiones por semana, hasta un <<rapido>>\% del tiempo. \\
+Salida larga & Nunca más de un <<larga_mas>>\% sobre la más larga del último mes. & Final & Dos semanas de puesta a punto, o tres en maratón: menos kilómetros, mismo ritmo. \\
+Lo suave & La mayor parte, a un ritmo en que se pueda conversar. & Cambios & Si algo no sale, Pulsar propone y la persona decide. \\
+\end{tabularx}\vspace{1pt}\end{minipage}}
+\end{center}
+\vspace{8pt}
+}]
+
+\begin{figure*}[t]
+\centering
+<<fig_mapa>>
+\caption{El recorrido de Pulsar. En azul, lo que decide la aplicación; en gris, lo que pone la persona. Las flechas naranjas son los dos caminos de vuelta: el corto corrige los ritmos
+y el largo corrige las semanas que faltan.}\label{fig:mapa}
+\end{figure*}
+
+\section{Introducción}
+Quien prepara una carrera se hace siempre las mismas preguntas: qué tiempo puedo hacer, cuánto tengo que correr, qué tan larga debe ser la salida larga, cuándo ir rápido y cuándo no. Hay miles de planes
+con respuestas distintas, y pocas veces dicen de dónde salen.
+
+Este documento abre el de Pulsar. Para cada decisión dice qué hace, por qué, en qué estudios se apoya y qué parte es una regla propia. Acompaña al que explica las rutinas para ganar músculo y está hecho igual. La
+Tabla~\ref{tab:palabras} reúne las palabras que se repiten.
+
+\begin{table}[b]
+\caption{Palabras que se usan en este documento.}\label{tab:palabras}
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}>{\bfseries\raggedright\arraybackslash}p{2.05cm}L@{}}
+\toprule
+Suave & Un trote en que se puede conversar en frases completas. \\
+Umbral & El ritmo más rápido que se podría sostener cerca de una hora. Desde ahí el cansancio se acumula mucho más rápido. \\
+Pulso de umbral & Los latidos por minuto a ese ritmo. \\
+Series & Tramos rápidos y cortos, con pausas. \\
+Salida larga & La sesión con más kilómetros de la semana. \\
+Puesta a punto & Las últimas semanas, con menos kilómetros, para llegar con las piernas frescas. \\
+VFC & Variabilidad de la frecuencia cardíaca: cuánto cambia el tiempo entre latidos durante la noche. Cuando baja de lo normal en una persona, suele haber cansancio. \\
+VO\textsubscript{2}max & Cuánto oxígeno logra usar el cuerpo como máximo. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Cómo se hizo}
+No es una revisión sistemática. En diciembre de 2026 se revisaron uno por uno <<revisados>> estudios sobre correr: que existieran, que no se hubieran retirado y que dijeran lo que Pulsar les atribuía. Esa revisión corrigió varios textos,
+una cita que apuntaba a otro estudio y tres reglas:
+\begin{itemize}
+\item En media maratón, la salida larga puede llegar a <<tope_media>>~km; antes, a 19 (sección~\ref{sec:larga}).
+\item Lo que va a ritmo no pasa de un <<rapido>>\% del tiempo de la semana; antes, algunas semanas llegaban al doble (sección~\ref{sec:intensidad}).
+\item En carreras de dos horas y media o más, los geles van más seguidos (sección~\ref{sec:carrera}).
+\end{itemize}
+
+En las referencias, un asterisco (*) marca los estudios que se conocen solo por su resumen: pesan menos. Cada regla lleva además una nota de firmeza:
+
+\begin{list}{}{\setlength{\leftmargin}{2.35em}\setlength{\labelwidth}{1.8em}\setlength{\labelsep}{0.55em}\setlength{\itemsep}{2pt}\setlength{\topsep}{3pt}\setlength{\parsep}{0pt}}
+\item[\firme] \textbf{Firme.} Varios estudios, o uno que junta muchos, apuntan a lo mismo.
+\item[\probable] \textbf{Probable.} Hay estudios, pero son pocos, chicos o no coinciden del todo.
+\item[\propia] \textbf{Regla de Pulsar.} Había que elegir un número. Es razonable, pero ningún estudio lo fija.
+\end{list}
+
+La nota la pone el autor: es un juicio, no una medición. Hay que tener algo presente al leer: gran parte de lo que se sabe de correr viene de mirar lo que hace la gente, no de experimentos. Eso muestra qué cosas van juntas, no siempre cuál causa la otra.
+
+Los números de Pulsar salen de su propio código. El ejemplo que recorre el texto es el plan que arma el motor para una persona inventada: corre <<ej_km>>~km por semana, hace 10~km en <<ej_diez>> minutos y tiene <<ej_semanas>> semanas para preparar una media maratón,
+con cuatro días para correr.
+
+\section{Pulsar por dentro}
+La Figura~\ref{fig:mapa} muestra el recorrido completo. Con la carrera elegida y lo que ya grabó el reloj, Pulsar estima la forma de hoy. De ahí salen los kilómetros de cada semana y, con ellos, las sesiones. Lo que se corre vuelve a entrar por
+dos caminos: uno corto, que mira si cada sesión salió al ritmo pedido, y uno largo, que revisa si el plan sigue teniendo sentido.
+
+\section{La forma de hoy y un tiempo razonable}\label{sec:forma}
+\subsection{En cuánto se correrían 10 km}
+Pulsar resume la forma en un número: el tiempo que se haría hoy en 10~km. Lo calcula por hasta tres caminos y se queda con el del medio: los mejores tramos de las últimas <<semanas_tramos>> semanas, el ritmo que se llevaría a pulso de umbral y la
+predicción del reloj. Nunca queda más lento que lo que ya se corrió.
+
+\subsection{De 10 km a otra distancia}
+Para pasar a otra distancia se usa una fórmula de 1981~\cite{riegel81}, con un recargo para lo largo:
+\begin{equation}
+T_D = T_{10} \times \left(\frac{D}{10}\right)^{<<m_riegel>>} \times (1 + \text{recargo}).\label{eq:riegel}
+\end{equation}
+En 2.303 corredores aficionados, la fórmula calzó bien hasta la media maratón. En maratón, a la mitad le daba al menos 10 minutos de menos~\cite{vickers16}. Por eso el recargo: en maratón es de un <<recargo_maraton>>\% para quien corre 64~km por semana y llega a un <<recargo_tope>>\% con muy
+pocos kilómetros. El tamaño exacto es una regla de Pulsar, pero la dirección tiene respaldo: con la misma velocidad en lo corto, quien corre más kilómetros aguanta mejor lo largo~\cite{vickers16,emig20}.
+
+\subsection{Cuánto se puede mejorar}
+La mejora esperada en 10~km crece rápido al principio y después cada vez menos:
+\begin{equation}
+\text{mejora} = M \left(1 - e^{-\text{semanas}/<<semanas_forma>>}\right),
+\end{equation}
+donde $M$ es <<techo>>\% para lo razonable y <<techo_mejor>>\% para lo ambicioso, con cuatro días por semana. En 12 semanas son <<gana>> y <<gana_mejor>>\%.
+
+La Figura~\ref{fig:mejora} compara esas curvas con dos experimentos. En uno, 30 aficionados que corrían 5 o 6 días mejoraron entre 3,5 y 5\% en 10 semanas~\cite{munoz14}. En otro, mejoraron un 2,9\% con un plan fijo y un 6,2\% con uno que se ajustaba a su
+recuperación~\cite{nuuttila22}.
+
+\begin{figure}[t]
+\centering
+<<fig_mejora>>
+\caption{La mejora que espera Pulsar en 10~km (líneas) y la que se midió en dos estudios (puntos). Los puntos altos son los grupos que más mejoraron en cada uno.}\label{fig:mejora}
+\end{figure}
+
+\textbf{El ejemplo.} Hoy la persona haría la media en <<ej_hoy>>. En <<ej_semanas>> semanas lo razonable es <<ej_razonable>>, y lo ambicioso, <<ej_ambicioso>>. Una parte es ser más rápida en 10~km (un <<ej_gana>>\%); la otra es correr más kilómetros, que borra su recargo del <<ej_recargo_hoy>>\%. Si alguien elige
+una meta más exigente, Pulsar lo dice, pero no la prohíbe.
+
+\section{Cuántos kilómetros}\label{sec:kilometros}
+\begin{figure*}[t]
+\centering
+<<fig_semanas>>
+\caption{Los kilómetros de cada semana en el plan del ejemplo. En naranjo, solo lo que se corre a ritmo, sin contar calentamientos ni pausas. Cada cuatro semanas una es más suave, y las dos últimas bajan para llegar con las piernas frescas. La última incluye los 21 de la carrera.}\label{fig:semanas}
+\end{figure*}
+
+\subsection{Por qué correr más}
+Es lo que más se repite. En una revisión de 85 estudios, más kilómetros semanales, salidas más largas y más días fueron de la mano con maratones más rápidos~\cite{doherty20}. En 151.813 maratones pasó lo mismo, y los más rápidos sumaban casi todo ese volumen extra corriendo
+suave~\cite{munizpumares25}. En media maratón, quienes pasaban de 32~km por semana llegaron unos 4 minutos antes que quienes corrían de 20 a 32~\cite{fokkema20}.
+
+Son asociaciones: quien tiene más facilidad para correr también corre más. Pero todas apuntan al mismo lado.
+
+\subsection{Cómo suben}
+El plan parte de lo que ya se corre y sube hasta un <<sube>>\% por semana, o un <<sube_poco>>\% con menos de 25~km. Una de cada cuatro semanas es más suave, con un <<suave_baja>>\% menos (Figura~\ref{fig:semanas}). La subida se detiene en una cifra que depende de la distancia y de los días: con
+suficientes días, cerca de <<meta_10>>~km para 10~km, <<meta_media>> para media y <<meta_maraton>> para maratón. Además, en 12 semanas no pasa de más o menos el doble de lo que se corría al empezar.
+
+El famoso 10\% es una costumbre, no un hallazgo. Una revisión de 36 estudios no encontró una relación consistente entre los cambios del entrenamiento y las lesiones~\cite{fredette22}. En principiantes, un plan más gradual, de 13 semanas, no dio menos lesiones que uno de 8~\cite{buist08}, y subir más de un 30\% en
+dos semanas no mostró una diferencia clara~\cite{nielsen14}. En la otra dirección, quienes subieron de 20 a 60\% se lesionaron más a las tres semanas, aunque después la diferencia desapareció~\cite{damsted19}. Pulsar lo usa como prudencia. La semana suave cada <<suave_cada>> también es regla propia: da
+aire, pero ningún estudio de esta revisión la probó.
+
+\section{La salida larga}\label{sec:larga}
+\subsection{Cuánto crece}
+Aquí Pulsar es estricto. En 5.205 corredores seguidos por 18 meses, el total de la semana no se asoció a más lesiones. Lo que sí se asoció fue \emph{una sola salida} demasiado larga: al pasar en más de un 10\% a la más larga de los 30 días anteriores, hubo cerca de un 60\% más
+de lesiones, y al más que doblarla, más del doble~\cite{frandsen25} (Figura~\ref{fig:larga}). Es un solo estudio, pero muy grande y con datos del reloj, no de memoria.
+
+\begin{figure}[t]
+\centering
+<<fig_larga>>
+\caption{Lesiones según cuánto pasó una salida a la más larga de los 30 días anteriores. El 1 es quien no pasó de un 10\%. Datos de Frandsen y cols.~\cite{frandsen25}.}\label{fig:larga}
+\end{figure}
+
+La larga de cada semana es la menor de tres cifras:
+\begin{equation}
+\text{larga} = \min\left(\begin{array}{@{}l@{}}
+\text{su parte de los km de la semana}\\
+1{,}10 \times \text{la más larga del último mes}\\
+\text{el tope de la distancia}
+\end{array}\right).
+\end{equation}
+Con cuatro días por semana, su parte es un <<parte_larga>>\%.
+
+\subsection{Hasta dónde llega}
+El tope es de <<tope_media>>~km en media y <<tope_maraton>> en maratón, siempre que quepan en <<tiempo_media>> o en <<tiempo_maraton>>. Los estudios dan pistas sobre cuánto conviene. Entre 997 corredores, preparar una maratón sin pasar de 25~km fue de la mano con llegar unos 13 minutos después. En media, haber pasado
+de 21 fue de la mano con llegar unos 4 minutos antes~\cite{fokkema20}. Y 92 planes de maratón publicados llegan a unos 30 o 32~km~\cite{knopp24}. El límite de tiempo es una regla propia: a ritmo lento, muchas horas cansan más de lo que preparan.
+
+En el ejemplo, la larga parte en <<ej_larga>>~km y llega a <<ej_larga_mayor>>, que son <<tiempo_media>> a su ritmo suave.
+
+\section{Suave y rápido}\label{sec:intensidad}
+\subsection{La mayor parte, suave}
+Los mejores fondistas del mundo corren suave el 80\% de sus kilómetros o más~\cite{haugen22}. Los planes de maratón para aficionados piden entre un 76 y un 82\%~\cite{knopp24} (Figura~\ref{fig:reparto}). En 151.813 maratones, los más rápidos y los más lentos dedicaban un tiempo parecido a lo rápido; la diferencia estaba en
+cuánto más corrían suave~\cite{munizpumares25}. Y en unos 14.000 corredores, los más rápidos corrían más kilómetros y, para su velocidad, más suave~\cite{emig20}.
+
+De ahí sale la regla: lo que va a ritmo no pasa de cerca de un <<rapido>>\% del tiempo de la semana. En el ejemplo son entre <<ej_ritmo_bajo>> y <<ej_ritmo_alto>>\% de los kilómetros en la segunda mitad del plan. El número exacto es de Pulsar.
+
+\begin{figure}[t]
+\centering
+<<fig_reparto>>
+\caption{Qué parte de los kilómetros se corre suave. Los de élite, según una revisión~\cite{haugen22}; los planes son 92 para maratón, separados por sus kilómetros semanales~\cite{knopp24}. El ejemplo es el promedio de sus semanas más exigentes, sin las suaves.}\label{fig:reparto}
+\end{figure}
+
+\subsection{Qué tan suave}
+Lo suave se manda al reloj por pulso y no por ritmo: así un cerro o un día de calor no lo vuelven difícil. La banda va de un <<suave_bajo>> a un <<suave_alto>>\% del pulso de umbral. Con un umbral de <<ej_umbral_pulso>>, son <<ej_pulso_bajo>> a <<ej_pulso_alto>> latidos. Los porcentajes son de Pulsar; la idea de fondo, no: poder conversar
+marca bastante bien el límite de lo cómodo~\cite{bok22}. Si no salen frases completas, hay que bajar aunque el pulso diga otra cosa.
+
+\subsection{Pirámide o polos}
+Hay dos formas clásicas de repartir lo rápido. En la \emph{pirámide}, la mayor parte es a ritmo medio y poco es muy rápido. En los \emph{polos}, casi no hay ritmo medio. Dos metaanálisis no encontraron una diferencia clara en los tiempos~\cite{rosenblat25,silva24}. En el VO\textsubscript{2}max, uno vio a los aficionados algo mejor con
+la pirámide, y pudo ser casualidad~\cite{rosenblat25}; el otro vio una ventaja pequeña de los polos, sobre todo en gente muy entrenada~\cite{silva24}. Pulsar usa la pirámide porque es lo que hace la mayoría~\cite{munizpumares25} y porque deja practicar el ritmo de la carrera.
+
+\section{Las sesiones rápidas}\label{sec:rapidas}
+\begin{figure*}[t]
+\centering
+<<fig_sesiones>>
+\caption{Cuatro sesiones del plan del ejemplo. El ancho es el tiempo y el alto, la velocidad. Todas las rápidas parten con 15 minutos suaves y terminan con 10.}\label{fig:sesiones}
+\end{figure*}
+
+Hay cuatro tipos (Figura~\ref{fig:sesiones}):
+\begin{itemize}
+\item \textbf{Cambios:} tramos de un minuto. Son la puerta de entrada a lo rápido, en las primeras semanas.
+\item \textbf{Umbral:} de 2 a 4 tramos de 5 a 12 minutos. Suben la velocidad que se puede sostener mucho rato.
+\item \textbf{Series:} de 3 a 10 tramos de 400 a 1.000~m, al ritmo de una carrera de 5~km.
+\item \textbf{Ritmo de carrera:} tramos al ritmo de la meta, para que ese día sea conocido. En media y maratón, el final de algunas salidas largas también va así.
+\end{itemize}
+
+Que haya algo rápido se apoya en que quienes hacen umbral o series corren más rápido, a igual cantidad de kilómetros~\cite{vickers16}. Cuál de ellas pesa menos: en 13 corredores muy entrenados, seis semanas de series cortas o de tramos a ritmo de carrera mejoraron los
+10~km casi lo mismo, 1,6 y 1,7\%~\cite{munoz15}. Tampoco importa si la pausa es trotando o caminando~\cite{zouhal24}. Por eso el orden en que rotan es una regla de Pulsar.
+
+\begin{table}[t]
+\caption{Los ritmos del ejemplo, en minutos por kilómetro. Cambian de a poco, desde la forma de hoy hasta la que pide la meta.}\label{tab:ritmos}
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}>{\raggedright\arraybackslash}p{2.35cm}Lcc@{}}
+\toprule
+\textbf{Sesión} & \textbf{Cómo se siente} & \textbf{Al partir} & \textbf{Al final} \\
+\midrule
+<<tabla_ritmos>>
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{De dónde salen los ritmos}
+Todos se calculan de los 10~km (Tabla~\ref{tab:ritmos}), con la ecuación~\ref{eq:riegel}. Las series van al ritmo que se haría en 5~km y el umbral, al que se aguantaría una hora. Al avanzar el plan se aceleran un poco: van desde la forma de hoy hasta la que pide la meta, en línea recta. En el ejemplo, los
+10~km pasan de <<ej_diez>> a cerca de <<ej_diez_meta>> minutos.
+
+\subsection{En qué días van}
+Las rápidas quedan lo más lejos posible de la larga y entre ellas. Con cuatro días o más y 35~km por semana caben dos; si no, una. Cuando la larga termina a ritmo de carrera, con otra sesión rápida basta. Si la persona también entrena piernas en el gimnasio, se evita el día siguiente. La
+Tabla~\ref{tab:plan} muestra el plan entero.
+
+\begin{table*}[t]
+\caption{El plan completo que arma Pulsar para la persona del ejemplo. El cuadrado naranjo marca las sesiones rápidas; los minutos y metros son los tramos a ritmo. Los kilómetros incluyen calentamiento y pausas.}\label{tab:plan}
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{1.35cm}>{\raggedright\arraybackslash}p{1.95cm}p{3.75cm}p{3.75cm}LL@{}}
+\toprule
+\textbf{Semana} & \textbf{Kilómetros} & \textbf{Martes} & \textbf{Jueves} & \textbf{Sábado} & \textbf{Domingo} \\
+\midrule
+<<tabla_plan>>
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\section{La puesta a punto}\label{sec:puesta}
+Es de las reglas mejor probadas. Al juntar 27 estudios, lo que más ayudó fue bajar el volumen de 41 a 60\% durante unas dos semanas, sin bajar la intensidad ni la cantidad de días~\cite{bosquet07} (Figura~\ref{fig:puesta}). Otro metaanálisis, de 14 estudios, llegó al mismo rango~\cite{wang23}. En maratón
+conviene algo más: entre 158.117 corredores, tres semanas bien hechas fueron de la mano con llegar 5 minutos y medio antes que con una puesta a punto mínima~\cite{smyth21}.
+
+\begin{figure}[t]
+\centering
+<<fig_puesta>>
+\caption{Cuánto mejora el rendimiento según lo que se baja el volumen antes de competir. Es un tamaño de efecto: 0,2 es pequeño y 0,8, grande. En nadadores, ciclistas y corredores. Datos de Bosquet y cols.~\cite{bosquet07}.}\label{fig:puesta}
+\end{figure}
+
+Pulsar baja un <<baja_1>>\% la penúltima semana y un <<baja_2>>\% la última. En maratón son tres: <<baja_m1>>, <<baja_m2>> y <<baja_m3>>\%. Se mantienen sesiones a ritmo, más cortas, y desde <<dias_calma>> días antes solo queda lo suave y una activación breve, con tres tramos de 90 segundos al ritmo de la carrera.
+
+\section{El día de la carrera}\label{sec:carrera}
+\begin{figure*}[t]
+\centering
+<<fig_carrera>>
+\caption{La media maratón del ejemplo, con meta de <<ej_meta>>: el reparto del ritmo y los geles.}\label{fig:carrera}
+\end{figure*}
+
+\subsection{El ritmo}
+En 133.268 llegadas a la meta de una media maratón, todos los grupos terminaron en promedio más lento de lo que partieron, y los más rápidos fueron los más parejos~\cite{ristanovic23}. En maratón, los más lentos cambiaron el ritmo bastante más que los más rápidos, entre un 60 y un 80\%~\cite{haney11}, y partir muy rápido se paga al final~\cite{smyth18,smyth22}.
+
+Pulsar propone partir con calma: el primer 14\% de la distancia va un 2,5\% más lento que el promedio, luego parejo y al final, si queda algo, apenas más rápido (Figura~\ref{fig:carrera}). La idea sale de esos datos; los porcentajes son de Pulsar y ningún estudio los probó.
+
+\subsection{Los geles}
+En esfuerzos de una hora a dos y media se recomiendan de 30 a 60 gramos de carbohidratos por hora, y hasta 90 si duran más~\cite{morton26}. Pulsar los pone desde los <<gel_desde>> minutos de carrera:
+\begin{itemize}
+\item Hasta dos horas y media, uno cada <<gel_cada>> minutos: unos <<gel_hora>> gramos por hora, con geles de <<gel_gramos>>.
+\item Si dura más, uno cada <<gel_seguido>>: <<gel_hora_largo>> por hora.
+\end{itemize}
+Sobre 60 gramos por hora hace falta un gel que mezcle glucosa y fructosa, porque con una sola no se absorbe más~\cite{jeukendrup14}. Pasar de 90 no ha mostrado servirle a un aficionado~\cite{plews26}. El estómago también se entrena, así que conviene probarlos en las salidas largas~\cite{jeukendrup17}.
+
+\section{Cuando algo no sale}\label{sec:cambios}
+\begin{figure*}[t]
+\centering
+<<fig_decide>>
+\caption{Lo que mira Pulsar cada día, en orden. Solo hace una propuesta a la vez, y la persona decide si la acepta.}\label{fig:decide}
+\end{figure*}
+
+Casi nadie cumple un plan completo. La Figura~\ref{fig:decide} muestra qué revisa Pulsar y en qué orden.
+
+\subsection{El cuerpo amaneció mal}
+Si toca algo exigente y la VFC está bajo su rango normal, o varias señales cambiaron a la vez, propone correr suave y pasar lo exigente a otro día. Guiarse así no es magia: al juntar 8 estudios y 199 personas, rindió apenas más que un plan fijo, y pudo ser casualidad~\cite{manresa21}. En cambio, en 30
+aficionados, ajustar la carga con la VFC, el pulso y cómo se sentían dio el doble de mejora~\cite{nuuttila22}. En ese estudio, solo 1 de cada 10 decisiones fue bajar. Por eso Pulsar propone poco.
+
+\subsection{Una pausa}
+Con <<pausa_dias>> días o más sin correr y al menos <<pausa_sesiones>> sesiones perdidas, el plan se rehace desde lo que se corre hoy. También si en dos semanas se hizo menos del <<poco>>\% de lo planeado. No se «recupera» lo perdido. En 292.323 corredores, una pausa de 7 a 13 días antes de una maratón costó un 4\% del tiempo, y una de tres a cuatro
+semanas, cerca de un 8\% en hombres y un 4\% en mujeres~\cite{feely23}. En pausas de menos de un mes, el VO\textsubscript{2}max bajó cerca de un 4\%~\cite{zheng22}: se pierde, pero no todo.
+
+\subsection{Mucha carga}
+Si la fatiga lleva <<carga_dias>> días muy por encima de lo habitual, propone una semana suave, con un <<carga_baja>>\% menos. Es prudencia: en corredores, comparar la carga reciente con la habitual no anuncia bien las lesiones. En dos estudios, pasarse fue de la mano con \emph{menos} lesiones~\cite{nakaoka21,frandsen25}, y en
+otro, con algo más~\cite{toresdahl23}.
+
+\subsection{No se llegó al ritmo}
+Un tramo cuenta como hecho si llega al <<hecho>>\% del ritmo pedido, y la sesión, si lo hace al menos un <<bastan>>\% de los tramos. Si no, Pulsar dice qué pasó y busca el motivo en los datos: poco sueño, mucha carga, un resfrío o un ritmo que pedía de más. Si no lo encuentra, también lo dice: pudo ser el calor o el viento. Los ritmos bajan si en dos de las últimas tres sesiones no se llegó, o en una sola si además pedía un
+<<exige>>\% más que la forma de hoy. Suben si dos seguidas quedaron cortas, o al correr algo un <<record>>\% mejor que lo previsto. Todo esto es regla de Pulsar.
+
+\subsection{Una molestia o un resfrío}
+Con una molestia se vuelve por pasos (Tabla~\ref{tab:vuelta}): primero trote y caminata, después todo suave y al final lo rápido. Partir así, y recuperar los minutos antes que la velocidad, es lo que recomiendan quienes tratan lesiones de la tibia~\cite{warden21,george24}, casi siempre por experiencia clínica y no por
+experimentos. Se sube con <<dolor_buenas>> salidas seguidas de dolor <<dolor_sube>> de 10 o menos, sin amanecer peor, y se baja con más de <<dolor_tope>>. En 38 personas con dolor del tendón de Aquiles, seguir corriendo con dolor de hasta 5 no dio peores resultados que parar seis semanas; todas hacían además ejercicios~\cite{silbernagel07}. En la canilla Pulsar es más
+estricto, porque puede ser el hueso.
+
+\begin{table}[t]
+\caption{Los pasos para volver a correr con una molestia. Los minutos y porcentajes son de Pulsar.}\label{tab:vuelta}
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}cLL@{}}
+\toprule
+\textbf{Paso} & \textbf{Cómo se corre} & \textbf{Cuánto} \\
+\midrule
+<<tabla_vuelta>>
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Con un resfrío de nariz o garganta, sin fiebre, se puede trotar suave: no lo alargó ni lo empeoró~\cite{weidner98}. Con fiebre no se corre~\cite{dick14}.
+
+\begin{table*}[t]
+\caption{Las reglas de Pulsar para correr y qué tan firmes son. \firme~firme, \probable~probable, \propia~regla de Pulsar.}\label{tab:firmeza}
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}>{\bfseries\raggedright\arraybackslash}p{2.55cm}>{\raggedright\arraybackslash}p{4.7cm}Lc@{}}
+\toprule
+Decisión & \textbf{Qué hace Pulsar} & \textbf{Qué muestran los estudios} & \textbf{Firmeza} \\
+\midrule
+Correr más & Sube los kilómetros de a poco, hasta una cifra por distancia & Más kilómetros van de la mano con mejores tiempos~\cite{doherty20,fokkema20,munizpumares25,vickers16} & \firme \\
+Mayoría suave & Lo rápido, hasta cerca de un <<rapido>>\% del tiempo & Lo hacen los mejores y los planes de maratón~\cite{haugen22,knopp24,munizpumares25} & \firme \\
+Puesta a punto & Dos semanas, o tres en maratón, sin dejar lo rápido & Bajar de 41 a 60\% es lo que más ayuda~\cite{bosquet07,wang23}; en maratón, tres semanas~\cite{smyth21} & \firme \\
+Pirámide & La mayor parte de lo rápido, a ritmo medio & En los tiempos, da lo mismo que los polos~\cite{rosenblat25,silva24} & \firme \\
+Salida larga & Hasta un <<larga_mas>>\% sobre la más larga del mes & Pasarse fue de la mano con más lesiones, en un estudio grande~\cite{frandsen25} & \probable \\
+Tope de la larga & <<tope_media>>~km en media, <<tope_maraton>> en maratón & Quedarse corto fue de la mano con llegar después~\cite{fokkema20} & \probable \\
+Tiempo razonable & <<gana>> a <<gana_mejor>>\% en 12 semanas & Parecido a lo medido en dos experimentos chicos~\cite{munoz14,nuuttila22} & \probable \\
+Sesiones rápidas & Una o dos por semana, rotando & Umbral y series van con mejores tiempos~\cite{vickers16}; cuál se elija cambia poco~\cite{munoz15} & \probable \\
+Ritmo parejo & Partir con calma & Los más rápidos son los más parejos~\cite{ristanovic23,haney11} & \probable \\
+Geles & <<gel_hora>> o <<gel_hora_largo>> gramos por hora & Dentro de lo recomendado, con estudios sobre todo en ciclistas~\cite{morton26,jeukendrup14} & \probable \\
+Ajustar al cuerpo & Propone ir suave si las señales son malas & Ayuda poco o no se distingue del azar~\cite{manresa21,vesterinen16}; un estudio vio bastante más~\cite{nuuttila22} & \probable \\
+Números exactos & <<sube>>\% por semana, una suave cada <<suave_cada>>, <<suave_bajo>>--<<suave_alto>>\% del pulso de umbral, recargos y pasos de vuelta & Son prudentes; ningún estudio los fija & \propia \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\section{Qué tan firme es cada regla}
+La Tabla~\ref{tab:firmeza} resume todo. Conviene leerla así: lo firme vale la pena cuidarlo siempre; lo que es regla de Pulsar se puede acomodar sin miedo.
+
+\section{Límites}
+\begin{itemize}
+\item \textbf{Nadie ha probado Pulsar completo.} Cada pieza tiene su respaldo, pero no hay un estudio que compare a quienes lo usan con quienes no.
+\item \textbf{Mucho es observación.} Los datos de relojes juntan a miles de personas, pero no dicen qué habría pasado con otro plan.
+\item \textbf{A quiénes se estudió.} Hay más hombres que mujeres, y en lo de élite, gente que corre 160~km por semana o más. No todo se traslada a quien corre tres días.
+\item \textbf{El tiempo previsto supone un circuito plano y un día fresco.} El calor y los cerros lo cambian, y el calor pesa más en quienes van más lento~\cite{montain07}.
+\item \textbf{No reemplaza la fuerza.} Este documento no trata del trabajo de fuerza para correr, que es otro tema.
+\item \textbf{<<resumenes>> estudios se conocen solo por su resumen.} Si al leerlos completos dicen otra cosa, la regla cambia.
+\item \textbf{No es un consejo médico.} Con dolor, una lesión o una enfermedad, manda la persona profesional que la trate.
+\end{itemize}
+
+\section{Conclusión}
+Preparar una carrera es menos misterioso de lo que parece. Correr un poco más cada semana, casi todo suave; no dar saltos en la salida larga; hacer una o dos sesiones rápidas; y llegar descansado. Eso es lo que sostienen los estudios. Si las series son de 800 o de 1.000 metros, o si hoy toca umbral o cambios, pesa mucho menos.
+
+El trabajo de la aplicación es otro: partir de la forma real de cada persona, no de un plan pensado para otra; llevar la cuenta; y rehacer lo que falta cuando la vida se cruza, sin pedir que se recupere lo perdido.
+
+\vspace{8pt}
+\noindent\nota{\textbf{Sobre este documento.} El autor desarrolla Pulsar. Los números y el ejemplo se generan desde el código de la aplicación (huella de las reglas: \texttt{<<huella>>}); si una regla cambia, el documento se vuelve a armar.}
+
+{\small
+\begin{thebibliography}{99}
+\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\raggedright
+<<referencias>>
+\end{thebibliography}}
+\end{document}

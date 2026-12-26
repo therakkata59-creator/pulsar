@@ -3441,10 +3441,11 @@ dialog.vt-sheet[open] { display: flex; flex-direction: column; animation: vt-up 
 .viz-root .hu.is-live .hu-read { position: absolute; inset: 0 0 auto; display: block; margin: 0; overflow: hidden; color: var(--ink); font-size: 13px; font-weight: 650; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
 @media (forced-colors: active) { :is(.hu-bars, .hu-mini) i, .cv-dot { forced-color-adjust: none; } }
 
-/* el paper: su tarjeta en «Más» y el visor de páginas (Escrito por Matías Hernán) */
+/* los papers: sus tarjetas en «Más» y el visor de páginas (Escrito por Matías Hernán) */
 .paper-card { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 16px; align-items: center; }
 .viz-root .paper-cover { display: block; min-height: 0; padding: 0; border: 1px solid var(--border); border-radius: 6px; background: #fff; overflow: hidden; box-shadow: 0 2px 8px rgba(0, 0, 0, .12); cursor: pointer; }
 .paper-cover img { display: block; width: 100%; height: auto; }
+.paper-card + .paper-card { margin-top: 12px; }
 .paper-card h3 { margin: 0 0 4px; font-size: 16px; line-height: 1.3; }
 .paper-card p { margin: 0; font-size: 13.5px; line-height: 1.45; }
 .paper-go { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }

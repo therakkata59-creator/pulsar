@@ -224,9 +224,11 @@ window.PulsarFuturo = (() => {
     const keep = change => { kept = {...kept, ...change}; try { localStorage.setItem(KEY, JSON.stringify(kept)); } catch (e) { /* nada */ } };
     const [slowest, fastest] = [d.hoy * 1.6, d.razonable * .7];
     let total = d.opciones.find(([word]) => word === kept.word)?.[1] || clamp(Number(kept.time) || d.parte, fastest, slowest);
-    let every = clamp(Number(kept.every) || d.gel.cada, ...d.gel.entre);
+    let chosen = Number(kept.every) || 0, every;  // el que elegiste; si no, el que va con lo que vas a tardar
+    const usual = () => clamp(chosen || (total >= d.gel.largo ? d.gel.seguido : d.gel.cada), ...d.gel.entre);
 
     const draw = () => {
+      every = usual();
       const parts = pacing(d.km, total), list = gels(parts, total, every, d.gel), grams = Math.round(d.gel.gramos * 60 / every);
       $("[data-fd-goal]").textContent = clock(total);
       $("[data-fd-pace]").textContent = `${clock(total / d.km)} por km en promedio`;
@@ -239,7 +241,7 @@ window.PulsarFuturo = (() => {
         ? `<div class="fd-gels-head"><h4>Tus geles</h4><div class="fd-every"><button type="button" data-fd-every="-5" aria-label="Más seguido"${every <= d.gel.entre[0] ? " disabled" : ""}>−</button><span>cada ${every} min</span>`
           + `<button type="button" data-fd-every="5" aria-label="Más espaciados"${every >= d.gel.entre[1] ? " disabled" : ""}>+</button></div></div>`
           + `<ol class="fd-list${list.length > 4 ? " is-many" : ""}">${list.map((g, n) => `<li>${packet(n + 1)}<b>${lasts(g.minute)}</b><small>km ${number(g.km)}</small></li>`).join("")}</ol>`
-          + `<p class="fine">Son unos ${grams} g de carbohidratos por hora, si cada gel trae ${d.gel.gramos}. ${grams > 60 ? "Es más de lo recomendado, que son 60: te puede caer mal." : "Tómalos con agua."} ${d.practica}</p>`
+          + `<p class="fine">Son unos ${grams} g de carbohidratos por hora, si cada gel trae ${d.gel.gramos}. ${grams <= 60 ? "Tómalos con agua." : total < d.gel.largo ? "Es más de lo recomendado, que son 60: te puede caer mal." : "Sobre 60 busca geles con glucosa y fructosa: con una sola no se absorbe más."} ${d.practica}</p>`
         : `<h4>Sin geles</h4><p class="fine">Tu carrera dura menos de ${d.gel.desde / 60} minutos: con lo que comas antes te alcanza.</p>`;
     };
     card.addEventListener("click", async event => {
@@ -252,7 +254,7 @@ window.PulsarFuturo = (() => {
         total = Number(b.dataset.fdPick);
         keep({time: null, word: d.opciones.find(o => o[1] === total)?.[0]});
       } else if (b.dataset.fdEvery) {
-        every = clamp(every + Number(b.dataset.fdEvery), ...d.gel.entre);
+        chosen = every = clamp(every + Number(b.dataset.fdEvery), ...d.gel.entre);
         keep({every});
       } else if ("fdSave" in b.dataset) {
         const parts = pacing(d.km, total), blob = await picture(d, total, parts, gels(parts, total, every, d.gel));

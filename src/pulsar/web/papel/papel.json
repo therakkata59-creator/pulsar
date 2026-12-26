@@ -16,5 +16,22 @@
    "hipertrofia-09.png": "f343b5ac12",
    "hipertrofia.pdf": "677e2067b1"
   }
+ },
+ "trote": {
+  "paginas": 8,
+  "reglas": "74d8ee1b1df2",
+  "fecha": "2026-12-26",
+  "version": "1.0",
+  "huellas": {
+   "trote-01.png": "3d37c8bd1d",
+   "trote-02.png": "0f5dc87c31",
+   "trote-03.png": "0befd41f72",
+   "trote-04.png": "049973bd9e",
+   "trote-05.png": "2004689308",
+   "trote-06.png": "2fd835ced2",
+   "trote-07.png": "3bf85a9096",
+   "trote-08.png": "02d2dde675",
+   "trote.pdf": "effa854e0e"
+  }
  }
 }

@@ -1,5 +1,5 @@
 // Escrito por Matías Hernán
-// El paper de «Qué hay detrás de Pulsar» (papel_vista.py). Se lee aquí mismo, página por página: en el teléfono, un toque acerca la columna que tocas y otro
+// Los papers de «Qué hay detrás de Pulsar» (papel_vista.py). Se leen aquí mismo, página por página: en el teléfono, un toque acerca la columna que tocas y otro
 // la aleja. El PDF se guarda con «Compartir» en el teléfono y se descarga en el computador.
 (() => {
   "use strict";
@@ -35,14 +35,14 @@
     }
   }
 
-  function read(pages, url, name) {
+  function read(pages, url, name, title) {
     const small = document.documentElement.clientWidth < 760;
     const close = make("button", {type: "button", className: "pill", textContent: "Cerrar"});
     const keep = make("button", {type: "button", className: "pill", textContent: "Descargar PDF"});
     const inner = make("div", {className: "paper-pages"});
     const view = make("div", {className: "paper-view", tabIndex: 0}, inner);
     const dialog = make("dialog", {className: "paper-read"}, make("header", {}, close, make("span", {textContent: small ? "Toca para acercar" : ""}), keep), view);
-    dialog.setAttribute("aria-label", "Cómo Pulsar arma un entrenamiento para ganar músculo");
+    dialog.setAttribute("aria-label", title);
     pages.forEach((src, i) => {
       const image = make("img", {alt: `Página ${i + 1} de ${pages.length}`, width: 1700, height: 2200, decoding: "async", loading: i < 2 ? "eager" : "lazy"});
       image.addEventListener("error", () => image.replaceWith(make("p", {className: "paper-miss", textContent: `La página ${i + 1} no se pudo cargar. Revisa tu conexión y vuelve a abrirlo.`})));
@@ -69,7 +69,7 @@
 
   document.addEventListener("click", event => {
     const open = event.target.closest?.("[data-paper]"), link = event.target.closest?.("[data-paper-save]");
-    if (open) read(JSON.parse(open.dataset.paper), open.dataset.paperPdf, open.dataset.paperName);
+    if (open) read(JSON.parse(open.dataset.paper), open.dataset.paperPdf, open.dataset.paperName, open.dataset.paperTitle);
     else if (link && touch() && navigator.canShare) {
       event.preventDefault();
       save(link.getAttribute("href"), link.download);

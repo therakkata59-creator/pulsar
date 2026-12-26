@@ -8,14 +8,14 @@
 2. **Otras distancias** (``time_for``): la fórmula de Riegel con exponente 1,07. Calza bien hasta la media maratón, pero en maratón
    da 10 minutos de menos a la mitad de los corredores (Vickers y Vertosick, 2016): por eso se suma un recargo, mayor mientras
    menos kilómetros corres por semana.
-3. **Hasta dónde puedes llegar** (``outlook``): con 10 a 12 semanas de plan, los corredores aficionados mejoraron entre 3 y 5% en 10 km
-   (Nuuttila y cols., 2022; Muñoz y cols., 2014, con gente que ya corría 5 o 6 días) y 6% cuando el plan se ajustaba a su recuperación. De ahí salen el tiempo razonable
+3. **Hasta dónde puedes llegar** (``outlook``): en 10 km, los aficionados mejoraron entre 3,6 y 5% en 10 semanas, corriendo 5 o 6 días (Muñoz y cols.,
+   2014), y en 12 semanas un 2,9% con un plan fijo y un 6,2% con uno que se ajustaba a su recuperación (Nuuttila y cols., 2022). De ahí salen el tiempo razonable
    y el ambicioso. Más allá, la meta se puede elegir igual, pero la app lo dice.
 4. **Las semanas** (``volumes``): los kilómetros suben de a poco desde lo que corres hoy, con una semana más suave cada cuatro (una regla práctica: el
-   total de la semana no se asoció a lesiones) y la puesta a punto al final (Bosquet y cols., 2007; Smyth y Lawlor, 2021). Ninguna salida larga pasa en más de un 10% a la más larga del mes
+   total de la semana no se asoció a lesiones) y la puesta a punto al final (Bosquet y cols., 2007; Wang y cols., 2023; Smyth y Lawlor, 2021). Ninguna salida larga pasa en más de un 10% a la más larga del mes
    anterior, que es lo que más se asoció a lesiones (Frandsen y cols., 2025).
-5. **Las sesiones** (``build``): la mayoría suaves, por pulso, y una o dos con ritmo por semana: en pirámide. Repartirlo en polos da los
-   mismos tiempos (Rosenblat y cols., 2025).
+5. **Las sesiones** (``build``): la mayoría suaves, por pulso, y una o dos con ritmo por semana, sin pasar del 20% del tiempo: en pirámide. Con polos no
+   se ha visto una diferencia clara en los tiempos (Rosenblat y cols., 2025; Silva Oliveira y cols., 2024).
 
 El plan se guarda en la base del perfil (tabla ``meta``). Los cambios según cómo estés son de ajustes.py; el envío al reloj, de
 reloj.py.
@@ -54,6 +54,8 @@ MOST_GAIN = 1.6
 FADE = 0.0005  # un tramo de hace más de 6 semanas cuenta un poco menos por cada día
 DAYS_GAIN = {2: 0.75, 3: 0.92, 4: 1.0, 5: 1.05, 6: 1.08}
 CALM_DAYS = 5  # los últimos días antes de la carrera
+FAST_SHARE = 0.20  # del tiempo de la semana va a ritmo, como mucho: los mejores no pasan de ahí (Haugen y cols., 2022) y 92 planes de maratón piden de 18 a 24% (Knopp y cols., 2024)
+BLOCK_PART, FIRST_PART = 0.65, 0.6  # de esa parte: lo más que se lleva la larga con ritmo y lo que se lleva la primera de dos sesiones
 CAN_RUN_KM = 5.0  # quien corrió esto de una vez en el último año no parte de cero
 
 LEGS = ("cuadriceps", "isquios", "gluteos", "pantorrillas")
@@ -97,8 +99,8 @@ def _clip(value: float, low: float, high: float) -> float:
 
 
 def penalty(km: float, weekly: float) -> float:
-    """Lo que se suma al tiempo de Riegel en lo largo, según cuánto corres por semana: en maratón, 4% con 64 km semanales (la mediana
-    de 10 minutos de Vickers y Vertosick) y hasta 12% con muy pocos."""
+    """Lo que se suma al tiempo de Riegel en lo largo, según cuánto corres por semana: en maratón, 4% con 64 km semanales (los
+    10 minutos o más de la mitad de los corredores de Vickers y Vertosick) y hasta 12% con muy pocos, que es un ajuste propio."""
     half = _clip(0.06 - 0.002 * (weekly - 10), 0.0, 0.06)
     marathon = _clip(0.10 - 0.0015 * (weekly - 25), 0.01, 0.12)
     return between(math.log(km), ((math.log(10), 0.0), (math.log(HALF), half), (math.log(MARATHON), max(marathon, half))))
@@ -346,7 +348,7 @@ BACK_START_KM, BACK_GROW = 8.0, 0.1  # volver a correr: desde unos 8 km por sema
 
 def long_cap(km: float, easy: float) -> float:
     """La salida larga más larga que vale la pena para esa distancia. Con un tope de tiempo: 2 h 30, y 3 h 15 en maratón."""
-    best = between(km, ((5, 10), (10, 14), (HALF, 19), (30, 26), (MARATHON, 32)))  # entre lo que hicieron los de Fokkema: 19 de promedio en media; en maratón, sobre 35 no mejora
+    best = between(km, ((5, 10), (10, 14), (HALF, 22), (30, 26), (MARATHON, 32)))  # Fokkema: en media, más de 21 km fue de la mano con llegar antes; en maratón, sobre 35 no mejora
     return min(best, easy * 3.6 * (3.25 if km > 30 else 2.5))
 
 
@@ -364,7 +366,7 @@ def longs(plan: Sequence[Week], days: int, km: float, longest: float, easy: floa
 # ------------------------------------------------------------------ qué meta es razonable
 
 
-NEED = ((5, 3.0), (10, 7.0), (HALF, 15.0), (30, 20.0), (MARATHON, 25.0))  # la salida larga que conviene haber hecho (Fokkema y cols., 2020)
+NEED = ((5, 3.0), (10, 7.0), (HALF, 15.0), (30, 20.0), (MARATHON, 25.0))  # la salida larga que conviene haber hecho: 25 en maratón es de Fokkema y cols. (2020); el resto, regla propia
 
 
 NEAR_NEED = 0.9
@@ -610,9 +612,19 @@ def measure(steps: Iterable[Mapping[str, Any]], easy: float) -> tuple[float, flo
     return km, seconds
 
 
+def paced(steps: Iterable[Mapping[str, Any]]) -> float:
+    """Los segundos a ritmo de unos pasos: sin el calentamiento, las pausas ni la vuelta a la calma."""
+    return sum(paced(p["pasos"]) * p["x"] if "x" in p else 0.0 if p["k"] != "rapido" else p["s"] if "s" in p else p["m"] / (sum(p["v"]) / 2) for p in steps)
+
+
 def _half(value: float) -> float:
     """De a medio kilómetro."""
     return round(value * 2) / 2
+
+
+def _race_sizes(km: float) -> tuple[float, ...]:
+    """Los tramos a ritmo de carrera, en kilómetros, del más corto al más largo."""
+    return (0.6, 0.8, 1.0) if km <= 5 else (1.0, 1.5, 2.0) if km <= 12 else (2.0, 3.0, 4.0, 5.0) if km <= 25 else (3.0, 4.0, 5.0, 6.0)
 
 
 @dataclass(frozen=True)
@@ -633,27 +645,27 @@ class _Coach:
         """Con su calentamiento y su vuelta a la calma."""
         return [easy_step(self.hr, s=900, kind="calentamiento"), *work, easy_step(self.hr, s=600, kind="vuelta")]
 
-    def quality(self, kind: str, ten: float, week: Week, progress: float) -> tuple[list[dict[str, Any]], str]:
-        """Los pasos y el nombre de una sesión con ritmo, en proporción a los kilómetros de la semana."""
+    def quality(self, kind: str, ten: float, week: Week, progress: float, most: float = math.inf) -> tuple[list[dict[str, Any]], str]:
+        """Los pasos y el nombre de una sesión con ritmo, en proporción a los kilómetros de la semana y sin pasar de ``most`` segundos a ritmo."""
         km, cut = self.goal.km, 0.7 if week.phase in ("suave", "puesta") else 1.0
         if kind == "cambios":
-            n = round(between(progress, ((0, 6), (1, 10))) * cut)
+            n = max(min(round(between(progress, ((0, 6), (1, 10))) * cut), round(most / 60) if most < math.inf else 10), 4)
             return [repeat(n, fast_step(speed(ten, 7), s=60, spread=0.03), rest_step(90))], f"{n} × 1 min"
         if kind == "umbral":
             v = threshold_speed(ten)
-            total = _clip(week.km * 0.14 * 1000 / v / 60 * cut, 12, 36)
+            total = _clip(min(week.km * 0.14 * 1000 / v / 60 * cut, most / 60), 12, 36)
             each = next((m for m in (12, 10, 8, 6, 5) if total / m >= 2 and m <= 6 + 8 * progress), 5)
             n = int(_clip(round(total / each), 2, 4))
             return [repeat(n, fast_step(v, s=each * 60), rest_step(180 if each >= 10 else 120))], f"{n} × {each} min"
         if kind == "series":
             each = 0.4 if progress < 0.2 and km <= 5 else 0.8 if progress < 0.6 else 1.0
             v = speed(ten, 5)
-            n = int(_clip(round(_clip(week.km * 0.12, 2.0, 8.0) * cut / each), 3, 10))
+            n = int(_clip(round(min(_clip(week.km * 0.12, 2.0, 8.0) * cut, most * v / 1000) / each), 3, 10))
             rest = int(_clip(round(each * 1000 / v * 0.55 / 30) * 30, 60, 180))
             return [repeat(n, fast_step(v, km=each), rest_step(rest))], f"{n} × {fmt(each * 1000, 0)} m"
         # ritmo de carrera
-        sizes = (0.6, 0.8, 1.0) if km <= 5 else (1.0, 1.5, 2.0) if km <= 12 else (2.0, 3.0, 4.0, 5.0) if km <= 25 else (3.0, 4.0, 5.0, 6.0)
-        total = _clip(week.km * 0.22 * cut, sizes[0] * 2, 5 if km <= 5 else 8 if km <= 12 else 12 if km <= 25 else 18)
+        sizes = _race_sizes(km)
+        total = _clip(min(week.km * 0.22 * cut, most * self.race / 1000), sizes[0] * 2, 5 if km <= 5 else 8 if km <= 12 else 12 if km <= 25 else 18)
         each = next((x for x in reversed(sizes[: 1 + round(progress * (len(sizes) - 1))]) if total / x >= 1.9), sizes[0])
         n = int(_clip(round(total / each), 2, 6))
         text = f"{n} × {fmt(each * 1000, 0)} m" if each < 1 else f"{n} × {fmt(each, 0 if each % 1 == 0 else 1)} km"
@@ -712,7 +724,7 @@ def build(goal: Goal, fit: Fitness, hr: tuple[int, int], today: date, *, legs: I
         walking = min(max(walking, 2 if fit.best_year_km >= CAN_RUN_KM else 4), max(count - 2, 1))
     rotation = ROTATION[min((5, 10, 21, 42), key=lambda k: abs(math.log(goal.km / k)))]
     sessions: list[Session] = []
-    turn = {"base": 0, "especifica": 0}
+    turn = {"base": 0, "especifica": 0, "larga": 0}
     for i, week in enumerate(weeks):
         start = monday + timedelta(weeks=i)
         number = first_week + i
@@ -728,28 +740,39 @@ def build(goal: Goal, fit: Fitness, hr: tuple[int, int], today: date, *, legs: I
         if i < walking:
             sessions += _walk_week(coach, open_days, number, i, walking)
             continue
-        hard = hard_days(goal, 0 if goal.mode == "volver" or (fit.new and i < walking + 1) else 2 if len(goal.days) >= 4 and week.km >= 35 else 1, legs)
         calm = goal.date - timedelta(days=CALM_DAYS) if goal.race else goal.date + timedelta(days=1)  # desde aquí, solo suave
         long = next((d for d in open_days if d.weekday() == goal.long_day and d < calm), None)
+        fits = min(week.km, long_kms[i] * (1 + 0.8 * (len(days) - 1)))  # en distancias cortas no caben todos los kilómetros de la semana
+        fast = FAST_SHARE * fits * 1000 / easy  # segundos a ritmo que caben esta semana
+        block = _long_block(goal, week, i, count, long_kms[i], fast * BLOCK_PART * race / 1000) if long else 0.0
+        fast -= block * 1000 / race
+        # si la larga ya lleva ritmo, con una sesión más basta
+        hard = hard_days(goal, 0 if goal.mode == "volver" or (fit.new and i < walking + 1) else 2 if len(goal.days) >= 4 and week.km >= 35 and not block else 1, legs)
         left = max(week.km - (done_km if i == 0 else 0.0), 0.0)
         if i == 0:  # la primera semana suele partir a medias: solo lo que cabe en los días que quedan
             left = min(left, week.km * len(open_days) / len(days) * 1.15)
         made: dict[date, Session] = {}
         if long:
-            block = _long_block(goal, week, i, count, long_kms[i])
             size = _half(long_kms[i])
             steps = ([easy_step(hr, km=size - block), fast_step(race, km=block)] if block else [easy_step(hr, km=size)])
             made[long] = coach.make("largo", long, number, steps, f"{fmt(size, 0 if size % 1 == 0 else 1)} km"
                                     + (f", {fmt(block, 0)} a ritmo de carrera" if block else ""))
         phase = "base" if week.phase == "base" or (week.phase == "suave" and progress < 0.45) else "especifica"
-        for n, day in enumerate(d for d in open_days if d.weekday() in hard and d < calm):
+        pushed = [d for d in open_days if d.weekday() in hard and d < calm]
+        for n, day in enumerate(pushed):
             if n == 0:
-                kinds = ROTATION["base"] if phase == "base" else rotation
-                kind = kinds[turn[phase] % len(kinds)]
-                turn[phase] += 1
+                kinds = ROTATION["base"] if phase == "base" else tuple(k for k in rotation if k != "ritmo") if block else rotation
+                of = "larga" if block else phase
+                kind = kinds[turn[of] % len(kinds)]
+                turn[of] += 1
+                if week.phase == "puesta" and "ritmo" in rotation:
+                    kind = "ritmo"  # al final se corre menos, pero al ritmo de la carrera
+                if kind == "ritmo" and fast * race / 1000 < _race_sizes(goal.km)[0] * 1.6:
+                    kind = "umbral"  # con tan pocos kilómetros, dos tramos a ritmo ya serían demasiado
             else:
                 kind = "umbral" if phase == "especifica" and made and kind != "umbral" else "cambios"
-            steps, detail = coach.quality(kind, ten, week, progress)
+            steps, detail = coach.quality(kind, ten, week, progress, fast * FIRST_PART if n == 0 and len(pushed) > 1 else fast)
+            fast -= paced(steps)
             made[day] = coach.make(kind, day, number, coach.around(steps), detail)
         rest = [d for d in open_days if d not in made]
         if rest:
@@ -788,12 +811,12 @@ def _tune(sessions: list[Session], coach: _Coach, goal: Goal, fit: Fitness, ten_
     return sorted(out, key=lambda s: s.date)
 
 
-def _long_block(goal: Goal, week: Week, i: int, count: int, long_km: float) -> float:
-    """Los kilómetros finales de la larga a ritmo de carrera: en media y maratón, una semana sí y otra no, en la segunda mitad."""
+def _long_block(goal: Goal, week: Week, i: int, count: int, long_km: float, most: float) -> float:
+    """Los kilómetros finales de la larga a ritmo de carrera: en media y maratón, una semana sí y otra no, en la segunda mitad. ``most``: los que caben."""
     if goal.km < 15 or week.phase != "especifica" or (count - i) % 2:
         return 0.0
     share = between(i / count, ((0.45, 0.2), (0.85, 0.4)))
-    return float(math.floor(_clip(long_km * share, 2, 14)))
+    return float(math.floor(_clip(min(long_km * share, most), 2, 14)))
 
 
 def _walk_week(coach: _Coach, days: Sequence[date], number: int, i: int, total: int) -> list[Session]:

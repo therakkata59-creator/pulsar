@@ -33,6 +33,7 @@ LEAST_RUNS = 3
 GEL_FROM = 75 * 60  # desde qué duración hacen falta geles
 GEL_EVERY, GEL_LIMITS, GEL_LAST = 35, (20, 60), 15  # cada cuántos minutos; entre cuáles puedes elegir, y ninguno en los últimos 15
 GEL_GRAMS = 25  # lo que trae un gel corriente
+GEL_LONG, GEL_LONG_EVERY = 150 * 60, 25  # desde dos horas y media, 60 g por hora: lo máximo que se aprovecha con un solo tipo de azúcar
 
 
 def _esc(value: object) -> str:
@@ -233,7 +234,7 @@ def race_day_data(a: Analysis, plan: Plan, seen: Sequence[Followed]) -> dict[str
         practice = (f"Pruébalos antes: tienes {len(longs)} salidas largas para practicar. La primera es el {when}." if len(longs) > 1
                     else f"Pruébalos antes, en tu salida larga del {when}.")
     return {"km": goal.km, "nombre": goal.name, "fecha": goal.date.isoformat(), "opciones": picks, "parte": max(goal.target or likely, likely),
-            "razonable": likely, "hoy": now, "paso": step(goal.km), "gel": {"desde": GEL_FROM, "cada": GEL_EVERY, "entre": GEL_LIMITS, "ultimo": GEL_LAST, "gramos": GEL_GRAMS},
+            "razonable": likely, "hoy": now, "paso": step(goal.km), "gel": {"desde": GEL_FROM, "cada": GEL_EVERY, "entre": GEL_LIMITS, "ultimo": GEL_LAST, "gramos": GEL_GRAMS, "largo": GEL_LONG, "seguido": GEL_LONG_EVERY},
             "practica": practice}
 
 
@@ -260,26 +261,29 @@ def explain() -> Mapping[str, str]:
 <p>Usa la misma fórmula del Fitness, día a día, con tres cargas: la que llevas de promedio en {USUAL} días, la mitad y ninguna. El número siempre baja rápido, porque solo cuenta cuánto
 entrenas; lo que tu cuerpo pierde es otra cosa. La fuerza se mantiene en general hasta unas {HOLDS_WEEKS} semanas sin entrenar (Mujika y Padilla, 2001). La resistencia aguanta menos: el VO2max
 baja de forma clara entre la segunda y la cuarta semana (Neufer, 1989): cerca de un 4% en pausas de menos de un mes y un 9% en las más largas (Zheng y cols., 2022).</p>
-<p>Lo que mejor la cuida es hacer menos sin bajar la intensidad: con uno o dos tercios menos de entrenamiento, el VO2max se mantuvo 15 semanas; al bajar el ritmo, no (Neufer, 1989). Moverse muy suave
-ayudó solo en las pausas de más de un mes (Zheng y cols., 2022). Con las pesas, un tercio de las series, con el mismo peso y una vez por semana, mantuvo la fuerza durante 32 semanas en personas que
+<p>Lo que mejor la cuida es hacer menos sin bajar la intensidad: con uno o dos tercios menos de entrenamiento, el VO2max se mantuvo 15 semanas; al bajar el ritmo, no (Neufer, 1989). Seguir
+haciendo algo de ejercicio ayudó en las pausas de más de un mes; en las cortas no se notó, quizá porque era muy suave (Zheng y cols., 2022). Con las pesas, un tercio de las series, con el mismo peso y una vez por semana, mantuvo la fuerza durante 32 semanas en personas que
 recién habían empezado; los mayores de 60 también la mantuvieron, pero perdieron algo de músculo (Bickel y cols., 2011).</p></section>""",
         "carrera": f"""<p><b>Cómo llegas a tu carrera.</b> Se suman tus sesiones que faltan, con lo que te pesa un kilómetro en tus salidas de {RATE_DAYS // 7} semanas, y tu fuerza y lo demás como vienes haciéndolo en
 {USUAL} días, que baja al {fmt(insights.TAPER_WEEKS[0] * 100, 0)}% y al {fmt(insights.TAPER_WEEKS[1] * 100, 0)}% en las dos últimas semanas. Es una estimación: cambia con lo que hagas.</p>
 <p><b>El día de la carrera.</b> Tu tiempo se reparte en tres partes: el primer 14% de la distancia, un 2,5% más lento que tu ritmo promedio; el medio, parejo; y el final, apenas más rápido (en
-maratón, igual). En 133.268 llegadas a la meta de una media maratón, casi todos terminaron más lento de lo que partieron, y los más rápidos llevaron el ritmo más parejo (Ristanović y cols., 2023).
-Partir con calma es una regla práctica para lograrlo; los porcentajes son míos. No considera cerros ni calor.</p>
-<p><b>Los geles.</b> En esfuerzos de 2 a 3 horas se recomiendan hasta 60 gramos de carbohidratos por hora, y cerca de una hora basta con muy poco (Jeukendrup, 2014). Por eso aparecen si vas a
-correr {GEL_FROM // 60} minutos o más: uno cada {GEL_EVERY}, que son unos {round(GEL_GRAMS * 60 / GEL_EVERY)} gramos por hora si cada gel trae {GEL_GRAMS}. Puedes cambiarlo. Ninguno va en los últimos {GEL_LAST} minutos, que es una regla práctica. El estómago
+maratón, igual). En 133.268 llegadas a la meta de una media maratón, todos los niveles terminaron en promedio más lento de lo que partieron, y los más rápidos llevaron el ritmo más parejo (Ristanović y cols., 2023).
+Partir con calma es una regla práctica para lograrlo: ningún estudio la probó con estos porcentajes, que son míos. No considera cerros ni calor.</p>
+<p><b>Los geles.</b> Se recomiendan de 30 a 60 gramos de carbohidratos por hora si el esfuerzo dura entre una hora y dos y media, y hasta 90 si dura más (Morton y cols., 2026); cerca de una hora basta con muy poco (Jeukendrup, 2014). Por eso aparecen si vas a
+correr {GEL_FROM // 60} minutos o más: uno cada {GEL_EVERY}, que son unos {round(GEL_GRAMS * 60 / GEL_EVERY)} gramos por hora si cada gel trae {GEL_GRAMS}.
+Desde {fmt(GEL_LONG / 3600)} horas, uno cada {GEL_LONG_EVERY}: {round(GEL_GRAMS * 60 / GEL_LONG_EVERY)} por hora. Sobre 60 solo se aprovecha si el gel mezcla glucosa y fructosa (Jeukendrup, 2014), y no hay pruebas de que a un aficionado le sirva pasar de 90 (Plews y cols., 2026). Puedes cambiarlo. Ninguno va en los últimos {GEL_LAST} minutos, que es una regla práctica. El estómago
 también se entrena: por eso conviene probarlos antes en tus salidas largas (Jeukendrup, 2017).</p>""",
     }
 
 
-REFS = (
-    ("Mujika y Padilla (2001). Qué pasa con los músculos al dejar de entrenar. Med Sci Sports Exerc 33:1297–1303.", "https://doi.org/10.1097/00005768-200108000-00009"),
-    ("Neufer (1989). Dejar de entrenar o entrenar menos: qué se pierde de resistencia. Sports Med 8:302–320.", "https://doi.org/10.2165/00007256-198908050-00004"),
-    ("Zheng y cols. (2022). Cuánto baja el VO2max al dejar de entrenar: metaanálisis de 21 estudios. Biomed Res Int 2022:2130993.", "https://doi.org/10.1155/2022/2130993"),
-    ("Bickel y cols. (2011). Cuánto entrenamiento basta para mantener el músculo y la fuerza. Med Sci Sports Exerc 43:1177–1187.", "https://doi.org/10.1249/mss.0b013e318207c15d"),
-    ("Ristanović y cols. (2023). El ritmo en maratón y media maratón según el nivel. Front Psychol 14:1273451.", "https://doi.org/10.3389/fpsyg.2023.1273451"),
-    ("Jeukendrup (2014). Cuántos carbohidratos tomar durante el ejercicio. Sports Med 44:S25–S33.", "https://doi.org/10.1007/s40279-014-0148-z"),
-    ("Jeukendrup (2017). El estómago también se entrena. Sports Med 47:101–110.", "https://doi.org/10.1007/s40279-017-0690-6"),
-)
+REFS = {
+    "mujika01": ("Mujika y Padilla (2001). Qué pasa con los músculos al dejar de entrenar. Med Sci Sports Exerc 33:1297–1303.", "https://doi.org/10.1097/00005768-200108000-00009"),
+    "neufer89": ("Neufer (1989). Dejar de entrenar o entrenar menos: qué se pierde de resistencia. Sports Med 8:302–320.", "https://doi.org/10.2165/00007256-198908050-00004"),
+    "zheng22": ("Zheng y cols. (2022). Cuánto baja el VO2max al dejar de entrenar: metaanálisis de 21 estudios. Biomed Res Int 2022:2130993.", "https://doi.org/10.1155/2022/2130993"),
+    "bickel11": ("Bickel y cols. (2011). Cuánto entrenamiento basta para mantener el músculo y la fuerza. Med Sci Sports Exerc 43:1177–1187.", "https://doi.org/10.1249/mss.0b013e318207c15d"),
+    "ristanovic23": ("Ristanović y cols. (2023). El ritmo en maratón y media maratón según el nivel. Front Psychol 14:1273451.", "https://doi.org/10.3389/fpsyg.2023.1273451"),
+    "jeukendrup14": ("Jeukendrup (2014). Cuántos carbohidratos tomar durante el ejercicio. Sports Med 44:S25–S33.", "https://doi.org/10.1007/s40279-014-0148-z"),
+    "jeukendrup17": ("Jeukendrup (2017). El estómago también se entrena. Sports Med 47:101–110.", "https://doi.org/10.1007/s40279-017-0690-6"),
+    "morton26": ("Morton y cols. (2026). Cuántos carbohidratos conviene comer y tomar en los deportes de resistencia. J Nutr 156:101442.", "https://doi.org/10.1016/j.tjnut.2026.101442"),
+    "plews26": ("Plews y cols. (2026). Tomar muchísimos carbohidratos al competir: qué está probado y qué no. Sports Med 56:2367–2388.", "https://doi.org/10.1007/s40279-026-02462-z"),
+}

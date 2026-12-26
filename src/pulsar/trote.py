@@ -160,7 +160,8 @@ def _intervals(a: Analysis, s: Session, step: int, speed: float) -> Session:
     how = STEPS[step]
     jogs = [p for p in _flat(s.steps) if p["k"] == "rodaje"]
     run = min(how.run, max((round(p["s"] / 60) for p in jogs if "s" in p), default=how.run)) if s.kind == "caminata" else how.run  # si tu plan ya era con caminata, no más que eso
-    times = min(max(round(s.seconds / 60 * how.share / (run + how.walk)), how.least), how.most)
+    fits = int((s.seconds - WARM_S) / 60 / (run + how.walk))  # con la caminata del comienzo, sin durar más que la tuya
+    times = min(max(min(round(s.seconds / 60 * how.share / (run + how.walk)), fits), how.least), how.most)
     steps = ({"k": "caminar", "s": WARM_S}, carrera.repeat(times, carrera.easy_step(_beat(a, s), s=run * 60), {"k": "caminar", "s": how.walk * 60}))
     km, seconds = carrera.measure(steps, speed)
     return replace(s, kind="caminata", km=max(carrera._half(km), 0.5), seconds=round(seconds), steps=steps, name=f"{carrera.NAMES['caminata']} {times} × {run} min")
