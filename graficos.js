@@ -3219,9 +3219,11 @@ window.PulsarFuturo = (() => {
     const keep = change => { kept = {...kept, ...change}; try { localStorage.setItem(KEY, JSON.stringify(kept)); } catch (e) { /* nada */ } };
     const [slowest, fastest] = [d.hoy * 1.6, d.razonable * .7];
     let total = d.opciones.find(([word]) => word === kept.word)?.[1] || clamp(Number(kept.time) || d.parte, fastest, slowest);
-    let every = clamp(Number(kept.every) || d.gel.cada, ...d.gel.entre);
+    let chosen = Number(kept.every) || 0, every;  // el que elegiste; si no, el que va con lo que vas a tardar
+    const usual = () => clamp(chosen || (total >= d.gel.largo ? d.gel.seguido : d.gel.cada), ...d.gel.entre);
 
     const draw = () => {
+      every = usual();
       const parts = pacing(d.km, total), list = gels(parts, total, every, d.gel), grams = Math.round(d.gel.gramos * 60 / every);
       $("[data-fd-goal]").textContent = clock(total);
       $("[data-fd-pace]").textContent = `${clock(total / d.km)} por km en promedio`;
@@ -3234,7 +3236,7 @@ window.PulsarFuturo = (() => {
         ? `<div class="fd-gels-head"><h4>Tus geles</h4><div class="fd-every"><button type="button" data-fd-every="-5" aria-label="Más seguido"${every <= d.gel.entre[0] ? " disabled" : ""}>−</button><span>cada ${every} min</span>`
           + `<button type="button" data-fd-every="5" aria-label="Más espaciados"${every >= d.gel.entre[1] ? " disabled" : ""}>+</button></div></div>`
           + `<ol class="fd-list${list.length > 4 ? " is-many" : ""}">${list.map((g, n) => `<li>${packet(n + 1)}<b>${lasts(g.minute)}</b><small>km ${number(g.km)}</small></li>`).join("")}</ol>`
-          + `<p class="fine">Son unos ${grams} g de carbohidratos por hora, si cada gel trae ${d.gel.gramos}. ${grams > 60 ? "Es más de lo recomendado, que son 60: te puede caer mal." : "Tómalos con agua."} ${d.practica}</p>`
+          + `<p class="fine">Son unos ${grams} g de carbohidratos por hora, si cada gel trae ${d.gel.gramos}. ${grams <= 60 ? "Tómalos con agua." : total < d.gel.largo ? "Es más de lo recomendado, que son 60: te puede caer mal." : "Sobre 60 busca geles con glucosa y fructosa: con una sola no se absorbe más."} ${d.practica}</p>`
         : `<h4>Sin geles</h4><p class="fine">Tu carrera dura menos de ${d.gel.desde / 60} minutos: con lo que comas antes te alcanza.</p>`;
     };
     card.addEventListener("click", async event => {
@@ -3247,7 +3249,7 @@ window.PulsarFuturo = (() => {
         total = Number(b.dataset.fdPick);
         keep({time: null, word: d.opciones.find(o => o[1] === total)?.[0]});
       } else if (b.dataset.fdEvery) {
-        every = clamp(every + Number(b.dataset.fdEvery), ...d.gel.entre);
+        chosen = every = clamp(every + Number(b.dataset.fdEvery), ...d.gel.entre);
         keep({every});
       } else if ("fdSave" in b.dataset) {
         const parts = pacing(d.km, total), blob = await picture(d, total, parts, gels(parts, total, every, d.gel));
@@ -5068,7 +5070,7 @@ window.PulsarFuturo = (() => {
 })();
 
 // Escrito por Matías Hernán
-// El paper de «Qué hay detrás de Pulsar» (papel_vista.py). Se lee aquí mismo, página por página: en el teléfono, un toque acerca la columna que tocas y otro
+// Los papers de «Qué hay detrás de Pulsar» (papel_vista.py). Se leen aquí mismo, página por página: en el teléfono, un toque acerca la columna que tocas y otro
 // la aleja. El PDF se guarda con «Compartir» en el teléfono y se descarga en el computador.
 (() => {
   "use strict";
@@ -5104,14 +5106,14 @@ window.PulsarFuturo = (() => {
     }
   }
 
-  function read(pages, url, name) {
+  function read(pages, url, name, title) {
     const small = document.documentElement.clientWidth < 760;
     const close = make("button", {type: "button", className: "pill", textContent: "Cerrar"});
     const keep = make("button", {type: "button", className: "pill", textContent: "Descargar PDF"});
     const inner = make("div", {className: "paper-pages"});
     const view = make("div", {className: "paper-view", tabIndex: 0}, inner);
     const dialog = make("dialog", {className: "paper-read"}, make("header", {}, close, make("span", {textContent: small ? "Toca para acercar" : ""}), keep), view);
-    dialog.setAttribute("aria-label", "Cómo Pulsar arma un entrenamiento para ganar músculo");
+    dialog.setAttribute("aria-label", title);
     pages.forEach((src, i) => {
       const image = make("img", {alt: `Página ${i + 1} de ${pages.length}`, width: 1700, height: 2200, decoding: "async", loading: i < 2 ? "eager" : "lazy"});
       image.addEventListener("error", () => image.replaceWith(make("p", {className: "paper-miss", textContent: `La página ${i + 1} no se pudo cargar. Revisa tu conexión y vuelve a abrirlo.`})));
@@ -5138,7 +5140,7 @@ window.PulsarFuturo = (() => {
 
   document.addEventListener("click", event => {
     const open = event.target.closest?.("[data-paper]"), link = event.target.closest?.("[data-paper-save]");
-    if (open) read(JSON.parse(open.dataset.paper), open.dataset.paperPdf, open.dataset.paperName);
+    if (open) read(JSON.parse(open.dataset.paper), open.dataset.paperPdf, open.dataset.paperName, open.dataset.paperTitle);
     else if (link && touch() && navigator.canShare) {
       event.preventDefault();
       save(link.getAttribute("href"), link.download);
