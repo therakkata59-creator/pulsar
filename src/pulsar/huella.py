@@ -2,7 +2,7 @@
 """La huella de una sesión de correr: un dibujo propio para cada una.
 
 Cada bloque es un pedazo de la sesión: más ancho, más tiempo; más alto, más rápido. Azul es suave, naranjo es rápido y gris es una pausa. Lo lleno ya lo
-corriste; lo punteado es lo que toca o lo que quedó sin hacer. En grande va en la salida abierta, con el ritmo de cada serie encima, y en chico en cada
+corriste; lo punteado es lo que toca o lo que quedó sin hacer. En grande va en la salida abierta y en «Cómo te fue», con el ritmo de cada serie encima, y en chico en cada
 fila de «Semana» (carrera_vista.py).
 
 Debajo de la huella grande van tu pulso, pegado a los mismos bloques, y los números de cada serie; al tocar un bloque se leen los suyos (graficos.js).
@@ -233,8 +233,8 @@ def _pulse(t: Trace) -> str:
             f"<polyline points='{path}'/></svg></div>")
 
 
-def _table(t: Trace) -> str:
-    """Los números de cada serie: cuánto duró, a qué ritmo, con qué pulso y cuánto descansaste después."""
+def numbers(t: Trace, fold: bool = True) -> str:
+    """Los números de cada serie: cuánto duró, a qué ritmo, con qué pulso y cuánto descansaste después. ``fold``: si son muchas, plegados."""
     rows = []
     for i, b in enumerate(t.blocks):
         if b.kind != "fuerte":
@@ -251,19 +251,20 @@ def _table(t: Trace) -> str:
         if b.done else f"<td class='hu-gone' colspan='{2 + 2 * peaks + rests}'>sin hacer</td>") + "</tr>" for short, b, rest in rows)
     table = (f"<table class='hu-table'><thead><tr><th scope='col'>{t.each}</th><th scope='col'>Tiempo</th><th scope='col'>Ritmo</th>"
              + ("<th scope='col'>Pulso</th><th scope='col'>Máx.</th>" if peaks else "") + ("<th scope='col'>Pausa</th>" if rests else "") + f"</tr></thead><tbody>{body}</tbody></table>")
-    return table if len(rows) <= MANY else f"<details class='km-all'><summary>Ver los números de {'cada serie' if t.each == 'Serie' else 'cada tramo'}</summary>{table}</details>"
+    return table if len(rows) <= MANY or not fold else f"<details class='km-all'><summary>Ver los números de {'cada serie' if t.each == 'Serie' else 'cada tramo'}</summary>{table}</details>"
 
 
-def big(t: Trace, full: bool = False) -> str:
-    """En grande: el ritmo sobre cada tramo, y debajo qué es cada parte. ``full``: además tu pulso y los números de cada serie."""
+def big(t: Trace, full: bool = False, brief: bool = False) -> str:
+    """En grande: el ritmo sobre cada tramo, y debajo qué es cada parte. ``full``: además tu pulso y los números de cada serie. ``brief``: tu pulso, pero
+    los números van aparte (``numbers``), en el detalle de «Cómo te fue»."""
     band = f"<em style='bottom:{t.band[0] * 100:.0f}%;height:{max((t.band[1] - t.band[0]) * 100, 3):.0f}%'></em>" if t.band else ""
     names = "".join(f"<span>{escape(x)}</span>" for x in t.names)
     colours = {"suave": "Suave", "fuerte": "A ritmo", "pausa": "Descanso"}
     kinds = {b.kind for b in t.blocks if b.done}
     key = "".join(f"<li class='hu-{k}'>{name}</li>" for k, name in colours.items() if k in kinds)
-    said = "Más ancho, más tiempo; más alto, más rápido." + (f" La franja ({t.asked}) es lo que pedía tu plan." if t.band else "") + " Toca un bloque para ver sus números."
+    said = "Más ancho, más tiempo; más alto, más rápido." + (f" La franja ({t.asked}) es lo que pedía tu plan." if t.band else "") + ("" if brief else " Toca un bloque para ver sus números.")
     return (f"<div class='hu' data-hu><div class='hu-bars' role='img' aria-label='{escape(t.said, quote=True)}'>{band}{_bars(t, _named(t), True)}</div>"
-            f"<p class='hu-names' aria-hidden='true'>{names}</p><ul class='cv-key is-row' aria-hidden='true'>{key}</ul>{_pulse(t) if full else ''}<p class='hu-note'>{said}</p>{_table(t) if full else ''}</div>")
+            f"<p class='hu-names' aria-hidden='true'>{names}</p><ul class='cv-key is-row' aria-hidden='true'>{key}</ul>{_pulse(t) if full or brief else ''}<p class='hu-note'>{said}</p>{numbers(t) if full else ''}</div>")
 
 
 def small(t: Trace, longest: float) -> str:

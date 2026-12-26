@@ -29,7 +29,7 @@ BLOCKS, STEPS = 8, (1, 2, 3, 4, 5, 6, 8, 10, 15)  # cuántas columnas de número
 TAIL = 0.6  # un pedazo final más corto que esta parte de una columna no lleva la suya
 STOP_S, WALK_S = 45, 30  # desde cuánto se escribe bajo la curva una pausa, y un rato caminando (ese sí se ve en el ritmo)
 LETTER, WIDE = 6.3, 270.0  # píxeles: lo que ocupa una letra y el ancho del dibujo en un teléfono
-PULSE_H = 78.0  # alto del pulso, en píxeles (pulsar.css)
+PULSE_H, BRIEF_H = 78.0, 58.0  # alto del pulso, en píxeles (pulsar.css): en «Por km» y en Hoy
 
 
 @dataclass(frozen=True)
@@ -134,12 +134,12 @@ def _mean(kms: Sequence[kilometros.Km], of) -> float | None:  # noqa: ANN001
     return sum(v * n for v, n in known) / sum(n for _, n in known) if known else None
 
 
-def _numbers(columns: Sequence[Sequence[kilometros.Km]], px) -> str:  # noqa: ANN001
+def _numbers(columns: Sequence[Sequence[kilometros.Km]], px, brief: bool = False) -> str:  # noqa: ANN001
     """Una fila por medida, bajo la curva: el ritmo de verdad (el que marcó el reloj), el pulso y los pasos por minuto."""
     places = [px((c[0].n - 1 + c[-1].n - 1 + c[-1].length) / 2) for c in columns]
     rows = [("km", [f"{c[0].n}" if len(c) == 1 else f"{c[0].n}–{c[-1].n}" for c in columns]),
             ("ritmo", [clock(_mean(c, lambda k: k.pace) or 0) for c in columns])]
-    for name, of in (("pulso", lambda k: k.hr), ("pasos", lambda k: k.cadence)):
+    for name, of in () if brief else (("pulso", lambda k: k.hr), ("pasos", lambda k: k.cadence)):
         found = [_mean(c, of) for c in columns]
         if any(found):
             rows.append((name, [fmt(v, 0) if v else "–" for v in found]))
@@ -191,10 +191,11 @@ def _key(marks: Sequence[Mark]) -> str:
     return f"<ul class='cv-key'>{rows}</ul>" if rows else ""
 
 
-def draw(r: Run) -> str:
-    """El dibujo de una salida: su huella si tenía series medidas; si no, la curva. "" si tu reloj no grabó lo suficiente."""
+def draw(r: Run, brief: bool = False) -> str:
+    """El dibujo de una salida: su huella si tenía series medidas; si no, la curva. "" si tu reloj no grabó lo suficiente. ``brief``: el mismo, más bajo y
+    sin el terreno ni todos los números, para «Cómo te fue» en Hoy; esos van en su detalle y en «Por km»."""
     if r.trace is not None:
-        return huella.big(r.trace, full=True)
+        return huella.big(r.trace, full=not brief, brief=brief)
     paces = [(s.km, s.pace) for s in r.film if s.pace]
     if len(paces) < 8 or not r.kms:
         return ""
@@ -233,19 +234,20 @@ def draw(r: Run) -> str:
     beats = [(s.km, s.hr) for s in r.film if s.hr]
     columns = _columns(r)
     cuts = "".join(f"<line class='cv-cut' x1='{x:.1f}' x2='{x:.1f}' y1='0' y2='100'/>" for c in columns[1:] if (x := px(c[0].n - 1)))
-    pulse, spoken = _pulse(r, beats, px, cuts) if len(beats) >= 8 else ("", "")
+    pulse, spoken = _pulse(r, beats, px, cuts, BRIEF_H if brief else PULSE_H) if len(beats) >= 8 else ("", "")
     said = "; ".join([*(f"{m.word} a {m.value}" if m.word in ("partiste", "terminaste") else f"{m.word}: {m.value}" for m in named), *([spoken] if spoken else [])])
     said = ". ".join(x for x in (said, *dict.fromkeys(m.means for m in marks if m.means)) if x)
     spots = json.dumps([[round(px(s.km), 1), f"km {fmt(s.km, 1)}", clock(s.pace) if s.pace else "", round(s.hr) if s.hr else 0, round(s.cadence) if s.cadence else 0,
                          round(s.alt) if s.alt is not None else None] for s in r.film],
                        separators=(",", ":"), ensure_ascii=False)
-    return (f"<div class='cv' data-cv='{spots}' role='img' aria-label='{escape('Tu ritmo por km: ' + said if said else 'Tu ritmo de principio a fin', quote=True)}'>"
+    note = "Más alto, más rápido. Toca la curva para leerla." if brief else "Más alto es más rápido, sin contar los cerros. Toca la curva para ver cada punto."
+    return (f"<div class='cv{' is-brief' if brief else ''}' data-cv='{spots}' role='img' aria-label='{escape('Tu ritmo por km: ' + said if said else 'Tu ritmo de principio a fin', quote=True)}'>"
             f"<p class='cv-head' aria-hidden='true'>{head}</p><div class='cv-plot cv-pace' aria-hidden='true'><svg viewBox='0 0 100 100' preserveAspectRatio='none'>{under}{cuts}{rows}"
-            f"<polyline points='{_path(line)}'/></svg>{sides}{dots}</div>{_halts(r, total)}{_key(marks)}{pulse}{_terrain(r, px)}<div class='cv-nums' aria-hidden='true'>{_numbers(columns, px)}</div>"
-            "<p class='cv-note'>Más alto es más rápido, sin contar los cerros. Toca la curva para ver cada punto.</p></div>")
+            f"<polyline points='{_path(line)}'/></svg>{sides}{dots}</div>{_halts(r, total)}{_key(marks)}{pulse}{'' if brief else _terrain(r, px)}<div class='cv-nums' aria-hidden='true'>{_numbers(columns, px, brief)}</div>"
+            f"<p class='cv-note'>{note}</p></div>")
 
 
-def _pulse(r: Run, beats: Sequence[tuple[float, float]], px, cuts: str) -> tuple[str, str]:  # noqa: ANN001
+def _pulse(r: Run, beats: Sequence[tuple[float, float]], px, cuts: str, tall: float = PULSE_H) -> tuple[str, str]:  # noqa: ANN001
     """La curva del pulso, con tu tope suave y lo que pasó. Devuelve (dibujo, lo mismo en palabras)."""
     values = [h for _, h in beats]
     high = max([*values, *([r.ceiling] if r.ceiling else [])])
@@ -265,8 +267,8 @@ def _pulse(r: Run, beats: Sequence[tuple[float, float]], px, cuts: str) -> tuple
         wide = max(map(len, rows)) * LETTER / WIDE * 100
         x = px(beats[at][0]) if at is not None else 100 - wide
         left = max(min(x - 2, 100 - wide), 0)
-        below = max(v for _, v in _between(line, left, min(left + wide, 100))) * PULSE_H / 100 + 7  # el texto va bajo la línea, donde no la tapa
-        room = below + 16 * len(rows) - PULSE_H
+        below = max(v for _, v in _between(line, left, min(left + wide, 100))) * tall / 100 + 7  # el texto va bajo la línea, donde no la tapa
+        room = below + 16 * len(rows) - tall
         note = f"<span class='cv-said' style='left:{left:.0f}%;top:{below:.0f}px'>{'<br>'.join(rows)}</span>"
         if at is not None:
             dot = f"<i class='cv-dot is-pulso' style='left:{x:.1f}%;top:{y(beats[at][1]):.1f}%'></i>"

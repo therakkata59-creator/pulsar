@@ -2,8 +2,8 @@
 """Las columnas de «Cómo te fue»: qué se dibuja de cada entrenamiento.
 
 * Gimnasio: no lleva columnas, sino la imagen de cada ejercicio (dashboard.py). De aquí sale su cambio en dos palabras.
-* Correr: el ritmo de cada kilómetro, con el color de «Por km» (kilometros.py). Más alto es más rápido.
-* Una sesión rápida de tu plan: cada serie contra la franja que pedía, y las que faltaron (ejecucion.py).
+* Correr: el mismo dibujo de «Por km» (curva.py y huella.py). Las columnas quedan para una salida que tu reloj no grabó punto a punto (el ritmo de cada
+  kilómetro) y para el renglón cerrado de una sesión rápida (cada serie contra la franja que pedía, y las que faltaron).
 * Cardio con una zona en el nombre: qué parte del tiempo estuviste en ella, contra tus sesiones anteriores y la meta.
 * Fuerza sin series anotadas: cuánto duraron tus últimas sesiones.
 * Si no hay nada de eso, los minutos en cada zona de pulso; y sin pulso, ningún gráfico.

@@ -59,6 +59,7 @@ from . import (
     gym,
     horarios,
     hoy,
+    huella,
     iguales,
     informe,
     insights,
@@ -386,12 +387,12 @@ def _muscle_bars(x: coach.Answer, a: Analysis | None, tabs: dict[str, str], labe
 
 def _today_panel(r: coach.Reading, tabs: dict[str, str], *, a: Analysis | None = None, gym_plan: str = "", routine: hoy.Routine | None = None,
                  done: entreno.Review | None = None, race: carrera_vista.View | None = None, in_app: bool = False,
-                 built: dict[str, str] | None = None, ran: entreno.Review | None = None, middle: str = "") -> str:
+                 built: dict[str, str] | None = None, ran: entreno.Review | None = None, told: str = "", middle: str = "") -> str:
     """Lo primero que se ve: qué te toca hoy (hoy.py) y cómo estás, en tarjetas con su curva.
 
     ``routine``: tu rutina de hoy; ``gym_plan``: el botón si tienes rutinas, pero ninguna puesta para hoy.
     ``done``: hoy ya entrenaste. Entonces arriba va cómo te fue (la tarjeta de la sesión) y aquí, qué viene mañana.
-    ``ran``: la salida que muestra esa tarjeta, si está abierta: lo que ya dice allá no se repite aquí.
+    ``ran``: la salida que muestra esa tarjeta, si está abierta: lo que ya dice allá no se repite aquí. ``told``: la frase de su portada.
     ``middle``: la tarjeta de ayer, si no salió lo que pedía tu plan: va justo después de lo que toca hoy."""
     if race and carrera_vista.race_near(race, race.today):
         gym_plan, routine = "", None  # las pesas esperan; en Gimnasio siguen todas
@@ -400,7 +401,7 @@ def _today_panel(r: coach.Reading, tabs: dict[str, str], *, a: Analysis | None =
     below = ""
     if race:
         asked = bool(race.change and ran and ran.lesson and ran.lesson.change == race.change.id)
-        below = ("" if ran and (ran.asked or ran.lesson) else carrera_vista.finished(race)) + ("" if asked and in_app else carrera_vista.notice(race, in_app))
+        below = ("" if ran and (ran.asked or ran.lesson) else carrera_vista.finished(race, told)) + ("" if asked and in_app else carrera_vista.notice(race, in_app))
     planned = bool(race and race.now and not race.over)
     off = ""
     if not done and not planned:
@@ -679,20 +680,24 @@ def _ahead(r: entreno.Review, today: date, tip: str, pictures: dict[str, str]) -
 
 
 def _training_panel(r: entreno.Review, index: int, siblings: Sequence[tuple[int, entreno.Review]], today: date,
-                    pictures: dict[str, str], chart: columnas.Chart | None = None, tip: str = "", in_app: bool = False) -> str:
-    """Una sesión: la portada con sus ejercicios (o sus columnas), el récord y la próxima vez a la vista; todo lo demás, al abrir el detalle."""
+                    pictures: dict[str, str], chart: columnas.Chart | None = None, tip: str = "", in_app: bool = False, run: kilometros.Run | None = None) -> str:
+    """Una sesión: la portada con sus ejercicios (o su dibujo), el récord y la próxima vez a la vista; todo lo demás, al abrir el detalle."""
     compared = any(e.tag != "nuevo" for e in r.exercises)
     advice = tip or (r.improve if r.kind != "gimnasio" else "")
     facts = "".join(f"<div><dt>{_esc(f.label)}</dt><dd>{_esc(f.value)}<small>{_esc(f.note)}</small></dd></div>" for f in r.facts)
     lines = "".join(f"<li class='tr-{css}'><b>{title}</b><span>{_esc(_tight(said))}</span></li>" for css, title, said in (
         ("best", "Lo mejor", r.best), ("improve", "Para mejorar", r.improve if r.improve != advice else "")) if said)
-    inside = [f"<p class='tr-text'>{_esc(_tight(r.text))}</p>"] if r.text and (chart or compared) else []
+    drawing = curva.draw(run, brief=True) if run is not None else ""  # el mismo de «Por km»: una salida se ve igual en toda la app
+    front = r.lesson.said if r.lesson else r.text if drawing else chart.title if chart else r.text
+    inside = [f"<p class='tr-text'>{_esc(_tight(r.text))}</p>"] if r.text and (chart or compared) and not (drawing and front == r.text) else []
     inside += [f"<ul class='tr-lines'>{lines}</ul>"] if lines else []
     if r.skipped:
         inside.append(f"<p class='fine'>Esta vez no hiciste: {_esc(join_words(r.skipped))}.</p>")
     if r.muscles:
         said = " · ".join(f"{gym.GROUP_LABELS[k]} {_number(v)}" for k, v in r.muscles)
         inside.append(f"<h4>Series duras por músculo</h4><p>{_esc(said)}</p>")
+    if drawing and run is not None and run.trace is not None and (reps := huella.numbers(run.trace, fold=False)):
+        inside.append(f"<h4>{'Serie por serie' if run.trace.each == 'Serie' else 'Tramo por tramo'}</h4>{reps}")
     if r.splits:
         inside.append(_split_table(r.splits))
     if facts:
@@ -710,9 +715,8 @@ def _training_panel(r: entreno.Review, index: int, siblings: Sequence[tuple[int,
         hero = (f"<p class='tc-sub'>{'Contra la vez anterior' if compared else _esc(_tight(r.text))}</p>{_ex_tiles(r, index, today, pictures)}"
                 "<p class='tx-hint'>Toca un ejercicio para ver sus series</p>")
     else:
-        said = r.lesson.said if r.lesson else chart.title if chart else r.text
-        note = chart.note or (chart.title if r.lesson else "") if chart else ""
-        hero = (f"<p class='tc-sub'>{_esc(_tight(said))}</p>" if said else "") + (_columns(chart) if chart else "") + (f"<p class='tc-note'>{_esc(note)}</p>" if note else "")
+        note = "" if drawing or not chart else chart.note or (chart.title if r.lesson else "")
+        hero = (f"<p class='tc-sub'>{_esc(_tight(front))}</p>" if front else "") + (drawing or (_columns(chart) if chart else "")) + (f"<p class='tc-note'>{_esc(note)}</p>" if note else "")
     return (f"<div class='tr-panel' data-training='{index}' data-training-label='{_esc(day)} · {_esc(name)}'{' hidden' if index else ''}>"
             + (f"<div class='tc-tabs' role='group' aria-label='Lo que hiciste ese día' data-training-same hidden>{tabs}</div>" if tabs else "")
             + f"<section class='tc-hero m-{_mood(r)}'><p class='tr-headline'>{_esc(r.headline)}</p>"
@@ -726,14 +730,16 @@ def _still_open(last: entreno.Review, today: date) -> bool:
 
 
 def _training_card(found: Sequence[entreno.Review], today: date, pictures: dict[str, str], charts: dict[str, columnas.Chart] | None = None,
-                   tips: dict[str, str] | None = None, *, in_app: bool = False) -> str:
+                   tips: dict[str, str] | None = None, runs: Sequence[kilometros.Run] = (), *, in_app: bool = False) -> str:
     """Cómo te fue en tu último entrenamiento. Si fue hoy, va abierta y primero; si no, cerrada y en un renglón (_still_open). Con las flechas se ven
-    los anteriores. ``charts`` y ``tips``: las columnas (columnas.py) y el consejo de «Por km» de cada sesión, por su clave."""
+    los anteriores. ``charts`` y ``tips``: las columnas (columnas.py) y el consejo de «Por km» de cada sesión, por su clave. ``runs``: tus salidas a
+    fondo, que llevan su curva o su huella (curva.py) en vez de columnas."""
     if not found:
         return ""
     last, fresh = found[0], found[0].day == today or _still_open(found[0], today)
+    deep = {str(x.activity_id): x for x in runs}
     panels = "".join(_training_panel(r, i, [(j, s) for j, s in enumerate(found) if s.day == r.day and j != i], today, pictures,
-                                     (charts or {}).get(r.key), (tips or {}).get(r.key, ""), in_app) for i, r in enumerate(found))
+                                     (charts or {}).get(r.key), (tips or {}).get(r.key, ""), in_app, deep.get(r.key)) for i, r in enumerate(found))
     nav = (f"<div class='wk-nav' data-training-nav hidden><button type='button' class='db-btn' data-training-step='1' "
            f"aria-label='Entrenamiento anterior'>{ICONS['prev']}</button><button type='button' class='db-btn' "
            f"data-training-step='-1' aria-label='Entrenamiento siguiente' disabled>{ICONS['next']}</button></div>"
@@ -3054,8 +3060,8 @@ propósito: un aviso que suena siempre se ignora.</p>
 <p>No es un diagnóstico. En un estudio con relojes y avisos parecidos, solo entre 4 y 10% terminó siendo una infección
 (Esmaeilpour y cols., 2024): casi siempre hay otra explicación.</p></section>
 <section><h3>Cómo te fue</h3>
-<p>Lo que ves cambia con lo que hiciste. En el gimnasio, la imagen de cada ejercicio con cuánto cambió desde la vez anterior: verde si subió, ámbar si bajó y azul si es nuevo. Al tocarlo se abren sus series. En el resto hay columnas. Al correr, el ritmo de cada kilómetro: más alto es más
-rápido, y el color es el de «Por km». En el cardio con una zona en el nombre, qué parte del tiempo estuviste en ella, con tus sesiones anteriores a la izquierda. Si no hay con qué comparar, los
+<p>Lo que ves cambia con lo que hiciste. En el gimnasio, la imagen de cada ejercicio con cuánto cambió desde la vez anterior: verde si subió, ámbar si bajó y azul si es nuevo. Al tocarlo se abren sus series. Al correr, el mismo dibujo
+de «Por km»: la curva de tu salida o, con series, su huella. En el resto hay columnas. En el cardio con una zona en el nombre, qué parte del tiempo estuviste en ella, con tus sesiones anteriores a la izquierda. Si no hay con qué comparar, los
 minutos en cada zona de pulso.</p>
 {lifts}<p>Al correr, tu eficiencia se compara con tu nivel del día anterior: desde +{fmt(entreno.EF_GOOD, 0)}% fue mejor que lo habitual y
 desde {fmt(entreno.EF_BAD, 0)}%, peor. Si el nombre de la sesión dice que era suave (rodaje, largo, zona 2…), se espera al menos
@@ -3617,12 +3623,13 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
     if "correr" in tabs and not who.runner:
         tabs["correr"] = "Cardio"
     done = entreno.reviews(a)
-    training = _training_card(done, a.today.date, gym.pictures(a.gym), columnas.charts(a, done, splits), {str(r.activity_id): r.tip for r in splits if r.tip}, in_app=in_app)
+    training = _training_card(done, a.today.date, gym.pictures(a.gym), columnas.charts(a, done, splits), {str(r.activity_id): r.tip for r in splits if r.tip}, splits, in_app=in_app)
     fresh = done[0] if done and done[0].day == a.today.date else None  # hoy ya entrenaste: lo primero es saber cómo te fue
     still = done[0] if done and not fresh and _still_open(done[0], a.today.date) else None
     ran = still or next((r for r in done if r.day == a.today.date and r.kind == "correr"), None)
+    told = ran.text if ran and any(str(x.activity_id) == ran.key and curva.draw(x, brief=True) for x in splits) else ""
     head = f"""{_sync_note(a) if in_app else ''}{training if fresh else ''}
-{_today_panel(reading, tabs, a=a, gym_plan="Elegir mi rutina" if part.plan else "", routine=part.first, done=fresh, race=race, in_app=in_app, built=built, ran=ran, middle=training if still else '')}
+{_today_panel(reading, tabs, a=a, gym_plan="Elegir mi rutina" if part.plan else "", routine=part.first, done=fresh, race=race, in_app=in_app, built=built, ran=ran, told=told, middle=training if still else '')}
 {'' if fresh or still else training}
 {_week_card(a)}
 {_howto(in_app, who, bool(a.gym))}

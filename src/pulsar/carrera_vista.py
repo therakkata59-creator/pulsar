@@ -348,10 +348,10 @@ def rest(v: View, below: str = "") -> str:
     return hoy.rest(v.today, f"{_day(s.date, v.today)}: {name[:1].lower()}{name[1:]}, {km}" if s.kind != "carrera" else f"{_day(s.date, v.today)}: tu carrera", below)
 
 
-def finished(v: View) -> str:
-    """La sesión de hoy, ya hecha: cómo te salió contra lo que pedía el plan."""
+def finished(v: View, told: str = "") -> str:
+    """La sesión de hoy, ya hecha: cómo te salió contra lo que pedía el plan. ``told``: lo que ya dice la portada de «Cómo te fue», para no repetirlo."""
     f = next((f for f in v.seen if f.run is not None and f.run.date == v.today.isoformat()), None)
-    if f is None or v.over:
+    if f is None or v.over or (told and f.check is not None and f.check.text == told):
         return ""
     return (f"<section class='card rc-finished'><p class='eyebrow'>Tu plan de carrera</p><h3>{_esc(plain_name(f.session.name))}</h3>"
             f"{_result(f) or '<p>Sesión hecha.</p>'}</section>")
