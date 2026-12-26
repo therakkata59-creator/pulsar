@@ -18,7 +18,7 @@ from pathlib import Path
 
 from plotly.offline import get_plotlyjs
 
-from . import __version__, dashboard, gym
+from . import __version__, dashboard, gym, papel_vista
 
 WEB = Path(__file__).with_name("web")
 NUBE = WEB / "nube"
@@ -133,7 +133,7 @@ def phone_code() -> bytes:
     """El código de Pulsar que corre en el teléfono, comprimido. Siempre igual si no cambió nada: así no se baja de nuevo."""
     buffer = io.BytesIO()
     here = Path(__file__).parent
-    files = [*sorted(here.glob("*.py")), *(WEB / name for name in ("pulsar.css", "graficos.js", "carrera.js", "futuro.js", "entreno.js", "molestia.js", "fuerza.js"))]
+    files = [*sorted(here.glob("*.py")), *(WEB / name for name in ("pulsar.css", "graficos.js", "carrera.js", "futuro.js", "entreno.js", "molestia.js", "fuerza.js", "papel.js"))]
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as z:
         for path in files:
             z.writestr(zipfile.ZipInfo(f"pulsar/{path.relative_to(here).as_posix()}"), path.read_bytes(), zipfile.ZIP_DEFLATED)
@@ -208,6 +208,7 @@ def site_files(*, owner: str, repo: str, public_key: str, site_repo: str = "puls
         "icono-512.png": (NUBE / "icono-512.png").read_bytes(),
         ".nojekyll": b"",
         **{f"figuras/{p.name}": p.read_bytes() for p in sorted((WEB / "figuras").iterdir())},
+        **papel_vista.files(),
         "README.md": README.format(owner=owner, repo=repo, site=site_url(owner, site_repo)).encode("utf-8"),
     })
     return files

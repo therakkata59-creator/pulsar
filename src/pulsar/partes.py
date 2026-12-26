@@ -3,7 +3,7 @@
 
 Es una guía por tipo de ejercicio: ninguno aísla una cabeza. Un curl normal trabaja las dos del bíceps, y el inclinado o el predicador solo
 cargan más una zona. Lo que se ha medido: el músculo no crece parejo (Zabaleta-Korta y cols., 2020), variar los ejercicios hizo crecer todas
-las zonas medidas (Costa y cols., 2021) y el curl inclinado hizo crecer más la parte alta del brazo y el predicador, la baja.
+las zonas medidas (Costa y cols., 2021) y el curl inclinado hizo crecer más la parte alta del brazo y el predicador, la baja (Kassiano y cols., 2025; solo el resumen).
 
 Un ejercicio que no se reconoce no cuenta para ninguna parte: es preferible a adivinar.
 """

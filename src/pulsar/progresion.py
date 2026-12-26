@@ -66,7 +66,7 @@ SMALLEST = 0.03  # en una máquina, un salto más chico que esto no es un disco:
 POUNDS = tuple(lb * 0.45359237 for lb in (10, 15, 20))  # discos en libras que la máquina muestra en kilos: 36, 41, 45, 50, 54
 TIDY = 0.35  # a cuántos kilos de un peso que ya hiciste se usa ese
 VOLUME_HIGH = 20.0  # series duras por semana y músculo (Hevy; Pelland y cols., 2026); la meta, en gym.target
-GROWTH_REPS = 6  # en los de una articulación, con menos repeticiones cada serie hace crecer menos (Baz-Valle y cols., 2021)
+GROWTH_REPS = 6  # en los de una articulación, con menos repeticiones contar series dice peor cuánto se crece (Baz-Valle y cols., 2021); el corte es una regla propia
 REPS_CAP = 30  # con más repeticiones ya no se estima bien el 1RM (y para crecer no hace falta)
 STEP = {"barbell": 2.5, "smith": 2.5, "dumbbell": 2.0, "kettlebell": 4.0, "machine": 5.0, "cable": 5.0,
         "plate": 5.0, "assisted": 5.0}
@@ -340,12 +340,17 @@ def _tidy(weight: float, anchor: float, step: float) -> float:
     return weight if even else round(weight * 2) / 2
 
 
+def _same(step: float) -> float:
+    """Cuánto puede separarse lo que anotaste de un peso de tu lista y seguir siendo ese mismo: 29,4 y 29,6 son la misma pesa."""
+    return max(min(TIDY, step / 4), 0.01)
+
+
 def above(weight: float, step: float) -> float:
     """El peso que sigue. El mismo, si ya es el más alto que hay."""
     if isinstance(step, Fitted):
         return _rung(weight, step, 1)
     if weights := getattr(step, "weights", ()):
-        return next((w for w in weights if w > weight + 0.01), weight)
+        return next((w for w in weights if w > weight + _same(step)), weight)
     return _tidy(round(weight + step, 2), weight, step)
 
 
@@ -354,7 +359,7 @@ def under(weight: float, step: float) -> float:
     if isinstance(step, Fitted):
         return _rung(weight, step, -1)
     if weights := getattr(step, "weights", ()):
-        return next((w for w in reversed(weights) if w < weight - 0.01), weight)
+        return next((w for w in reversed(weights) if w < weight - _same(step)), weight)
     return _tidy(round(weight - step, 2), weight, step) if weight - step > 0 else weight
 
 
@@ -942,7 +947,7 @@ def compound(name: str, muscle: str) -> bool:
 def rest(name: str, muscle: str, reps: Sequence[tuple[int, int]]) -> int:
     """Cuántos segundos descansar entre series de un ejercicio.
 
-    3 minutos dieron más músculo y fuerza que 1 (Schoenfeld y cols., 2016) y con pesos altos de 3 a 5 permiten más
+    3 minutos dieron más fuerza que 1, y más músculo adelante del muslo (Schoenfeld y cols., 2016) y con pesos altos de 3 a 5 permiten más
     repeticiones por serie (de Salles y cols., 2009; Rahimi, 2005). En los de una articulación alcanza con 1 a 2 (ACSM)."""
     if not compound(name, muscle):
         return 120
@@ -1143,7 +1148,8 @@ def _advise(ex: str, routine: str, ctx: Context, *, skipped: bool = False, chang
                 far = any(a != b for a, b in targets)
                 why = (f"Meta: {high} en {'todas las series' if n > 1 else 'la serie'}. La última vez hiciste {done}. "
                        + ("Si en alguna no llegas, haz al menos el número menor. " if far else "")
-                       + f"Cuando lo logres, {'baja la ayuda' if assisted else f'sube a {gym.kg(harder(jump))} kg'}.")
+                       + ("Cuando lo logres, baja la ayuda." if assisted else f"Cuando lo logres, sube a {gym.kg(up)} kg." if (up := harder(jump)) > w
+                          else f"{gym.kg(w)} kg es lo más pesado que hay ahí: después sigues sumando repeticiones."))
 
         # lo que hiciste del mismo ejercicio en otros gimnasios desde la última vez aquí
         if not assisted and action in ("sube", "repite") and (ctx.today - last.day).days >= ELSEWHERE_DAYS:

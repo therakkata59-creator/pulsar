@@ -10,7 +10,7 @@ Además, cuánto cansa cada ejercicio (``fatigue``) y cuáles rindieron más en 
 * Medio: los demás de varias articulaciones con peso libre, y los de pierna en máquina.
 * Bajo: los de una articulación y los de torso en máquina o polea, donde no hay que sostener ni equilibrar el peso.
 
-Es una guía por tipo de ejercicio, no una medición tuya. Con máquinas se gana tanto músculo como con peso libre (Haugen y cols., 2023):
+Es una guía por tipo de ejercicio, no una medición tuya. Con máquinas no se ha visto menos músculo que con peso libre (Haugen y cols., 2023):
 por eso, si la meta es músculo, entre dos que rinden igual gana el que cansa menos.
 """
 
@@ -211,7 +211,7 @@ _PROVEN: tuple[tuple[str, str, str], ...] = (
     (r"seated leg curl|curl femoral sentado|curl de pierna sentado", "hamstrings", "Sentado hizo crecer más los isquiotibiales que acostado."),
     (r"overhead triceps|triceps extension overhead|triceps sobre la cabeza|extension de triceps por encima", "triceps",
      "Sobre la cabeza hizo crecer más el tríceps que con los brazos abajo."),
-    (r"standing calf|talones de pie|pantorrillas? de pie|calf press|talones en prensa", "calves", "Con la rodilla estirada crecieron más las pantorrillas que sentado."),
+    (r"standing calf|talones de pie|pantorrillas? de pie|calf press|calf extension|(press|extension) de pantorrillas?|talones en prensa", "calves", "Con la rodilla estirada crecieron más las pantorrillas que sentado."),
 )
 
 

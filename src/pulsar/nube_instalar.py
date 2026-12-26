@@ -224,9 +224,9 @@ def engine_files(folder: Path, fetch: Fetch = fetch_site) -> dict[str, bytes]:
 
 def broken_files(site: str, files: Mapping[str, bytes], fetch: Fetch) -> list[str]:
     """Los archivos que la página no está entregando completos, comprimidos o sin comprimir (los que pide el iPhone y
-    los demás navegadores salen de copias distintas, y pueden fallar por separado). Los dibujos de los ejercicios y el
-    motor del gimnasio no se revisan: son muchos o pesados y, si uno falla, la app igual abre."""
-    return [name for name in sorted(files, key=lambda n: len(files[n])) if name not in SITE_HIDDEN and not name.startswith(("figuras/", "motor/"))
+    los demás navegadores salen de copias distintas, y pueden fallar por separado). Los dibujos de los ejercicios, el
+    paper y el motor del gimnasio no se revisan: son muchos o pesados y, si uno falla, la app igual abre."""
+    return [name for name in sorted(files, key=lambda n: len(files[n])) if name not in SITE_HIDDEN and not name.startswith(("figuras/", "motor/", "papel/"))
             and any(fetch(site.rstrip("/") + "/" + name, encoding) != files[name] for encoding in ("gzip", "identity"))]
 
 

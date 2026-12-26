@@ -5,11 +5,11 @@ La rutina la eliges tú; aquí solo se ajusta por dentro. Las reglas salen de lo
 
 * Cada músculo tiene una meta semanal (avance.goals; sin eso, gym.target). Se reparte entre las veces que lo entrenas, así que su parte de una sesión
   es meta ÷ veces por semana, con tope de GOOD: con descansos largos, pasadas 6 a 8 series duras por sesión cada una suma
-  menos (Krieger, Weightology) y cerca de 11 ya casi nada (Remmert y cols., 2026).
+  menos (Krieger, Weightology) y desde unas 11 ya no es probable que otra se note (Remmert y cols., 2026).
 * Se llega de a poco: hasta PER_MUSCLE series más por músculo y PER_SESSION en toda la sesión, en ejercicios que no pasen de
   EACH. De 2 a 4 series por ejercicio ya se consigue casi todo (Bernárdez-Vázquez y cols., 2022; Krieger).
-* Si un ejercicio está estancado y al músculo no le faltan series, se prueba con una más: cerca de un 20% (Scarpelli y cols.,
-  2022; Krieger).
+* Si un ejercicio está estancado y al músculo no le faltan series, se prueba con una sola más. Es una prueba: en gente entrenada, sumar
+  series no hizo crecer más que mantenerlas (Barsuhn y cols., 2025).
 * Si un músculo pasa de 11 en una sesión y su semana ya está completa, se le quita una serie a algún ejercicio.
 * Lo que va primero se hace mejor y gana más fuerza, sea un músculo grande o chico (Simão y cols., 2012): un músculo que va muy
   bajo en su semana se adelanta a otro que ya llegó. Para crecer el orden casi no importa, así que solo se mueve en ese caso.

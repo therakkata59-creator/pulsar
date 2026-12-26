@@ -16,9 +16,9 @@ De cada músculo se miran dos cosas, con las series duras que anotas en Hevy (1 
 En cuántos días se reparten las series importa poco para crecer (Schoenfeld y cols., 2019), pero pasadas unas 11 en
 una misma sesión las siguientes suman muy poco (Remmert y cols., 2026): por eso no conviene dejarlas todas para un día.
 
-Además, la dosis que le sirve a cada uno es distinta: subir un 20% lo que esa persona ya hacía hizo crecer más que darles
-a todos las mismas 22 series (Scarpelli y cols., 2022). Por eso ``doses`` mira cómo va tu fuerza en cada músculo con las
-series que haces, y solo propone sumar cuando está estancado.
+Además, la dosis que le sirve a cada uno es distinta: partir de lo que esa persona ya hacía sirvió más que darles a todos las
+mismas 22 series (Scarpelli y cols., 2022). Por eso ``doses`` mira cómo va tu fuerza en cada músculo con las series que haces. Sumar
+sobre la meta no es seguro que ayude (Barsuhn y cols., 2025): eso lo prueba avance.py, 2 series y una sola vez.
 """
 
 from __future__ import annotations
@@ -39,7 +39,6 @@ REST_DAYS, REST_FAILURE = 2, 3  # días hasta volver a entrenarlo; el segundo, s
 MIN_FAILURE = 3  # series al fallo desde las que ese músculo descansa un día más
 PAUSE_DAYS = 14  # sin gimnasio desde hace tanto, ningún músculo viene cansado ni hay semana que completar
 TOP = 3  # los que se nombran primero
-RAISE, TOO_MANY = 1.2, 20.0  # estancado: subir un 20% lo que ya haces (Scarpelli y cols., 2022), sin pasar de unas 20
 EASY = "Hoy tu cuerpo pide ir suave: si entrenas, haz menos series, o déjalo para mañana."  # si amaneciste mal o cargado
 
 
@@ -163,7 +162,6 @@ class Dose:
     def next(self) -> tuple[str, str]:
         """(qué hacer en dos palabras, por qué)."""
         goal, low = self.target, self.usual < self.target - 0.5
-        more = max(round(self.usual * RAISE), round(self.usual) + 1)
         if self.change is None:
             return (f"Llega a {goal}", "Está bajo la meta.") if low else ("Sigue igual", "Faltan sesiones para ver tu fuerza.")
         if self.change >= progresion.STRENGTH_STEP:
@@ -173,9 +171,7 @@ class Dose:
             return f"Llega a {goal}", "Viene bajando y está bajo la meta." if falling else "Casi no cambia y está bajo la meta."
         if falling:
             return "No sumes más", "Viene bajando: suele ser cansancio. Descansa mejor o quita algunas 1 o 2 semanas."
-        if self.usual > TOO_MANY - 0.5:
-            return "No sumes más", "Ya hace muchas: si no mejora, cambia de ejercicio o de rango."
-        return f"Prueba {min(more, round(TOO_MANY))}", "Se mantiene, y es normal si llevas años. Para subir, prueba con algunas más."
+        return "No sumes más", "Se mantiene, y es normal si llevas años. Ya hace las de su meta: antes que más series, prueba otro ejercicio o rango."
 
 
 def doses(a: Analysis) -> list[Dose]:

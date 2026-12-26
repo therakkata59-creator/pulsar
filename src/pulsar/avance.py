@@ -5,11 +5,13 @@ Una vez por semana (con lo hecho hasta el domingo) se mira cada músculo: la med
 en 6 semanas. Con eso:
 
 * Sube: le alcanza con lo que hace. Si otro músculo se quedó atrás, cede hasta 2 series.
-* Igual: recibe 2 series más; si ya hacía las de su meta, cerca de un 20% más (Scarpelli y cols., 2022).
-* Baja con pocas series: recibe 2 más.
+* Igual, o baja, y todavía no hace las series de su meta: la meta no se mueve. Primero hay que llegar a ella.
+* Igual, y ya hacía las de su meta: se prueba con 2 más. Es una prueba, no una promesa: en gente entrenada, subir las series un 30 o un 60%
+  no mostró en 8 semanas más músculo que mantenerlas (Barsuhn y cols., 2025), aunque con 29 personas una diferencia chica no se vería.
+  Scarpelli y cols. (2022) no lo contradice: comparó un 20% más de lo propio con 22 series iguales para todos, no con mantener.
 * Baja con muchas series, o bajan varios a la vez: no se suma nada. Suele ser cansancio, y ahí conviene una semana de descarga.
 
-Nunca pasa de 20 por semana, porque desde ahí otra serie casi no suma (Pelland y cols., 2026). Los músculos que dijiste que no te interesan
+Nunca pasa de 20 por semana: es una regla propia, porque desde ahí otra serie suma bastante menos (Pelland y cols., 2026). Los músculos que dijiste que no te interesan
 no reciben meta ni series propias, y los que quieres potenciar llevan más que el resto.
 
 Lo que elegiste vive en la tabla ``meta``, con tu plan: {"musculos": {"mas": [...], "no": [...]}, "descargas": [lunes, ...]}.
@@ -148,14 +150,15 @@ def aims(a: Analysis, base: Mapping[str, float] | None = None) -> dict[str, Aim]
         if t.key in cared:
             why = "Lo estás cuidando: no le sumo series."
         elif t.state == FLAT:
-            delta = max(STEP, round(t.usual * 0.2)) if t.usual >= goal - 0.5 else STEP
-            why = "Tu fuerza sigue igual hace 6 semanas."
+            short = t.usual < goal - 0.5
+            delta = 0.0 if short else STEP
+            why = f"Tu fuerza sigue igual hace 6 semanas{', pero aún no llegas a esta meta: primero eso.' if short else ' con las series de tu meta: es una prueba.'}"
         elif t.state == LESS and general:
             why = "Bajan varios músculos a la vez: suele ser cansancio."
         elif t.state == LESS and t.usual >= goal - 0.5:
             why = "Baja aunque hace hartas series: suele ser cansancio."
         elif t.state == LESS:
-            delta, why = STEP, "Tu fuerza viene bajando."
+            why = "Tu fuerza viene bajando y aún no llegas a esta meta: primero eso."
         elif t.state == MORE and behind and t.key not in more and goal - STEP >= LOWEST:
             delta, why = -STEP, "Va subiendo: cede 2 a los que se quedaron atrás."
         sets = min(goal + delta, max(dosis.WEEK_MAX, goal))

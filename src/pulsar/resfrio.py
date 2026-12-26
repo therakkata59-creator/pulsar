@@ -9,7 +9,7 @@ día, cómo sigue:
 
 Lo que sale de los estudios: hacer ejercicio moderado con un resfrío no lo empeoró ni lo alargó (Weidner y cols., 1998), los síntomas duran unos 7 días
 (Snyders y cols., 2022) y con fiebre o malestar general no se entrena, y se vuelve de a poco (Dick y Diehl, 2014). Separar solo por el cuello no quedó
-respaldado: la fiebre, el dolor de cabeza y el cansancio fuerte van con volver más tarde (Snyders y cols., 2022). Los porcentajes y los días, no: son una regla de Pulsar.
+respaldado: en 84 deportistas, la fiebre, el dolor de cabeza y el cansancio fuerte fueron con volver más tarde, un dato temprano (Snyders y cols., 2022). Los porcentajes y los días, no: son una regla de Pulsar.
 
 Lo que levantas más liviano esos días no cuenta para tu fuerza (molestia.mark). Con un plan de carrera, las salidas las baja «No me siento bien» (ajustes.unwell).
 """

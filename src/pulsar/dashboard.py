@@ -68,6 +68,7 @@ from . import (
     load,
     molestia,
     musculos,
+    papel_vista,
     partes,
     pesos,
     piloto,
@@ -97,7 +98,7 @@ STYLESHEET = f"/* Escrito por Matías Hernán */\n{CSS}"  # la hoja de estilos q
 STYLE = hashlib.sha256(STYLESHEET.encode("utf-8")).hexdigest()[:10]  # con cuál se dibujó: si no calza, la app se renueva
 # Gráficos, día elegido, vista ampliada, guía y tu plan de carrera: el mismo archivo lo usan la app del PC, el HTML
 # exportado y el iPhone.
-CHARTS_JS = "\n".join((WEB / name).read_text(encoding="utf-8") for name in ("graficos.js", "carrera.js", "futuro.js", "entreno.js", "molestia.js", "fuerza.js"))
+CHARTS_JS = "\n".join((WEB / name).read_text(encoding="utf-8") for name in ("graficos.js", "carrera.js", "futuro.js", "entreno.js", "molestia.js", "fuerza.js", "papel.js"))
 
 THEME_BOOT = """try { const t = localStorage.getItem("pulsar-theme");
   if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
@@ -2588,7 +2589,7 @@ GYM_REFS: dict[str, tuple[str, str]] = {
         "Colegio Americano de Medicina del Deporte (2009). Modelos de progresión en el entrenamiento de fuerza. Med Sci Sports Exerc 41:687–708.",
         "https://pubmed.ncbi.nlm.nih.gov/19204579/"),
     "acsm26": (
-        "Colegio Americano de Medicina del Deporte (2026). Cómo entrenar fuerza: revisión de 137 revisiones. Med Sci Sports Exerc.",
+        "Colegio Americano de Medicina del Deporte (2026). Cómo entrenar fuerza: revisión de 137 revisiones. Med Sci Sports Exerc 58:851–872.",
         "https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/"),
     "grgic18": (
         "Grgic y cols. (2018). Cuánto descansar entre series para ganar fuerza: revisión de 23 estudios. Sports Med 48:137–151.",
@@ -2693,7 +2694,7 @@ GYM_REFS: dict[str, tuple[str, str]] = {
         "Costa y cols. (2021). Variar los ejercicios de un músculo y en qué zonas crece. Int J Sports Med 42:803–811.",
         "https://pubmed.ncbi.nlm.nih.gov/33440446/"),
     "curls25": (
-        "Curl predicador o inclinado: dónde crece el brazo (2025). Int J Sports Med.",
+        "Kassiano y cols. (2025). Curl predicador o inclinado: dónde crece el brazo. Int J Sports Med 46:334–343.",
         "https://pubmed.ncbi.nlm.nih.gov/39809454/"),
     "zabaleta20": (
         "Zabaleta-Korta y cols. (2020). Hipertrofia regional: el músculo no crece parejo. Strength Cond J 42:94–101.",
@@ -2767,16 +2768,43 @@ GYM_REFS: dict[str, tuple[str, str]] = {
     "bosquet13": (
         "Bosquet y cols. (2013). Qué pasa con la fuerza al dejar de entrenar: un metaanálisis. Scand J Med Sci Sports 23:e140–e149.",
         "https://pubmed.ncbi.nlm.nih.gov/23347054/"),
+    "barsuhn25": (
+        "Barsuhn y cols. (2025). Subir las series o mantener las que ya hacías, en hombres entrenados. J Appl Physiol 138:259–269.",
+        "https://pubmed.ncbi.nlm.nih.gov/39665246/"),
+    "enes24": (
+        "Enes y cols. (2024). Sumar series cada dos semanas en hombres entrenados. Med Sci Sports Exerc 56:553–563.",
+        "https://pubmed.ncbi.nlm.nih.gov/37796222/"),
+    "hermann25": (
+        "Hermann y cols. (2025). Una serie por ejercicio, al fallo o casi, en gente entrenada. Med Sci Sports Exerc 57:2021–2031.",
+        "https://pubmed.ncbi.nlm.nih.gov/40249908/"),
+    "mannarino21": (
+        "Mannarino y cols. (2021). Remo o curl con mancuerna: cuánto crece el brazo. J Strength Cond Res 35:2677–2681.",
+        "https://pubmed.ncbi.nlm.nih.gov/31268995/"),
+    "kinoshita26": (
+        "Kinoshita y cols. (2026). Extensión de pierna o prensa: qué músculos del muslo y la cadera crecen. Med Sci Sports Exerc 58:1566–1580.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC13215645/"),
+    "singer24": (
+        "Singer y cols. (2024). Cuánto descansar entre series para crecer: metaanálisis. Front Sports Act Living 6:1429789.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC11349676/"),
+    "sodal23": (
+        "Sødal y cols. (2023). Drop sets y crecimiento muscular: metaanálisis. Sports Med Open 9:66.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC10390395/"),
+    "zhang25": (
+        "Zhang y cols. (2025). Superseries o series normales: metaanálisis. Sports Med 55:953–975.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC12011898/"),
+    "varovic25": (
+        "Varović y cols. (2025). Entrenar con el músculo más largo o más corto: metaanálisis. Int J Sports Med 46:1027–1036.",
+        "https://pubmed.ncbi.nlm.nih.gov/40570881/"),
 }
 
 
 # De estos solo se ha leído el resumen: se dice en la lista. Al conseguir el estudio completo y revisar su regla, se borra de aquí.
 SUMMARY_ONLY = (
-    "Armour y cols. (2019)", "Bosquet y cols. (2013)", "Costa y cols. (2022)", "Coyle (1998)", "Curl predicador", "Cuyul-Vásquez y cols. (2022)", "Esculier y cols. (2018)", "Foster (1998)",
-    "Foster y cols. (2001)", "Helms y cols. (2015)", "Hottenrott y cols. (2016)", "Impellizzeri y cols. (2020)", "Kassiano y cols. (2024)", "Kassiano y cols. (2026)", "Knowles y cols. (2018)",
+    "Armour y cols. (2019)", "Bosquet y cols. (2013)", "Costa y cols. (2022)", "Coyle (1998)", "Cuyul-Vásquez y cols. (2022)", "Esculier y cols. (2018)", "Foster (1998)",
+    "Foster y cols. (2001)", "Helms y cols. (2015)", "Hottenrott y cols. (2016)", "Impellizzeri y cols. (2020)", "Kassiano y cols. (2024)", "Kassiano y cols. (2025)", "Kassiano y cols. (2026)", "Knowles y cols. (2018)",
     "Kodama y cols. (2009)", "Lauersen y cols. (2018)", "Le Meur y cols. (2013)", "Maeo y cols. (2023)", "Minetti y cols. (2002)", "Montain y cols. (2007)", "Morán-Navarro y cols. (2017)",
     "Nunes y cols. (2021)", "Refalo y cols. (2024)", "Riegel (1981)", "Rønnestad y cols. (2007)", "Simão y cols. (2005)", "Singh y cols. (2007)", "Smyth (2018)", "Soares y cols. (2015)",
-    "Szymanek y cols. (2020)", "Townshend y cols. (2010)", "Tran y cols. (2025)", "Trowell y cols. (2024)", "Van Hooren y cols. (2024). Cuánto cargan", "Warden y cols. (2021)", "Watson y cols. (2015)",
+    "Szymanek y cols. (2020)", "Townshend y cols. (2010)", "Tran y cols. (2025)", "Trowell y cols. (2024)", "Van Hooren y cols. (2024). Cuánto cargan", "Varović y cols. (2025)", "Warden y cols. (2021)", "Watson y cols. (2015)",
     "Weidner y cols. (1998)", "Zhang y cols. (2016)", "Zourdos y cols. (2016)")
 
 
@@ -3169,10 +3197,10 @@ se puede deshacer; solo cambian las sesiones rápidas que faltan.</p>
 <p><b>No me siento bien.</b> Eliges de {ajustes.UNWELL_DAYS[0]} a {ajustes.UNWELL_DAYS[1]} días y cuánto bajar: sin sesiones rápidas, solo suave y más corto, solo trotes de hasta {fmt(ajustes.SHORT_KM, 0)} km o
 no correr. La vuelta es de dos semanas (al 60% y al 80%), de una (al 80%) o ninguna, siempre suave; esos porcentajes son una regla mía. Mientras dura no se proponen otros cambios,
 y esos días no cuentan como pausa. Con un resfrío de nariz o garganta, sin fiebre y con ánimo, se puede trotar suave: hacerlo no lo alargó ni lo empeoró (Weidner y cols., 1998). Si a los 15 minutos
-te sientes peor, se para. Con fiebre o malestar en todo el cuerpo, no se corre (Dick y Diehl, 2014). Decidir solo por si es «del cuello para arriba» es una costumbre: en 54 estudios no quedó respaldada, y lo que fue de la mano con
-volver más tarde fue la fiebre, el dolor de cabeza y el cansancio fuerte (Snyders y cols., 2022). Sin un plan, son trotes suaves de {resfrio.JOG[2]} minutos o menos mientras dure. Con una molestia, en personas con dolor del tendón de Aquiles,
-seguir corriendo con dolor de hasta 5 de 10, y sin estar peor a la mañana siguiente, dio el mismo resultado que parar seis semanas (Silbernagel y cols., 2007); todas hacían, además, ejercicios de
-pantorrilla a diario.</p>
+te sientes peor, se para. Con fiebre o malestar en todo el cuerpo, no se corre (Dick y Diehl, 2014). Decidir solo por si es «del cuello para arriba» es una costumbre: una revisión de 54 estudios no le encontró respaldo. En uno de ellos, con 84 deportistas,
+volvieron más tarde quienes tuvieron fiebre, dolor de cabeza o cansancio fuerte; es un dato temprano (Snyders y cols., 2022). Sin un plan, son trotes suaves de {resfrio.JOG[2]} minutos o menos mientras dure. Con una molestia, en 38 personas con dolor del tendón de Aquiles,
+seguir corriendo con dolor de hasta 5 de 10, que se fuera a la mañana siguiente, no dio peores resultados que dejarlo seis semanas (Silbernagel y cols., 2007); todas hacían, además, ejercicios de
+pantorrilla casi a diario.</p>
 <p><b>Una molestia al correr.</b> Vuelves por pasos. Primero, trote y caminata: {", ".join(f"{s.run} y {s.walk}" for s in trote.STEPS.values())} minutos, durante el {", ".join(f"{s.share * 100:.0f}" for s in trote.STEPS.values())}%
 de lo que duraba tu salida, sin correr dos días seguidos. Después, todo suave con el {fmt(trote.FLAT_SHARE * 100, 0)}% de los kilómetros y, al final, tu plan completo con lo rápido. Partir con trote y caminata, y
 recuperar los minutos antes que la velocidad, es lo que recomiendan quienes tratan lesiones de la tibia (Warden y cols., 2021; George y cols., 2024), aunque casi todo viene de la experiencia clínica
@@ -3243,31 +3271,33 @@ varios gimnasios se juntan los cambios en %, nunca los kilos. Desde +{fmt(progre
 <p>Lo decides tú en «¿Quién arma tus rutinas?», y puedes cambiarlo cuando quieras. <b>Si las armas tú</b>, Pulsar solo ajusta por dentro
 la que elijas. <b>Si las sugiere Pulsar</b>, propone rutinas y ejercicios con las mismas reglas de peso, esfuerzo y descanso.</p>
 <p><b>La semana.</b> Se reparte para que cada músculo trabaje dos días o más cuando tus días alcanzan: con las mismas series, dos días hicieron
-crecer más que uno [[sch16f]], aunque al juntar más estudios la diferencia es chica [[sch19 pelland26]]. Si los músculos grandes de la rutina que
+crecer más que uno [[sch16f]], aunque al juntar más estudios la diferencia casi desaparece [[sch19 pelland26]]. Si los músculos grandes de la rutina que
 sigue todavía se recuperan, pasa antes a otra del programa.</p>
 <p><b>Los ejercicios.</b> Primero los que ya haces; los nuevos salen de la lista completa y calzan con tu equipo. Cada día tiene
-compuestos y de una articulación: en gente entrenada, los dos tipos dieron una fuerza parecida [[brigatto20]]. Para la espalda se combinan jalón y
-remo, porque el remo trabaja más la parte media [[lehman04]]. Puedes cambiar cualquiera por el que quieras, o desmarcarlo en la tabla de ejercicios:
+compuestos y de una articulación: en principiantes, la extensión de pierna hizo crecer una parte del muslo que la prensa casi no cambió, y la prensa hizo
+crecer los glúteos [[kinoshita26]]. Ese estudio los probó por separado: juntarlos en el día es una regla mía. En fuerza, en gente entrenada, los dos tipos dieron resultados parecidos [[brigatto20]]. Para la espalda se combinan jalón y
+remo, porque en el remo la parte media trabajó más, aunque se midió cuánto se activa y no cuánto crece [[lehman04]]. Puedes cambiar cualquiera por el que quieras, o desmarcarlo en la tabla de ejercicios:
 en un gimnasio, porque no está, o en todos, porque no te gusta. Uno desmarcado no vuelve a aparecer hasta que lo marques.</p>
 <p><b>Las partes de cada músculo.</b> Si en la semana una parte se queda sin ejercicio, cambio uno que se repite por otro que la trabaje: por ejemplo, un curl martillo
-para el braquial si ya hay varios curls normales. Los que elegiste tú no se tocan. El músculo no crece parejo [[zabaleta20]]: al variar los ejercicios crecieron las 12 zonas
+para el braquial si ya hay varios curls normales. Los que elegiste tú no se tocan. En cuádriceps, bíceps y tríceps, el músculo no crece parejo [[zabaleta20]]: al variar los ejercicios crecieron las 12 zonas
 medidas y, con los mismos siempre, 10, aunque la diferencia entre los dos grupos no fue clara [[costa21]]. El curl inclinado hizo crecer más la parte alta del brazo y el predicador, la baja [[curls25]]. Es una guía: ningún
 ejercicio aísla una cabeza, y que el martillo haga crecer más el braquial se supone por anatomía, no encontré un estudio que lo mida.</p>
 <p><b>Varios gimnasios.</b> Las rutinas son las mismas en todos. Un ejercicio cambia solo si en alguno no se puede hacer, y entonces se busca otro que sirva
 en todos; si prefieres que cada gimnasio tenga los suyos, se elige en las preguntas. Los kilos de uno nunca se usan en otro, salvo en los ejercicios que
 marcaste como iguales. El orden de la semana es uno solo, y lo manejas tú: puedes omitir, elegir otro entrenamiento o reordenarlos.</p>
-<p><b>Las series.</b> De {programa.MIN_SETS} a {programa.MAX_SETS} por ejercicio, nunca una sola: en piernas, 3 dieron más fuerza y más músculo que 1
-[[ronnestad07]]. Se reparten para acercar cada músculo a su meta sin pasarse de tu tiempo. La meta es {fmt(programa.base_sets('pecho', 'principiante'), 0)}
+<p><b>Las series.</b> De {programa.MIN_SETS} a {programa.MAX_SETS} por ejercicio. En hombres sin experiencia, 3 en piernas dieron más fuerza y más músculo que 1; en el
+torso dio lo mismo [[ronnestad07]]. Con una por ejercicio, dos veces por semana, la gente entrenada también creció algo [[hermann25]]: el mínimo de 2 es una regla mía. Se reparten para acercar cada músculo a su meta sin pasarse de tu tiempo. La meta es {fmt(programa.base_sets('pecho', 'principiante'), 0)}
 por semana si recién empiezas, {gym.TARGET_SETS} con 1 a 3 años (12 en pantorrillas y tríceps) y {fmt(programa.base_sets('pecho', 'avanzado'), 0)} con más:
-lo que más rinde son las primeras 5 a 10 [[pelland26]] y, en gente entrenada, 12 a 20 es lo más recomendado, en estudios donde casi todo se hacía al fallo [[baz22]].</p>
+lo que más rinde son las primeras 5 a 10 [[pelland26]] y, en gente entrenada, una revisión de 7 estudios donde casi todo se hacía al fallo recomienda de 12 a 20 [[baz22]].
+Mantener unas 12 en promedio, cerca del fallo, también hizo crecer [[barsuhn25]].</p>
 <p><b>Las repeticiones.</b> Para fuerza, 4–6 en los compuestos y 10–12 en los demás; para músculo o perder grasa, 8–12 y 12–15. Si buscas músculo y
-ya tienes tu propio rango entre {programa.OWN_RANGE[0]} y {programa.OWN_RANGE[1]}, se respeta: se crece con casi cualquiera [[lopez21 sch21]].</p>
+ya tienes tu propio rango entre {programa.OWN_RANGE[0]} y {programa.OWN_RANGE[1]}, se respeta: se crece parecido con pesos altos o livianos si las series llegan al fallo o muy cerca [[lopez21 sch21]]. Esos dos límites son una regla mía.</p>
 <p><b>Correr mejor.</b> Piernas con pesos altos: 4–6 repeticiones en los compuestos y 8–12 en los demás. En corredores, la fuerza con más del 80% de lo
-máximo que levantas mejoró un poco cuánta energía gastan a la misma velocidad, sobre todo en los más rápidos [[llanos24]]. Las pantorrillas llevan un
+máximo que levantas mejoró un poco cuánta energía gastan a la misma velocidad, quizá más en los más rápidos [[llanos24]]. Las pantorrillas llevan un
 {fmt((programa.RUNNER['pantorrillas'] - 1) * 100, 0)}% más de series y el torso un {fmt((1 - programa.RUNNER['pecho']) * 100, 0)}% menos, para mantenerlo sin cansarte para correr: esos
 porcentajes son una regla mía. Entrenar fuerza también se asoció a menos lesiones en distintos deportes, y más mientras más se entrenó [[lauersen18]]. Si tienes un
 plan de carrera, sus sesiones rápidas no caen el día después de pierna.</p>
-<p><b>Cuándo cambian.</b> Cada 6 semanas, nunca o cada semana, como prefieras. Cambiar muy seguido no ayudó y puede frenar, quizá porque cuesta ver si progresas [[kassiano22]]. Por eso, si eliges cada semana,
+<p><b>Cuándo cambian.</b> Cada 6 semanas, nunca o cada semana, como prefieras. En los pocos estudios que lo probaron, cambiar muy seguido no ayudó y podría frenar, quizá porque cuesta ver si progresas [[kassiano22]]. Por eso, si eliges cada semana,
 Pulsar rota entre pocos ejercicios y los grandes duran 3 semanas.</p>
 <p><b>El calentamiento</b> son dos series, de 40 y 60% del peso de trabajo, en el primer ejercicio con peso de cada músculo. No se cuentan en la duración de la sesión. Es una costumbre práctica: no
 conozco un estudio que fije esos números. La meta de cada nivel también es una regla mía, dentro de lo que muestran esos estudios.</p>
@@ -3280,16 +3310,16 @@ discos, se suman a cualquier disco. En cada gimnasio, las mancuernas comparten u
 esa. Las máquinas con cable, como el jalón al pecho o el remo sentado, van aparte. Si en un ejercicio ya levantas más que lo último de la lista de todas, esa lista no se usa ahí.</p>
 <p><b>La semana de descarga.</b> Es la mitad de las series, cerca de un 10% menos de peso y lejos del fallo. Un grupo de entrenadores y científicos la recomienda
 para soltar cansancio [[bell23]], pero no hace crecer más: con una semana entera sin entrenar, el músculo quedó igual y la fuerza subió algo menos [[coleman24]], y
-en principiantes, bajar las series dos semanas de ocho dio lo mismo [[pancar26]]. Por eso parte apagada: la pides tú, la programas cada cierto tiempo o te la sugiero si bajan varios
+en principiantes, entrenar la mitad de los días y con menos series dos semanas de ocho no mostró diferencia [[pancar26]]. Por eso parte apagada: la pides tú, la programas cada cierto tiempo o te la sugiero si bajan varios
 músculos a la vez. Lo que levantas esa semana no cuenta para tu progreso.</p>""")
     which = _topic("Qué músculos te conviene entrenar", f"""
 <p>De cada músculo se suman sus series duras de los últimos 7 días y su promedio de 4 semanas. La prioridad es lo que le
 falta para su meta, la misma que usan tu plan y tu progreso, en las dos cuentas:
 así pesa más el que siempre queda corto. Un músculo espera 2 días desde la
 última vez que hiciste {musculos.DIRECT} series directas o más ({fmt(musculos.PARTIAL, 0)} contando las ½), o 3 días si al
-menos la mitad terminó al fallo (RPE 9,5 o más). Un día después de 6 series cerca del fallo todavía se levanta algo más lento y a los
+menos la mitad terminó al fallo (RPE 9,5 o más). Un día después de 6 series de press de banca cerca del fallo todavía se levanta algo más lento y a los
 dos ya no se nota, tampoco llegando al fallo [[refalo23]]. En otro estudio, llegar al fallo sí demoró más la recuperación [[moran17]]: por las dudas, ahí dejo 3. El músculo sigue construyéndose
-hasta unas 48 horas [[davies24]]. Son estudios con pocas personas: entrenar antes no es peligroso, solo suele rendir menos.
+más de un día y, en un estudio, hasta 48 horas [[davies24]]. Son estudios con pocas personas: entrenar antes no es peligroso, solo suele rendir menos.
 Antebrazos y aductores no salen ahí porque casi siempre trabajan de paso con otros. Si hoy ya entrenaste, el consejo es para mañana. Al elegir
 una rutina, te dice qué músculos de esa rutina lo necesitan y cuáles todavía se recuperan.</p>
 <p><b>Tu semana de gimnasio.</b> La rutina de cada día la eliges tú. Una rutina del plan cuenta como hecha si la hiciste
@@ -3301,68 +3331,73 @@ distinto. La excepción la pones tú: si en «¿Es el mismo en tus gimnasios?» 
 gimnasios (que salen del final del nombre de la rutina) cuentan como un solo historial, en cualquier rutina. De cada ejercicio se usa todo lo que has hecho en esa rutina: tu <b>rango de repeticiones</b> (las que
 hacías justo antes de cada subida de peso marcan el tope y las de justo después, la base; si todavía no subes, las que
 sueles hacer ± 2), tus <b>saltos de peso</b> en esa máquina o barra y tu <b>1RM estimado</b> de cada sesión con el RPE
-que anotas [[helms16]]: <code>peso × (1 + (repeticiones + en reserva) / 30)</code>, con <code>en reserva = 10 − RPE</code>.</p>
+que anotas: <code>peso × (1 + (repeticiones + en reserva) / 30)</code>, con <code>en reserva = 10 − RPE</code> [[helms16]].</p>
 <p>La regla es la doble progresión, la misma de Hevy. Si llegaste al tope de tu rango en todas las series (o te
 sobraron 4 repeticiones o más), toca subir: el peso nuevo es el que te dejaría hacer la base de tu rango + 1 con 2 en
 reserva, redondeado a tus saltos, entre un salto y un 10% más. Ese tope viene de la guía de 2009 del Colegio Americano de Medicina del Deporte, que pedía subir de 2 a 10%, y menos en los músculos chicos
-[[acsm09]]; la de 2026, que la reemplaza, ya no fija un porcentaje [[acsm26]]. Dentro del rango: mismo peso y la
+[[acsm09]]; la de 2026, que la actualiza, no da un porcentaje [[acsm26]]. Dentro del rango: mismo peso y la
 meta es el tope de tu rango en todas las series. Si la última vez quedaste lejos en alguna, esa serie va como rango
 («9–12»): al menos una repetición más que esa vez, o las mismas si es un ejercicio grande y habías llegado al fallo. A Hevy se mandan esas mismas metas, y
 tu calentamiento cambia en la misma proporción que el peso. Progresar así importa: en 55
 principiantes, el brazo que subía el peso al llegar al tope creció más que el que repitió siempre lo mismo [[kassiano26]]. Dos sesiones
 seguidas bajo el rango (o 3 repeticiones menos de una vez): baja. Si el salto es
-mayor a un 12% (mancuernas livianas), primero se suman hasta 4 repeticiones: progresar en repeticiones hace crecer
-igual [[plotkin22]]. Por lo mismo, los ejercicios sin peso siguen la misma regla: al llegar al tope en todas las series, el rango sube 2.</p>
-<p>Además: si llevas 3 semanas o más sin hacer el ejercicio en ninguna rutina, se retoma un 5 a 15% más liviano
-[[bosquet13]]. Si desde la última vez en esa rutina mejoraste o empeoraste el mismo ejercicio en otra, el
+mayor a un 12% (mancuernas livianas), primero se suman hasta 4 repeticiones: en 8 semanas, progresar en repeticiones hizo crecer
+parecido que progresar en peso [[plotkin22]]. El 12% y las 4 son reglas mías. Por lo mismo, los ejercicios sin peso siguen la misma regla: al llegar al tope en todas las series, el rango sube 2.</p>
+<p>Además: si llevas 3 semanas o más sin hacer el ejercicio en ninguna rutina, se retoma un 5 a 15% más liviano: la fuerza baja de a poco, y más
+mientras más larga es la pausa [[bosquet13]]. Esos porcentajes son una regla mía. Si desde la última vez en esa rutina mejoraste o empeoraste el mismo ejercicio en otra, el
 peso se ajusta con ese cambio. Si llevas 3 sesiones sin mejorar tu 1RM estimado (o tus repeticiones, si es sin peso), se propone una salida: una serie más
 si ese músculo no llega a su meta semanal, acercarte más al fallo, quitar una serie si vienes cargado o
 cambiar de rango; si bajó más de un 5%, una sesión más liviana. Y si tu reloj dice que amaneciste mal (VFC
 baja, pulso en reposo alto, poco sueño o mucha carga acumulada), hoy no se sube.</p>""")
     volume = _topic("Cuántas series por músculo", f"""
 <p>Una <b>serie dura</b> es la que termina a 3 repeticiones del fallo o menos [[baz21]]. Suma 1 al músculo principal y ½ a los
-secundarios, la cuenta que mejor explica cuánto se crece [[pelland26]].</p>
-<p><b>La meta semanal.</b> Desde unas 10 series por músculo se crece más que con menos [[sch17 bernardez22 acsm26]]. En gente entrenada, de 12 a 20 es lo más
-recomendado [[baz22]], pero cada serie extra suma menos: de 5 a 10 son las que más
-rinden, hasta 18 siguen sumando y desde 19 muy poco [[pelland26]]. Para casi todos los músculos no hay estudios que comparen cuántas
-les convienen por separado, así que uso la misma meta. Las excepciones: en pantorrillas, 12 hicieron crecer más que 6, en principiantes
-[[kassiano24]]; en tríceps, más de 20 contando enteros los presses fueron mejores que 12 a 20 [[baz22]], y como aquí cada
+secundarios: de las tres cuentas que se probaron, es la que mejor explica cuánto se crece [[pelland26]]. En el brazo calza: en 10 hombres sin experiencia, el curl hizo crecer la parte de adelante cerca del doble que el remo [[mannarino21]].</p>
+<p><b>La meta semanal.</b> Con unas 10 series por músculo a la semana, o más, se tiende a crecer más que con menos [[sch17 bernardez22 acsm26]]. En gente entrenada, una revisión recomienda
+de 12 a 20 [[baz22]], pero cada serie extra suma menos: de 5 a 10 son las que más
+rinden, de 11 a 18 rinden algo menos y desde 19 bastante menos [[pelland26]]. Para casi todos los músculos no hay estudios que comparen cuántas
+les convienen por separado, así que uso la misma meta. Las excepciones: en pantorrillas, 12 hicieron crecer más que 6 casi en todo el músculo, en mujeres principiantes
+[[kassiano24]]; en tríceps, más de 20 contando enteros los presses fueron mejores que 12 a 20, en pocos estudios [[baz22]], y como aquí cada
 press suma ½, dejo 12.</p>
 <p><b>La parte de cada sesión.</b> Es la meta dividida por las veces que entrenas ese músculo en la semana, con un tope de {dosis.GOOD:.0f}. Con
-descansos largos, pasadas 6 a 8 series por músculo en un día cada una suma menos [[krieger]], y cerca de {gym.SESSION_MAX:.0f} ya casi nada
-[[remmert26]]. Si a una rutina le falta para su parte, se le suman hasta {dosis.PER_MUSCLE} series por músculo y {dosis.PER_SESSION} en toda la
+descansos largos, pasadas 6 a 8 series por músculo en un día cada una suma menos [[krieger]], y desde unas {gym.SESSION_MAX:.0f} ya no es
+probable que otra se note [[remmert26]]. Si a una rutina le falta para su parte, se le suman hasta {dosis.PER_MUSCLE} series por músculo y {dosis.PER_SESSION} en toda la
 sesión, en ejercicios que no pasen de {dosis.EACH}: con 2 a 4 por ejercicio ya se consigue casi todo [[bernardez22 krieger]]. Primero en el que no viene subiendo y después en el que
 menos lleva. Si la última vez ya subiste, se espera a que esa cantidad se vuelva la habitual. Y si un músculo pasa de {gym.SESSION_MAX:.0f} en el día y su semana
 ya está completa, se quita una.</p>
-<p><b>Cuando un ejercicio se mantiene.</b> Subir un 20%, una sola vez, lo que cada uno ya hacía hizo crecer más que darles a todos 22 series [[scarpelli22]]. Por eso, si un
-ejercicio lleva {progresion.STALL} sesiones sin mejorar y a su músculo no le faltan series, se prueba con una más. Si amaneciste mal, no se suma nada. Mantenerse no es fallar: 1.896 personas que compiten
+<p><b>Cuando un ejercicio se mantiene.</b> Si lleva {progresion.STALL} sesiones sin mejorar y a su músculo no le faltan series, se prueba con una más. Es una prueba, no una promesa: en
+hombres entrenados, hacer un 30 o un 60% más de series no mostró en 8 semanas más músculo que mantener las de siempre, aunque terminaron 29 y una diferencia chica no se vería
+[[barsuhn25]]. En otro estudio, sumar 4 o 6 series cada dos semanas dio más fuerza en sentadilla, sin una diferencia clara en músculo [[enes24]]. Lo que sí ayudó, en el muslo de 16 personas, fue partir de lo que cada una ya hacía, con un
+20% más, en vez de darles a todas 22 [[scarpelli22]]. Si amaneciste mal, no se suma nada. Mantenerse no es fallar: 1.896 personas que compiten
 levantando pesos mejoraron entre 9 y 14% desde su primera competencia hasta la mejor, compitiendo 1,7 años en promedio [[latella22]]. A ese ritmo, en 6 semanas casi no se nota.</p>
-<p><b>Según tu fuerza.</b> Cada lunes miro cómo cambió la fuerza de cada músculo en 6 semanas (la mediana de sus ejercicios). Si sigue igual o baja con pocas series, su
-meta sube {fmt(avance.STEP, 0)}; si ya hacía las de su meta y sigue igual, cerca de un 20% [[scarpelli22]]. Si va subiendo y otro se quedó atrás, le cede {fmt(avance.STEP, 0)}. Si baja con
-hartas series, o bajan varios a la vez, no sumo: suele ser cansancio. Nunca paso de {dosis.WEEK_MAX:.0f} por semana.</p>
+<p><b>Según tu fuerza.</b> Cada lunes miro cómo cambió la fuerza de cada músculo en 6 semanas (la mediana de sus ejercicios). Si sigue igual o baja y todavía no
+hace las series de su meta, la meta no cambia: primero hay que llegar a ella. Si ya las hacía y sigue igual, se prueba con {fmt(avance.STEP, 0)} más. Si va subiendo y otro se quedó atrás, le cede {fmt(avance.STEP, 0)}. Si baja con
+hartas series, o bajan varios a la vez, no sumo: suele ser cansancio. Nunca paso de {dosis.WEEK_MAX:.0f} por semana: ese tope es mío, porque los estudios no muestran un punto exacto desde el que otra serie deje de servir.</p>
 <p><b>Lo que eliges tú.</b> Un músculo marcado «Más» lleva un {(avance.FOCUS_MORE - 1):.0%} más de series y va primero. Uno marcado «No» queda sin meta: no le busco
-series, no te lo recomiendo y su tiempo pasa a los demás. Igual trabaja de paso en los ejercicios grandes. Esos porcentajes son reglas mías.</p>""")
+series, no te lo recomiendo y su tiempo pasa a los demás. Igual trabaja de paso en los ejercicios grandes. Ese {(avance.FOCUS_MORE - 1):.0%} es una regla mía: en 8 semanas, un 30% más de series no mostró más
+músculo [[barsuhn25]].</p>""")
     effort = _topic("Cuántas repeticiones y qué tan cerca del fallo", f"""
-<p>Las series terminan a 1–2 repeticiones del fallo (RPE 8–9): acercarse al fallo hace crecer más [[robinson24]], pero llegar a él rinde lo mismo que
-quedarse a 1–2 [[refalo24]] y cansa por más tiempo [[moran17]]. Para la fuerza ni siquiera hace falta acercarse: manda el peso [[robinson24 acsm26]]. Por eso el
+<p>Las series terminan a 1–2 repeticiones del fallo (RPE 8–9): acercarse al fallo hace crecer más [[robinson24]], pero, medido en el muslo, llegar a él rindió parecido a
+quedarse a 1–2 [[refalo24]] y cansa por más tiempo [[moran17]]. Para la fuerza eso importa mucho menos: pesa más cuánto levantas [[robinson24 acsm26]]. Por eso el
 fallo queda solo para la última serie de los ejercicios de una articulación [[helms15]]. En los grandes, si la última vez llegaste al
 fallo en una serie, hoy basta con repetir esas repeticiones sin llegar.</p>
-<p>Para crecer sirve casi cualquier rango, de 6 a 30 repeticiones, si terminas cerca del fallo; para la fuerza máxima sirve más el peso alto, con 8 o
-menos [[lopez21 sch21 swinton24]]. Por eso se respeta tu rango, salvo en los ejercicios de una articulación
-con menos de {progresion.GROWTH_REPS}: ahí cada serie hace crecer menos [[baz21]].</p>
-<p>Si haces drop sets o superseries, se respetan: ahorran tiempo, aunque todavía no hay una pauta clara de cuántas hacer [[krz19]].</p>""")
+<p>Para crecer sirve casi cualquier peso, desde cerca del 30% de lo máximo que levantas, si llevas las series al fallo o muy cerca [[lopez21 sch21]]. Los pesos medianos son los más prácticos: los muy
+livianos toman más tiempo y molestan más, y con los muy pesados hacen falta más series [[sch21]]. Para la fuerza máxima sirve más el peso alto, con 8 repeticiones o
+menos [[lopez21 swinton24]]. Por eso se respeta tu rango, salvo en los ejercicios de una articulación
+con menos de {progresion.GROWTH_REPS}: ahí contar series ya no dice tan bien cuánto se crece [[baz21]], y prefiero más repeticiones. Esa excepción es una regla mía.</p>
+<p>Si haces drop sets o superseries, se respetan: ahorran tiempo. Los drop sets hicieron crecer parecido en la mitad o un tercio del tiempo, en pocos estudios [[sodal23]]. Las superseries
+toman cerca de un 37% menos de tiempo, sin diferencias en músculo ni fuerza, pero cansan más, y si los dos ejercicios son del mismo músculo alcanzas a mover menos peso en total [[zhang25]]. Cuántas hacer todavía no tiene una
+pauta clara [[krz19]].</p>""")
     rest = _topic("Cuánto descansar", """
-<p>Descansar 3 minutos dio más músculo y más fuerza que descansar 1 [[sch16d]]. Al juntar 23 estudios, para ganar fuerza a la gente entrenada le convienen más de 2 [[grgic18]], aunque la guía
-de 2026 no vio que cambie mucho el resultado [[acsm26]]. Por eso van 3 en los ejercicios de varias
-articulaciones, 4 si son de 6 repeticiones o menos [[salles09 rahimi05]] y 2 en los demás. Ese descanso también va a Hevy; si tú
+<p><b>Para crecer</b>, descansar más de 1 minuto ayuda un poco, y pasado 1½ ya no se nota diferencia [[singer24]]. <b>Para la fuerza</b>, a la gente entrenada le convienen más de 2
+[[grgic18]], aunque la guía de 2026 no vio que cambie mucho el resultado [[acsm26]]. En hombres entrenados, 3 minutos dieron más fuerza que 1, y más músculo en la parte de adelante del muslo [[sch16d]]. Con pesos altos, descansar más deja hacer más repeticiones en total [[salles09 rahimi05]]. Por eso van 3 en los
+ejercicios de varias articulaciones, 4 si son de 6 repeticiones o menos y 2 en los demás: esos minutos exactos son una regla mía. Si tienes poco tiempo, «Más corto» deja 2 y 1½: para crecer sirve igual. Ese descanso también va a Hevy; si tú
 habías puesto uno más largo, se queda el tuyo, y si lo cambias en la carpeta «Pulsar», también.</p>""")
     order = _topic("En qué orden", f"""
-<p>En tus rutinas, el orden es el tuyo. Lo que va primero se hace mejor y gana más fuerza, sea un músculo grande o chico [[simao10 simao12 acsm26]], aunque para
+<p>En tus rutinas, el orden es el tuyo. Lo que va primero sale con más repeticiones, sea un músculo grande o chico [[simao12]], y suele ganar más fuerza [[simao12 acsm26]], aunque en otro estudio de 12 semanas la diferencia no fue clara [[simao10]]. Para
 crecer casi no importa [[nunes21]]. Solo se adelanta un músculo que hace menos del {dosis.LATE:.0%} de su meta si iba después de otro
 que ya la cumple. El abdomen no, porque cansarlo primero quita apoyo en los ejercicios grandes.</p>
 <p><b>En las que sugiere Pulsar</b>, primero van los músculos que quieres potenciar y después los compuestos. Al principio estás fresco: el mismo ejercicio sale con
-menos repeticiones si lo dejas para el final, y la diferencia crece en la última serie [[simao05]]. Con el músculo descansado, además, puedes activar mejor las
-fibras que más fuerza hacen. Lo que no está demostrado es que el orden, por sí solo, haga crecer más: si las series son las mismas y terminan cerca del fallo, el
+menos repeticiones si lo dejas para el final, y la diferencia crece en la última serie [[simao05]]. Lo que no está demostrado es que el orden, por sí solo, haga crecer más: con las mismas series, el
 músculo creció parecido en cualquier orden [[nunes21]]. Sirve porque así lo que más te importa recibe tus mejores series. Puedes mover los ejercicios como quieras.</p>""")
     learn = _topic("Lo que te hace rendir, el piloto y las pruebas", f"""
 <p><b>Lo que te hace rendir.</b> Cada ejercicio se compara consigo mismo: tu 1RM estimado de ese día contra tu propia tendencia de las {rendir.NEAR // 7} semanas de alrededor, en el
@@ -3378,67 +3413,68 @@ y si la diferencia puede ser casualidad, digo que dio lo mismo.</p>""")
     choice = _topic("Qué ejercicios elegir y cada cuánto cambiarlos", f"""
 <p><b>Los que te sugiero sumar a tus rutinas</b> son opcionales. Aparecen si un músculo que calza con esa rutina hace menos del {sugerencias.SHARE:.0%} de su meta
 y ya descansó. Son ejercicios que ya haces en ese gimnasio, porque ahí se sabe que la máquina está y cuánto peso te toca. Darle un segundo día a
-un músculo mejora sobre todo la fuerza [[pelland26]]; para crecer, con las mismas series, la diferencia entre uno y más días es chica
+un músculo mejora sobre todo la fuerza [[pelland26]]; para crecer, con las mismas series, la diferencia entre uno y más días es chica o no aparece
 [[sch16f sch19]]. Van primero los de una articulación: las extensiones de pierna hacen crecer una parte del cuádriceps
-que la sentadilla sola casi no toca [[fonseca14 zabaleta20]], y el curl trabaja más la parte baja de los
-isquiotibiales que el peso muerto [[sch15]].</p>
+que la prensa casi no toca [[kinoshita26]] y que con pura sentadilla tampoco creció de forma clara [[fonseca14]], y el curl trabaja más la parte baja de los
+isquiotibiales que el peso muerto con piernas casi rectas [[sch15]].</p>
 <p><b>Pecho.</b> No pido un press en especial: en principiantes, el inclinado hizo crecer más la
-parte alta, pero combinarlo con el plano no fue mejor que el plano solo [[chaves20]]. Si usas el inclinado, 30° es donde más trabaja la parte alta;
+parte alta y en el resto dio lo mismo, y combinarlo con el plano no fue mejor que el plano solo [[chaves20]]. Si usas el inclinado, cerca de 30° es donde más trabaja la parte alta;
 sobre 45° pasa a los hombros [[ridao20]].</p>
 <p><b>Cambiar o mantener.</b> En 8 estudios, variar a veces ayudó y a veces frenó [[kassiano22]]. Ayudó juntar pocos ejercicios que trabajan partes distintas de un músculo
-[[costa21 fonseca14]]. Frenó elegirlos al azar en cada sesión, y también quitarle series al que mejor funciona para hacer otro parecido [[chaves20]]. En fuerza, lo más común fue que diera lo mismo [[kassiano22 costa22]]:
+[[costa21 fonseca14]]. Frenó elegirlos al azar en cada sesión [[kassiano22]], y repartir las series entre dos presses hizo crecer menos la parte alta del pecho que dárselas todas al inclinado [[chaves20]]. En fuerza, lo más común fue que diera lo mismo [[kassiano22 costa22]]:
 ahí lo que importa es no soltar el ejercicio que quieres subir. Todos eran hombres jóvenes y pocos por estudio. Pulsar nunca cambia los de tus rutinas.</p>
 <p><b>Cuánto cansa cada uno.</b> Cada ejercicio dice si cansa poco, medio o mucho. Mucho: los que mueven más peso con barra libre y cargan la espalda o todo el cuerpo, como
 peso muerto, sentadilla y remo inclinado. Poco: los de una articulación y los de torso en máquina o polea. Es una guía por tipo de ejercicio, no una medida de tu sistema
-nervioso: no encontré un estudio que ordene los ejercicios así. Y cansar poco no es recuperarse antes: en gente muy entrenada, el bíceps quedó más adolorido, y por más tiempo, con un
+nervioso: no encontré un estudio que ordene los ejercicios así. Y que canse poco el cuerpo no dice cuánto demora el músculo: en gente muy entrenada, el bíceps quedó más adolorido, y por más tiempo, con un
 curl que con un ejercicio de varias articulaciones [[soares15]].</p>
-<p>Lo que sí se sabe es que con máquinas se gana tanto músculo como con peso libre [[haugen23]], y que para los glúteos el hip thrust rindió igual que la sentadilla
+<p>Entre máquinas y peso libre no se ha visto diferencia en el músculo que se gana, aunque son pocos estudios [[haugen23]]. Los glúteos crecieron parecido con hip thrust y con sentadilla, que además hizo crecer más los muslos
 [[plotkin23]]. Por eso, si tu meta es músculo, entre dos que sirven prefiero el que cansa menos, y en una sesión no junto dos de los que más cansan (para fuerza, hasta
-dos). De los nuevos van antes los que ganaron en una comparación directa: curl femoral sentado antes que acostado [[maeo21]], tríceps sobre la cabeza antes que con los
-brazos abajo [[maeo23]] y pantorrillas de pie antes que sentado [[kinoshita23]].</p>""")
+dos). De los nuevos van antes los que ganaron en una comparación directa, casi siempre con gente sin experiencia: curl femoral sentado antes que acostado [[maeo21]], tríceps sobre la cabeza antes que con los
+brazos abajo [[maeo23]] y pantorrillas de pie antes que sentado [[kinoshita23]]. No es una regla para todo: al juntar 12 estudios, entrenar con
+el músculo más estirado o más corto dio casi lo mismo [[varovic25]].</p>""")
     focus = _topic("El foco de fuerza", f"""
 <p>Eliges un ejercicio grande, de 1 a 3 días por semana y {", ".join(str(w) for w in fuerza.WEEKS[:-1])} o {fuerza.WEEKS[-1]} semanas. Pulsar lo pone primero esos días y saca, mientras dura, un ejercicio parecido para que no sumes series de más.
-Lo demás de tu rutina sigue igual. Solo sirven los que mueven varias articulaciones: en los de una sola, entrenar más días no dio más fuerza [[grgic18f]].</p>
+Lo demás de tu rutina sigue igual. Solo se puede con los que mueven varias articulaciones: en los de una sola, entrenar más días no dio más fuerza de forma clara [[grgic18f]].</p>
 <p><b>El día pesado.</b> Una serie de 5, 4 o 3 repeticiones a la que le sobran 2 y dos más con {fuerza.BACK:.0%} de ese peso. Sale de un estudio con gente que compite levantando pesos: una serie muy pesada más dos livianas
-subió mucho más que la pesada sola en 6 semanas, aunque eran 4 a 8 personas por grupo [[androulakis21]]. Con el mismo volumen, los pesos altos subieron más el press de banca que los medianos [[sch14]], y desde 5 series por semana ya no es seguro que más series
+subió mucho más que la pesada sola en 6 semanas, aunque eran 4 a 8 personas por grupo [[androulakis21]]. Con el mismo volumen, los pesos altos subieron algo más el press de banca que los medianos, en 17 personas [[sch14]], y desde 5 series por semana ya no es seguro que más series
 sumen fuerza [[pelland26]].</p>
 <p><b>Sin llegar al fallo.</b> Para la fuerza, llegar al fallo no dio más que quedarse antes [[grgic22]], ni importó qué tan cerca se quedara cada uno [[robinson24]]. Además, con todo al fallo y muy pesado, 2 de 10 personas dejaron un
-estudio por dolor en una articulación [[sch14]].</p>
+estudio por una lesión en una articulación, aunque son muy pocas para culpar al peso [[sch14]].</p>
 <p><b>Cuántos días.</b> Pasar de uno a dos días por semana sube más la fuerza; después cada día suma menos [[pelland26]]. Con las mismas series, dos y cuatro días dieron lo mismo [[johnsen21]]. Por eso parte en 2: uno pesado y otro liviano, de {fuerza.SETS} × {fuerza.MEDIUM_REPS}.</p>
 <p><b>Cuánto peso.</b> No es un porcentaje fijo: sale de cómo te fue la última vez. Elegir el peso por esfuerzo rindió al menos igual que seguir porcentajes [[helms18]]. De ahí viene la cuenta: cada repetición que faltó, o cada punto de RPE de más,
 baja el peso un {fuerza.PER_POINT:.0%}. Si te sobraron 2, sube un salto; si el salto es grande, espera a que te sobren 3 o más. Por eso ayuda que anotes el RPE de la serie pesada. Los kilos de cada gimnasio van aparte.</p>
 <p><b>Sube rápido.</b> En press de banca, subir la barra lo más rápido posible casi duplicó la ganancia frente a subirla a la mitad de velocidad [[badillo14]]. Vale solo para la subida: la bajada, con control.</p>
-<p><b>El descanso</b> parte en 4 minutos: quienes ya entrenan ganan más fuerza con más de 2 [[grgic18]]. Si en tus respuestas pediste descansos cortos son 3, y si los pediste largos, 5.</p>
+<p><b>El descanso</b> parte en 4 minutos, una regla mía: quienes ya entrenan ganan más fuerza con más de 2 [[grgic18]]. Si en tus respuestas pediste descansos cortos son 3, y si los pediste largos, 5.</p>
 <p><b>La semana suave</b> lleva 2 series livianas, pero no se para: una semana entera sin entrenar a mitad de camino no ayudó a la fuerza [[coleman24]].</p>
-<p><b>La prueba.</b> Es una serie de 3 repeticiones a la que le sobra 1, no tu máximo. Para llegar con fuerzas, la semana anterior tiene una serie menos y son {fuerza.FREE_DAYS} días sin hacer el ejercicio: lo que mejor resultó fue bajar las series entre un
-30 y un 50%, mantener el peso y parar de 2 a 7 días [[travis20]].</p>
+<p><b>La prueba.</b> Es una serie de 3 repeticiones a la que le sobra 1, no tu máximo. Para llegar con fuerzas, la semana anterior tiene una serie menos y son {fuerza.FREE_DAYS} días sin hacer el ejercicio: lo que mejor parece resultar es bajar las series entre un
+30 y un 50%, mantener el peso y parar todo de 2 a 7 días [[travis20]].</p>
 <p><b>Qué cuenta como avance.</b> Se comparan tus series pesadas con su 1RM estimado y se dice solo el cambio en %; los kilos que ves son siempre de series que hiciste. Repetir la misma prueba ya varía cerca de un {fuerza.NOISE:.0f}% [[grgic20]]: un cambio menor puede ser solo un
 buen día. Al terminar, tu rutina vuelve a ser la de antes.</p>
 <p><b>Cuánto esperar.</b> En press de banca, gente entrenada subió de 8 a 10% en 8 semanas [[johnsen21 helms18]]. No se repite en cada foco: 1.896 personas que compiten levantando pesos mejoraron el press de banca entre 10 y 12% desde su
 primera competencia hasta la mejor, compitiendo 1,7 años en promedio, y los hombres más fuertes subieron más lento [[latella22]]. Mujeres y hombres mejoraron parecido. Por eso la línea punteada supone {fuerza.RISE:.0%} por semana, y la mitad
 desde la semana {fuerza.FAST_WEEKS + 1} o si ya terminaste un foco de ese ejercicio en el último año. Es solo el dibujo: el peso de cada día sale de cómo te fue.</p>
-<p><b>El ejercicio no se cambia.</b> El que quieres subir va primero y se queda fijo todo el foco, aunque los demás roten: es lo que recomienda una revisión de 8 estudios [[kassiano22]]. Ahí, repartir las series entre
+<p><b>El ejercicio no se cambia.</b> El que quieres subir va primero y se queda fijo todo el foco, aunque los demás roten: una revisión de 8 estudios recomienda ponerlo primero y no soltarlo [[kassiano22]]. Ahí, repartir las series entre
 sentadilla y prensa subió menos la sentadilla (20%) que hacer solo sentadilla (32%); en otro de esos estudios, combinarla con estocadas y peso muerto la subió más [[fonseca14]].</p>
-<p><b>Otros ejercicios.</b> Se gana sobre todo en el que entrenas: lo ganado con mancuernas pasó solo en parte a la barra, y lo ganado en la máquina Smith, bastante más [[saeter16]].</p>
+<p><b>Otros ejercicios.</b> Se gana sobre todo en el que entrenas: lo ganado con mancuernas pasó solo en parte a la barra. Lo de la máquina Smith pasó en mayor parte, aunque los grupos terminaron parecidos [[saeter16]].</p>
 <p><b>Qué es regla mía.</b> El orden de las semanas, el {fuerza.BACK:.0%} de las series livianas, el peso del día liviano, el calentamiento de tres series y que una semana sin hacer el ejercicio no cuente. Están dentro de lo que muestran esos estudios, pero ninguno probó
 este plan completo. Casi todos se hicieron con hombres jóvenes, así que en tu caso puede ser distinto.</p>""")
     sore = _topic("Entrenar con una molestia", f"""
-<p><b>Por qué no te hago parar.</b> En molestias que duran, hacer ejercicio con algo de dolor o sin nada de dolor dio resultados parecidos, aunque la evidencia es débil
-[[tran25]]. En el tendón de Aquiles, seguir corriendo y saltando con dolor de hasta 5 de 10, que se fuera a la mañana siguiente, no dio peores resultados que parar 6 semanas; todos hacían además ejercicios de pantorrilla a diario [[silbernagel07]].</p>
+<p><b>Por qué no te hago parar.</b> En molestias que duran, no se vio diferencia entre hacer ejercicio con algo de dolor o sin nada de dolor, aunque la evidencia es muy débil
+[[tran25]]. En 38 personas con el tendón de Aquiles adolorido, seguir corriendo y saltando con dolor de hasta 5 de 10, que se fuera a la mañana siguiente, no dio peores resultados que dejarlo 6 semanas; todos hacían además ejercicios de pantorrilla, casi siempre a diario [[silbernagel07]].</p>
 <p><b>Los pasos son una regla de Pulsar.</b> Vas con el {", ".join(f"{p * 100:.0f}" for p in molestia.STEPS[1:-1])} y {molestia.STEPS[-1] * 100:.0f}% de tu peso. Con {molestia.EASY} o menos de 10 partes al 70%, con {molestia.EASY + 1} o
 {molestia.MOST} al 50%, y con más esa zona descansa. Si fue un golpe o un tirón, un poco más abajo. Subes un paso con {molestia.GOOD} sesiones seguidas de {molestia.EASY} o menos sin amanecer peor; bajas uno si molesta {molestia.MOST + 1} o
 más, o si amaneces peor. No encontré un estudio que diga cuánto subir cada semana: por eso manda lo que sientes y puedes cambiar el paso a mano.</p>
-<p><b>Menos peso, más repeticiones.</b> Con cargas livianas también se crece si se llega cerca del fallo [[lopez21]]. Aquí te quedas lejos del fallo: la idea es seguir moviendo la zona, no que crezca.</p>
-<p><b>El lado sano.</b> Entrenar solo la pierna sana, además de la rehabilitación, ayudó a la fuerza de la operada en personas con cirugía de rodilla [[cuyul22]]. En otras zonas está menos claro, por eso parte apagado.</p>
+<p><b>Menos peso, más repeticiones.</b> Con cargas livianas también se crece si se llega al fallo [[lopez21]]. Aquí te quedas lejos del fallo: la idea es seguir moviendo la zona, no que crezca.</p>
+<p><b>El lado sano.</b> Entrenar solo la pierna sana, además de la rehabilitación, ayudó a la fuerza de la operada en personas con cirugía del ligamento cruzado [[cuyul22]]. En otras zonas está menos claro, por eso parte apagado.</p>
 <p><b>Tu progreso no se ensucia.</b> Lo que haces más liviano por cuidarte no cuenta para tu fuerza, y al volver se parte de tu peso de antes. Qué ejercicios cargan cada zona se decide
 por su músculo principal y su nombre: es una guía, y tú puedes cambiarlo en cada uno.</p>
 <p><b>No es un diagnóstico.</b> No entrenes esa zona y consulta si {molestia.SIGNS}.</p>
 <p><b>Con un resfrío.</b> A 34 personas les contagiaron un resfrío a propósito y las hicieron entrenar 40 minutos día por medio, a intensidad moderada: no les duró más ni les pegó más fuerte
-que a las que no entrenaron [[weidner98]]. Los síntomas duran unos 7 días [[snyders22]]. Por eso, con nariz o garganta sigues con el {resfrio.pct(2)} de tu peso y una serie menos mientras dure. Si a los 15 minutos te sientes
+que a las que no entrenaron [[weidner98]]. Los síntomas duran unos 7 días en promedio, con mucha diferencia entre personas [[snyders22]]. Por eso, con nariz o garganta sigues con el {resfrio.pct(2)} de tu peso y una serie menos mientras dure. Si a los 15 minutos te sientes
 peor, para [[dick14]].</p>
-<p>Decidir solo por si es «del cuello para arriba» es una costumbre: en 54 estudios no quedó respaldada. Lo que fue de la mano con volver más tarde fue la fiebre, el dolor de cabeza y el cansancio fuerte
+<p>Decidir solo por si es «del cuello para arriba» es una costumbre: una revisión de 54 estudios no le encontró respaldo. En uno de ellos, con 84 deportistas, volvieron más tarde quienes tuvieron fiebre, dolor de cabeza o cansancio fuerte; es un dato temprano
 [[snyders22]]. Por eso, con cualquiera de esas cosas también descansas.</p>
-<p>La fiebre baja la fuerza y la resistencia, y ninguna recomendación apoya volver antes de que pase; después conviene hacerlo de a poco [[dick14]]. Con fiebre o malestar en todo el cuerpo descansas hasta
+<p>La fiebre puede bajar la fuerza y la resistencia, y ninguna recomendación apoya volver antes de que pase; después conviene hacerlo de a poco [[dick14]]. Con fiebre o malestar en todo el cuerpo descansas hasta
 pasar un día entero sin eso, y vuelves con {resfrio.EASIER} días al {resfrio.pct(1)} y el resto de la semana al {resfrio.pct(2)}. Esos porcentajes y esos días son una regla de Pulsar: no encontré un estudio que los fije. Lo que
 haces más liviano no cuenta para tu fuerza, y si en {resfrio.LONG} días no dices nada, un resfrío sin fiebre se da por pasado. No entrenes y consulta si {resfrio.SIGNS}.</p>""")
     return f"""<section class='topics'><h3>Gimnasio</h3>
@@ -3623,7 +3659,7 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
         "mas": f"""{anual.card(a, functools.partial(_picture, gym.pictures(a.gym)))}{_health(a, in_app)}<details class="group garmin" data-lazy-group><summary><h2>¿Cuadra con Garmin?</h2>
 <p>Garmin calcula su carga con otro método, así que importa que se muevan juntas, no que valgan lo mismo.</p></summary>
 {_periods(a)}{garmin}</details>
-<details class="group explain-group"><summary><h2>Cómo se calcula</h2>
+{papel_vista.card() if in_app and (a.gym or programa.saved(a)) else ''}<details class="group explain-group"><summary><h2>Cómo se calcula</h2>
 <p>Las fórmulas de cada número y los estudios en los que se basan.</p></summary>
 <section class="card">{_explain(a, races_hint)}</section></details>
 {_tables(a)}

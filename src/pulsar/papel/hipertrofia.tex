@@ -1,0 +1,488 @@
+% Escrito por Matías Hernán
+% El paper de hipertrofia. Lo que va entre <<dobles ángulos>> lo pone hacer.py con los números del código (cuentas.py).
+\documentclass[10pt,twocolumn,letterpaper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish,es-tabla,es-noshorthands,es-noindentfirst]{babel}
+\usepackage{newtxtext,newtxmath}
+\usepackage[letterpaper,top=2.1cm,bottom=1.9cm,left=1.65cm,right=1.65cm,columnsep=0.68cm,headheight=14pt]{geometry}
+\usepackage{microtype}
+\usepackage{xcolor,booktabs,tabularx,array,caption,enumitem,titlesec,fancyhdr,cite,amsmath,flushend}
+\usepackage{tikz,pgfplots}
+\pgfplotsset{compat=1.17}
+\usetikzlibrary{arrows.meta,positioning,calc,shapes.geometric,shapes.misc,patterns}
+\definecolor{azul}{HTML}{1757AC}
+\definecolor{azulclaro}{HTML}{E9F1FB}
+\definecolor{azulmedio}{HTML}{84B9F3}
+\definecolor{naranjo}{HTML}{F47230}
+\definecolor{naranjoclaro}{HTML}{FDEBE1}
+\definecolor{gris}{HTML}{A7ADB8}
+\definecolor{grisclaro}{HTML}{F2F3F5}
+\definecolor{tinta}{HTML}{191919}
+\definecolor{suave}{HTML}{5B606A}
+\usepackage[unicode,colorlinks,linkcolor=azul,citecolor=azul,urlcolor=azul,
+  pdftitle={Cómo Pulsar arma un entrenamiento para ganar músculo},pdfauthor={Matías Hernán},
+  pdfsubject={Reglas, evidencia y límites},pdfkeywords={hipertrofia, series semanales, RPE, doble progresión},pdflang={es}]{hyperref}
+\captionsetup{font=small,labelfont={bf,color=azul},labelsep=period,justification=justified,singlelinecheck=false,skip=5pt}
+\titleformat{\section}{\large\bfseries\color{azul}}{\thesection.}{0.45em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.45em}{}
+\titlespacing*{\section}{0pt}{11pt plus 3pt minus 2pt}{4pt}
+\titlespacing*{\subsection}{0pt}{8pt plus 2pt minus 1pt}{3pt}
+\setlist{leftmargin=1.25em,itemsep=2pt,topsep=3pt,parsep=0pt}
+\setlength{\parskip}{0pt}
+\setlength{\parindent}{1em}
+\setlength{\textfloatsep}{12pt plus 3pt minus 3pt}
+\setlength{\dbltextfloatsep}{12pt plus 3pt minus 3pt}
+\renewcommand{\arraystretch}{1.12}
+\renewcommand{\topfraction}{0.92}\renewcommand{\dbltopfraction}{0.92}\renewcommand{\textfraction}{0.06}
+\renewcommand{\floatpagefraction}{0.85}\renewcommand{\dblfloatpagefraction}{0.85}
+\setcounter{topnumber}{3}\setcounter{dbltopnumber}{2}\setcounter{totalnumber}{5}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\color{suave}Matías Hernán}
+\fancyhead[R]{\small\color{suave}Cómo Pulsar arma un entrenamiento para ganar músculo}
+\fancyfoot[C]{\small\color{suave}\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\DeclareRobustCommand{\firme}{\tikz[baseline=-0.6ex]{\foreach \x in {0,1,2}\fill[azul] (\x*0.19,0) circle (0.065);}}
+\DeclareRobustCommand{\probable}{\tikz[baseline=-0.6ex]{\foreach \x in {0,1}\fill[azul] (\x*0.19,0) circle (0.065);\draw[azul,line width=0.5pt] (0.38,0) circle (0.058);}}
+\DeclareRobustCommand{\propia}{\tikz[baseline=-0.6ex]{\fill[naranjo] (0,0) circle (0.065);\foreach \x in {1,2}\draw[naranjo,line width=0.5pt] (\x*0.19,0) circle (0.058);}}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcommand{\nota}[1]{{\footnotesize\color{suave}#1}}
+\emergencystretch=1.5em
+
+\begin{document}
+\twocolumn[{%
+\begin{center}
+{\LARGE\bfseries Cómo Pulsar arma un entrenamiento para ganar músculo:\\[3pt] reglas, evidencia y límites\par}
+\vspace{9pt}
+{\large Matías Hernán\par}
+\vspace{2pt}
+{\small\color{suave} Proyecto Pulsar · Documento técnico, sin revisión por pares · Versión <<version>>, <<fecha>>\par}
+\end{center}
+\vspace{5pt}
+\begin{center}
+\begin{minipage}{0.92\textwidth}
+\small
+\textbf{\color{azul}Resumen.} Pulsar es una aplicación que arma rutinas de gimnasio, dice qué peso usar en cada serie y corrige el plan todas las semanas. Este documento explica qué hay
+detrás cuando la meta es ganar músculo (hipertrofia): cómo reparte los días, elige los ejercicios, fija las series, las repeticiones, el esfuerzo y el descanso, cuándo sube el
+peso y cómo mide el avance. Cada regla se contrasta con los estudios en que se apoya: se citan <<estudios>> trabajos, <<completos>> leídos en su texto y <<resumenes>> conocidos solo por su resumen.
+Dos ideas tienen el mejor respaldo: hacer suficientes series por semana y terminarlas cerca del fallo. Que el esfuerzo vaya subiendo con el tiempo también ayuda, aunque la prueba más directa es un
+solo estudio en principiantes. El peso exacto, el orden y el número de días importan poco para crecer. Varios números concretos, como el tope de <<tope_semana>> series o los minutos de descanso, son
+decisiones de Pulsar: caen dentro de lo estudiado, pero ningún estudio los fija. El texto dice siempre cuáles son.\par
+\vspace{4pt}
+\textbf{\color{azul}Palabras clave:} hipertrofia · series semanales · cercanía al fallo · RPE · doble progresión · rutina de entrenamiento.
+\end{minipage}
+\end{center}
+\vspace{4pt}
+\begin{center}
+\fcolorbox{azul}{azulclaro}{\begin{minipage}{0.92\textwidth}\small\setlength{\parindent}{0pt}\vspace{2pt}
+\textbf{\color{azul}En una mirada}\\[3pt]
+\begin{tabularx}{\textwidth}{@{}>{\bfseries}p{2.15cm}L@{\hspace{14pt}}>{\bfseries}p{2.15cm}L@{}}
+Series & <<meta_nuevo>>, <<meta_medio>> o <<meta_avanzado>> por músculo a la semana, según los años de experiencia. & Descanso & <<descanso_grande>> minutos en los ejercicios grandes y <<descanso_chico>> en los demás. \\
+Repeticiones & <<reps_grandes>> en los ejercicios grandes y <<reps_chicos>> en los de una articulación. & Peso & Sube cuando todas las series llegan al tope de repeticiones. \\
+Esfuerzo & Terminar cada serie con 1 o 2 repeticiones de sobra (RPE 8–9). & Cada lunes & Mira cómo va la fuerza de cada músculo y ajusta sus series. \\
+\end{tabularx}\vspace{1pt}\end{minipage}}
+\end{center}
+\vspace{8pt}
+}]
+
+\begin{figure*}[t]
+\centering
+<<fig_mapa>>
+\caption{El recorrido de Pulsar. En azul, lo que decide la aplicación; en gris, lo que pone la persona. Las flechas naranjas son los dos caminos de vuelta: el corto corrige el peso
+en cada sesión y el largo corrige las series cada semana.}\label{fig:mapa}
+\end{figure*}
+
+\section{Introducción}
+Quien va al gimnasio para ganar músculo decide muchas cosas cada vez: qué ejercicios hacer, cuántas series, con cuánto peso, qué tan cerca del límite llegar, cuánto descansar y cuándo
+subir. Las respuestas circulan mezcladas: unas vienen de estudios, otras de la costumbre y otras de alguien que tuvo que elegir un número.
+
+Este documento las separa. Para cada decisión que toma Pulsar dice qué hace, por qué, en qué estudios se apoya y qué parte es una regla propia. Trata solo de ganar músculo: el foco de fuerza,
+la preparación para correr y las molestias siguen otras reglas. La Tabla~\ref{tab:palabras} reúne las palabras que se repiten.
+
+\begin{table}[b]
+\caption{Palabras que se usan en este documento.}\label{tab:palabras}
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}>{\bfseries\raggedright\arraybackslash}p{2.05cm}L@{}}
+\toprule
+Al fallo & No sale ni una repetición más con buena técnica. \\
+En reserva & Las repeticiones que todavía quedaban al terminar la serie. \\
+RPE & Esfuerzo de la serie, de 1 a 10. RPE 10 es al fallo; RPE 8 deja 2 en reserva. \\
+Serie dura & La que termina en RPE <<dura>> o más: a <<dura_reserva>> repeticiones del fallo, o menos. \\
+Ejercicio grande & Mueve varias articulaciones: press, remo, sentadilla, prensa. \\
+De una articulación & Mueve una sola: curl, extensión de pierna, elevación lateral. \\
+1RM estimado & El peso que se podría levantar una sola vez, calculado desde una serie normal. No es un peso levantado. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Cómo se hizo}
+No es una revisión sistemática. Los estudios se fueron reuniendo para responder cada regla, con preferencia por los que juntan muchos otros (metaanálisis) y por los hechos con gente que ya
+entrena. En diciembre de 2026 se revisaron uno por uno los <<revisados>> estudios que Pulsar cita para el gimnasio: que existieran, que no se hubieran retirado y que dijeran lo que se les atribuía. Esa
+revisión cambió una regla (sección~\ref{sec:semana}) y la forma de contar varias.
+
+En las referencias, un asterisco (*) marca los que se conocen solo por su resumen: pesan menos. Cada regla lleva además una nota de firmeza:
+
+\begin{list}{}{\setlength{\leftmargin}{2.35em}\setlength{\labelwidth}{1.8em}\setlength{\labelsep}{0.55em}\setlength{\itemsep}{2pt}\setlength{\topsep}{3pt}\setlength{\parsep}{0pt}}
+\item[\firme] \textbf{Firme.} Varios estudios, o uno que junta muchos, apuntan a lo mismo.
+\item[\probable] \textbf{Probable.} Hay estudios, pero son pocos, chicos o no coinciden del todo.
+\item[\propia] \textbf{Regla de Pulsar.} Había que elegir un número. Cae dentro de lo estudiado, pero ningún estudio lo fija.
+\end{list}
+
+La nota la pone el autor: es un juicio, no una medición. Los números de Pulsar que aparecen aquí salen de su propio código, y los ejemplos los calculó la misma aplicación para personas
+inventadas.
+
+\section{Pulsar por dentro}
+La Figura~\ref{fig:mapa} muestra el recorrido completo. Con unas pocas respuestas se arma una semana. De esa semana sale la sesión del día, con el peso, las repeticiones y las series de cada
+ejercicio. Lo que se anota al entrenar vuelve a entrar por dos caminos: uno corto, que decide el peso de la próxima vez, y uno largo, que cada lunes revisa si las series de cada músculo
+alcanzan.
+
+\section{De las respuestas a la semana}\label{sec:rutina}
+\subsection{Cómo se reparten los días}
+Pulsar elige la división que deja cada músculo en dos días o más, si los días alcanzan (Tabla~\ref{tab:division}). Un metaanálisis de 2016 encontró más crecimiento con más días por músculo: 6,8\% contra
+3,7\%~\cite{sch16f}. Al juntar 25 estudios y comparar las mismas series, la ventaja bajó a cerca de 1 punto y dejó de ser clara~\cite{sch19}, y el análisis más grande tampoco la
+encontró consistente~\cite{pelland26}. O sea: para crecer, los días importan poco. Repartir sirve por algo más simple: diez series caben mejor en dos sesiones que en una, donde las últimas
+rinden menos (sección~\ref{sec:sesion}).
+
+\begin{table}[t]
+\caption{La división que propone Pulsar según los días. Se puede elegir otra.}\label{tab:division}
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}cLc@{}}
+\toprule
+\textbf{Días} & \textbf{División} & \textbf{Veces por músculo} \\
+\midrule
+<<tabla_division>>
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Los huecos de cada día}
+Cada día es una lista de huecos en orden de importancia: «un ejercicio grande de pecho», «uno de una articulación para bíceps». Según el tiempo se usan los primeros: <<ejercicios_40>> ejercicios en 40 minutos, <<ejercicios_60>> en 60 y
+<<ejercicios_80>> en 80. Los músculos que la persona quiere potenciar pasan adelante, y los que no le interesan dejan su lugar.
+
+Se mezclan ejercicios grandes con otros de una articulación porque no hacen lo mismo. En 17 principiantes que entrenaron cada pierna de una forma, la extensión de pierna hizo crecer el recto femoral un 13,2\% y la prensa,
+1,1\%. Con el glúteo mayor pasó al revés: 0,2\% y 15,4\%~\cite{kinoshita26}.
+
+\subsection{Qué ejercicio va en cada hueco}
+Para llenar un hueco se busca en este orden:
+\begin{enumerate}
+\item Lo que la persona ya hace en ese gimnasio: ahí se sabe que la máquina está y cuánto peso toca.
+\item De los nuevos, los que ganaron en una comparación directa (Figura~\ref{fig:partes}): curl femoral sentado~\cite{maeo21}, tríceps sobre la cabeza~\cite{maeo23} y pantorrillas de pie~\cite{kinoshita23}.
+\item Entre dos que sirven igual, el que cansa menos. En una sesión no se juntan dos de los que más cansan, como peso muerto y sentadilla con barra.
+\end{enumerate}
+Preferir una máquina no cuesta músculo: al comparar peso libre y máquinas no apareció diferencia, aunque son pocos estudios~\cite{haugen23}. Qué ejercicio cansa más es una guía de Pulsar
+por tipo de movimiento; no hay un estudio que los ordene así. Un ejercicio vetado no vuelve a salir.
+
+\begin{figure}[t]
+\centering
+<<fig_partes>>
+\caption{El mismo músculo crece distinto según el ejercicio. Cada par compara dos ejercicios en un mismo estudio de 8 a 12 semanas. En azul, el que hizo crecer más; en gris, el otro. En
+todos, gente que recién empezaba.}\label{fig:partes}
+\end{figure}
+
+\subsection{Que no quede una parte fuera}
+Cumplir las series de un músculo no basta si todas van a la misma zona. En 13 de 14 estudios, unas zonas crecieron más que otras~\cite{zabaleta20}. Por eso Pulsar reparte los ejercicios de la semana entre las partes de cada
+músculo: las cabezas del bíceps y del tríceps, los tres hombros, dorsales y espalda media, pecho alto y medio. Si una parte se queda sin ejercicio, cambia uno que se repite por otro que la trabaje.
+
+La evidencia de que eso dé más músculo es floja. En 22 hombres, variar hizo crecer las 12 zonas medidas y repetir siempre lo mismo, 10, pero la diferencia entre grupos no fue clara~\cite{costa21}. Tampoco hay una regla que sirva para todo,
+como «siempre estirado»: al juntar 12 estudios, entrenar con el músculo más largo o más corto dio casi lo mismo~\cite{varovic25}.
+
+\subsection{Cada cuánto se cambian y en qué orden van}
+Los ejercicios duran <<semanas_ejercicio>> semanas, salvo que se elija otra cosa. En 8 estudios, variar a veces ayudó y a veces frenó, sobre todo cuando se cambiaba muy seguido~\cite{kassiano22}. Además, si un ejercicio cambia
+siempre, cuesta saber si se progresa. Las <<semanas_ejercicio>> semanas son una regla de Pulsar.
+
+En cada sesión van primero los músculos elegidos para potenciar y después los ejercicios grandes. Lo que va primero sale con más repeticiones~\cite{simao12,simao05}, pero en 11 estudios el orden no cambió cuánto creció
+el músculo~\cite{nunes21}. Se puede mover todo.
+
+\section{Cuántas series}\label{sec:series}
+\subsection{Cómo se cuentan}
+Solo cuentan las series duras: las que terminan a <<dura_reserva>> repeticiones del fallo o menos. Es la forma de contar que mejor funciona con series de 6 a 20 repeticiones~\cite{baz21}. Cada una suma 1 al músculo principal y ½ a los que ayudan
+(Figura~\ref{fig:cuenta}). De las tres maneras que se compararon en 67 estudios, esa fue la que mejor explicó cuánto se crece~\cite{pelland26}. En el brazo calza: en 10 hombres, el curl hizo crecer
+la parte de adelante un 11,1\% y el remo, un 5,2\%~\cite{mannarino21}.
+
+\begin{figure}[t]
+\centering
+<<fig_cuenta>>
+\caption{Cómo suma una serie. Cuatro series de press de banca cuentan 4 para el pecho y 2 para cada músculo que ayuda.}\label{fig:cuenta}
+\end{figure}
+
+La cuenta de la semana de un músculo $m$ es
+\begin{equation}
+S_m = \sum \text{series directas} + \tfrac{1}{2}\sum \text{series que lo ayudan}.
+\end{equation}
+
+\subsection{La meta de la semana}
+Más series hacen crecer más, pero cada una suma menos que la anterior~\cite{sch17,pelland26}. La Figura~\ref{fig:volumen} muestra ese costo: entre 5 y 10 por semana bastan unas 6 series extra para un aumento que se pueda medir; desde 19 hacen falta cerca de 11.
+Con eso en mente, la meta depende de la experiencia (Tabla~\ref{tab:metas}).
+
+\begin{figure}[t]
+\centering
+<<fig_volumen>>
+\caption{Lo que cuesta seguir creciendo. Cada barra dice cuántas series semanales extra hacen falta para un aumento de músculo que se pueda medir; más alta es más cara. Las líneas marcan
+las metas de Pulsar y su tope. Datos de Pelland y cols.~\cite{pelland26}.}\label{fig:volumen}
+\end{figure}
+
+\begin{table}[t]
+\caption{La meta de series duras por músculo a la semana.}\label{tab:metas}
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}LccL@{}}
+\toprule
+\textbf{Experiencia} & \textbf{Meta} & \textbf{Con foco} & \textbf{Por qué} \\
+\midrule
+<<tabla_metas>>
+\bottomrule
+\end{tabularx}
+
+\vspace{3pt}\nota{Con foco: los músculos que se quieren potenciar llevan un <<foco>>\% más. Los que no interesan quedan en 0.}
+\end{table}
+
+\begin{table*}[t]
+\caption{Una semana armada por Pulsar para una persona inventada: cuatro días, sesiones de una hora, entre 1 y 3 años de experiencia y con todo el equipo. El número es la cantidad de series. Los
+ejercicios grandes van a <<reps_grandes>> repeticiones con <<descanso_grande>> minutos de descanso, y los de una articulación, a <<reps_chicos>> con <<descanso_chico>>.}\label{tab:semana}
+\footnotesize
+<<tabla_semana>>
+\end{table*}
+
+\textbf{Por qué no menos.} Con menos de 5 series por semana el músculo creció un 5,4\%; con 5 a 9, un 6,6\%, y con 10 o más, un 9,8\%~\cite{sch17}. Es una tendencia: sin uno de esos 15 estudios, 10 o más ya no superó a 5–9. Hacer poco igual sirve:
+en 42 personas entrenadas, una serie de nueve ejercicios, dos veces por semana, hizo crecer entre 1,2 y 9,5\% en ocho semanas~\cite{hermann25}.
+
+\textbf{Por qué no mucho más.} Una revisión de 7 estudios con gente entrenada recomienda de 12 a 20~\cite{baz22}. Pero pasar de ahí no está claro. En hombres con años de entrenamiento, seguir con unas 12 series no dio menos músculo que subir a 19 o a
+25~\cite{barsuhn25} (Figura~\ref{fig:sumar}). Por eso la meta con más experiencia es <<meta_avanzado>>, y Pulsar nunca pasa de <<tope_semana>>.
+
+\textbf{Las excepciones.} Con 1 a 3 años, pantorrillas y tríceps llevan <<meta_aparte>>. En pantorrillas, 12 series hicieron crecer más que 6, en principiantes~\cite{kassiano24}. En tríceps, unos pocos estudios vieron más con más de 20, contando enteros los
+presses~\cite{baz22}; aquí cada press suma ½, así que se usa una cifra intermedia. Para los demás músculos no hay estudios que fijen una meta aparte.
+
+\subsection{El límite de una sesión}\label{sec:sesion}
+La parte de cada día es la meta dividida por las veces que se entrena ese músculo, con un máximo de <<sesion_buena>>:
+\begin{equation}
+\text{series de hoy} = \min\!\left(\frac{\text{meta semanal}}{\text{veces por semana}},\ <<sesion_buena>>\right).
+\end{equation}
+Hay dos razones. Con descansos largos, pasadas unas 6 a 8 series por músculo en el día cada una suma menos~\cite{krieger}, y desde unas <<sesion_max>> ya no es probable que otra se note~\cite{remmert26}. Ese estudio advierte que hay pocos datos con muchas series.
+
+Cada ejercicio lleva de <<min_series>> a <<max_series>>. En 21 principiantes, tres series de pierna hicieron crecer el muslo más que una (11\% contra 7\%), mientras que en el torso dio lo mismo~\cite{ronnestad07}, y de 4 a 6 no se confirmó una ventaja
+sobre 2 o 3~\cite{bernardez22}.
+
+\subsection{Cómo se reparten}
+Una sesión tiene que caber en el tiempo. Pulsar lo estima así:
+\begin{equation}
+T = \sum_{\text{ejercicios}} \big( n\,(<<serie_s>>\,\text{s} + \text{descanso}) + <<cambio_s>>\,\text{s} \big),
+\end{equation}
+donde $n$ son las series. Parte con 3 series en cada ejercicio (2 si recién se empieza) y repite tres pasos:
+\begin{enumerate}
+\item Si no cabe, quita una serie al músculo que menos la necesita.
+\item Si cabe, suma una al que está más lejos de su meta.
+\item Si no queda tiempo, la pasa de un músculo que va sobrado a uno que va corto.
+\end{enumerate}
+Al final revisa que ninguna parte de un músculo lleve el triple de series que otra.
+
+La Tabla~\ref{tab:semana} es una semana real del motor, para una persona inventada. La Figura~\ref{fig:semana} muestra cómo queda cada músculo. No todos llegan: con cuatro días de una hora no caben más series, y Pulsar
+lo avisa. Se arregla con más tiempo, con descansos más cortos o diciendo qué músculos no interesan.
+
+\begin{figure}[t]
+\centering
+<<fig_semana>>
+\caption{Las series de esa semana, por músculo. La raya negra es la meta. En azul, los que llegan; en naranjo, los que quedan cortos por falta de tiempo.}\label{fig:semana}
+\end{figure}
+
+\section{Cuántas repeticiones y con cuánto peso}\label{sec:reps}
+Se crece parecido con pesos altos, medios o livianos si la serie llega al fallo o muy cerca. En 28 estudios, la diferencia entre pesos altos y livianos fue de 0,12, en una escala donde 0,2 ya se considera pequeño, y no se distingue de cero~\cite{lopez21}. El límite de abajo está cerca del 30\% de lo máximo que
+se levanta una vez~\cite{sch21}.
+
+Entonces, ¿por qué <<reps_grandes>>? Porque es lo práctico. Con pesos muy livianos las series se hacen largas y molestas, y con muy pesados hacen falta más series para lo mismo~\cite{sch21}. En los de una articulación, Pulsar pide
+<<reps_chicos>>: el peso es chico, así que cada salto pesa más en proporción, y con más repeticiones hay más espacio para progresar antes de subir. Los dos rangos son una regla de Pulsar.
+
+Por lo mismo, si alguien ya trabaja en su propio rango y cae entre <<rango_min>> y <<rango_max>>, se respeta. Para ganar fuerza máxima la historia es otra: ahí sí convienen pesos altos, con 8 repeticiones o menos~\cite{lopez21,swinton24}.
+
+\section{Qué tan cerca del fallo}\label{sec:rpe}
+El esfuerzo se anota con el RPE, que se lee como repeticiones en reserva~\cite{helms16}:
+\begin{equation}
+\text{en reserva} = 10 - \text{RPE}.
+\end{equation}
+Pulsar pide RPE 8 a 9, o sea, terminar con 1 o 2 repeticiones de sobra (Figura~\ref{fig:rpe}).
+
+\begin{figure}[t]
+\centering
+<<fig_rpe>>
+\caption{La escala de esfuerzo. Cada círculo vacío es una repetición que todavía quedaba. La franja azul es donde Pulsar quiere que terminen las series.}\label{fig:rpe}
+\end{figure}
+
+\textbf{Por qué cerca.} Mientras más cerca del fallo, más crece el músculo~\cite{robinson24}. Quedarse muy lejos se paga.
+
+\textbf{Por qué no siempre al fallo.} Llegar no dio más que quedarse a 1 o 2. En 18 personas entrenadas que hicieron una cosa con cada pierna, el cuádriceps creció 0,181~cm al fallo y 0,182~cm sin llegar~\cite{refalo24}. Otro estudio, con 42 personas, vio una ventaja pequeña del fallo, clara
+solo en dos medidas~\cite{hermann25}.
+
+El fallo, en cambio, cansa más. En seis series de press de banca, quienes llegaron al fallo perdieron un 25\% de velocidad a los cuatro minutos; a 3 repeticiones del fallo, un 8\% (Figura~\ref{fig:cansancio}). A las 48 horas ya no quedaba diferencia~\cite{refalo23}, aunque otro
+estudio vio que el fallo atrasa la recuperación entre 24 y 48 horas~\cite{moran17}.
+
+\begin{figure}[t]
+\centering
+<<fig_cansancio>>
+\caption{Lo que cuesta llegar al fallo. Arriba, cuánta velocidad se pierde tras seis series de press de banca. Abajo, cuántas repeticiones se caen entre la primera y la sexta serie. En 24 personas entrenadas. Datos de Refalo y cols.~\cite{refalo23}.}\label{fig:cansancio}
+\end{figure}
+
+Por eso el fallo queda para la última serie de los ejercicios de una articulación, como recomienda una revisión sobre culturismo~\cite{helms15}. En los grandes, si la última vez se llegó al fallo, hoy basta con repetir esas repeticiones sin llegar.
+
+\section{Cuánto descansar}\label{sec:descanso}
+Pulsar pone <<descanso_grande>> minutos en los ejercicios grandes y <<descanso_chico>> en los demás. Descansar poco quita repeticiones: en sentadilla, con un minuto la cuarta serie salió con 2,2 repeticiones; con cinco minutos, con 4,7~\cite{rahimi05} (Figura~\ref{fig:descanso}).
+
+\begin{figure}[t]
+\centering
+<<fig_descanso>>
+\caption{Las repeticiones que salen en cada serie de sentadilla según el descanso. Con un minuto se caen mucho antes. En 20 hombres. Datos de Rahimi~\cite{rahimi05}.}\label{fig:descanso}
+\end{figure}
+
+Para el músculo el efecto es menor. Al juntar 9 estudios, descansar más de 1 minuto ayudó un poco y pasado 1½ ya no se notó diferencia~\cite{singer24}. En 21 hombres entrenados, 3 minutos hicieron crecer más la parte de adelante del muslo que 1 (13,3\% contra 6,9\%), y
+el costado del muslo creció parecido~\cite{sch16d}. En fuerza, a la gente entrenada le convienen más de 2 minutos~\cite{grgic18}.
+
+Los minutos exactos son de Pulsar. Con poco tiempo se puede elegir «más corto»: <<descanso_corto_grande>> y <<descanso_corto_chico>> minutos, que para crecer sirven casi igual.
+
+\section{Cuándo sube el peso}\label{sec:peso}
+\begin{figure*}[t]
+\centering
+<<fig_decide>>
+\caption{Cómo decide Pulsar el peso de la próxima sesión, para un rango de <<reps_grandes>>. Se lee de izquierda a derecha: solo quien pasa las cuatro preguntas llega a subir. «Sobró
+mucho» es 3,5 repeticiones en reserva o más.}\label{fig:decide}
+\end{figure*}
+\subsection{La doble progresión}
+Primero se suman repeticiones y después kilos. Con el mismo peso se busca llegar a <<tope_grandes>> en todas las series. Cuando se logra, o si sobra mucho, el peso sube y se vuelve cerca de <<base_grandes>>. La Figura~\ref{fig:decide} muestra la decisión completa.
+
+\begin{figure*}[t]
+\centering
+<<fig_subida>>
+\caption{La doble progresión en acción: una persona inventada, <<ej_sesiones>> sesiones de press en máquina. Arriba, el peso que le pone Pulsar. Abajo, las repeticiones de la serie más floja del día: cuando esa llega a <<tope_grandes>> (en naranjo), las tres
+llegaron y la próxima vez sube el peso. La fuerza de la persona está simulada; las decisiones son del motor real.}\label{fig:subida}
+\end{figure*}
+
+Progresar importa. En 55 principiantes, el brazo que subía el peso al llegar al tope hizo crecer el tríceps un 22,9\%; el que repitió siempre lo mismo, un 11,6\%~\cite{kassiano26}. Y da casi lo mismo por dónde se progrese: en 38 personas entrenadas,
+subir el peso o subir las repeticiones hizo crecer parecido~\cite{plotkin22}. En eso se apoya sumar primero repeticiones.
+
+\subsection{Cuánto sube}
+De cada serie se calcula un 1RM estimado que cuenta las repeticiones en reserva:
+\begin{equation}
+\text{1RM} = \text{peso} \times \left( 1 + \frac{\text{repeticiones} + \text{en reserva}}{30} \right).\label{eq:rm}
+\end{equation}
+El peso nuevo es el que dejaría hacer la base del rango más una, con <<reserva>> en reserva:
+\begin{equation}
+\text{peso nuevo} = \frac{\text{1RM}}{1 + (<<base_grandes>> + 1 + <<reserva>>)/30}.\label{eq:nuevo}
+\end{equation}
+Después se redondea a los pesos que existen en ese gimnasio, sin subir más de un <<sube_max>>\% de una vez, salvo que un solo salto ya sea más. Ese <<sube_max>>\% viene de la guía de 2009 del Colegio Americano de Medicina del Deporte, que pedía subir de 2 a 10\%~\cite{acsm09}; la de 2026 no da un porcentaje~\cite{acsm26}.
+
+\textbf{Un ejemplo con números.} En la sesión <<ej_sesion>> de la Figura~\ref{fig:subida}, la persona hace <<ej_reps>> repeticiones con <<ej_kg>>~kg a RPE <<ej_rpe>>: le quedaban <<ej_reserva>>. Su 1RM estimado es $<<ej_kg>> \times (1 + <<m_suma>>/30) = <<m_rm>>$~kg. Para hacer
+<<ej_meta>> con <<reserva>> en reserva le tocan $<<m_rm>> / (1 + <<ej_divide>>/30) = <<m_exacto>>$~kg. La máquina salta de 5 en 5, así que va a <<ej_nuevo>>.
+
+\subsection{Cuando no toca subir}
+La Tabla~\ref{tab:casos} reúne los casos especiales. El más común en mancuernas livianas es el salto grande: pasar de 8 a 10~kg es un 25\%. Ahí primero se suman hasta <<reps_extra>> repeticiones sobre el tope.
+
+\begin{table}[t]
+\caption{Casos en que el peso no sigue la regla de base.}\label{tab:casos}
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}>{\raggedright\arraybackslash}p{3.15cm}Lc@{}}
+\toprule
+\textbf{Qué pasa} & \textbf{Qué hace Pulsar} & \textbf{Firmeza} \\
+\midrule
+El salto es de más de <<salto_grande>>\% & Suma hasta <<reps_extra>> repeticiones antes de subir~\cite{plotkin22} & \propia \\
+Dos sesiones bajo el rango, o 3 repeticiones menos en una & Baja el peso y vuelve a subir desde ahí & \propia \\
+<<pausa_semanas>> semanas o más sin hacerlo & Parte 5 a 15\% más liviano: la fuerza baja con la pausa~\cite{bosquet13} & \propia \\
+Amaneció mal (sueño, pulso, carga) & No sube ese día & \propia \\
+<<sesiones_pegado>> sesiones sin mejorar & Prueba otra cosa: una serie más, acercarse al fallo o cambiar de rango & \propia \\
+Bajó más de un <<baja_alerta>>\% & Una sesión más liviana & \propia \\
+Otro gimnasio & Su propia historia: los kilos no se comparan & \propia \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Semana a semana}\label{sec:semana}
+\subsection{Cómo se mide el avance}
+Pulsar no puede medir el músculo. Usa una señal indirecta: si la fuerza sube dentro del mismo rango de repeticiones, lo más probable es que el entrenamiento esté funcionando.
+
+Para cada ejercicio toma el 1RM estimado de cada sesión (ecuación~\ref{eq:rm}) y traza una tendencia que no se deja llevar por un día bueno o malo: la mediana de las pendientes entre todos los pares de sesiones. La expresa como el cambio en <<tendencia_semanas>> semanas, en
+porcentaje. La Figura~\ref{fig:tendencia} la muestra para la persona del ejemplo. La de un músculo es la mediana de sus ejercicios. Desde +<<tendencia_cambio>>\% cuenta como que sube, y desde $-$<<tendencia_cambio>>\%, como que baja.
+
+\begin{figure}[t]
+\centering
+<<fig_tendencia>>
+\caption{Cómo ve Pulsar el progreso. Cada punto es el 1RM estimado de una sesión simulada de la Figura~\ref{fig:subida}; la línea naranja es la tendencia. Hay días mejores y peores, pero la dirección se ve igual aunque el peso de la barra
+no cambie por semanas.}\label{fig:tendencia}
+\end{figure}
+
+\begin{table*}[t]
+\caption{Las reglas de Pulsar para ganar músculo y qué tan firmes son. \firme~firme, \probable~probable, \propia~regla de Pulsar.}\label{tab:firmeza}
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}>{\bfseries\raggedright\arraybackslash}p{2.45cm}>{\raggedright\arraybackslash}p{4.7cm}Lc@{}}
+\toprule
+Decisión & \textbf{Qué hace Pulsar} & \textbf{Qué muestran los estudios} & \textbf{Firmeza} \\
+\midrule
+Series por semana & <<meta_nuevo>>, <<meta_medio>> o <<meta_avanzado>> por músculo & Más series, más músculo, y cada una suma menos~\cite{sch17,pelland26} & \firme \\
+Contar ½ & Media serie al músculo que ayuda & Es la cuenta que mejor explica el crecimiento~\cite{pelland26,mannarino21} & \firme \\
+Cerca del fallo & RPE 8–9 & Acercarse hace crecer más~\cite{robinson24}; llegar no agrega casi nada~\cite{refalo24,hermann25} & \firme \\
+Cualquier peso & Respeta un rango propio entre <<rango_min>> y <<rango_max>> & Se crece parecido con pesos altos o livianos, cerca del fallo~\cite{lopez21,sch21} & \firme \\
+Orden & Primero lo que se quiere potenciar & No cambia cuánto se crece~\cite{nunes21,bernardez22}; sí las repeticiones que salen~\cite{simao12} & \firme \\
+Días por músculo & Dos o más, si se puede & Con las mismas series, la diferencia es chica o nula~\cite{sch19,pelland26} & \firme \\
+Ir subiendo & Doble progresión & Progresar hizo crecer más que repetir lo mismo~\cite{kassiano26}; por peso o por repeticiones da parecido~\cite{plotkin22} & \probable \\
+Mezclar ejercicios & Grandes y de una articulación; todas las partes & Cada ejercicio hace crecer zonas distintas~\cite{kinoshita26,zabaleta20}; que variar dé más en total no está claro~\cite{costa21} & \probable \\
+Límite por sesión & <<sesion_buena>> series por músculo & Desde unas <<sesion_max>> otra ya casi no se nota~\cite{remmert26} & \probable \\
+Descanso & <<descanso_grande>> y <<descanso_chico>> minutos & Más de 1 minuto ayuda un poco; pasado 1½ no se nota~\cite{singer24} & \probable \\
+Sumar series & <<prueba_series>> más, una vez, solo con la meta cumplida & No dio más músculo en gente entrenada~\cite{barsuhn25,enes24} & \probable \\
+Números exactos & <<reps_grandes>> y <<reps_chicos>> repeticiones, tope de <<tope_semana>>, <<foco>>\% de foco, <<semanas_ejercicio>> semanas por ejercicio & Caen dentro de lo estudiado; ningún estudio los fija & \propia \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\subsection{Qué se ajusta cada lunes}
+Con esa tendencia y las series hechas se decide si la meta de un músculo se mueve (Figura~\ref{fig:lunes}). Se mira solo hasta el domingo, para que la meta no cambie a mitad de semana.
+
+\begin{figure}[t]
+\centering
+<<fig_lunes>>
+\caption{Lo que decide Pulsar cada lunes para cada músculo.}\label{fig:lunes}
+\end{figure}
+
+La regla más importante es la primera: si todavía no se hacen las series de la meta, subirla no arregla nada. Y si se hacen y la fuerza sigue igual, se prueba con <<prueba_series>> más, una vez. Es una prueba, no una promesa. Antes Pulsar sumaba más, y esta revisión mostró que no tenía respaldo:
+en gente entrenada, subir las series un 30 o un 60\% no dio más músculo que mantenerlas~\cite{barsuhn25}, y en otro estudio sumar 4 o 6 series cada dos semanas dio más fuerza en sentadilla, sin una diferencia clara en músculo~\cite{enes24} (Figura~\ref{fig:sumar}). Los dos son chicos y una diferencia pequeña se les pudo
+escapar. Lo que sí ayudó, en 16 personas, fue sumar un 20\% a lo que cada una ya hacía en vez de darles a todas 22~\cite{scarpelli22}.
+
+\begin{figure}[t]
+\centering
+<<fig_sumar>>
+\caption{Sumar series en gente que ya entrena. Izquierda: grosor del muslo tras 8 semanas, 29 hombres~\cite{barsuhn25}. Derecha: tamaño del costado del muslo tras 12 semanas, 31 hombres~\cite{enes24}. El azul es el grupo que mantuvo sus series. En ningún caso la diferencia entre grupos fue
+clara.}\label{fig:sumar}
+\end{figure}
+
+Mantenerse no es fallar. En 1.896 personas que compiten levantando pesos, la mejora desde la primera competencia hasta la mejor fue de 9 a 14\%, compitiendo 1,7 años en promedio~\cite{latella22}. A ese ritmo, en <<tendencia_semanas>> semanas casi no se nota.
+
+\subsection{Qué músculo toca hoy}
+Un músculo espera <<dias_descanso>> días desde la última vez, o <<dias_fallo>> si al menos la mitad de las series terminó al fallo. Un día después de seis series de press de banca todavía se levanta algo más lento; a los dos días, no~\cite{refalo23}. La construcción de músculo sigue alta más de un día y, en un estudio, hasta
+48 horas~\cite{davies24}. De los que ya descansaron, pasa primero el que lleva menos series de su meta.
+
+\subsection{La semana de descarga}
+Es la mitad de las series, cerca de un <<descarga_peso>>\% menos de peso y lejos del fallo. Quienes entrenan a otros la recomiendan para soltar cansancio~\cite{bell23}, pero no hace crecer más: una semana entera sin entrenar dejó el músculo igual y la fuerza subió algo menos~\cite{coleman24}, y en
+principiantes, dos semanas suaves de ocho dieron lo mismo con 18\% menos series~\cite{pancar26}. Por eso viene apagada: se pide, se programa, o Pulsar la sugiere si bajan varios músculos a la vez.
+
+\section{Qué tan firme es cada regla}
+La Tabla~\ref{tab:firmeza} resume todo. Conviene leerla así: lo firme vale la pena cuidarlo siempre; lo que es regla de Pulsar se puede cambiar sin miedo.
+
+\section{Límites}
+\begin{itemize}
+\item \textbf{Nadie ha probado Pulsar completo.} Cada pieza tiene su respaldo, pero no hay un estudio que compare a quienes la usan con quienes no.
+\item \textbf{La fuerza no es músculo.} Al principio la fuerza sube también por aprender el movimiento. Por eso el avance es una señal y no una medida.
+\item \textbf{A quiénes se estudió.} Casi siempre a hombres jóvenes, pocos por estudio y durante 6 a 12 semanas. En otras edades, o a largo plazo, se sabe menos.
+\item \textbf{Los promedios esconden diferencias.} Con el mismo plan unas personas crecen mucho y otras poco. Por eso manda el historial de cada una.
+\item \textbf{El RPE es una estimación.} Mientras más lejos del fallo, más cuesta acertar~\cite{zourdos16,helms16}.
+\item \textbf{<<resumenes>> estudios se conocen solo por su resumen.} Si al leerlos completos dicen otra cosa, la regla cambia.
+\item \textbf{No es un consejo médico.} Con dolor, una lesión o una enfermedad, manda la persona profesional que la trate.
+\end{itemize}
+
+\section{Conclusión}
+Detrás de Pulsar no hay una fórmula secreta. Hay pocas ideas con buen respaldo: hacer cerca de <<meta_medio>> series duras por músculo a la semana, terminarlas a una o dos repeticiones del fallo y buscar que cada mes salga un poco más. Lo demás —el orden, el peso exacto, la división— cambia poco el resultado, y por eso
+se puede acomodar a la vida de cada persona.
+
+El trabajo de la aplicación es otro: contar bien, recordar lo que se hizo, decir cuándo subir y no pedir más series cuando el problema es que faltan las que ya estaban en el plan.
+
+\vspace{8pt}
+\noindent\nota{\textbf{Sobre este documento.} El autor desarrolla Pulsar. Los números y los ejemplos se generan desde el código de la aplicación (huella de las reglas: \texttt{<<huella>>}); si una regla cambia, el documento se vuelve a armar.}
+
+{\small
+\begin{thebibliography}{99}
+\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\raggedright
+<<referencias>>
+\end{thebibliography}}
+\end{document}

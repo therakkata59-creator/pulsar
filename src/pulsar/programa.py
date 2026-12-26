@@ -101,7 +101,7 @@ WARMUPS = ((0.4, 8), (0.6, 5))  # (parte del peso de trabajo, repeticiones)
 LAST_WARMUP = (0.8, 2)  # una más, antes de la serie pesada del foco de fuerza
 FIRST_WARMUPS = 2  # las del primer ejercicio de cada músculo
 KINDS = frozenset({"weight_reps", "bodyweight_reps", "reps_only", "bodyweight_assisted_reps"})  # los que se proponen solos
-VERSION = 2  # 2: las mismas rutinas en todos tus gimnasios
+VERSION = 3  # 2: las mismas rutinas en todos tus gimnasios. 3: potenciar un músculo ya no deja a otro sin su único ejercicio del día
 NAMES = {"quad": "quadriceps", "ham": "hamstrings", "glu": "glutes", "cal": "calves", "add": "adductors", "che": "chest", "lat": "lats",
          "up": "upper_back", "sho": "shoulders", "bic": "biceps", "tri": "triceps", "abs": "abdominals"}
 NEAR = {"glutes": ("abductors",), "lats": ("upper_back",), "upper_back": ("lats", "traps"), "adductors": ("abductors", "glutes")}
@@ -254,17 +254,26 @@ def _days(s: Settings) -> list[tuple[str, str]]:
 
 def _slots(s: Settings, text: str) -> list[tuple[str, str]]:
     """(músculo, compuesto o de una articulación) de los huecos que caben en tu tiempo. Primero lo que quieres potenciar y, dentro de
-    eso y de lo demás, los compuestos. Lo que no te interesa deja su lugar a lo que sigue."""
+    eso y de lo demás, los compuestos. Lo que no te interesa deja su lugar a lo que sigue. Si por lo que potencias otro músculo se
+    queda sin su ejercicio del día, se suma uno más cuando alcanza el tiempo; si no alcanza, sale uno que se repite."""
     group = gym.group_of
     found = [(NAMES[muscle], kind) for muscle, kind in (x.split(".") for x in text.split())]
     day = {group(m) for m, _ in found}
     found = [x for x in found if group(x[0]) not in s.skip]
+    room = SLOTS[s.minutes]
+    usual = found[:room]
     for at, key in enumerate(k for k in s.focus if k in day):
         found.insert(min(FOCUS_AT, len(found)) + at, FOCUS[key])
     if len(found) < 4:  # casi todo lo de ese día no te interesa: se completa con el resto del cuerpo
         more = [(NAMES[muscle], kind) for x in FULL for muscle, kind in (y.split(".") for y in x.split())]
         found += [x for x in more if group(x[0]) not in s.skip][:4 - len(found)]
-    return sorted(found[:SLOTS[s.minutes]], key=lambda x: (group(x[0]) not in s.focus, x[1] != COMPOUND))
+    now = {m for m, _ in found[:room]}
+    if lost := next((x for x in usual if x[0] not in now), None):
+        if sum((MIN_SETS + (kind != COMPOUND)) * (SET_S + _pace(kind, s)) + SETUP_S for _, kind in (*found[:room], lost)) <= s.minutes * 60 * TOLERANCE:
+            found, room = [*found[:room], lost], room + 1
+        elif twin := [i for i, x in enumerate(found[:room]) if x in found[:i] and group(x[0]) not in s.focus]:
+            found = [*(x for i, x in enumerate(found[:room]) if i != twin[-1]), lost]
+    return sorted(found[:room], key=lambda x: (group(x[0]) not in s.focus, x[1] != COMPOUND))
 
 
 # ------------------------------------------------------------------ los ejercicios posibles
@@ -485,9 +494,10 @@ def create(conn: sqlite3.Connection, every: Sequence[Settings], today: date, ban
         "musculos": {"mas": list(s.focus), "no": list(s.skip)}, "gimnasios": gyms, "vetados": [dict(b) for b in bans]}
 
 
-def rebuild(conn: sqlite3.Connection, now: Mapping[str, Any], every: Sequence[Settings], today: date, *, restart: bool) -> dict[str, Any]:
+def rebuild(conn: sqlite3.Connection, now: Mapping[str, Any], every: Sequence[Settings], today: date, *, restart: bool, same: bool = False) -> dict[str, Any]:
     """Arma el plan de nuevo sin perder lo tuyo: los ejercicios que cambiaste a mano, los vetados, el orden de la semana y, si no cambió
-    el músculo de un hueco, el ejercicio que tenía. ``restart``: las semanas parten de cero."""
+    el músculo de un hueco, el ejercicio que tenía. ``restart``: las semanas parten de cero. ``same``: no cambiaste nada tú, así que cada
+    ejercicio de hoy sigue, aunque ya no esté entre los primeros de la lista."""
     fresh = create(conn, every, today, _as_bans(now))
     fresh["rev"] = int(now.get("rev") or 0) + 1
     fresh["descargas"] = [x.isoformat() for x in sorted(avance.deload_weeks(now, today))]
@@ -499,7 +509,7 @@ def rebuild(conn: sqlite3.Connection, now: Mapping[str, Any], every: Sequence[Se
     old = {gym.plain(x["nombre"]): x for x in now.get("gimnasios") or []} if before else {}
     picks = {p.place: {x.key: x.chosen.key for r in p.routines for x in r} for p in before}
     turns = dict(zip((COMPOUND, SINGLE), _turns(every[0].change, _weeks_in(fresh, today))))
-    legacy = now.get("v") != VERSION
+    legacy = int(now.get("v") or 1) < 2  # antes de la 2, cada gimnasio tenía sus propios ejercicios
     kept: dict[str, dict[str, Any]] = {}  # hueco -> el ejercicio que elegiste a mano, en cualquiera de tus gimnasios
     for entry in fresh["gimnasios"]:
         place = gym.plain(entry["nombre"])
@@ -518,7 +528,7 @@ def rebuild(conn: sqlite3.Connection, now: Mapping[str, Any], every: Sequence[Se
                 taken.add(at)
                 options = day["huecos"][at]["opciones"]
                 if not any(x["k"] == key for x in options):
-                    if not mine:
+                    if not mine and not same:
                         continue
                     options[KEEP - 1:] = [option]
                 if mine:
@@ -547,7 +557,7 @@ def upgrade(conn: sqlite3.Connection, today: date | None = None) -> bool:
     today = today or date.today()
     try:
         every = [p.settings for p in _programs(now, today)]
-        fresh = rebuild(conn, now, every, today, restart=False) if every else None
+        fresh = rebuild(conn, now, every, today, restart=False, same=int(now.get("v") or 1) >= 2) if every else None
     except (KeyError, TypeError, ValueError, AttributeError, IndexError):
         fresh = None  # dañado, o ya no hay con qué armarlo: queda como estaba
     if fresh is None:
@@ -946,6 +956,9 @@ def _picks(raw: Mapping[str, Any], every: Sequence[Settings], turns: Mapping[str
     used = [set(x.values()) for x in mine]
     if same:
         used = [set().union(*used)] * len(entries)  # uno solo para todos
+    yours = set().union(*used)
+    stay = [{str(k): str(r.get("k")) for k, r in (e.get("relevos") or {}).items() if r.get("p") and (h := _hole(e, str(k))) and r.get("t") == turns[h["tipo"]]}
+            for e in entries]  # los que siguen de antes: un hueco nuevo no se los quita
     found: list[dict[str, tuple[Option, bool]]] = [{} for _ in entries]
     here: list[set[str]] = []
     hard: list[int] = []
@@ -963,7 +976,7 @@ def _picks(raw: Mapping[str, Any], every: Sequence[Settings], turns: Mapping[str
         day = slot.split("-")[0] + "-"
         busy = set().union(*(here[g] for g in gs))
         later = set().union(*({v for k, v in mine[g].items() if k.startswith(day) and k != slot} for g in gs))  # los que elegiste para otro hueco
-        taken = set().union(*(used[g] for g in gs))
+        taken = set().union(*(used[g] | {v for k, v in stay[g].items() if k != slot} for g in gs))
         room = all(hard[g] < limit for g in gs)
         tests = (lambda x: x.key not in busy | taken and (room or x.fatigue < catalogo.HIGH), lambda x: x.key not in busy | taken,
                  lambda x: x.key not in busy | later)
@@ -983,7 +996,7 @@ def _picks(raw: Mapping[str, Any], every: Sequence[Settings], turns: Mapping[str
                 if mine[g].get(slot) in by_key and mine[g][slot] not in here[g]:
                     take(g, slot, by_key[mine[g][slot]], True)
                     fixed.add((g, slot))
-                elif relief.get("k") in by_key and relief.get("t") == turns[kind] and relief["k"] not in here[g] | (taken if same else set()):
+                elif relief.get("k") in by_key and relief.get("t") == turns[kind] and relief["k"] not in here[g] | (yours if relief.get("p") else taken if same else set()):
                     take(g, slot, by_key[relief["k"]], False)
                     if relief.get("p"):  # ya se eligió mirando las partes: cambiar uno a mano no mueve los demás
                         fixed.add((g, slot))
@@ -1230,17 +1243,26 @@ def refused(a: Analysis, place: str) -> frozenset[str]:
 
 
 def base_sets(group: str, level: str) -> float:
-    """La meta semanal de un músculo según tu nivel. Con poco tiempo entrenando alcanza con menos; desde un año, 12 a 20 es lo más
-    recomendado (Baz-Valle y cols., 2022), y lo que más rinde son las primeras 5 a 10 (Pelland y cols., 2026)."""
+    """La meta semanal de un músculo según tu nivel. Lo que más rinde son las primeras 5 a 10 (Pelland y cols., 2026) y desde
+    unas 10 se crece más que con menos (Schoenfeld y cols., 2017): esa es la de quien lleva de 1 a 3 años. Con más, 14: 12 a 20 es lo que recomienda una revisión
+    en gente entrenada (Baz-Valle y cols., 2022), y mantener unas 12 en promedio bastó para crecer (Barsuhn y cols., 2025)."""
     return {"principiante": 8.0, "avanzado": 14.0}.get(level, float(gym.target(group)))
+
+
+def _paced(seconds: int, s: Settings) -> int:
+    if s.rest == "corto":
+        return {240: 180, 180: 120}.get(seconds, 90)
+    return min(seconds + 60, 300) if s.rest == "largo" else seconds
+
+
+def _pace(kind: str, s: Settings) -> int:
+    """El descanso de un hueco, cuando todavía no se sabe qué ejercicio lleva."""
+    return _paced(120 if kind != COMPOUND else 240 if REPS[s.goal][COMPOUND][1] <= 6 else 180, s)
 
 
 def rest_for(x: Option, reps: tuple[int, int], s: Settings) -> int:
     """El descanso de progresion.py o, si lo pediste, uno más corto o más largo."""
-    seconds = progresion.rest(x.name, x.muscle, [reps])
-    if s.rest == "corto":
-        return {240: 180, 180: 120}.get(seconds, 90)
-    return min(seconds + 60, 300) if s.rest == "largo" else seconds
+    return _paced(progresion.rest(x.name, x.muscle, [reps]), s)
 
 
 def _rest(x: Slot, reps: tuple[int, int], s: Settings) -> int:
@@ -1365,6 +1387,14 @@ def _allocated(p: Program) -> list[list[int]]:
         if not places:
             break
         *_, d, i = min(places)
+        counts[d][i] += 1
+    for _ in range(20):  # dentro de un músculo, que una parte no lleve el triple que otra: la serie pasa de un ejercicio al otro
+        ways = [(zone(d, k) - zone(d, i), d, k, i) for d, day in enumerate(p.routines) for k in range(len(day)) for i in range(len(day))
+                if k != i and more(d, k) and group(d, k) == group(d, i) and zone(d, k) >= 3 * zone(d, i) and fits(d, i, k, spare=False)]
+        if not ways:
+            break
+        _, d, k, i = max(ways)
+        counts[d][k] -= 1
         counts[d][i] += 1
     return counts
 

@@ -66,7 +66,7 @@ KEEP = 12  # los terminados que se recuerdan
 REST = {"corto": 180, "largo": 300}  # segundos; si no lo pediste distinto, 240
 FREE_WEIGHT = ("barbell", "dumbbell")
 
-# Los que sirven: mueven varias articulaciones con un peso estable. En los de una sola, más días no dio más fuerza (Grgic y cols., 2018).
+# Los que sirven: mueven varias articulaciones con un peso estable. En los de una sola, más días no dio más fuerza de forma clara (Grgic y cols., 2018, frecuencia).
 _BIG = re.compile(r"\b(deadlift|peso muerto)\b")
 _NOT = re.compile(r"\b(single|una pierna|a una mano|un brazo|one arm|one leg|lunges?|zancadas?|estocadas?|split|bulgar\w*|step up|sissy|squeeze|hex press|plate press|push press|renegade|gorilla|goblet|"
                   r"kneeling|curtsy|high pull|thruster|jump|salto|landmine|meadows|partial|pause|standing hip)\b")
