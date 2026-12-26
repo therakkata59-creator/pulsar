@@ -216,7 +216,7 @@ def _why(x: progresion.Advice) -> tuple[str, str]:
     if x.force:
         return fuerza.SAYS[x.force], ""
     if x.action == "nuevo":
-        return "Primera vez: elige el peso", ""
+        return "Primera vez: elige el peso" if x.kind in ("peso", "asistido") else "Primera vez: sin peso", ""
     if x.action == "sube":
         return (f"Pasas a {low}–{high} repeticiones" if x.why.startswith("Venías") else f"Llegaste a {high}" if x.why.startswith("Llegaste") else "Te sobraron repeticiones"), before
     if x.action in ("baja", "retoma", "descarga"):
