@@ -285,7 +285,7 @@ def progress(a: Analysis, face: Face, step: float, first: progresion.Advice | No
     several = len({d.home for d in x.done}) > 1
     change = f"<p class='fz-gain'><b class='{'up' if g.change > 0 else ''}'>{_pct(g.change)} de fuerza</b> desde que partiste</p>" if g.first is not g.last else ""
     light = [w for w in done if f.stage(w) == fuerza.LIGHT]
-    foot = "Kilos y repeticiones de cada semana." + (f" La {light[-1]} fue la suave." if light else "") + (" Punteado, lo que viene." if ahead else "")
+    foot = "Kilos y repeticiones de cada semana." + (f" La {light[-1]} fue la suave." if light else "") + (" Punteado, lo que viene si subes a un ritmo normal." if ahead else "")
     title, why = _verdict(g.change) if g.first is not g.last else ("Buen comienzo", "Con tu próximo día pesado sabrás si subes.")
     coming = "".join(f"<div><small>Semana {w}</small><b>{'Prueba' if f.stage(w) == fuerza.TEST else f'{gym.kg(k)} × {r}'}</b>{'<i>suave</i>' if f.stage(w) == fuerza.LIGHT else ''}</div>" for w, k, r in ahead[:2])
     return (f"<div class='fz'>{top}<p class='muted'>Tu última serie pesada{f' en {_e(g.label)}' if several and g.label else ''}</p><p class='fz-big'>{g.last.said}</p>{change}"
@@ -297,8 +297,11 @@ def _end(a: Analysis, x: fuerza.Now, gains: Sequence[fuerza.Gain], face: Face, r
     f, g, test = x.focus, gains[0], x.done[-1]
     up = g.first is not g.last
     typical = "En press de banca, gente entrenada suele ganar de 8 a 10%." if f.weeks == 8 and f.equipment == "barbell" and f.muscle == "chest" and up else ""
-    if up and abs(g.change) < fuerza.NOISE:
+    if up and x.again:  # la segunda vez ya no se sube lo mismo
+        typical = "Ya habías hecho este foco: lo normal es subir menos que la primera vez."
+    elif up and abs(g.change) < fuerza.NOISE:
         typical = "Es un cambio chico: hasta 4% puede ser solo un buen o mal día."
+    slower = "<p class='muted'>Si repites el mismo, lo normal es subir más lento que esta vez.</p>" if up and g.change >= fuerza.NOISE and not x.again else ""
     last = [d for d in x.done if d is not test]
     rest = (test.day - last[-1].day).days if last else 0
     came = f"La última semana hiciste menos series y dejaste {rest} días sin hacerlo, para llegar con fuerzas." if rest else ""
@@ -311,4 +314,4 @@ def _end(a: Analysis, x: fuerza.Now, gains: Sequence[fuerza.Gain], face: Face, r
     return (f"<div class='fz'><div class='fz-from'><div><small>Partiste con</small><b>{gym.kg(g.first.weight)} × {g.first.reps}</b></div><i aria-hidden='true'>→</i><div><small>Terminas con</small><b>{gym.kg(g.last.weight)} × {g.last.reps}</b></div></div>"
             f"{gain}"
             f"{f'<p class=muted>{typical}</p>' if typical else ''}{_others(gains[1:])}{f'<div class=fz-note><b>Cómo llegaste a la prueba</b><p>{came}</p></div>' if came else ''}"
-            f"<h4>¿Y ahora?</h4><div class='fz-grid'>{again}</div><button type='button' class='fz-stop' data-gym-set='{_data({'foco': {'cerrar': True}})}'>Volver a mi rutina normal</button></div>")
+            f"<h4>¿Y ahora?</h4>{slower}<div class='fz-grid'>{again}</div><button type='button' class='fz-stop' data-gym-set='{_data({'foco': {'cerrar': True}})}'>Volver a mi rutina normal</button></div>")

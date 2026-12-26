@@ -29,7 +29,7 @@ from .memoria import once
 
 MAIN = tuple(k for k, _, _ in gym.GROUPS if k in dosis.MAIN)
 MORE, FLAT, LESS, UNKNOWN = "sube", "igual", "baja", "sin-datos"
-STATES = {MORE: "Subiendo", FLAT: "Estancado", LESS: "Bajando", UNKNOWN: "Faltan sesiones"}
+STATES = {MORE: "Subiendo", FLAT: "Se mantiene", LESS: "Bajando", UNKNOWN: "Faltan sesiones"}
 FOCUS_MORE = 1.3
 STEP = 2.0
 LOWEST = 8.0  # ceder series nunca deja a un músculo bajo la zona donde más rinde cada una

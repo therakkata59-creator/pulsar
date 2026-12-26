@@ -94,7 +94,7 @@ Otras cosas que conviene conocer:
   Pulsar, en cada gimnasio, y se pone al día cuando algo cambia; apagado, la mandas con «Mandar a Hevy». Si un ejercicio no sube hace semanas, propone otro de la misma parte del músculo: eso lo decides tú (`piloto.py`).
 - **Foco de fuerza** (Gimnasio → Ajustes). Eliges un ejercicio grande (un press, un remo, una sentadilla, un peso muerto…), de 1 a 3 días por semana y 6, 8 o 12 semanas. Esos días va primero: un día
   pesado (una serie de 5, 4 o 3 a la que le sobran 2 y dos más livianas) y uno liviano. Sale un ejercicio parecido para que no sumes series de más; lo demás de tu rutina sigue igual. Hay una semana
-  suave, una prueba al final y, en Progreso, cuánto subiste con los kilos que de verdad levantaste. Si cuidas una zona que ese ejercicio carga, queda en pausa. Cada regla y su estudio están en
+  suave, una prueba al final y, en Progreso, cuánto subiste con los kilos que de verdad levantaste y, punteado, lo que viene si subes a un ritmo normal (cerca de 1% por semana, la mitad si repites el mismo ejercicio). Si cuidas una zona que ese ejercicio carga, queda en pausa. Cada regla y su estudio están en
   «Cómo se calcula» (`fuerza.py`, `fuerza_vista.py`, `web/fuerza.js`).
 - **Lo que te hace rendir** (Gimnasio → Progreso). Busca en tus entrenamientos y noches qué mueve tu fuerza: la hora, partir al fallo, el sueño, el descanso. Solo muestra lo que es claro
   y también dice lo que no se nota. Si de noche rindes menos, lo descuenta al comparar tus sesiones (`rendir.py`).

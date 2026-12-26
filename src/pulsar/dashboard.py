@@ -2146,7 +2146,7 @@ def _exercise_row(x: progresion.Advice, today: date, pictures: dict[str, str], *
     if x.e1rm is not None and not chart:
         facts.append(f"tu máximo a 1 repetición sería de unos {fmt(x.e1rm, 0)} kg")
     if x.status:
-        facts.append("estancado" if x.status == "estancado" else "bajando")
+        facts.append("se mantiene" if x.status == "estancado" else "bajando")
     if x.best and not chart:
         facts.append(f"récord {x.best}" + (", la última vez" if x.best_now else ""))
     if x.reps and x.sessions:
@@ -2680,6 +2680,12 @@ GYM_REFS: dict[str, tuple[str, str]] = {
     "costa22": (
         "Costa y cols. (2022). ¿Variar los ejercicios da más fuerza? J Strength Cond Res 36:3032–3039.",
         "https://pubmed.ncbi.nlm.nih.gov/35481889/"),
+    "kassiano22": (
+        "Kassiano y cols. (2022). ¿Variar los ejercicios da más músculo y fuerza? Revisión de 8 estudios. J Strength Cond Res 36:1753–1762.",
+        "https://doi.org/10.1519/JSC.0000000000004258"),
+    "latella22": (
+        "Latella y cols. (2022). Cuánta fuerza se gana con los años en sentadilla, press de banca y peso muerto. Med Sci Sports Exerc 54:841–850.",
+        "https://doi.org/10.1249/MSS.0000000000002858"),
     "fonseca14": (
         "Fonseca y cols. (2014). Cambiar de ejercicio o de carga: fuerza y cuádriceps. J Strength Cond Res 28:3085–3092.",
         "https://pubmed.ncbi.nlm.nih.gov/24832974/"),
@@ -3261,7 +3267,8 @@ máximo que levantas mejoró un poco cuánta energía gastan a la misma velocida
 {fmt((programa.RUNNER['pantorrillas'] - 1) * 100, 0)}% más de series y el torso un {fmt((1 - programa.RUNNER['pecho']) * 100, 0)}% menos, para mantenerlo sin cansarte para correr: esos
 porcentajes son una regla mía. Entrenar fuerza también se asoció a menos lesiones en distintos deportes, y más mientras más se entrenó [[lauersen18]]. Si tienes un
 plan de carrera, sus sesiones rápidas no caen el día después de pierna.</p>
-<p><b>Cuándo cambian.</b> Cada 6 semanas, nunca o cada semana, como prefieras. Cambiar seguido no da más fuerza [[costa22]].</p>
+<p><b>Cuándo cambian.</b> Cada 6 semanas, nunca o cada semana, como prefieras. Cambiar muy seguido no ayudó y puede frenar, quizá porque cuesta ver si progresas [[kassiano22]]. Por eso, si eliges cada semana,
+Pulsar rota entre pocos ejercicios y los grandes duran 3 semanas.</p>
 <p><b>El calentamiento</b> son dos series, de 40 y 60% del peso de trabajo, en el primer ejercicio con peso de cada músculo. No se cuentan en la duración de la sesión. Es una costumbre práctica: no
 conozco un estudio que fije esos números. La meta de cada nivel también es una regla mía, dentro de lo que muestran esos estudios.</p>
 <p><b>Unilaterales y saltos.</b> En los ejercicios que marcas como unilaterales, y en las mancuernas si lo dices, el peso es la suma de los dos lados y las
@@ -3324,11 +3331,12 @@ press suma ½, dejo 12.</p>
 <p><b>La parte de cada sesión.</b> Es la meta dividida por las veces que entrenas ese músculo en la semana, con un tope de {dosis.GOOD:.0f}. Con
 descansos largos, pasadas 6 a 8 series por músculo en un día cada una suma menos [[krieger]], y cerca de {gym.SESSION_MAX:.0f} ya casi nada
 [[remmert26]]. Si a una rutina le falta para su parte, se le suman hasta {dosis.PER_MUSCLE} series por músculo y {dosis.PER_SESSION} en toda la
-sesión, en ejercicios que no pasen de {dosis.EACH}: con 2 a 4 por ejercicio ya se consigue casi todo [[bernardez22 krieger]]. Primero en el que está estancado y después en el que
+sesión, en ejercicios que no pasen de {dosis.EACH}: con 2 a 4 por ejercicio ya se consigue casi todo [[bernardez22 krieger]]. Primero en el que no viene subiendo y después en el que
 menos lleva. Si la última vez ya subiste, se espera a que esa cantidad se vuelva la habitual. Y si un músculo pasa de {gym.SESSION_MAX:.0f} en el día y su semana
 ya está completa, se quita una.</p>
-<p><b>Estancado.</b> Subir un 20%, una sola vez, lo que cada uno ya hacía hizo crecer más que darles a todos 22 series [[scarpelli22]]. Por eso, si un
-ejercicio lleva {progresion.STALL} sesiones sin mejorar y a su músculo no le faltan series, se prueba con una más. Si amaneciste mal, no se suma nada.</p>
+<p><b>Cuando un ejercicio se mantiene.</b> Subir un 20%, una sola vez, lo que cada uno ya hacía hizo crecer más que darles a todos 22 series [[scarpelli22]]. Por eso, si un
+ejercicio lleva {progresion.STALL} sesiones sin mejorar y a su músculo no le faltan series, se prueba con una más. Si amaneciste mal, no se suma nada. Mantenerse no es fallar: 1.896 personas que compiten
+levantando pesos mejoraron entre 9 y 14% desde su primera competencia hasta la mejor, compitiendo 1,7 años en promedio [[latella22]]. A ese ritmo, en 6 semanas casi no se nota.</p>
 <p><b>Según tu fuerza.</b> Cada lunes miro cómo cambió la fuerza de cada músculo en 6 semanas (la mediana de sus ejercicios). Si sigue igual o baja con pocas series, su
 meta sube {fmt(avance.STEP, 0)}; si ya hacía las de su meta y sigue igual, cerca de un 20% [[scarpelli22]]. Si va subiendo y otro se quedó atrás, le cede {fmt(avance.STEP, 0)}. Si baja con
 hartas series, o bajan varios a la vez, no sumo: suele ser cansancio. Nunca paso de {dosis.WEEK_MAX:.0f} por semana.</p>
@@ -3377,8 +3385,9 @@ isquiotibiales que el peso muerto [[sch15]].</p>
 <p><b>Pecho.</b> No pido un press en especial: en principiantes, el inclinado hizo crecer más la
 parte alta, pero combinarlo con el plano no fue mejor que el plano solo [[chaves20]]. Si usas el inclinado, 30° es donde más trabaja la parte alta;
 sobre 45° pasa a los hombros [[ridao20]].</p>
-<p><b>Cambiar o mantener.</b> Mantener los ejercicios dio la misma fuerza que variarlos, o algo más [[costa22]]; en principiantes, variarlos
-trabajó más partes del muslo [[fonseca14]]. Pulsar nunca cambia los de tus rutinas.</p>
+<p><b>Cambiar o mantener.</b> En 8 estudios, variar a veces ayudó y a veces frenó [[kassiano22]]. Ayudó juntar pocos ejercicios que trabajan partes distintas de un músculo
+[[costa21 fonseca14]]. Frenó elegirlos al azar en cada sesión, y también quitarle series al que mejor funciona para hacer otro parecido [[chaves20]]. En fuerza, lo más común fue que diera lo mismo [[kassiano22 costa22]]:
+ahí lo que importa es no soltar el ejercicio que quieres subir. Todos eran hombres jóvenes y pocos por estudio. Pulsar nunca cambia los de tus rutinas.</p>
 <p><b>Cuánto cansa cada uno.</b> Cada ejercicio dice si cansa poco, medio o mucho. Mucho: los que mueven más peso con barra libre y cargan la espalda o todo el cuerpo, como
 peso muerto, sentadilla y remo inclinado. Poco: los de una articulación y los de torso en máquina o polea. Es una guía por tipo de ejercicio, no una medida de tu sistema
 nervioso: no encontré un estudio que ordene los ejercicios así. Y cansar poco no es recuperarse antes: en gente muy entrenada, el bíceps quedó más adolorido, y por más tiempo, con un
@@ -3397,7 +3406,7 @@ sumen fuerza [[pelland26]].</p>
 estudio por dolor en una articulación [[sch14]].</p>
 <p><b>Cuántos días.</b> Pasar de uno a dos días por semana sube más la fuerza; después cada día suma menos [[pelland26]]. Con las mismas series, dos y cuatro días dieron lo mismo [[johnsen21]]. Por eso parte en 2: uno pesado y otro liviano, de {fuerza.SETS} × {fuerza.MEDIUM_REPS}.</p>
 <p><b>Cuánto peso.</b> No es un porcentaje fijo: sale de cómo te fue la última vez. Elegir el peso por esfuerzo rindió al menos igual que seguir porcentajes [[helms18]]. De ahí viene la cuenta: cada repetición que faltó, o cada punto de RPE de más,
-baja el peso un {fuerza.PER_POINT:.0%}. Si te sobraron 2, sube un salto. Por eso ayuda que anotes el RPE de la serie pesada. Los kilos de cada gimnasio van aparte.</p>
+baja el peso un {fuerza.PER_POINT:.0%}. Si te sobraron 2, sube un salto; si el salto es grande, espera a que te sobren 3 o más. Por eso ayuda que anotes el RPE de la serie pesada. Los kilos de cada gimnasio van aparte.</p>
 <p><b>Sube rápido.</b> En press de banca, subir la barra lo más rápido posible casi duplicó la ganancia frente a subirla a la mitad de velocidad [[badillo14]]. Vale solo para la subida: la bajada, con control.</p>
 <p><b>El descanso</b> parte en 4 minutos: quienes ya entrenan ganan más fuerza con más de 2 [[grgic18]]. Si en tus respuestas pediste descansos cortos son 3, y si los pediste largos, 5.</p>
 <p><b>La semana suave</b> lleva 2 series livianas, pero no se para: una semana entera sin entrenar a mitad de camino no ayudó a la fuerza [[coleman24]].</p>
@@ -3405,6 +3414,11 @@ baja el peso un {fuerza.PER_POINT:.0%}. Si te sobraron 2, sube un salto. Por eso
 30 y un 50%, mantener el peso y parar de 2 a 7 días [[travis20]].</p>
 <p><b>Qué cuenta como avance.</b> Se comparan tus series pesadas con su 1RM estimado y se dice solo el cambio en %; los kilos que ves son siempre de series que hiciste. Repetir la misma prueba ya varía cerca de un {fuerza.NOISE:.0f}% [[grgic20]]: un cambio menor puede ser solo un
 buen día. Al terminar, tu rutina vuelve a ser la de antes.</p>
+<p><b>Cuánto esperar.</b> En press de banca, gente entrenada subió de 8 a 10% en 8 semanas [[johnsen21 helms18]]. No se repite en cada foco: 1.896 personas que compiten levantando pesos mejoraron el press de banca entre 10 y 12% desde su
+primera competencia hasta la mejor, compitiendo 1,7 años en promedio, y los hombres más fuertes subieron más lento [[latella22]]. Mujeres y hombres mejoraron parecido. Por eso la línea punteada supone {fuerza.RISE:.0%} por semana, y la mitad
+desde la semana {fuerza.FAST_WEEKS + 1} o si ya terminaste un foco de ese ejercicio en el último año. Es solo el dibujo: el peso de cada día sale de cómo te fue.</p>
+<p><b>El ejercicio no se cambia.</b> El que quieres subir va primero y se queda fijo todo el foco, aunque los demás roten: es lo que recomienda una revisión de 8 estudios [[kassiano22]]. Ahí, repartir las series entre
+sentadilla y prensa subió menos la sentadilla (20%) que hacer solo sentadilla (32%); en otro de esos estudios, combinarla con estocadas y peso muerto la subió más [[fonseca14]].</p>
 <p><b>Otros ejercicios.</b> Se gana sobre todo en el que entrenas: lo ganado con mancuernas pasó solo en parte a la barra, y lo ganado en la máquina Smith, bastante más [[saeter16]].</p>
 <p><b>Qué es regla mía.</b> El orden de las semanas, el {fuerza.BACK:.0%} de las series livianas, el peso del día liviano, el calentamiento de tres series y que una semana sin hacer el ejercicio no cuente. Están dentro de lo que muestran esos estudios, pero ninguno probó
 este plan completo. Casi todos se hicieron con hombres jóvenes, así que en tu caso puede ser distinto.</p>""")

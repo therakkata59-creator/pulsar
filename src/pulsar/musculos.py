@@ -175,7 +175,7 @@ class Dose:
             return "No sumes más", "Viene bajando: suele ser cansancio. Descansa mejor o quita algunas 1 o 2 semanas."
         if self.usual > TOO_MANY - 0.5:
             return "No sumes más", "Ya hace muchas: si no mejora, cambia de ejercicio o de rango."
-        return f"Prueba {min(more, round(TOO_MANY))}", "Está estancado: conviene probar con algunas más."
+        return f"Prueba {min(more, round(TOO_MANY))}", "Se mantiene, y es normal si llevas años. Para subir, prueba con algunas más."
 
 
 def doses(a: Analysis) -> list[Dose]:

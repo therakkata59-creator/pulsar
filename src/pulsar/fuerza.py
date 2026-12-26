@@ -14,6 +14,10 @@ de lo pedido (Helms y cols., 2018). Si te sobraron 2, sube un salto. Los kilos d
 El avance se dice con series que hiciste de verdad y con el cambio en %. Repetir una prueba de fuerza ya varía cerca de un 4% (Grgic y cols., 2020): menos
 que eso puede ser solo un buen día.
 
+Lo que viene se dibuja a un ritmo posible: cerca de 1% por semana, lo que sube el press de banca de gente entrenada en 8 semanas (Johnsen y van den Tillaar,
+2021; Helms y cols., 2018), y la mitad si ya terminaste un foco de ese ejercicio. A la larga se sube mucho más lento: 1.896 personas que compiten levantando
+pesos mejoraron entre 9 y 14% desde su primera competencia hasta la mejor, compitiendo 1,7 años en promedio (Latella y cols., 2022).
+
 Una semana en la que no hiciste el ejercicio no cuenta: el plan te espera. Y si cuidas una zona que ese ejercicio carga (molestia.py), queda en pausa y tu
 rutina vuelve a ser la de siempre. Dónde va cada día y qué ejercicio sale mientras tanto lo decide programa.py; cómo se ve, fuerza_vista.py.
 """
@@ -21,6 +25,7 @@ rutina vuelve a ser la de siempre. Dónde va cada día y qué ejercicio sale mie
 from __future__ import annotations
 
 import json
+import math
 import re
 import sqlite3
 from collections.abc import Mapping, Sequence
@@ -47,12 +52,16 @@ MEDIUM_REPS = 6
 BACK = 0.9  # las dos series livianas, contra la pesada
 PER_POINT = 0.04  # lo que cambia el peso por cada repetición que faltó o punto de RPE fuera de lo pedido (Helms y cols., 2018)
 EASY_LEFT = 3.0  # si sobran más, sube más de un salto
-BIG_STEP = 0.06  # con un salto mayor a esto, se espera a que sobren 3
+BIG_STEP = 0.06  # con un salto mayor a esto, se espera a que sobren 3, o más si ni así alcanza para las repeticiones de hoy
+TIGHT = 0.5  # lo mínimo que debe sobrar al dar un salto grande
 FROM_LONG = 0.95  # con series largas, la fuerza se calcula de más: se parte un poco más abajo
 LONG = 8
 TRAINED = 4.0  # series por semana de ese músculo: con esto, llevar tiempo sin el ejercicio no es haber perdido la fuerza
 FREE_DAYS = 3  # sin el ejercicio, antes de la prueba
 NOISE = 4.0  # % que puede ser solo un buen día
+RISE, SLOW = 0.01, 0.005  # lo que se espera subir por semana; más lento si ya hiciste un foco de ese ejercicio o desde la semana 9
+FAST_WEEKS = 8
+AGAIN_DAYS = 365  # hasta cuándo cuenta el foco anterior
 KEEP = 12  # los terminados que se recuerdan
 REST = {"corto": 180, "largo": 300}  # segundos; si no lo pediste distinto, 240
 FREE_WEIGHT = ("barbell", "dumbbell")
@@ -138,6 +147,7 @@ class Now:
     stage: str
     ended: date | None = None  # cuándo hiciste la prueba
     hold: str = ""  # la zona que cuidas y que este ejercicio carga: «la rodilla izquierda»
+    again: bool = False  # ya terminaste otro foco de este mismo ejercicio hace menos de un año: se sube más lento
 
 
 @dataclass(frozen=True)
@@ -271,13 +281,17 @@ def own_routines(plans: Sequence[progresion.RoutinePlan], key: str, days: int) -
 # ------------------------------------------------------------------ en qué va
 
 
-def _left(s: gym.GymSet, goal: int) -> float:
-    """Las que te sobraron. Sin RPE, se supone que lo hiciste como tocaba si llegaste a las repeticiones."""
+def _left(s: gym.GymSet, goal: int, planned: float = LEFT, before: Done | None = None) -> float:
+    """Las que te sobraron. Sin RPE, se supone que lo hiciste como tocaba si llegaste a las repeticiones. ``before``: tu serie pesada anterior ahí. Si el peso
+    es el mismo y las repeticiones son menos, te sobraron más: sin esto, con saltos grandes de peso, el plan se quedaría pegado y parecería que perdiste fuerza."""
     if s.set_type == "failure":
         return 0.0
     if s.rpe is not None:
         return max(10.0 - s.rpe, 0.0)
-    return LEFT if (s.reps or 0) >= goal else 0.0
+    if (s.reps or 0) < goal:
+        return 0.0
+    same = progresion.reps_at(before.e1rm, s.weight_kg or 0, 0) - (s.reps or 0) if before else 0.0
+    return max(planned, min(round(same, 1), EASY_LEFT))
 
 
 def _guess(sets: Sequence[gym.GymSet], top: gym.GymSet) -> str:
@@ -314,8 +328,10 @@ def follow(f: Focus, workouts: Sequence[gym.GymWorkout], same: progresion.Same, 
             stage = NEAR  # todavía no llegabas descansado: esa no fue la prueba
         goal = f.reps(n) if kind == HEAVY or stage == TEST else MEDIUM_REPS
         alike = gym.plain(place) in shared
-        done.append(Done(day, "*" if alike else gym.plain(place) or routine, " y ".join(names) if alike else place, routine, kind, n, stage, goal, float(top.weight_kg or 0), int(top.reps or 0), _left(top, goal),
-                         top.rpe is not None or top.set_type == "failure"))
+        home = "*" if alike else gym.plain(place) or routine
+        before = next((d for d in reversed(done) if d.home == home and d.tells), None) if kind == HEAVY or stage == TEST else None
+        done.append(Done(day, home, " y ".join(names) if alike else place, routine, kind, n, stage, goal, float(top.weight_kg or 0), int(top.reps or 0),
+                         _left(top, goal, TEST_LEFT if stage == TEST else LEFT, before), top.rpe is not None or top.set_type == "failure"))
         if stage == TEST:
             ended = day
             break
@@ -334,7 +350,8 @@ def now(a: Analysis) -> Now | None:
         return None
     x = molestia.current(a)
     hold = x.name if x and x.walk(a.today.date)[0] < molestia.LAST and x.how_is(f.name, f.muscle) in (molestia.CARE, molestia.OFF) else ""
-    return follow(f, a.gym, a.same_gear, a.today.date, hold)
+    again = any(p["k"] == f.key and p.get("listo") is True and (f.start - date.fromisoformat(p["fin"])).days <= AGAIN_DAYS for p in past(a.focus))
+    return replace(follow(f, a.gym, a.same_gear, a.today.date, hold), again=again)
 
 
 def going(a: Analysis) -> Now | None:
@@ -400,6 +417,12 @@ def usual(a: Analysis) -> dict[str, tuple[int, int]]:
 # ------------------------------------------------------------------ el peso que toca
 
 
+def needed(last: Done, reps: int, step: float) -> int:
+    """Cuántas deben sobrarte con el peso de la última vez para poder pasar al que sigue."""
+    nxt = progresion.above(last.weight, step)
+    return max(int(EASY_LEFT), math.ceil(30 * ((1 + (reps + TIGHT) / 30) * nxt / last.weight - 1) - last.reps - 1e-6))
+
+
 def climb(last: Done, reps: int, left: float, step: float) -> tuple[float, str]:
     """(el peso de tu próxima serie pesada, «sube» | «igual» | «baja» | «salto»), según cómo te fue en la última. «salto»: el que sigue es mucho más pesado."""
     w, missed, spare = last.weight, max(last.goal - last.reps, 0), last.left + max(last.reps - last.goal, 0)
@@ -416,7 +439,8 @@ def climb(last: Done, reps: int, left: float, step: float) -> tuple[float, str]:
         return found, "sube" if found > w else "igual"
     more, nxt = even * (1 + PER_POINT * max(spare - EASY_LEFT, 0)), progresion.above(w, step)
     found = max(progresion.snap(more, w, step), nxt)
-    if found == nxt and nxt > w * (1 + BIG_STEP) and more < (w + nxt) / 2 and spare < EASY_LEFT:
+    short = progresion.reps_at(last.e1rm, nxt, 0) < reps + TIGHT  # con ese peso no alcanzas a hacer las de hoy
+    if nxt > w * (1 + BIG_STEP) and (short or found == nxt and more < (w + nxt) / 2 and spare < EASY_LEFT):
         return w, "salto"
     found = min(found, max(progresion.snap(w * (1 + progresion.MAX_RISE), w, step, "down"), nxt))
     return found, "sube" if found > w else "igual"
@@ -463,8 +487,9 @@ SAYS = {HEAVY: "Fuerza · día pesado", MEDIUM: "Fuerza · día liviano", LIGHT:
 WHY = {
     "sube": "La última vez hiciste {last}{left}: toca subir.", "igual": "La última vez hiciste {last} y te sobró poco: repite.",
     "baja": "La última vez hiciste {last} y fue demasiado: bajas un poco y vuelves a subir.",
-    "salto": "El peso que sigue es bastante más: sube cuando te sobren 3.",
+    "salto": "El peso que sigue es bastante más: sube cuando te sobren {need}.", "lejos": "El peso que sigue es mucho más: por ahora quédate en este.",
 }
+FAR = 5  # si harían falta más de estas, no se dice cuántas
 
 
 def advise(x: Now, e: progresion.Advice, kind: str, home: str, last: progresion.Session, *, equipment: str, usual: float, today: date, trained: float = 0.0, tired: bool = False,
@@ -488,7 +513,8 @@ def advise(x: Now, e: progresion.Advice, kind: str, home: str, last: progresion.
     else:
         power = heavy.e1rm
         top, way = climb(heavy, reps, left, step)
-        why = WHY[way].format(last=heavy.said, left=f" y te {'sobró' if heavy.left <= 1 else 'sobraron'} {heavy.left:g}".replace(".", ",") if heavy.logged and heavy.left else "")
+        need = needed(heavy, reps, step) if way == "salto" else 0
+        why = WHY["lejos" if need > FAR else way].format(need=need, last=heavy.said, left=f" y te {'sobró' if heavy.left <= 1 else 'sobraron'} {heavy.left:g}".replace(".", ",") if heavy.logged and heavy.left else "")
     notes = list(calm.notes)
     if elsewhere:
         notes.append("Sale de lo último que hiciste en otro gimnasio: si aquí se siente pesada, baja.")
@@ -534,19 +560,24 @@ def fresh(x: Now, e: progresion.Advice, kind: str, equipment: str, rest: str = "
 
 
 def forecast(x: Now, home: str, step: float) -> list[tuple[int, float, int]]:
-    """Lo que viene si todo sigue igual: (semana, kilos, repeticiones) de la serie pesada, desde la próxima. Vacío si todavía no hay ninguna."""
+    """Lo que viene si subes al ritmo que se ha medido en gente entrenada: (semana, kilos, repeticiones) de la serie pesada, desde la próxima. En cada semana se
+    calcula cuántas te sobrarían y el peso sale de la misma regla que usa tu sesión. Vacío si todavía no hay ninguna."""
     f, last = x.focus, next((d for d in reversed(x.done) if d.home == home and d.tells), None)
     if last is None or x.ended:
         return []
-    out = []
+    out, power = [], last.e1rm
     for week in range(max(d.week for d in x.done) + 1, f.weeks + 1):
         stage, reps = f.stage(week), f.reps(week)
+        power *= 1 + (SLOW if x.again or week > FAST_WEEKS else RISE)
         if stage == LIGHT:
             out.append((week, progresion.snap(last.weight * BACK, last.weight, step, "down"), reps))
             continue
-        weight, _ = climb(replace(last, left=max(last.left, LEFT) if last.reps >= last.goal else last.left), reps, TEST_LEFT if stage == TEST else LEFT, step)
+        weight, _ = climb(last, reps, TEST_LEFT if stage == TEST else LEFT, step)
+        if out:  # una semana justa se repite; bajar, solo si de verdad pasó
+            weight = max(weight, last.weight)
         out.append((week, weight, reps))
-        last = replace(last, weight=weight, reps=reps, goal=reps, left=LEFT)
+        spare = round(max(progresion.reps_at(power, weight, 0) - reps, 0) * 2) / 2  # de a media, como el RPE
+        last = replace(last, weight=weight, reps=reps, goal=reps, left=spare)
     return out
 
 
