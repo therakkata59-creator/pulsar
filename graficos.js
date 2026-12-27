@@ -4712,10 +4712,88 @@ window.PulsarFuturo = (() => {
 })();
 
 // Escrito por Matías Hernán
+// La rodilla dibujada: de frente y por atrás, para tocar dónde duele, y de lado, para ver hasta dónde doblarla. Qué cambia en cada punto lo dice rodilla.py;
+// aquí solo se dibuja y se toca. Lo usa la hoja de «Tengo una molestia» (molestia.js), en el gimnasio y al correr.
+(() => {
+  "use strict";
+  const W = 200, H = 250, GAP = 16;  // cada vista; la de atrás va a la derecha
+  // La rodilla derecha vista de frente: por fuera queda a la izquierda del dibujo. La izquierda es la misma, al revés.
+  const SPOTS = {arriba: [0, 100, 71], rotula: [0, 100, 114], abajo: [0, 100, 158], afuera: [0, 47, 121], adentro: [0, 153, 121], atras: [1, 100, 118]};
+  const FRONT = `
+    <path class="kn-skin" d="M27 0C28 34 36 66 45 92C49 105 48 118 46 131C44 146 42 160 43 178C45 204 53 228 57 250H143C148 228 156 204 157 180C158 160 156 146 154 131C152 118 151 105 155 92C164 66 172 34 173 0Z"/>
+    <path class="kn-muscle" d="M36 0C37 30 44 60 56 88C62 97 71 98 77 91C71 62 70 30 72 0Z"/>
+    <path class="kn-muscle" d="M76 0C74 28 76 50 86 66C91 72 109 72 114 66C124 50 126 28 124 0Z"/>
+    <path class="kn-muscle" d="M128 0C130 28 130 56 123 86C126 104 142 106 149 92C158 66 163 32 164 0Z"/>
+    <path class="kn-muscle" d="M52 176C55 204 62 228 67 250H88C82 224 77 198 76 172C68 164 55 164 52 176Z"/>
+    <path class="kn-muscle" d="M149 172C152 200 144 228 136 250H120C126 224 131 198 131 172C136 160 147 162 149 172Z"/>
+    <path class="kn-fiber" d="M45 8C48 34 54 58 63 82M58 6C58 32 62 58 70 82M88 6C86 26 87 44 92 58M100 4V60M112 6C114 26 113 44 108 58M142 6C142 34 139 60 133 88M154 8C152 36 146 62 141 92M60 176C62 204 70 228 76 246M69 178C70 204 76 226 81 246M141 176C142 200 136 224 130 246"/>
+    <path class="kn-bone" d="M84 164C82 194 88 224 93 250H114C119 224 123 194 120 164C110 172 94 172 84 164Z"/>
+    <path class="kn-band" data-part="afuera" d="M31 6C36 52 41 92 45 122C48 142 55 156 70 166L77 158C64 148 58 136 56 118C53 86 46 46 40 6Z"/>
+    <path class="kn-band" data-part="adentro" d="M144 98C148 118 146 142 132 170L123 165C134 142 136 120 134 100Z"/>
+    <path class="kn-tendon" data-part="arriba" d="M84 62C90 70 110 70 116 62L114 92C107 87 93 87 86 92Z"/>
+    <path class="kn-cap" data-part="rotula" d="M100 86C115 86 124 97 123 112C122 127 110 138 100 141C90 138 78 127 77 112C76 97 85 86 100 86Z"/>
+    <path class="kn-tendon" data-part="abajo" d="M87 135C95 142 105 142 113 135L109 172C105 178 95 178 91 172Z"/>`;
+  const BACK = `
+    <path class="kn-skin" d="M27 0C28 34 36 66 45 92C49 105 48 118 46 131C40 150 36 166 38 186C41 212 52 232 58 250H142C148 232 159 212 162 186C164 166 160 150 154 131C152 118 151 105 155 92C164 66 172 34 173 0Z"/>
+    <path class="kn-muscle" d="M38 0C40 36 46 66 53 94C55 108 55 118 57 128L68 122C72 100 86 78 95 58C99 40 98 18 96 0Z"/>
+    <path class="kn-muscle" d="M104 0C102 18 101 40 105 58C114 78 128 100 132 122L143 130C145 118 145 108 147 94C154 66 160 36 162 0Z"/>
+    <path class="kn-muscle" d="M70 126C56 146 46 166 48 188C52 212 66 230 82 234C94 226 97 200 97 172C96 152 88 136 70 126Z"/>
+    <path class="kn-muscle" d="M130 126C144 146 154 166 152 188C148 212 134 230 118 234C106 226 103 200 103 172C104 152 112 136 130 126Z"/>
+    <path class="kn-fiber" d="M52 8C54 38 58 66 62 104M68 6C70 34 72 58 70 92M84 6C84 26 82 44 80 62M148 8C146 38 142 66 138 104M132 6C130 34 128 58 130 92M116 6C116 26 118 44 120 62M68 140C58 160 56 184 66 212M80 148C76 170 78 196 84 220M132 140C142 160 144 184 134 212M120 148C124 170 122 196 116 220"/>
+    <path class="kn-tendon" d="M88 238C96 232 104 232 112 238L108 250H92Z"/>
+    <path class="kn-hollow" data-part="atras" d="M100 68C112 88 124 104 127 120C117 130 106 142 100 158C94 142 83 130 73 120C76 104 88 88 100 68Z"/>`;
+
+  // Arriba y abajo la pierna sigue: se desvanece
+  const FADE = `<defs><linearGradient id="kn-up" x1="0" y1="0" x2="0" y2="1"><stop class="kn-fade" offset=".1"/><stop class="kn-fade" offset="1" stop-opacity="0"/></linearGradient><linearGradient id="kn-low" x1="0" y1="1" x2="0" y2="0"><stop class="kn-fade" offset=".1"/><stop class="kn-fade" offset="1" stop-opacity="0"/></linearGradient></defs>
+    <rect x="-2" y="-1" width="${W * 2 + GAP + 4}" height="34" fill="url(#kn-up)"/><rect x="-2" y="${H - 33}" width="${W * 2 + GAP + 4}" height="34" fill="url(#kn-low)"/>`;
+
+  const flip = side => side === "izquierda";
+  const place = ([view, x, y], side) => [view * (W + GAP) + (flip(side) && !view ? W - x : x), y];
+  const art = (inside, x, turned) => `<g transform="translate(${turned ? x + W : x} 0)${turned ? " scale(-1 1)" : ""}">${inside}</g>`;
+
+  // side: qué rodilla es; on: los puntos elegidos; small: sin nada que tocar
+  function markup(side, on = [], small = false) {
+    const left = flip(side), x = W + GAP, out = left ? [W, "end", 0, "start"] : [0, "start", W, "end"];
+    const word = (at, y, text, anchor = "middle") => `<text x="${at}" y="${y}" text-anchor="${anchor}">${text}</text>`;
+    const dots = Object.entries(SPOTS).map(([k, at]) => {
+      const [cx, cy] = place(at, side), chosen = on.includes(k);
+      return `<circle class="kn-dot${chosen ? " is-on" : ""}" cx="${cx}" cy="${cy}" r="${chosen ? 13 : 7}"/>${chosen ? `<circle class="kn-in" cx="${cx}" cy="${cy}" r="4.5"/>` : ""}`;
+    }).join("");
+    const lit = html => on.reduce((s, k) => s.replace(`data-part="${k}"`, `data-part="${k}" data-on="1"`), html);
+    return `<svg viewBox="0 0 ${W * 2 + GAP} ${H + (small ? 0 : 22)}" aria-hidden="true">${art(lit(FRONT), 0, left)}${art(lit(BACK), x, !left)}${FADE}${dots}${small ? "" :
+      word(out[0], 196, "fuera", out[1]) + word(out[2], 196, "dentro", out[3]) + word(W / 2, H + 16, "De frente") + word(x + W / 2, H + 16, "Por atrás")}</svg>`;
+  }
+
+  // El dibujo que se toca. names: qué se lee en cada punto; tap(punto): se eligió o se soltó
+  function draw(names, side, on, tap) {
+    const {el} = window.PulsarEntreno.kit, box = el("div", {class: "kn"});
+    const wide = W * 2 + GAP, tall = H + 22;
+    box.innerHTML = markup(side, on);
+    box.append(...Object.entries(SPOTS).map(([k, at]) => {
+      const [x, y] = place(at, side);
+      return el("button", {type: "button", "aria-label": names[k], "aria-pressed": String(on.includes(k)), style: `left:${x / wide * 100}%;top:${y / tall * 100}%`, onclick: () => tap(k)});
+    }));
+    return box;
+  }
+
+  // De lado: la canilla quieta y el muslo hasta donde se dobla hoy. 0: como siempre.
+  function bend(degrees) {
+    const to = degrees || 120, at = d => { const r = (d - 90) * Math.PI / 180; return [52 + 40 * Math.cos(r), 58 + 40 * Math.sin(r)]; };  // 0°: el muslo derecho hacia arriba
+    const point = (d, far = 1) => at(d).map((v, i) => [52, 58][i] + (v - [52, 58][i]) * far).map(v => v.toFixed(1)).join(" ");
+    const arc = (a, b, css) => `<path class="${css}" d="M${point(a, .62)}A24.8 24.8 0 0 1 ${point(b, .62)}"/>`;
+    return `<svg class="kn-bend" viewBox="28 8 76 102" aria-hidden="true"><path class="kn-leg is-past" d="M52 58L${point(0)}"/>${degrees ? arc(degrees, 130, "kn-no") : ""}${arc(0, to, "kn-yes")}` +
+      `<path class="kn-leg" d="M52 104V58"/><path class="kn-leg is-up" d="M52 58L${point(to)}"/><circle class="kn-cap" cx="52" cy="58" r="6"/></svg>`;
+  }
+
+  window.PulsarRodilla = {markup, draw, bend, SPOTS};
+})();
+
+// Escrito por Matías Hernán
 // «Tengo una molestia»: decir dónde y cuánto molesta, ver qué ejercicios bajan de peso y volver de a poco. Las reglas viven en molestia.py;
 // aquí solo se elige y se muestra. Los datos llegan en window.PulsarGimnasio.ac y lo que cambias va por la fila de entreno.js.
 // Al correr (trote.py) es la misma hoja, con trote y caminata en vez de kilos: sus datos vienen en [data-run-ache-info] y los cambios los hace el servidor.
 // Un resfrío (resfrio.py) se dice en la misma hoja, en su propia parte. El plan de 4 etapas para el tendón de la rodilla (tendon.py) también.
+// En la rodilla se toca además el punto donde duele: el dibujo es de rodilla.js y lo que se sugiere en cada punto, de rodilla.py.
 (() => {
   "use strict";
   const kit = () => window.PulsarEntreno.kit, AC = () => window.PulsarGimnasio?.ac || null;
@@ -4738,8 +4816,58 @@ window.PulsarFuturo = (() => {
     return [{x: at + left * x, y, side: "izquierda"}, {x: at - left * x, y, side: "derecha"}].filter(c => !side || side === "ambas" || c.side === side);
   });
 
+  // ------------------------------------------------------------------ la rodilla, punto por punto
+  const KN = () => window.PulsarRodilla;
+  const names = data => Object.fromEntries(Object.entries(data.k).map(([k, s]) => [k, s.n]));
+  const tendonOnly = (data, on) => on.length > 0 && on.every(k => data.k[k].t);
+  const swap = (on, k) => on.includes(k) ? on.filter(x => x !== k) : [...on, k];
+
+  // Qué conviene hacer en esos puntos. bend: hasta dónde doblarla hoy; sin decirlo, como se parte.
+  function advise(data, on, run, bend = null) {
+    const {el, face} = kit(), all = on.map(k => data.k[k]).filter(Boolean), out = el("div", {class: "kn-say"});
+    if (!all.length) return out;
+    const starts = all.map(s => s.b).filter(Boolean), limit = bend === null ? starts.length ? Math.min(...starts) : 0 : bend;
+    const row = (pic, title, text) => el("li", {}, pic, el("div", {}, el("b", {}, title), text ? el("small", {}, text) : null));
+    const leg = el("span", {class: "kn-pic"}), hip = all.some(s => s.hip) && data.hip, rows = [];
+    leg.innerHTML = KN().bend(limit);
+    if (!run) rows.push(row(leg, limit ? `Dobla la rodilla hasta ${limit}°` : "Dobla la rodilla como siempre", limit === 60 ? "Bastante menos que un ángulo recto. Al subir de peso, la doblas más." : limit === 90 ? "Un ángulo recto, no más." : ""));
+    if (hip) rows.push(row(face(hip[1]), "Suma fuerza de cadera", run ? `${hip[0]}, en el gimnasio` : `${hip[0]}: lo agrego a tu rutina`));
+    const mine = run || !data.kx ? [] : data.kx.filter(([, , where]) => where.split(" ").some(k => on.includes(k)));
+    out.append(...all.map(s => el("p", {class: "kn-may"}, el("b", {}, s.n), ` ${s.may}`)), el("ul", {class: "kn-do"}, rows));
+    if (mine.length) out.append(el("div", {class: "kn-mine"}, el("b", {}, "Cambian en tu rutina"), el("div", {}, mine.slice(0, 7).map(([name, image]) => { const f = face(image); f.title = name; return f; }), mine.length > 7 ? el("em", {}, `+${mine.length - 7}`) : null)));
+    out.append(el("ul", {class: "kn-tips"}, [...new Set(all.flatMap(s => s.do))].map(t => el("li", {}, t))));
+    const see = [...new Set(all.map(s => s.see).filter(Boolean))];
+    if (see.length) out.append(el("p", {class: "kn-see"}, see.join(" ")));
+    return out;
+  }
+
+  // Ya cuidas la rodilla: el dibujo con tus puntos y qué hacer. Al tocarlo se cambia el punto; al tocarlo de nuevo se cierra.
+  function spots(data, now, tell, run) {
+    const {el, button} = kit(), section = el("section", {class: "kn-box"});
+    if (!now.knee) return null;
+    let on = [...now.spot], open_ = !on.length;
+    const paint = () => {
+      if (!open_) {
+        const small = el("button", {type: "button", class: "kn-mini", "aria-label": "Cambiar dónde duele", onclick: () => { open_ = true; paint(); }});
+        small.innerHTML = KN().markup(now.side, on, true);
+        small.append(el("span", {}, "Cambiar el punto"));
+        return section.replaceChildren(small, advise(data, on, run, now.bend));
+      }
+      const same = on.length === now.spot.length && on.every(k => now.spot.includes(k));
+      const go = button(!on.length ? "Toca el dibujo" : same ? "Cerrar" : "Cambiar a este punto", () => {
+        if (same) { open_ = false; return paint(); }
+        go.disabled = true;
+        tell({punto: on});
+      }, "tr-main");
+      go.disabled = !on.length;
+      section.replaceChildren(el("h4", {}, "¿En qué punto duele?"), KN().draw(names(data), now.side, on, k => { on = swap(on, k); paint(); }), advise(data, on, run), go);
+    };
+    paint();
+    return section;
+  }
+
   function first(box, ready, data = AC(), run = false) {
-    const {el, button} = kit(), st = {z: "", side: "", pain: null, how: "poco", tendon: ""};
+    const {el, button} = kit(), st = {z: "", side: "", pain: null, how: "poco", tendon: "", spots: []};
     let asked = false;
     const figure = el("div", {class: "mo-fig"});
     figure.innerHTML = `<svg viewBox="0 0 ${WIDE} ${TALL}" aria-hidden="true"><use href="#bm-f" width="184" height="${TALL}"/><use href="#bm-b" x="188" width="184" height="${TALL}"/><g></g></svg>`;
@@ -4760,10 +4888,12 @@ window.PulsarFuturo = (() => {
     const zone = el("select", {"aria-label": "Zona que te molesta", onchange: e => { st.z = e.target.value; if (!data.z[st.z]?.s) st.side = ""; paint(); }},
       el("option", {value: ""}, "Toca el dibujo"), Object.entries(data.z).map(([k, z]) => el("option", {value: k}, z.n)));
     const sides = el("div", {class: "mo-how"}), pain = el("div", {class: "mo-scale"}), said = el("p", {class: "mo-said"}), hows = el("div", {class: "mo-how"}), tendon = el("div", {class: "mo-how"});
-    const knee = el("section", {}, el("h4", {}, "¿Duele justo bajo o sobre la rótula, hace meses?"), tendon, el("p", {class: "mo-said"}, "Si es así puede ser el tendón: necesita carga de a poco y paciencia. Para eso hay un plan de 4 etapas."));
+    const knee = el("section", {}, el("h4", {}, "¿Duele hace meses?"), tendon, el("p", {class: "mo-said"}, "Si es así puede ser el tendón: necesita carga de a poco y paciencia. Para eso hay un plan de 4 etapas."));
+    const point = el("section", {class: "kn-box"});
+    let drawn = "";
     const go = button("Cuidar esta zona", () => {
       go.disabled = true;
-      ready({zona: st.z, lado: st.side, dolor: st.pain, como: st.how, ...(!knee.hidden && st.tendon === "si" ? {plan: "tendon"} : {})});
+      ready({zona: st.z, lado: st.side, dolor: st.pain, como: st.how, ...(st.z === "rodilla" ? {punto: st.spots} : {}), ...(!knee.hidden && st.tendon === "si" ? {plan: "tendon"} : {})});
     }, "tr-main");
     const pick = (box_, options, now, on) => box_.replaceChildren(...Object.entries(options).map(([k, v]) => button(v, () => { on(k); paint(); }, "", {"aria-pressed": String(k === now)})));
     const paint = () => {
@@ -4774,11 +4904,21 @@ window.PulsarFuturo = (() => {
       pick(sides, SIDES, st.side, k => { st.side = k; });
       pain.replaceChildren(...Array.from({length: 11}, (_, n) => button(String(n), () => { st.pain = n; paint(); }, "", {"data-l": tone(n, [easy, most]), "aria-label": `${n} de 10`, "aria-pressed": String(n === st.pain)})));
       pick(hows, {poco: "De a poco", golpe: "Un golpe o tirón"}, st.how, k => { st.how = k; });
-      knee.hidden = run || st.z !== "rodilla" || st.how !== "poco";
+      const joint = st.z === "rodilla" && Boolean(st.side), key = `${st.side}|${st.spots}`;
+      point.hidden = !joint;
+      if (joint && key !== drawn) {
+        const fresh = !drawn;
+        drawn = key;
+        point.replaceChildren(el("h4", {}, "¿En qué punto?"), KN().draw(names(data), st.side, st.spots, k => { st.spots = swap(st.spots, k); paint(); }),
+          st.spots.length ? advise(data, st.spots, run) : el("p", {class: "mo-said"}, "Toca dónde duele. Puede ser más de uno."));
+        if (fresh) point.scrollIntoView({block: "start", behavior: "smooth"});
+      }
+      knee.hidden = run || st.z !== "rodilla" || st.how !== "poco" || !tendonOnly(data, st.spots);
       pick(tendon, {si: "Sí", no: "No"}, st.tendon, k => { st.tendon = k; });
       const plan = !knee.hidden && st.tendon === "si";
       const left = !knee.hidden && !st.tendon && st.pain !== null && Boolean(st.side || !z.s);  // solo falta decir si es el tendón
-      go.textContent = left ? "Falta la última pregunta" : plan ? "Empezar el plan" : "Cuidar esta zona";
+      const blank = joint && !st.spots.length && st.pain !== null;
+      go.textContent = blank ? "Falta tocar dónde duele" : left ? "Falta la última pregunta" : plan ? "Empezar el plan" : "Cuidar esta zona";
       if (left && !asked) knee.scrollIntoView({block: "center", behavior: "smooth"});  // queda bajo el botón: se muestra sola, una vez
       asked = asked || left;
       said.textContent = st.pain === null ? "0 es nada y 10 es lo peor."
@@ -4786,10 +4926,10 @@ window.PulsarFuturo = (() => {
         : st.pain > 5 ? "Mejor descansa esa zona. Lo demás lo entrenas igual."
         : plan ? st.pain > 3 ? "Partes en la etapa 1: aguantar el peso sin mover." : "Partes en la etapa 2: peso lento."
         : `Puedes entrenarla con el ${st.pain > 3 ? 50 : st.how === "golpe" ? 60 : 70}% de tu peso.`;
-      go.disabled = !z || z.s && !st.side || st.pain === null || !knee.hidden && !st.tendon;
+      go.disabled = !z || z.s && !st.side || st.pain === null || joint && !st.spots.length || !knee.hidden && !st.tendon;
     };
     paint();
-    box.replaceChildren(el("section", {}, el("div", {class: "mo-where"}, el("h4", {}, "¿Dónde?"), zone), figure, sides), el("section", {}, el("h4", {}, `¿Cuánto molesta al ${run ? "correr" : "entrenar"}?`), pain, said),
+    box.replaceChildren(el("section", {}, el("div", {class: "mo-where"}, el("h4", {}, "¿Dónde?"), zone), figure, sides), point, el("section", {}, el("h4", {}, `¿Cuánto molesta al ${run ? "correr" : "entrenar"}?`), pain, said),
       el("section", {}, el("h4", {}, "¿Cómo empezó?"), hows), knee, el("div", {class: "mo-foot"}, el("p", {}, el("b", {}, run ? "No corras y consulta " : "No entrenes esa zona y consulta "), `si ${data.sig}.`), go));
   }
 
@@ -4837,7 +4977,7 @@ window.PulsarFuturo = (() => {
     st.fresh = false;
     const rows = now.r[st.key].e, list = el("ul", {class: "mo-list"}, rows.map(([key, name, image, plan, before, how, , added, slow]) => {
       const mode = how || "igual";
-      if (added) return el("li", {}, face(image), el("div", {}, el("b", {}, name), el("span", {}, plan)), el("em", {class: "mo-plus"}, "Lo suma el plan"));
+      if (added) return el("li", {}, face(image), el("div", {}, el("b", {}, name), el("span", {}, plan)), el("em", {class: "mo-plus"}, now.plan ? "Lo suma el plan" : "Se suma por tu rodilla"));
       return el("li", {}, face(image), el("div", {}, el("b", {}, name), el("span", {}, plan), before ? el("small", {}, `antes ${before}`) : null),
         el("select", {"aria-label": `Qué hacer con ${name}`, "data-how": mode, onchange: e => {
           e.target.dataset.how = e.target.value;
@@ -4868,6 +5008,7 @@ window.PulsarFuturo = (() => {
       button(text, stay, "tr-second")), "tr-second"));
     return end;
   };
+  const punto = value => save(value, "Guardando…", "Listo: ajusté tu rutina a donde duele.");
   function plan(box) {
     const {el, button, face} = kit(), data = AC(), now = data.now, p = now.plan;
     const rule = (css, name, text) => el("li", {}, el("em", {"data-l": css}, name), el("span", {}, text));
@@ -4887,7 +5028,7 @@ window.PulsarFuturo = (() => {
         c.off ? null : c.e.map(([name, image, text]) => el("div", {class: "mo-one"}, face(image), el("span", {}, el("b", {}, name), el("small", {}, text)))), go);
     }));
     box.append(el("section", {}, el("div", {class: "mo-big"}, el("b", {}, p.stage ? `Etapa ${p.stage}` : "En pausa"), el("span", {}, p.stage ? p.said : "esa zona descansa")), el("p", {class: "mo-said"}, p.next)),
-      el("section", {}, cards),
+      el("section", {}, cards), spots(data, now, punto, false) || "",
       el("section", {}, el("h4", {}, "Después de cada sesión"), el("ul", {class: "mo-rules"}, rule("ok", "0 a 5", "Se acepta, si a la mañana siguiente está como siempre"), rule("bad", "6 o más", "O amaneció peor: vuelves un paso"),
         rule("mid", "Prueba", "Una sentadilla a una pierna con 3 o menos: pasas de etapa"))),
       el("section", {class: "mo-side"}, el("div", {}, el("b", {}, "Con saltos"), el("p", {}, "Apágalo si no corres ni juegas a nada donde se salte.")),
@@ -4917,10 +5058,10 @@ window.PulsarFuturo = (() => {
     const left = 2 - now.good, more = now.step === 0 ? "Vuelve al paso 1 cuando moleste 5 o menos." : now.step === 6 ? "Con dos sesiones buenas aquí, se cierra sola."
       : `${left === 1 ? "Falta 1 sesión buena" : "Faltan 2 sesiones buenas"} para subir. Toca otro paso si prefieres cambiarlo tú.`;
     const rule = (css, name, text) => el("li", {}, el("em", {"data-l": css}, name), el("span", {}, text));
-    box.append(el("section", {}, el("div", {class: "mo-big"}, el("b", {}, now.step ? `Paso ${now.step}` : "En pausa"), el("span", {}, now.step ? `${data.st[now.step]}% de tu peso` : "esa zona descansa")), bars, el("p", {class: "mo-said"}, more), change),
+    box.append(el("section", {}, el("div", {class: "mo-big"}, el("b", {}, now.step ? `Paso ${now.step}` : "En pausa"), el("span", {}, now.step ? `${data.st[now.step]}% de tu peso` : "esa zona descansa")), bars, el("p", {class: "mo-said"}, more), change), spots(data, now, punto, false) || "",
       el("section", {}, el("h4", {}, "Cuándo cambia"), el("ul", {class: "mo-rules"}, rule("ok", "Sube", "2 sesiones seguidas con 3 o menos, sin amanecer peor"), rule("mid", "Se queda", "4 o 5, o todavía no son 2 sesiones"), rule("bad", "Baja", "6 o más, o amaneciste peor"))),
-      now.can ? el("section", {class: "mo-side"}, el("div", {}, el("b", {}, "¿Duele justo bajo o sobre la rótula, hace meses?"), el("p", {}, "Puede ser el tendón: necesita carga de a poco y paciencia. Hay un plan de 4 etapas.")),
-        button("Empezarlo", e => { e.currentTarget.disabled = true; save({plan: "tendon"}, "Guardando…"); }, "mo-can")) : null,
+      now.can ? el("section", {class: "mo-side"}, el("div", {}, el("b", {}, "¿Duele ahí hace meses?"), el("p", {}, "Puede ser el tendón: necesita carga de a poco y paciencia. Hay un plan de 4 etapas.")),
+        button("Empezarlo", e => { e.currentTarget.disabled = true; save({plan: "tendon"}, "Guardando…"); }, "mo-can")) : "",
       el("p", {class: "mo-warn"}, el("b", {}, "Consulta "), `${now.slow ? "a un kinesiólogo o médico: lleva más de 2 semanas sin mejorar. También " : ""}si ${data.sig}.`), farewell("De a poco, por los pasos", () => open.paint()));
   }
 
@@ -4960,10 +5101,10 @@ window.PulsarFuturo = (() => {
       button("A correr como siempre, ahora", () => { send({fin: true}, "Listo."); close(); }, "tr-main"),
       button("De a poco, por los pasos", close, "tr-second")), "tr-second"));
     box.append(el("section", {}, el("div", {class: "mo-big"}, el("b", {}, now.step ? `Paso ${now.step}` : "Sin trotar"), el("span", {}, now.step ? data.say[now.step] : "esa zona descansa")), bars,
-      el("p", {class: "mo-key"}, "Minutos de trote y de caminata en cada vuelta"), said, change),
+      el("p", {class: "mo-key"}, "Minutos de trote y de caminata en cada vuelta"), said, change), spots(data, now, value => { send(value, "Anotado."); close(); }, true) || "",
       el("section", {}, el("h4", {}, "Cuándo cambia"), el("ul", {class: "mo-rules"}, rule("ok", "Sube", `2 salidas seguidas con ${easy} o menos, sin amanecer peor`), rule("mid", "Se queda", `${easy + 1} o ${most}, o todavía no son 2 salidas`),
         rule("bad", "Baja", `${most + 1} o más, o amaneciste peor`))),
-      el("section", {class: "mo-side"}, el("div", {}, el("b", {}, "Mientras corres"), el("p", {}, now.tip))),
+      now.knee && now.spot.length ? "" : el("section", {class: "mo-side"}, el("div", {}, el("b", {}, "Mientras corres"), el("p", {}, now.tip))),
       el("p", {class: "mo-warn"}, el("b", {}, "No corras y consulta "), `${now.slow ? "a un kinesiólogo o médico: lleva más de 2 semanas sin mejorar. También " : ""}si ${data.sig}.`), end);
   }
 
