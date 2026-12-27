@@ -8,7 +8,7 @@ Las respuestas y la regla para subir, quedarse o bajar son las del gimnasio (mol
 * 5: seguido y suave, con el 90% de los kilómetros.
 * 6: tu plan completo. Lo rápido vuelve aquí, al final.
 
-Que primero vuelvan los minutos y después la velocidad, partiendo con trote y caminata, sale de los estudios (Warden y cols., 2021; George y cols., 2024).
+Que primero vuelvan los minutos y después la velocidad, partiendo con trote y caminata, es lo que recomiendan quienes tratan esas lesiones (Warden y cols., 2021; George y cols., 2024).
 Los minutos y porcentajes, no: son una regla de Pulsar, y así se dice en «Cómo se calcula».
 
 Tu plan se cambia de verdad, para que el reloj te guíe. Las sesiones de antes quedan guardadas en ``Plan.cared``: cada vez se parte de ellas (``base``) y se

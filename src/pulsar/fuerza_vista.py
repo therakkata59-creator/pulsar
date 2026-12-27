@@ -14,7 +14,7 @@ from datetime import date
 
 from . import fuerza, gym, progresion, programa
 from .analysis import Analysis
-from .formats import fmt, join_words
+from .formats import fmt
 
 Face = Callable[[str], str]
 FAMILIES = ("banca", "inclinado", "remo", "bisagra", "pierna", "hombro", "jalon", "cadera")  # uno de cada uno, en este orden
@@ -142,16 +142,18 @@ def running(a: Analysis, x: fuerza.Now, face: Face, routines: Sequence[progresio
     """El foco que llevas: dónde va, qué salió por mientras y cómo dejarlo."""
     f, days, out = x.focus, _where(a, x, routines), _out(a)
     rows = "".join(f"<li><span>{kind}</span><b>{_e(name)}</b></li>" for kind, name in days)
+    images = gym.pictures(a.gym)
+    left = "".join(f"<li>{face(gym.safe_image(images.get(gym.plain(n) or n)))}<span>{_e(n)}</span></li>" for n in out) if out and days and not x.hold else ""
     if x.hold:
         said = f"En pausa mientras cuidas {_e(x.hold)}. Tu rutina es la de siempre y el foco te espera."
     elif not days:
         said = "Ahora no está en ninguna de tus rutinas: revisa tu equipo o si lo vetaste."
     elif out:
-        said = f"Mientras dura, {'sale' if len(out) == 1 else 'salen'} {_e(join_words(out))}. Al terminar, todo vuelve solo."
+        said = f"Mientras dura, {'sale' if len(out) == 1 else 'salen'} de tu rutina. Al terminar, todo vuelve solo."
     else:
         said = "Va primero esos días, con el cuerpo fresco. Lo demás sigue igual."
     return (f"<div class='fz' data-fz-on><div class='fz-top'>{face(gym.safe_image(f.image))}<div><span class='fz-tag'>Semana {x.week} de {f.weeks}</span><b>{_e(short(f.name))}</b></div></div>"
-            f"{f'<ul class=fz-days>{rows}</ul>' if rows else ''}<p class='muted'>{said}</p><button type='button' class='fz-stop' data-fz-stop>Dejar el foco</button></div>")
+            f"{f'<ul class=fz-days>{rows}</ul>' if rows else ''}<p class='muted'>{said}</p>{f"<ul class='ex-named'>{left}</ul>" if left else ''}<button type='button' class='fz-stop' data-fz-stop>Dejar el foco</button></div>")
 
 
 def settings(a: Analysis, face: Face, routines: Sequence[progresion.RoutinePlan]) -> tuple[str, str]:
@@ -186,10 +188,10 @@ def head(x: progresion.Advice, face: str) -> str:
     return f"{face}<div><span class='fz-tag'>{_e(fuerza.SAYS[x.force])}</span>{name}</div><div class='fz-sets'>{rows}{rest}{each}{''.join(f'<span class=fz-say>{_e(n)}</span>' for n in x.notes)}</div>"
 
 
-def after(x: progresion.Advice, slot: programa.Slot | None) -> str:
+def after(x: progresion.Advice, slot: programa.Slot | None, face: Callable[[str], str]) -> str:
     """Bajo el ejercicio del foco: qué salió de tu rutina y dónde se deja."""
     said = f"<b>{_e(slot.instead)} sale mientras tanto.</b> Así no sumas series de más." if slot and slot.instead else ""
-    return f"<p class='fz-out'>{said}</p>" if said else ""
+    return f"<div class='fz-out'>{face(slot.instead)}<p>{said}</p></div>" if said and slot else ""
 
 
 # ------------------------------------------------------------------ cómo vas

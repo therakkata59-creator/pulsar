@@ -266,6 +266,14 @@ def pictures(workouts: Iterable[GymWorkout]) -> dict[str, str]:
     return {plain(s.exercise) or s.exercise: s.image for w in workouts for s in w.sets if s.image and safe_image(s.image)}
 
 
+@once()
+def shown(workouts: Iterable[GymWorkout]) -> tuple[tuple[str, str], ...]:
+    """(ejercicio, su imagen en Hevy o ""), del nombre más largo al más corto: para reconocer el que nombra una frase."""
+    found = {s.exercise: "" for w in workouts for s in w.sets}
+    images = pictures(workouts)
+    return tuple(sorted(((name, safe_image(images.get(plain(name) or name))) for name in found), key=lambda x: (-len(x[0]), x[0])))
+
+
 def names(conn: Any) -> dict[str, str]:
     """Identificador de Hevy -> cómo se llama ese ejercicio: el nombre de la última vez. Hevy puede traducirlo, y entonces el mismo
     ejercicio queda anotado con dos nombres: sin esto, Pulsar lo tomaría por dos y perdería su historial."""

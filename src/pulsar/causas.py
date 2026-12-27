@@ -6,7 +6,7 @@ anterior. Después, lo que el reloj no puede saber. Son posibles causas, nunca u
 no que una provoque la otra en tu caso.
 
 * Entrenar fuerte y tarde: en 4 millones de noches, cuanto más fuerte y más cerca de dormirse, pulso más alto y VFC más baja; si se
-  termina 4 horas antes o más, no se nota (Leota y cols., 2025).
+  termina 4 horas antes o más, el sueño no cambia y el pulso sube apenas (Leota y cols., 2025).
 * Acostarse más tarde que de costumbre: desde 30 minutos ya sube el pulso en reposo de esa noche y del día siguiente (Faust y cols., 2020).
 * Alcohol: sube el pulso y baja la VFC de la noche, según la dosis, también con poco (Pietilä y cols., 2018).
 * Pieza calurosa: sobre 24 °C, más pulso y menos VFC, en personas de 65 años o más (O'Connor y cols., 2025).

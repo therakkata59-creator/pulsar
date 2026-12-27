@@ -327,7 +327,7 @@ class Opinion:
 
 
 JUMP, JUMP_KM, LONG_JUMP = carrera.WEEK_JUMP, 5.0, 1.15
-MUCH_FAST, FULL_WEEK = 0.26, 20.0  # 92 planes de maratón piden de 18 a 24% a ritmo (Knopp y cols., 2024); se mira en semanas de 20 km o más
+MUCH_FAST, FULL_WEEK = 0.26, 20.0  # 92 planes de maratón piden de 18 a 24% a ritmo o más rápido (Knopp y cols., 2024); se mira en semanas de 20 km o más
 
 
 def _fast_part(sessions: Sequence[Session], week: int) -> float:

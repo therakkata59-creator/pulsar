@@ -3346,7 +3346,9 @@ dialog.vt-sheet[open] { display: flex; flex-direction: column; animation: vt-up 
 .fz-say + .fz-say { padding-top: 5px; border: 0; color: var(--ink2); }
 .is-force .ex-in { padding: 12px 0 0; }
 .viz-root .is-force .ex-in .st td { background: var(--surface); }
-.viz-root .fz-out { margin: 10px 0 0; color: var(--ink2); font-size: 13.5px; line-height: 1.4; }
+.fz-out { display: flex; align-items: center; gap: 11px; margin: 10px 0 0; }
+.viz-root .fz-out p { margin: 0; color: var(--ink2); font-size: 13.5px; line-height: 1.4; }
+.fz-out .ex-face { width: 32px; height: 32px; border-radius: 9px; }
 .fz-out b { color: var(--ink); font-weight: 600; }
 .pl-list strong.is-force { color: var(--strength-ink); }
 .pl-list strong.is-force + s { margin-top: 1px; }
@@ -3463,3 +3465,24 @@ dialog.paper-read[open] { display: flex; flex-direction: column; }
 .paper-pages img { display: block; width: 100%; height: auto; margin: 0 0 8px; background: #fff; }
 .paper-miss { margin: 0 0 8px; padding: 40px 20px; background: #fff; text-align: center; font-size: 14px; }
 @media (min-width: 760px) { .paper-pages { padding-top: 16px; } .paper-pages img { margin-bottom: 16px; box-shadow: 0 1px 6px rgba(0, 0, 0, .14); } .paper-card { grid-template-columns: 128px minmax(0, 1fr); } }
+
+/* un ejercicio nunca va sin su imagen: grande donde el ejercicio es lo principal; en las listas para leer, chica y a la izquierda */
+.viz-root .ex-named { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px 14px; margin: 10px 0 0; padding: 0; list-style: none; }
+.viz-root .ex-named li { display: flex; align-items: center; gap: 11px; margin: 0; padding: 0; font-size: 13.5px; line-height: 1.35; }
+.ex-named li > span:not(.ex-face) { min-width: 0; overflow-wrap: anywhere; }
+.ex-named .ex-face { width: 32px; height: 32px; border-radius: 9px; }
+.wk-blocks li.has-face { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; }
+.wk-blocks ul:has(.has-face) { padding-left: 0; }
+.wk-blocks .has-face > span:not(.ex-face) { min-width: 0; }
+.wk-blocks .has-face .ex-face { width: 30px; height: 30px; border-radius: 9px; }
+.tr-lines li > div { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+.tr-lines .ex-face { width: 32px; height: 32px; border-radius: 9px; }
+.viz-root .tc-win .ex-face { width: 42px; height: 42px; border-radius: 12px; }
+.tc-win .ex-face ~ p { order: 1; flex: 1; } .tc-win .ex-face + svg { order: 2; }
+.viz-root .rp-lifts li { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 3px 11px; padding: 7px 0; }
+.viz-root .rp-lifts .ex-face { grid-row: 1 / 3; }
+.viz-root .rp-lifts .rp-bar { grid-column: 2 / -1; grid-row: 2; width: auto; }
+.viz-root .rp-lifts .ex-face { flex: none; width: 30px; height: 30px; border-radius: 8px; }
+.viz-root .pg-bars .pg-in li { align-items: center; }
+.viz-root .pg-bars .pg-in .ex-face { flex: none; width: 28px; height: 28px; border-radius: 8px; background: var(--surface); }
+.ex-face:has(img) { background: #fff; }

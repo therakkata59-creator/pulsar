@@ -55,7 +55,7 @@ MOST_GAIN = 1.6
 FADE = 0.0005  # un tramo de hace más de 6 semanas cuenta un poco menos por cada día
 DAYS_GAIN = {2: 0.75, 3: 0.92, 4: 1.0, 5: 1.05, 6: 1.08}
 CALM_DAYS = 5  # los últimos días antes de la carrera
-FAST_SHARE = 0.20  # del tiempo de la semana va a ritmo, como mucho: los mejores no pasan de ahí (Haugen y cols., 2022) y 92 planes de maratón piden de 18 a 24% (Knopp y cols., 2024)
+FAST_SHARE = 0.20  # del tiempo de la semana va a ritmo, como mucho: los mejores corren suave el 80% o más de sus kilómetros (Haugen y cols., 2022) y 92 planes de maratón piden de 18 a 24% a ritmo o más rápido (Knopp y cols., 2024)
 BLOCK_PART, FIRST_PART = 0.65, 0.6  # de esa parte: lo más que se lleva la larga con ritmo y lo que se lleva la primera de dos sesiones
 CAN_RUN_KM = 5.0  # quien corrió esto de una vez en el último año no parte de cero
 

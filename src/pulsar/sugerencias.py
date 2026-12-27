@@ -2,7 +2,7 @@
 """Ejercicios que podrías sumar a la rutina que elegiste. Son opcionales: si no marcas ninguno, va tu rutina de siempre.
 
 Aparecen solo cuando sirven: un músculo lleva menos series de las que necesita en la semana y la rutina no alcanza a cubrirlas
-con lo que ya tiene. Agregarlo ahí le da, además, un segundo día en la semana, que es lo que más ayuda a ganar fuerza
+con lo que ya tiene. Agregarlo ahí le da, además, un segundo día en la semana, que ayuda a ganar fuerza
 (Pelland y cols., 2026). Tienen que calzar con la rutina (pierna con pierna, tren superior con tren superior; el abdomen, en
 cualquiera) y el músculo tiene que haber descansado.
 
