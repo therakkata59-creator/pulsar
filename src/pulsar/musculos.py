@@ -9,9 +9,9 @@ De cada músculo se miran dos cosas, con las series duras que anotas en Hevy (1 
   menos, es lo que muestran 67 estudios (Pelland y cols., 2026; la marca de 10, Schoenfeld y cols., 2017). En
   pantorrillas y tríceps la meta común es 12 (ver gym.TARGETS); con tu plan o tu avance cambia (avance.goals);
 * si ya descansó: 2 días desde la última vez, o 3 si esa vez terminó casi todo al fallo. En personas entrenadas, a las
-  24 h todavía se levantaba más lento y a las 48 h ya no se notaba (Refalo y cols., 2023); llegar al fallo en todas las
-  series atrasa la recuperación hasta 24 a 48 h (Morán-Navarro y cols., 2017). Son estudios chicos: es una regla
-  práctica, no una prohibición.
+  24 h todavía se levantaba más lento y a las 48 h ya no se notaba (Refalo y cols., 2023); en 10
+  hombres muy entrenados, llegar al fallo en todas las series atrasó la recuperación de 24 a 48 h, y el salto siguió más
+  bajo hasta 48 h (Morán-Navarro y cols., 2017). Son estudios chicos: es una regla práctica, no una prohibición.
 
 En cuántos días se reparten las series importa poco para crecer (Schoenfeld y cols., 2019), pero pasadas unas 11 en
 una misma sesión las siguientes suman muy poco (Remmert y cols., 2026): por eso no conviene dejarlas todas para un día.

@@ -54,7 +54,7 @@ def values() -> dict[str, str]:
         "riegel": fmt(carrera.RIEGEL, 2), "semanas_tramos": str(carrera.EFFORT_DAYS // 7), "gana": pct(gained(False, 12), 1), "gana_mejor": pct(gained(True, 12), 1),
         "techo": pct(carrera.GAIN), "techo_mejor": pct(carrera.BEST_GAIN), "semanas_forma": fmt(carrera.GAIN_WEEKS, 0),
         "recargo_maraton": pct(carrera.penalty(carrera.MARATHON, 64)), "recargo_tope": pct(carrera.penalty(carrera.MARATHON, 10)),
-        "sube": "10", "sube_poco": "15", "suave_cada": "cuatro", "suave_baja": "25",
+        "sube": "10", "sube_poco": "15", "suave_cada": {4: "cuatro"}[carrera.CALM_EVERY], "suave_baja": pct(1 - carrera.CALM), "salto": pct(carrera.WEEK_JUMP - 1),
         "parte_larga": pct(carrera.LONG_SHARE[len(DAYS)]), "larga_mas": pct(insights.SPIKE_SAFE - 1), "tope_media": fmt(carrera.long_cap(carrera.HALF, 9), 0),
         "tope_maraton": fmt(carrera.long_cap(carrera.MARATHON, 9), 0), "tiempo_media": "2 horas y media", "tiempo_maraton": "3 horas y cuarto",
         "conviene_media": fmt(carrera.between(carrera.HALF, carrera.NEED), 0), "conviene_maraton": fmt(carrera.between(carrera.MARATHON, carrera.NEED), 0),

@@ -11,8 +11,9 @@
 3. **Hasta dónde puedes llegar** (``outlook``): en 10 km, los aficionados mejoraron entre 3,6 y 5% en 10 semanas, corriendo 5 o 6 días (Muñoz y cols.,
    2014), y en 12 semanas un 2,9% con un plan fijo y un 6,2% con uno que se ajustaba a su recuperación (Nuuttila y cols., 2022). De ahí salen el tiempo razonable
    y el ambicioso. Más allá, la meta se puede elegir igual, pero la app lo dice.
-4. **Las semanas** (``volumes``): los kilómetros suben de a poco desde lo que corres hoy, con una semana más suave cada cuatro (una regla práctica: el
-   total de la semana no se asoció a lesiones) y la puesta a punto al final (Bosquet y cols., 2007; Wang y cols., 2023; Smyth y Lawlor, 2021). Ninguna salida larga pasa en más de un 10% a la más larga del mes
+4. **Las semanas** (``volumes``): los kilómetros suben de a poco desde lo que corres hoy, con una semana más suave cada cuatro (una regla práctica: ningún
+   estudio la probó). De una semana a la otra nunca más de un 30%, tampoco después de la suave: en 5.200 corredores el total de la semana no se asoció a lesiones
+   (Frandsen y cols., 2025), pero en dos estudios más chicos los saltos grandes sí (Nielsen y cols., 2014; Damsted y cols., 2019). Y la puesta a punto al final (Bosquet y cols., 2007; Wang y cols., 2023; Smyth y Lawlor, 2021). Ninguna salida larga pasa en más de un 10% a la más larga del mes
    anterior, que es lo que más se asoció a lesiones (Frandsen y cols., 2025).
 5. **Las sesiones** (``build``): la mayoría suaves, por pulso, y una o dos con ritmo por semana, sin pasar del 20% del tiempo: en pirámide. Con polos no
    se ha visto una diferencia clara en los tiempos (Rosenblat y cols., 2025; Silva Oliveira y cols., 2024).
@@ -300,6 +301,9 @@ def taper_weeks(km: float, weeks: int) -> int:
 
 
 TAPER = {1: (0.5,), 2: (0.7, 0.45), 3: (0.8, 0.6, 0.4)}
+CALM_EVERY, CALM = 4, 0.85  # cada cuántas semanas una más suave, y cuánto de lo tuyo lleva
+WEEK_JUMP = 1.3  # lo más que sube una semana sobre la anterior: con más, los principiantes tuvieron más lesiones propias de sumar distancia (Nielsen y cols., 2014)
+ROUNDING = 0.05  # las sesiones se redondean a medio kilómetro: se deja ese margen para no pasar del tope
 
 
 @dataclass(frozen=True)
@@ -310,7 +314,7 @@ class Week:
 
 def volumes(weeks: int, start: float, km: float, days: int, known: float = 0.0) -> list[Week]:
     """Los kilómetros de cada semana, desde lo que corres hoy hasta la carrera. ``known``: los que ya aguantaste en tu mejor mes del año;
-    hasta ahí se vuelve un poco más rápido."""
+    hasta ahí se vuelve un poco más rápido. Después de una semana suave, la siguiente tampoco pasa de ``WEEK_JUMP`` sobre ella."""
     taper = taper_weeks(km, weeks)
     building = weeks - taper
     most = max(start * min(1 + weeks / 12, 3), 22 + weeks * 0.6)  # como mucho, el doble de lo que corres hoy en 12 semanas
@@ -319,11 +323,11 @@ def volumes(weeks: int, start: float, km: float, days: int, known: float = 0.0) 
     volume = start
     for i in range(building):
         phase = "especifica" if i >= building * 0.45 else "base"
-        if i % 4 == 3 and i < building - 1:  # cada cuatro, una más suave para asimilar
-            out.append(Week(volume * 0.75, "suave"))
+        if i % CALM_EVERY == CALM_EVERY - 1 and i < building - 1:  # cada cuatro, una más suave para asimilar
+            out.append(Week(volume * CALM, "suave"))
             continue
-        if i:
-            volume = min(volume * (1.10 if volume >= max(25, known * 0.85) else 1.15), volume + days, top) if volume < top else volume
+        if i and volume < top:
+            volume = min(volume * (1.10 if volume >= max(25, known * 0.85) else 1.15), volume + days, top, out[-1].km * (WEEK_JUMP - ROUNDING))
         out.append(Week(volume, phase))
     out += [Week(volume * share, "carrera" if k == taper - 1 else "puesta") for k, share in enumerate(TAPER[taper])]
     return out
@@ -333,11 +337,11 @@ def steady(weeks: int, start: float, grow: float) -> list[Week]:
     """Semanas sin carrera: parten de lo que corres y suben ``grow`` por semana (0 para mantenerte), con una más suave cada cuatro."""
     out, volume = [], start
     for i in range(weeks):
-        if i % 4 == 3:
-            out.append(Week(volume * 0.8, "suave"))
+        if i % CALM_EVERY == CALM_EVERY - 1:
+            out.append(Week(volume * CALM, "suave"))
             continue
         if i:
-            volume *= 1 + grow
+            volume = min(volume * (1 + grow), out[-1].km * (WEEK_JUMP - ROUNDING))
         out.append(Week(volume, "base" if grow else "especifica" if i >= weeks * 0.5 else "base"))
     return out
 

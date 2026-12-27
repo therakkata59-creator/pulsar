@@ -9,8 +9,8 @@
   (Vesterinen et al., Med Sci Sports Exerc 2016; Manresa-Rocamora et al., Int J Environ Res Public Health 2021).
 - Sueño que te falta: lo que dormiste contra lo que Garmin estima que necesitas cada noche. Es información de fondo: el
   consejo de hoy sale solo de anoche, porque a casi nadie le alcanza y un aviso de todos los días no avisa nada. Una mala
-  noche casi no cambia la fuerza; varias seguidas pueden bajarla en ejercicios de varias articulaciones
-  (Knowles et al., J Sci Med Sport 2018).
+  noche casi no cambia la fuerza máxima; tres seguidas de 3 horas la bajaron en ejercicios de varias articulaciones, en el
+  único estudio que lo probó, con 8 hombres (Knowles et al., J Sci Med Sport 2018).
 - Intensidad: minutos por zona de pulso cada semana. Los maratonistas más rápidos suman más volumen
   sobre todo a intensidad baja (Muniz-Pumares et al., Sports Med 2025).
 - Puesta a punto: 2 semanas bajando el volumen 41–60%, sin tocar intensidad ni frecuencia

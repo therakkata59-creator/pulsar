@@ -326,7 +326,7 @@ class Opinion:
     text: str
 
 
-JUMP, JUMP_KM, LONG_JUMP = 1.3, 5.0, 1.15
+JUMP, JUMP_KM, LONG_JUMP = carrera.WEEK_JUMP, 5.0, 1.15
 MUCH_FAST, FULL_WEEK = 0.26, 20.0  # 92 planes de maratón piden de 18 a 24% a ritmo (Knopp y cols., 2024); se mira en semanas de 20 km o más
 
 

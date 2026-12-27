@@ -1064,11 +1064,11 @@ def _advise(ex: str, routine: str, ctx: Context, *, skipped: bool = False, chang
                 weight = w
                 targets = [(max(r - 2, 1), max(r - 2, 1)) for r in reps]
                 why = (f"Llevas {_weeks(away)} sin hacerlo: haz {gym.kg(w)} kg con un par de repeticiones menos "
-                       "que la última vez. La fuerza se pierde de a poco y vuelve rápido.")
+                       "que la última vez. Con la pausa la fuerza baja de a poco.")
             else:
                 why = (f"Llevas {_weeks(away)} sin hacerlo: parte con {'una ayuda de ' if assisted else ''}"
-                       f"{gym.kg(weight)} kg. La fuerza se pierde de a poco y vuelve rápido: en 1 o 2 sesiones "
-                       "estarás donde ibas.")
+                       f"{gym.kg(weight)} kg. Con la pausa la fuerza baja de a poco: si te {'sobra' if assisted else 'sobran repeticiones'}, "
+                       f"la próxima {'bajas la ayuda' if assisted else 'subes'}.")
         elif aim and e1 and not low - 2 <= median(reps) <= high + 2 and (fresh := max(snap(weight_for(e1, low + 1), w, grid, "down"), lowest)) != w:
             weight, action = fresh, "sube" if fresh > w else "baja"  # otro rango: el peso sale de tu 1RM estimado
             targets = [(low, high)] * n

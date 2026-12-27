@@ -3,35 +3,35 @@
   "paginas": 9,
   "reglas": "330f2b0f0bee",
   "fecha": "2026-12-26",
-  "version": "1.0",
+  "version": "1.1",
   "huellas": {
-   "hipertrofia-01.png": "235a53b5ba",
+   "hipertrofia-01.png": "2d8d6c128c",
    "hipertrofia-02.png": "909ca7e4f6",
-   "hipertrofia-03.png": "350f9d1575",
-   "hipertrofia-04.png": "d4fb27dc51",
-   "hipertrofia-05.png": "f6823dc89e",
-   "hipertrofia-06.png": "eac7a30d75",
-   "hipertrofia-07.png": "0e6093d1d5",
-   "hipertrofia-08.png": "0325ef698f",
-   "hipertrofia-09.png": "f343b5ac12",
-   "hipertrofia.pdf": "677e2067b1"
+   "hipertrofia-03.png": "06a2f05247",
+   "hipertrofia-04.png": "a7919f64e0",
+   "hipertrofia-05.png": "5363bec237",
+   "hipertrofia-06.png": "b54f80fb9a",
+   "hipertrofia-07.png": "853c8bc0c0",
+   "hipertrofia-08.png": "d793c9d323",
+   "hipertrofia-09.png": "419900a78a",
+   "hipertrofia.pdf": "83128f75df"
   }
  },
  "trote": {
   "paginas": 8,
-  "reglas": "74d8ee1b1df2",
+  "reglas": "ee3931b199a3",
   "fecha": "2026-12-26",
-  "version": "1.0",
+  "version": "1.1",
   "huellas": {
-   "trote-01.png": "3d37c8bd1d",
-   "trote-02.png": "0f5dc87c31",
-   "trote-03.png": "0befd41f72",
-   "trote-04.png": "049973bd9e",
-   "trote-05.png": "2004689308",
-   "trote-06.png": "2fd835ced2",
-   "trote-07.png": "3bf85a9096",
-   "trote-08.png": "02d2dde675",
-   "trote.pdf": "effa854e0e"
+   "trote-01.png": "d52407a54a",
+   "trote-02.png": "972896a2fb",
+   "trote-03.png": "991fd11289",
+   "trote-04.png": "67fa988597",
+   "trote-05.png": "033e83f812",
+   "trote-06.png": "88452c09c1",
+   "trote-07.png": "892a65c91f",
+   "trote-08.png": "a0630922b3",
+   "trote.pdf": "bc7b2c6226"
   }
  }
 }

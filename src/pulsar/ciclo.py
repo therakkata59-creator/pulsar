@@ -44,7 +44,7 @@ PHASES = {  # fase -> (nombre, lo que suele pasar, en palabras amables)
     "lutea": ("Fase lútea", "Es normal que tu pulso en reposo y tu temperatura suban un poco y que tu VFC baje: Pulsar lo tiene en cuenta."),
 }
 FEELINGS = {  # clave -> (nombre, cómo se dice cuando se repite, qué puede ayudar)
-    "colico": ("Cólicos", "Suelen llegar los cólicos", "El calor en el vientre y moverte suave suelen aliviar los cólicos."),
+    "colico": ("Cólicos", "Suelen llegar los cólicos", "El calor en el vientre suele aliviar los cólicos, y entrenar seguido puede ayudar con los meses."),
     "cansancio": ("Cansancio", "Suele bajarte la energía", "Guíate por el pulso y no por el ritmo: hoy el mismo esfuerzo puede salir más lento."),
     "cabeza": ("Dolor de cabeza", "Suele dolerte la cabeza", "Toma agua y evita entrenar con calor. Si es muy fuerte o distinto a otros, consúltalo."),
     "hinchazon": ("Hinchazón", "Suele llegar la hinchazón", "Elige ropa suelta. Suele pasar sola en unos días."),

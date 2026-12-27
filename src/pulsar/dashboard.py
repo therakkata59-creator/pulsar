@@ -2800,12 +2800,10 @@ GYM_REFS: dict[str, tuple[str, str]] = {
 
 # De estos solo se ha leído el resumen: se dice en la lista. Al conseguir el estudio completo y revisar su regla, se borra de aquí.
 SUMMARY_ONLY = (
-    "Armour y cols. (2019)", "Bosquet y cols. (2013)", "Costa y cols. (2022)", "Coyle (1998)", "Cuyul-Vásquez y cols. (2022)", "Esculier y cols. (2018)", "Foster (1998)",
-    "Foster y cols. (2001)", "Helms y cols. (2015)", "Hottenrott y cols. (2016)", "Kassiano y cols. (2024)", "Kassiano y cols. (2025)", "Kassiano y cols. (2026)", "Knowles y cols. (2018)",
-    "Kodama y cols. (2009)", "Lauersen y cols. (2018)", "Le Meur y cols. (2013)", "Maeo y cols. (2023)", "Minetti y cols. (2002)", "Montain y cols. (2007)", "Muniz-Pumares y cols. (2025)", "Morán-Navarro y cols. (2017)",
-    "Nunes y cols. (2021)", "Refalo y cols. (2024)", "Riegel (1981)", "Rønnestad y cols. (2007)", "Simão y cols. (2005)", "Singh y cols. (2007)", "Smyth (2018)", "Soares y cols. (2015)",
-    "Toresdahl y cols. (2023)", "Townshend y cols. (2010)", "Tran y cols. (2025)", "Trowell y cols. (2024)", "Van Hooren y cols. (2024). Cuánto cargan", "Varović y cols. (2025)", "Warden y cols. (2021)", "Watson y cols. (2015)",
-    "Weidner y cols. (1998)", "Zhang y cols. (2016)", "Zourdos y cols. (2016)")
+    "Costa y cols. (2022)", "Cuyul-Vásquez y cols. (2022)", "Esculier y cols. (2018)", "Foster (1998)",
+    "Foster y cols. (2001)", "Helms y cols. (2015)", "Kassiano y cols. (2024)", "Kassiano y cols. (2025)", "Le Meur y cols. (2013)",
+    "Minetti y cols. (2002)", "Muniz-Pumares y cols. (2025)", "Riegel (1981)", "Simão y cols. (2005)", "Townshend y cols. (2010)", "Tran y cols. (2025)", "Trowell y cols. (2024)", "Van Hooren y cols. (2024). Cuánto cargan", "Varović y cols. (2025)", "Warden y cols. (2021)",
+    "Weidner y cols. (1998)")
 
 
 def _ref(text: str, url: str) -> str:
@@ -2818,6 +2816,12 @@ RUN_REFS: dict[str, tuple[str, str]] = {  # los de correr: los usan la lista de 
     "frandsen25": (
         "Frandsen y cols. (2025). ¿Cuánto correr es demasiado? Sesiones de alto riesgo en 5.200 corredores. Br J Sports Med 59:1203–1210.",
         "https://pmc.ncbi.nlm.nih.gov/articles/PMC12421110/"),
+    "nielsen14": (
+        "Nielsen y cols. (2014). Subir los kilómetros de golpe y el tipo de lesión: 873 principiantes. J Orthop Sports Phys Ther 44:739–747.",
+        "https://doi.org/10.2519/jospt.2014.5164"),
+    "damsted19": (
+        "Damsted y cols. (2019). Cambios en los kilómetros de la semana y lesiones: 261 corredores que preparaban una media. J Orthop Sports Phys Ther 49:230–238.",
+        "https://doi.org/10.2519/jospt.2019.8541"),
     "bosquet07": (
         "Bosquet y cols. (2007). Efectos de la puesta a punto en el rendimiento: un metaanálisis. Med Sci Sports Exerc 39:1358–1365.",
         "https://pubmed.ncbi.nlm.nih.gov/17762369/"),
@@ -3076,13 +3080,13 @@ atenuada si hay pocas carreras recientes. Ojo: no está corregida por calor, que
 <p>Va desde un {fmt(states.VERY_FRESH, 0)}% bajo tu Fitness hasta un {fmt(-states.OVERLOAD, 0)}% sobre él: son los mismos límites con que tu Frescura pasa a «muy fresco» y a «sobrecarga». Garmin hace
 algo parecido con su carga aguda, que se queda en lo óptimo entre 0,8 y 1,5 veces su carga crónica, pero le da muy poca carga a la fuerza.</p>
 <p>Al juntar 22 estudios de deportes como fútbol, tenis y rugby (ninguno de corredores ni de gimnasio), las lesiones fueron menos frecuentes con una carga reciente de 0,8 a 1,3 veces la de costumbre, aunque sus autores piden usarlo con cautela (Qin y cols., 2025). En
-corredores los estudios no coinciden: en dos, pasarse fue de la mano con menos lesiones (Nakaoka y cols., 2021; Frandsen y cols., 2025); en 735 que preparaban una maratón, los días con 1,5 veces o más, con algo más (Toresdahl y cols., 2023). Y hay críticas de fondo a esta forma de comparar (Impellizzeri y cols., 2020). Por eso la
+corredores los estudios no coinciden: en dos, pasarse fue de la mano con menos lesiones (Nakaoka y cols., 2021; Frandsen y cols., 2025); en 735 que preparaban una maratón, los días con 1,5 veces o más, con un poco más (Toresdahl y cols., 2023). Y hay críticas de fondo a esta forma de comparar (Impellizzeri y cols., 2020). Por eso la
 franja dice si haces más o menos que de costumbre; no calcula tu riesgo de lesión. Al correr, lo que sí pesó fue una salida mucho más larga que las del último mes, y eso se mira aparte.</p>
 <p>«Si mañana toca…» suma a tu Fatiga y a tu Fitness, con las fórmulas de arriba, una sesión como las tuyas: la del medio de tus últimas {franja.WINDOW // 7} semanas de cada tipo y tu salida más larga del mes.
 Si hoy todavía no entrenas, lo calcula para hoy.</p></section>
 {futuro.explain()["pausa"]}
 <section><h3>Tu salud a largo plazo</h3>
-<p>Mes a mes, el último año. El <b>VO2max</b> es el que estima Garmin: más alto se asoció a menos mortalidad, un 13% menos por cada 3,5 ml/kg/min (Kodama y cols., 2009).
+<p>Mes a mes, el último año. El <b>VO2max</b> es el que estima Garmin. En estudios que lo sacaron de pruebas de esfuerzo, más alto se asoció a menos mortalidad, un 13% menos por cada 3,5 ml/kg/min (Kodama y cols., 2009).
 El <b>pulso en reposo</b> es tu promedio de 4 semanas: más bajo suele ir con mejor forma, y más alto se asoció a más riesgo (Zhang y cols., 2016). En el <b>sueño</b>
 se recomiendan 7 horas o más en adultos (Watson y cols., 2015). En la <b>actividad</b>, la OMS recomienda de {salud.WHO_LOW} a {salud.WHO_HIGH} minutos por semana de
 actividad moderada (o la mitad, si es intensa) y fuerza al menos {salud.WHO_STRENGTH} días (Bull y cols., 2020). Aquí se suman todos tus minutos de ejercicio
@@ -3099,7 +3103,7 @@ caen unas 2 de cada 3 veces, y crece mientras más lejos esté; con más de {fmt
 Alzueta y cols., 2022): Pulsar lo dice en vez de tratarlo como algo raro. El rendimiento casi no cambia entre fases, y lo poco que cambia depende de cada mujer
 (McNulty y cols., 2020): por eso tu plan no cambia solo por la fecha.</p>
 <p>Si marcas que algo te molesta, la sesión de hoy se puede cambiar por la próxima suave donde quepa sin quedar pegada a otra exigente; si no cabe, queda en un trote corto (son reglas de Pulsar).
-El calor alivia los cólicos (Yuan y cols., 2026) y el ejercicio también podría, aunque la evidencia es de baja calidad (Armour y cols., 2019). Algo «se repite» si lo marcaste en al menos {ciclo.TIMES} de
+El calor alivia los cólicos (Yuan y cols., 2026). Entrenar seguido, unas 3 veces por semana durante 2 meses o más, también podría, aunque la evidencia es de baja calidad (Armour y cols., 2019). Algo «se repite» si lo marcaste en al menos {ciclo.TIMES} de
 tus últimas {ciclo.CYCLES} reglas. Tu patrón de pulso compara la última semana de cada ciclo con sus días 2 al 8, donde suele estar lo más alto y lo más bajo (Jasinski y cols., 2024), y pide
 {ciclo.PULSE_CYCLES} ciclos con datos.</p></section>
 <section><h3>Recuperación</h3>
@@ -3116,8 +3120,8 @@ ya se nota lo que descansaste y al final del día da lo mismo que las fórmulas 
 <p>La <b>Frescura</b> no incluye el sueño: sale solo de lo que entrenas. Por eso puede estar alta después de varios días
 de descanso aunque hayas dormido mal. Van separadas porque son dos cosas distintas, y el titular de arriba las junta. En
 promedio, una noche de poco sueño baja el rendimiento físico cerca de un 7,5%, con mucha diferencia entre estudios
-(Craven y cols., 2022). En la fuerza, una mala noche casi no se notó, pero varias seguidas pueden bajarla en ejercicios como la sentadilla o
-el press (Knowles y cols., 2018).</p></section>
+(Craven y cols., 2022). En la fuerza máxima, una mala noche casi no se notó. Tres seguidas durmiendo 3 horas sí la bajaron en el peso muerto, la prensa y el press de banca,
+pero no en el curl; lo probó un solo estudio, con 8 hombres (Knowles y cols., 2018).</p></section>
 <section><h3>VFC de anoche, respiración y temperatura</h3>
 <p>La parte azul de cada barra es lo normal en ti: la mediana de tus {senales.BASE_DAYS} noches anteriores y {fmt(senales.OUT, 0)} veces lo que sueles
 variar, hacia cada lado. El rojo suave marca el lado que preocupa. En el sueño, que cambia mucho más, es el tramo donde caen 8 de cada 10 de tus noches:
@@ -3182,18 +3186,18 @@ están mal puestas, esto también se equivoca.</p></section>
 <p>Cada kilómetro se compara con el resto de esa misma salida. «Inicio» y «Final» son el primer y el último tercio. Los estudios dicen qué mirar; los márgenes desde los que se avisa son una regla mía.</p>
 <p><b>Ritmo en plano.</b> Subir cuesta más energía que ir en plano, y bajar menos (Minetti y cols., 2002): ocho corredores con experiencia fueron un 23% más lentos en las subidas y un 14% más rápidos
 en las bajadas (Townshend y cols., 2010). Por eso cada kilómetro se juzga con la pendiente descontada y sin las pausas (menos de {fmt(STILL_SPEED)} m/s).</p>
-<p><b>Partir rápido e ir parejo.</b> En 1,7 millones de maratonistas aficionados, partir demasiado rápido fue de la mano con peores tiempos (Smyth, 2018), y los más rápidos variaron menos su
+<p><b>Partir rápido e ir parejo.</b> En 1,7 millones de maratonistas aficionados, los mejores tiempos fueron de quienes partieron a su ritmo promedio; más de un 5% sobre él, subió el riesgo de desplomarse al final (Smyth, 2018). Los más rápidos variaron menos su
 ritmo (Haney y Mercer, 2011). En media maratón lo habitual es ir perdiendo ritmo, y se aconseja ir más parejo (Nikolaidis y cols., 2019). Se avisa si el primer tercio fue un 6% más rápido que el último, o si
 los kilómetros se alejan en promedio más de un {fmt(kilometros.UNEVEN * 100, 0)}% de tu ritmo.</p>
-<p><b>El pulso que se despega.</b> En una salida larga el pulso sube aunque el ritmo no cambie, más con calor y con falta de agua (Coyle, 1998). Cuánto sube, y desde qué kilómetro, se relacionó con el tiempo
+<p><b>El pulso que se despega.</b> En una salida larga el pulso sube aunque el ritmo no cambie, más con calor y con falta de agua (Coyle, 1998, en ciclistas). Cuánto sube, y desde qué kilómetro, se relacionó con el tiempo
 final de 82.303 maratonistas (Smyth y cols., 2022). El kilómetro que se nombra es el primero desde el que avanzas un {fmt(kilometros.UNHITCHED * 100, 0)}% menos por latido que al principio y ya no lo recuperas.
-Con calor, además, los corredores más lentos pierden más tiempo que los de élite (Montain y cols., 2007).</p>
+En siete maratones, el calor les costó más tiempo a quienes llegaron del puesto 25 al 300 que a los tres primeros (Montain y cols., 2007).</p>
 <p><b>La técnica.</b> Con el cansancio, a la misma velocidad cada pie pasa más tiempo en el suelo (Trowell y cols., 2024); también se vio en aficionados durante una media maratón (Prigent y cols., 2022).
 Pero ir más lento ya cambia la técnica por sí solo: en 69 maratonistas, a quienes más se les despegó el pulso también se les deterioró más la técnica, pero casi toda esa diferencia desapareció al descontar la velocidad (Hunter y cols., 2026). Por eso primero se calcula cuánto contacto es
 normal en ti a cada ritmo, con tus otras salidas, y solo se avisa si al final pasó {fmt(kilometros.HEAVY_FEET, 0)} milésimas de eso.</p>
 <p><b>Por qué no te doy un número ideal.</b> Entre corredores, el contacto y la zancada casi no se relacionan con gastar menos energía, y la cadencia, poco (Van Hooren y cols., 2024). En 381 militares que corrían, los
 que se lesionaron tenían la misma cadencia que los demás, aunque fueron pocos (Szymanek y cols., 2020). El rebote que miden los aparatos sirve para compararte contigo, pero el valor exacto cambia de uno a otro (Smith y cols., 2022).</p>
-<p><b>Caminar a ratos.</b> En una maratón, quienes alternaron trote y caminata llegaron en un tiempo parecido y con menos dolor (Hottenrott y cols., 2016). No se marca como error.</p></section>
+<p><b>Caminar a ratos.</b> En una maratón, 21 aficionados que caminaron un minuto cada 2,5 km demoraron parecido a 19 que corrieron todo (7 minutos más, que pudo ser casualidad) y dijeron terminar con menos dolor y cansancio (Hottenrott y cols., 2016). No se marca como error.</p></section>
 <section><h3>Tu semana</h3>
 <p>De lunes a domingo, contra el promedio de tus {semana.USUAL_WEEKS} semanas anteriores. Solo se nombra lo que cambió lo
 suficiente: {round(semana.SLEEP_STEP_H * 60)} minutos de sueño por noche, {fmt(semana.HRV_STEP * 100, 0)}% de VFC o
@@ -3205,7 +3209,7 @@ solo, por orden: tu cuerpo, la carga, el sueño (si dormiste menos que de costum
 <section><h3>Picos de distancia y monotonía</h3>
 <p>Cada salida se compara con la más larga de los {insights.SPIKE_WINDOW} días anteriores: hasta +10% sin pico,
 +10 a +30% pequeño, +30 a +100% moderado y más del doble grande. En más de 5.000 corredores con reloj, que una sola salida pasara en más de un 10% a la más larga del mes se asoció a más
-lesiones, y más aún sobre el doble; el cambio del total de la semana no mostró esa relación (Frandsen y cols., 2025). <b>Monotonía</b> = carga media de 7 días ÷ su
+lesiones, y más aún sobre el doble; el cambio del total de la semana no mostró esa relación (Frandsen y cols., 2025), aunque en estudios más chicos los saltos grandes sí (abajo, en «Los kilómetros»). <b>Monotonía</b> = carga media de 7 días ÷ su
 desviación estándar; <b>tensión</b> = carga de la semana × monotonía.</p></section>
 <section><h3>Puesta a punto</h3>
 <p>Desde 5 semanas antes de tu próxima carrera, Pulsar proyecta tu Frescura del día de la carrera si sigues igual y
@@ -3251,8 +3255,9 @@ el {fmt(ajustes.DAMP * 100, 0)}% de esa diferencia. Si te apuraste al principio,
 <p><b>Lo razonable y lo ambicioso.</b> En 10 semanas, 30 aficionados que corrieron 5 o 6 días por semana mejoraron entre 3,5 y 5% en 10 km (Muñoz y cols., 2014). En 12 semanas mejoraron un 2,9% con un plan fijo y
 un 6,2% con uno que se ajustaba a su recuperación (Nuuttila y cols., 2022). De ahí salen los dos límites: {fmt(gains[0])}% y {fmt(gains[1])}% en {weeks} semanas, con 4 días por semana.
 Cambian con los días que corres, con las semanas que quedan y si vienes de correr poco. Más allá de lo ambicioso, la app te lo dice, pero la decisión es tuya.</p>
-<p><b>Los kilómetros.</b> Parten de los que corres hoy y suben hasta un 10% por semana (15% si corres menos de 25 km), con una semana más suave cada cuatro. Es una regla prudente, no una ley: una revisión de 36 estudios
-no encontró respaldo para ese 10% (Fredette y cols., 2022), y subir el total de la semana no se asoció a más lesiones. Lo que sí pesó fue una sola salida mucho más larga que las del mes: por eso ninguna pasa en más de un 10% a la mayor (Frandsen y cols., 2025). Al final, dos semanas de puesta a punto, o tres en maratón: baja el volumen y
+<p><b>Los kilómetros.</b> Parten de los que corres hoy y suben hasta un 10% por semana (15% si corres menos de 25 km), con una semana un {fmt((1 - carrera.CALM) * 100, 0)}% más corta cada cuatro. Es una regla prudente, no una ley: una revisión de 36 estudios
+no encontró respaldo para ese 10% (Fredette y cols., 2022). Los saltos grandes son otra cosa. En 873 principiantes, subir más de un 30% de una semana a la otra fue de la mano con más lesiones de las que vienen por sumar distancia, como el dolor de rodilla, aunque pudo ser casualidad (Nielsen y cols., 2014).
+En 261 que preparaban una media, subir de 20 a 60% se asoció a más lesiones a las tres semanas (Damsted y cols., 2019). Por eso ninguna semana sube más de un {fmt((carrera.WEEK_JUMP - 1) * 100, 0)}% sobre la anterior, tampoco después de la corta. En 5.200 corredores el total de la semana no pesó; lo que sí pesó fue una sola salida mucho más larga que las del mes: por eso ninguna pasa en más de un 10% a la mayor (Frandsen y cols., 2025). Al final, dos semanas de puesta a punto, o tres en maratón: baja el volumen y
 se mantiene el ritmo (Bosquet y cols., 2007; Wang y cols., 2023; Smyth y Lawlor, 2021). En 997 corredores (Fokkema y cols., 2020), preparar una maratón sin pasar de 25 km de una vez fue de la mano con llegar unos 13 minutos después; de ahí sale la salida larga que conviene haber hecho.
 En media, haber pasado de 21 km fue de la mano con llegar unos 4 minutos antes: el plan puede llegar a {carrera.long_cap(carrera.HALF, 9):.0f}, si te caben en 2 horas y media y en los kilómetros de tu semana. Los 15 km que conviene haber hecho antes de una media son una regla mía.</p>
 <p><b>Las sesiones.</b> La mayoría son suaves, con tu pulso entre {low} y {high} (de 72 a 89% de tu pulso de umbral, una regla mía: si puedes conversar, vas bien), y una o dos por semana llevan ritmo. Lo que va a ritmo no pasa de cerca de un {fmt(carrera.FAST_SHARE * 100, 0)}% del tiempo de la semana, otra regla mía: los mejores fondistas corren suave el 80% de sus
@@ -3335,7 +3340,7 @@ fórmula del TRIMP por lo que dura la serie (40 s si no anotaste tiempo): <code>
 {fmt(a.model.a, 2)}·e^({fmt(a.model.b, 2)}·x)</code>. El resto de la sesión, descansos y calentamiento, cuenta según tu
 pulso: el de esa sesión si la grabó el reloj o, si no, el típico de tus sesiones de fuerza (con menos de
 {gym.MIN_TYPICAL} sesiones con pulso, {gym.REST_RESERVE:.0%} de tu FC de reserva). El RPE dice qué tan cerca del fallo
-quedó cada serie [[zourdos16]], no qué tan dura fue la hora entera. Se usa la mayor entre esta carga y la de tu pulso.</p>
+quedó cada serie [[zourdos16]], no qué tan dura fue la hora entera: esa nota suele salir más baja que el promedio de las series [[singh07]]. Se usa la mayor entre esta carga y la de tu pulso.</p>
 <p>Cada entrenamiento de Hevy se une a la sesión del reloj que comparte al menos la mitad de su horario y usa la
 duración del reloj; si no hay ninguna, a la sesión de fuerza del reloj de ese mismo día (un día con Hevy es un día de
 gimnasio) y, si tampoco hay, cuenta solo, con su propia duración (hasta 3 horas). Las sesiones de fuerza del reloj que
@@ -3374,7 +3379,7 @@ ya tienes tu propio rango entre {programa.OWN_RANGE[0]} y {programa.OWN_RANGE[1]
 <p><b>Correr mejor.</b> Piernas con pesos altos: 4–6 repeticiones en los compuestos y 8–12 en los demás. En corredores, la fuerza con más del 80% de lo
 máximo que levantas mejoró un poco cuánta energía gastan a la misma velocidad, quizá más en los más rápidos [[llanos24]]. Las pantorrillas llevan un
 {fmt((programa.RUNNER['pantorrillas'] - 1) * 100, 0)}% más de series y el torso un {fmt((1 - programa.RUNNER['pecho']) * 100, 0)}% menos, para mantenerlo sin cansarte para correr: esos
-porcentajes son una regla mía. Entrenar fuerza también se asoció a menos lesiones en distintos deportes, y más mientras más se entrenó [[lauersen18]]. Si tienes un
+porcentajes son una regla mía. Entrenar fuerza también redujo las lesiones en 6 ensayos, y más mientras más se entrenó; casi todos eran futbolistas y ninguno, corredor [[lauersen18]]. Si tienes un
 plan de carrera, sus sesiones rápidas no caen el día después de pierna.</p>
 <p><b>Cuándo cambian.</b> Cada 6 semanas, nunca o cada semana, como prefieras. En los pocos estudios que lo probaron, cambiar muy seguido no ayudó y podría frenar, quizá porque cuesta ver si progresas [[kassiano22]]. Por eso, si eliges cada semana,
 Pulsar rota entre pocos ejercicios y los grandes duran 3 semanas.</p>
@@ -3397,7 +3402,7 @@ falta para su meta, la misma que usan tu plan y tu progreso, en las dos cuentas:
 así pesa más el que siempre queda corto. Un músculo espera 2 días desde la
 última vez que hiciste {musculos.DIRECT} series directas o más ({fmt(musculos.PARTIAL, 0)} contando las ½), o 3 días si al
 menos la mitad terminó al fallo (RPE 9,5 o más). Un día después de 6 series de press de banca cerca del fallo todavía se levanta algo más lento y a los
-dos ya no se nota, tampoco llegando al fallo [[refalo23]]. En otro estudio, llegar al fallo sí demoró más la recuperación [[moran17]]: por las dudas, ahí dejo 3. El músculo sigue construyéndose
+dos ya no se nota, tampoco llegando al fallo [[refalo23]]. En otro, con 10 hombres muy entrenados, llegar al fallo en todas las series sí demoró la recuperación entre 1 y 2 días más [[moran17]]: por las dudas, ahí dejo 3. El músculo sigue construyéndose
 más de un día y, en un estudio, hasta 48 horas [[davies24]]. Son estudios con pocas personas: entrenar antes no es peligroso, solo suele rendir menos.
 Antebrazos y aductores no salen ahí porque casi siempre trabajan de paso con otros. Si hoy ya entrenaste, el consejo es para mañana. Al elegir
 una rutina, te dice qué músculos de esa rutina lo necesitan y cuáles todavía se recuperan.</p>
@@ -3418,12 +3423,12 @@ reserva, redondeado a tus saltos, entre un salto y un 10% más. Ese tope viene d
 meta es el tope de tu rango en todas las series. Si la última vez quedaste lejos en alguna, esa serie va como rango
 («9–12»): al menos una repetición más que esa vez, o las mismas si es un ejercicio grande y habías llegado al fallo. A Hevy se mandan esas mismas metas, y
 tu calentamiento cambia en la misma proporción que el peso. Progresar así importa: en 55
-principiantes, el brazo que subía el peso al llegar al tope creció más que el que repitió siempre lo mismo [[kassiano26]]. Dos sesiones
+mujeres jóvenes que recién empezaban, el tríceps del brazo que subía el peso al llegar al tope creció casi el doble que el del brazo que repitió siempre lo mismo [[kassiano26]]. Dos sesiones
 seguidas bajo el rango (o 3 repeticiones menos de una vez): baja. Si el salto es
 mayor a un 12% (mancuernas livianas), primero se suman hasta 4 repeticiones: en 8 semanas, progresar en repeticiones hizo crecer
 parecido que progresar en peso [[plotkin22]]. El 12% y las 4 son reglas mías. Por lo mismo, los ejercicios sin peso siguen la misma regla: al llegar al tope en todas las series, el rango sube 2.</p>
-<p>Además: si llevas 3 semanas o más sin hacer el ejercicio en ninguna rutina, se retoma un 5 a 15% más liviano: la fuerza baja de a poco, y más
-mientras más larga es la pausa [[bosquet13]]. Esos porcentajes son una regla mía. Si desde la última vez en esa rutina mejoraste o empeoraste el mismo ejercicio en otra, el
+<p>Además: si llevas 3 semanas o más sin hacer el ejercicio en ninguna rutina, se retoma un 5 a 15% más liviano. Al juntar 103 estudios, la fuerza empezó a bajar
+de forma clara entre la tercera y la cuarta semana, y más mientras más larga fue la pausa; las repeticiones cayeron algo más que el peso máximo [[bosquet13]]. Los porcentajes son una regla mía. Si desde la última vez en esa rutina mejoraste o empeoraste el mismo ejercicio en otra, el
 peso se ajusta con ese cambio. Si llevas 3 sesiones sin mejorar tu 1RM estimado (o tus repeticiones, si es sin peso), se propone una salida: una serie más
 si ese músculo no llega a su meta semanal, acercarte más al fallo, quitar una serie si vienes cargado o
 cambiar de rango; si bajó más de un 5%, una sesión más liviana. Y si tu reloj dice que amaneciste mal (VFC
@@ -3472,11 +3477,11 @@ pauta clara [[krz19]].</p>""")
 ejercicios de varias articulaciones, 4 si son de 6 repeticiones o menos y 2 en los demás: esos minutos exactos son una regla mía. Si tienes poco tiempo, «Más corto» deja 2 y 1½: para crecer sirve igual. Ese descanso también va a Hevy; si tú
 habías puesto uno más largo, se queda el tuyo, y si lo cambias en la carpeta «Pulsar», también.</p>""")
     order = _topic("En qué orden", f"""
-<p>En tus rutinas, el orden es el tuyo. Lo que va primero sale con más repeticiones, sea un músculo grande o chico [[simao12]], y suele ganar más fuerza [[simao12 acsm26]], aunque en otro estudio de 12 semanas la diferencia no fue clara [[simao10]]. Para
-crecer casi no importa [[nunes21]]. Solo se adelanta un músculo que hace menos del {dosis.LATE:.0%} de su meta si iba después de otro
+<p>En tus rutinas, el orden es el tuyo. Lo que va primero sale con más repeticiones, sea un músculo grande o chico [[simao12]], y suele ganar más fuerza [[nunes21 simao12 acsm26]], aunque en otro estudio de 12 semanas la diferencia no fue clara [[simao10]]. Para
+crecer no se le ha visto importancia [[nunes21]]. Solo se adelanta un músculo que hace menos del {dosis.LATE:.0%} de su meta si iba después de otro
 que ya la cumple. El abdomen no, porque cansarlo primero quita apoyo en los ejercicios grandes.</p>
 <p><b>En las que sugiere Pulsar</b>, primero van los músculos que quieres potenciar y después los compuestos. Al principio estás fresco: el mismo ejercicio sale con
-menos repeticiones si lo dejas para el final, y la diferencia crece en la última serie [[simao05]]. Lo que no está demostrado es que el orden, por sí solo, haga crecer más: con las mismas series, el
+menos repeticiones si lo dejas para el final, y la diferencia crece en la última serie [[simao05]]. Lo que no está demostrado es que el orden, por sí solo, haga crecer más: en los 7 estudios que lo midieron, el
 músculo creció parecido en cualquier orden [[nunes21]]. Sirve porque así lo que más te importa recibe tus mejores series. Puedes mover los ejercicios como quieras.</p>""")
     learn = _topic("Lo que te hace rendir, el piloto y las pruebas", f"""
 <p><b>Lo que te hace rendir.</b> Cada ejercicio se compara consigo mismo: tu 1RM estimado de ese día contra tu propia tendencia de las {rendir.NEAR // 7} semanas de alrededor, en el
@@ -3504,8 +3509,8 @@ sobre 45° pasa a los hombros [[ridao20]].</p>
 ahí lo que importa es no soltar el ejercicio que quieres subir. Todos eran hombres jóvenes y pocos por estudio. Pulsar nunca cambia los de tus rutinas.</p>
 <p><b>Cuánto cansa cada uno.</b> Cada ejercicio dice si cansa poco, medio o mucho. Mucho: los que mueven más peso con barra libre y cargan la espalda o todo el cuerpo, como
 peso muerto, sentadilla y remo inclinado. Poco: los de una articulación y los de torso en máquina o polea. Es una guía por tipo de ejercicio, no una medida de tu sistema
-nervioso: no encontré un estudio que ordene los ejercicios así. Y que canse poco el cuerpo no dice cuánto demora el músculo: en gente muy entrenada, el bíceps quedó más adolorido, y por más tiempo, con un
-curl que con un ejercicio de varias articulaciones [[soares15]].</p>
+nervioso: no encontré un estudio que ordene los ejercicios así. Y que canse poco el cuerpo no dice cuánto demora el músculo: en 16 hombres muy entrenados, el bíceps perdió más fuerza y quedó adolorido por más tiempo con un
+curl que con un remo [[soares15]].</p>
 <p>Entre máquinas y peso libre no se ha visto diferencia en el músculo que se gana, aunque son pocos estudios [[haugen23]]. Los glúteos crecieron parecido con hip thrust y con sentadilla, que además hizo crecer más los muslos
 [[plotkin23]]. Por eso, si tu meta es músculo, entre dos que sirven prefiero el que cansa menos, y en una sesión no junto dos de los que más cansan (para fuerza, hasta
 dos). De los nuevos van antes los que ganaron en una comparación directa, casi siempre con gente sin experiencia: curl femoral sentado antes que acostado [[maeo21]], tríceps sobre la cabeza antes que con los
