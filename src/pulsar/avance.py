@@ -147,8 +147,9 @@ def aims(a: Analysis, base: Mapping[str, float] | None = None) -> dict[str, Aim]
         if t.key in more:
             goal *= FOCUS_MORE
         delta, why = 0.0, "Lo quieres potenciar." if t.key in more else ""
-        if t.key in cared:
-            why = "Lo estás cuidando: no le sumo series."
+        gives = bool(behind) and t.key not in more and goal - STEP >= LOWEST  # ¿puede ceder series a los que se quedaron atrás?
+        if t.key in cared:  # si venía cediendo lo sigue haciendo: que duela no puede devolverle esas series
+            delta, why = -STEP if gives and t.state in (MORE, UNKNOWN) else 0.0, "Lo estás cuidando: no le sumo series."
         elif t.state == FLAT:
             short = t.usual < goal - 0.5
             delta = 0.0 if short else STEP
@@ -159,7 +160,7 @@ def aims(a: Analysis, base: Mapping[str, float] | None = None) -> dict[str, Aim]
             why = "Baja aunque hace hartas series: suele ser cansancio."
         elif t.state == LESS:
             why = "Tu fuerza viene bajando y aún no llegas a esta meta: primero eso."
-        elif t.state == MORE and behind and t.key not in more and goal - STEP >= LOWEST:
+        elif t.state == MORE and gives:
             delta, why = -STEP, "Va subiendo: cede 2 a los que se quedaron atrás."
         sets = min(goal + delta, max(dosis.WEEK_MAX, goal))
         out[t.key] = Aim(sets, round(sets - goal, 1), why)

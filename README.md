@@ -90,6 +90,9 @@ Otras cosas que conviene conocer:
 - **Tengo una molestia** (Gimnasio → Entrenar, dentro de tu próxima rutina). Tocas dónde molesta, de qué lado y cuánto de 0 a 10. Solo los ejercicios que cargan esa zona bajan al 50, 60, 70, 80 o 90% de tu
   peso, o descansan, en Pulsar y en Hevy; los demás siguen igual. Después de entrenar y a la mañana siguiente dices cómo estuvo, y con eso subes, te quedas o bajas un paso. Cada ejercicio se puede dejar igual o
   pausar. Lo que levantas cuidándote no cuenta para tu fuerza, y al volver partes de tu peso de antes. No es un diagnóstico (`molestia.py`, `web/molestia.js`).
+- **La rodilla, punto por punto** (en la misma hoja, en Gimnasio y en Correr). En un dibujo de la rodilla, de frente y por atrás, tocas dónde duele: justo sobre o bajo la rótula, alrededor, por fuera, por dentro o por atrás; puede ser más
+  de uno. Según el punto cambian qué ejercicios bajan y cuánto, hasta dónde doblarla (60°, 90° o como siempre, con un dibujo), qué cuidar en cada ejercicio y cuándo consultar; si duele alrededor de la rótula o por fuera, suma uno de cadera a
+  esa sesión. Al correr cambian los consejos. El punto se puede corregir después (`rodilla.py`, `web/rodilla.js`).
 - **Plan para el tendón de la rodilla** (en la misma hoja, si duele hace meses justo bajo o sobre la rótula). Son 4 etapas: aguantar el peso sin mover (5 × 45 s), peso lento (3 segundos al bajar y 3 al subir, de 4 × 15 a 4 × 8), saltos de
   a poco (de 3 × 10 a 6 × 10, se pueden apagar) y tu rutina de siempre con un ejercicio que sigue lento. Pulsar elige qué ejercicios de tu rutina van lentos, deja los demás de rodilla para el final y suma los saltos cuando tocan, en Pulsar
   y en Hevy. Se sube con dos sesiones buenas y unos días mínimos; para pasar de etapa pregunta cuánto molesta una sentadilla a una pierna, y con 3 o menos pasas. Con 6 o más, o si amanece peor, vuelves un escalón. Puedes cambiar de etapa a mano
@@ -202,7 +205,7 @@ Otras cosas que conviene conocer:
 - **¿Es el mismo en tus gimnasios?** (en Gimnasio, con Hevy). El gimnasio sale del final del nombre de tus rutinas. Para cada
   ejercicio que haces en dos o más, también los de pesas libres, tú dices en cuáles es igual: ahí comparten historial, metas y
   récords. Si aparece un gimnasio nuevo, se vuelve a preguntar.
-- **Qué hay detrás de Pulsar** (en Más). Dos papers en PDF, con figuras: cómo se arma un entrenamiento para ganar músculo y cómo se prepara una carrera. Se leen
+- **Qué hay detrás de Pulsar** (en Más). Tres papers en PDF, con figuras: cómo se arma un entrenamiento para ganar músculo, cómo se prepara una carrera y qué pasa con una lesión. Se leen
   ahí mismo o se descargan. Se rehacen con `python -m pulsar.papel.hacer` (necesita LaTeX) cuando cambia una regla; una prueba avisa si quedaron atrasados.
 - **Dibujos sin Hevy.** Cada ejercicio de la lista de Pulsar tiene el suyo: son de Everkinetic (CC BY-SA 4.0, adaptados) y algunos hechos para
   Pulsar. El detalle está en `src/pulsar/web/figuras/LICENCIA.md`.

@@ -17,6 +17,7 @@ y al volver se parte de tu peso de antes.
 Las zonas, las respuestas y la regla para subir o bajar sirven igual al correr: trote.py las usa con sus propios pasos, de trote y caminata.
 Un resfrío también se dice aquí, pero es de todo el cuerpo y tiene sus propias reglas: resfrio.py.
 Si lo que duele hace meses es el tendón de la rodilla, los pasos son otros: el plan de 4 etapas de tendon.py.
+En la rodilla se dice además en qué punto duele, y de ahí sale qué baja, hasta dónde doblarla y qué sumar: rodilla.py.
 """
 
 from __future__ import annotations
@@ -32,7 +33,7 @@ from datetime import date, timedelta
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any
 
-from . import db, gym, progresion, resfrio, tendon
+from . import db, gym, progresion, resfrio, rodilla, tendon
 from .formats import WEEKDAYS
 
 if TYPE_CHECKING:
@@ -105,10 +106,18 @@ ZONES: dict[str, Zone] = {
 RUN_ONLY = {"canilla": replace(_zone("Canilla", "la canilla", "canillas", "la pierna", "", (), ("f", 25, 332), groups=()), easy=1, most=3, calm=5)}
 
 
+@lru_cache(maxsize=64)
+def _with_spots(z: Zone, spots: tuple[str, ...]) -> Zone:
+    """La rodilla, con lo que además la carga en los puntos donde duele."""
+    more = [rodilla.SPOTS[k] for k in spots]
+    muscles = {m for s in more for m in s.muscles}
+    return replace(z, muscles=z.muscles | muscles, words=(*z.words, *(w for s in more for w in s.words)), groups=tuple(sorted({*z.groups, *(gym.group_of(m) for m in muscles)}))) if more else z
+
+
 @lru_cache(maxsize=8192)
-def loads(zone: str, exercise: str, muscle: str) -> bool:
-    """¿Ese ejercicio carga la zona? Es una guía por músculo y por nombre: en la página se puede cambiar."""
-    z, key = ZONES[zone], gym.plain(exercise)
+def loads(zone: str, exercise: str, muscle: str, spots: tuple[str, ...] = ()) -> bool:
+    """¿Ese ejercicio carga la zona? Es una guía por músculo y por nombre: en la página se puede cambiar. ``spots``: en qué puntos duele la rodilla."""
+    z, key = _with_spots(ZONES[zone], spots), gym.plain(exercise)
     if muscle == "cardio":
         return False
     return muscle in z.muscles or any(all(re.search(rf"\b{re.escape(part)}", key) for part in w.split()) for w in z.words)
@@ -144,10 +153,11 @@ class Ache:
     until: str = ""  # cuándo partió el último entrenamiento antes de cerrarla: los que vienen después ya van con tu peso
     plan: str = ""  # «tendon»: sigue las 4 etapas de tendon.py en vez de los 6 pasos
     jumps: bool = True  # si el plan incluye saltos
+    spots: tuple[str, ...] = ()  # en qué puntos de la rodilla (rodilla.py)
 
     @property
     def info(self) -> Zone:
-        return ZONES.get(self.zone) or RUN_ONLY[self.zone]
+        return _with_spots(ZONES.get(self.zone) or RUN_ONLY[self.zone], self.spots)
 
     @property
     def rest_until(self) -> int:
@@ -223,6 +233,10 @@ class Ache:
         """Con qué parte de tu peso se entrena en ese paso."""
         return tendon.RUNGS[step].part if self.plan else STEPS[step]
 
+    def share(self, step: int, exercise: str) -> float:
+        """Lo mismo, para un ejercicio: con dolor por fuera de la rodilla, lo de dos piernas baja menos."""
+        return self.part(step) if self.plan else rodilla.share(self.spots, exercise, step, STEPS)
+
     def step_on(self, day: date) -> int:
         """El paso con que entrenaste ese día: el de antes de lo que respondiste por esa sesión."""
         return self.walk(day, [e for e in self.log if e.day < day or e.resting and e.day == day])[0]
@@ -243,7 +257,7 @@ class Ache:
     def how_is(self, exercise: str, muscle: str) -> str:
         """Qué se hace con un ejercicio: lo que decidiste o, si no dijiste nada, cuidarlo si carga la zona. Vacío: no tiene que ver."""
         said = (self.changes or {}).get(_key(exercise), "")
-        return said or (CARE if loads(self.zone, exercise, muscle) else "")
+        return said or (CARE if loads(self.zone, exercise, muscle, self.spots) else "")
 
 
 def _entry(value: Any, last: int = LAST) -> Entry | None:
@@ -263,10 +277,11 @@ def read(value: Any, zones: Mapping[str, Zone] = ZONES) -> Ache | None:
         if zone not in zones or side not in (*SIDES, "") or value.get("como") not in HOWS:
             return None
         changes = {str(k): v for k, v in (value.get("cambios") or {}).items() if v in (CARE, SAME, OFF)}
-        end, plan = value.get("fin"), value.get("plan") if value.get("plan") == tendon.NAME and zone == tendon.ZONE else ""
+        spots = rodilla.read(value.get("punto")) if zone == rodilla.ZONE else ()
+        end, plan = value.get("fin"), value.get("plan") if value.get("plan") == tendon.NAME and zone == tendon.ZONE and rodilla.tendon(spots) else ""
         return Ache(zone, side if zones[zone].many else "", date.fromisoformat(value["inicio"]), str(value.get("desde") or ""), min(max(int(value["nivel"]), 0), 10), value["como"],
                     tuple(sorted((e for x in value.get("registros") or [] if (e := _entry(x, tendon.LAST if plan else LAST))), key=lambda e: e.day)), changes, value.get("sano") is True and not plan,
-                    date.fromisoformat(end) if end else None, str(value.get("hasta") or ""), plan, value.get("saltos") is not False)
+                    date.fromisoformat(end) if end else None, str(value.get("hasta") or ""), plan, value.get("saltos") is not False, spots)
     except (AttributeError, KeyError, TypeError, ValueError):
         return None
 
@@ -319,11 +334,18 @@ def save(conn: sqlite3.Connection, value: Any, today: date) -> str:
     going, x = now.get("actual"), read(now.get("actual"))
     if x is None:
         raise ValueError("Esa molestia ya está cerrada. Recarga la página.")
+    if "punto" in value and "plan" not in value:
+        _spots(x.zone, value["punto"])
+        if not x.plan or rodilla.tendon(value["punto"]):
+            _store(conn, {**cold, "actual": {**going, "punto": value["punto"]}, "hechas": past[-KEEP:]})
+            return SPOT_SAID
+        value = {**value, "plan": ""}  # ya no es el tendón: las etapas no van
     if "plan" in value:  # se guarda lo que llevabas y se parte de nuevo, con las otras reglas
         if value["plan"] not in (tendon.NAME, ""):
             raise ValueError(BAD)
+        spots = _spots(x.zone, value["punto"]) if "punto" in value else {"punto": list(x.spots)} if x.spots else {}
         told = next((e.pain for e in reversed(x.log) if e.pain is not None), x.level)
-        made = {"zona": x.zone, "lado": x.side, "inicio": today.isoformat(), "desde": _latest(conn), "nivel": told, "como": x.how, "registros": [], "cambios": dict(x.changes or {})}
+        made = {"zona": x.zone, "lado": x.side, "inicio": today.isoformat(), "desde": _latest(conn), "nivel": told, "como": x.how, "registros": [], "cambios": dict(x.changes or {}), **spots}
         made = _with_plan(made) if value["plan"] else made
         _store(conn, {**cold, "actual": made, "hechas": [*past, {**going, "fin": today.isoformat(), "hasta": _latest(conn)}][-KEEP:]})
         return _started(read(made))
@@ -345,9 +367,19 @@ def save(conn: sqlite3.Connection, value: Any, today: date) -> str:
 
 
 def _with_plan(made: Mapping[str, Any]) -> dict[str, Any]:
-    if made["zona"] != tendon.ZONE or made["como"] != HOWS[0]:
+    if made["zona"] != tendon.ZONE or made["como"] != HOWS[0] or not rodilla.tendon(made.get("punto") or ()):
         raise ValueError("El plan por etapas es para un tendón de la rodilla que duele hace tiempo, no para un golpe.")
     return {**made, "plan": tendon.NAME}
+
+
+SPOT_SAID = "Listo: ajusté tu rutina a donde duele."
+
+
+def _spots(zone: str, value: Any) -> dict[str, list[str]]:
+    """En qué puntos de la rodilla duele, para guardarlo."""
+    if zone != rodilla.ZONE or not rodilla.valid(value):
+        raise ValueError(BAD)
+    return {"punto": list(rodilla.read(value))}
 
 
 def _started(x: Ache) -> str:
@@ -378,7 +410,7 @@ def begin(value: Any, today: date, latest: str, zones: Mapping[str, Zone] = ZONE
     side = value.get("lado") if zones[value["zona"]].many else ""
     if side not in SIDES and zones[value["zona"]].many:
         raise ValueError("Falta decir de qué lado.")
-    return {"zona": value["zona"], "lado": side, "inicio": today.isoformat(), "desde": latest, "nivel": _level(value.get("dolor")), "como": value["como"], "registros": []}
+    return {"zona": value["zona"], "lado": side, "inicio": today.isoformat(), "desde": latest, "nivel": _level(value.get("dolor")), "como": value["como"], "registros": [], **(_spots(value["zona"], value["punto"]) if "punto" in value else {})}
 
 
 def _change(fresh: dict[str, Any], x: Ache, value: Mapping[str, Any], today: date) -> tuple[dict[str, Any], str]:
@@ -556,7 +588,7 @@ def adapt(a: Analysis, advice: Sequence[progresion.Advice]) -> tuple[progresion.
         if spared and not down:
             out.append(e)
             continue
-        key, part = _key(e.exercise), 1.0 if spared else STEPS[step] or STEPS[1] if not x.plan else 1.0
+        key, part = _key(e.exercise), 1.0 if spared else x.share(step, e.exercise) or STEPS[1] if not x.plan else 1.0
         if rung and how == CARE:
             part = rung.part if key in slowly else rung.others
             if not part:
@@ -567,7 +599,7 @@ def adapt(a: Analysis, advice: Sequence[progresion.Advice]) -> tuple[progresion.
         part = resfrio.STEPS[ill] if down else part
         base = e.weight / e.scale if e.weight and e.scale else e.weight
         if base and (place := light.get((key, e.last_day.isoformat()))) is not None:  # en esta rutina solo lo has hecho cuidándote: tu peso es el de antes
-            then = [p for p in (x.part(x.step_on(e.last_day)) if x else 0, resfrio.STEPS[cold.on(e.last_day)] if cold and e.last_day >= cold.start else 0) if p]
+            then = [p for p in (x.share(x.step_on(e.last_day), e.exercise) if x else 0, resfrio.STEPS[cold.on(e.last_day)] if cold and e.last_day >= cold.start else 0) if p]
             base = usual.get((key, place)) or min(base / min(then, default=1.0), base * JUMP / part)
         if down:
             out.append(_tired(e, cold, ill, base, today))
@@ -575,14 +607,35 @@ def adapt(a: Analysis, advice: Sequence[progresion.Advice]) -> tuple[progresion.
         if rung and how == CARE:
             weight = _less(base * part, base, e.step) if base and e.kind == "peso" else None
             if key in slowly:
-                out.append(tendon.slowly(_calm(e, x), replace(rung, part=part), weight, base))
+                out.append(tendon.slowly(_calm(e, x), replace(rung, part=part), weight, base, x.spots))
             else:
                 out.append(_lighter(e, x, part, f"Etapa 4 de 4: tu rutina de siempre, {'con tu peso' if part == 1 else f'al {part:.0%} de tu peso'}.", base, False))
             continue
         side = extra and how == CARE and _one_side(e)
         extra = extra and not side  # en uno basta
-        out.append(_paused(e, x, how, base if side else None) if how == OFF or step == 0 else _lighter(e, x, STEPS[step], _step_said(e, step), base, bool(side)))
-    return tuple(_added(a, x, rung, out, slowly)) if rung else tuple(out)
+        out.append(_paused(e, x, how, base if side else None) if how == OFF or step == 0 else _lighter(e, x, part, _step_said(e, step, part), base, bool(side)))
+    if rung:
+        return tuple(_added(a, x, rung, out, slowly))
+    return tuple(_with_hip(a, x, out)) if x is not None and step and not ill and rodilla.hip(x.spots) else tuple(out)
+
+
+def _with_hip(a: Analysis, x: Ache, found: list[progresion.Advice]) -> list[progresion.Advice]:
+    """Si duele alrededor de la rótula o por fuera, suma un ejercicio de cadera a la sesión que carga la rodilla, después del último que la carga. Si ya tienes uno, no hace falta."""
+    at = max((i for i, e in enumerate(found) if e.care == x.name and x.how_is(e.exercise, e.muscle) == CARE), default=None)
+    if at is None or any(e.muscle == "abductors" for e in found):
+        return found
+    return [*found[:at + 1], rodilla.hip_added(hip_name(a), x.name, a.today.date), *found[at + 1:]]
+
+
+def hip_shown(a: Analysis) -> list[str]:
+    """Su nombre y su imagen de Hevy, para sugerirlo."""
+    name = hip_name(a)
+    return [rodilla.HIP_LABEL if name == gym.ADDED[rodilla.HIP][0] else name, gym.safe_image(gym.pictures(a.gym).get(_key(name), "") or gym.ADDED[rodilla.HIP][2])]
+
+
+def hip_name(a: Analysis) -> str:
+    """El ejercicio de cadera que sueles hacer o, si no haces ninguno, el de la máquina."""
+    return next((s.exercise for w in reversed(a.gym) for s in w.sets if s.muscle == "abductors" and s.working), "") or _named(a, rodilla.HIP)
 
 
 def _added(a: Analysis, x: Ache, rung: tendon.Rung, found: list[progresion.Advice], slowly: frozenset[str]) -> list[progresion.Advice]:
@@ -604,8 +657,8 @@ def _plus(a: Analysis, x: Ache, rung: tendon.Rung, key: str) -> progresion.Advic
     return tendon.added(rung, _named(a, key), key, x.name, a.today.date)
 
 
-def _step_said(e: progresion.Advice, step: int) -> str:
-    return f"De vuelta a tu peso de siempre: paso {LAST} de {LAST}." if step == LAST else f"Paso {step} de {LAST}: {_pct(step)} de {'tu peso' if e.kind == 'peso' else 'lo que haces siempre'}."
+def _step_said(e: progresion.Advice, step: int, part: float) -> str:
+    return f"De vuelta a tu peso de siempre: paso {LAST} de {LAST}." if step == LAST else f"Paso {step} de {LAST}: {round(part * 100)}% de {'tu peso' if e.kind == 'peso' else 'lo que haces siempre'}."
 
 
 def _calm(e: progresion.Advice, x: Ache) -> progresion.Advice:
@@ -667,7 +720,7 @@ def _lighter(e: progresion.Advice, x: Ache, part: float, why: str, base: float |
     normal = [s for s in e.series if s.kind == "normal"]
     n = len(normal) or e.sets
     calm = replace(e, action="cuida", care=x.name, why=why, last=_said(e), skipped=False, stuck=False, status=None, free=False,
-                   notes=(f"Si molesta más de {MOST} de 10, para ahí y sigue con el próximo.",),
+                   notes=(*rodilla.notes(x.spots, e.exercise, e.muscle, part), f"Si molesta más de {MOST} de 10, para ahí y sigue con el próximo."),
                    effort="RPE 6–7 · lejos del fallo" if part <= 0.7 else "RPE 7–8 · sin llegar al fallo")
     if e.kind == "peso" and base and e.reps:
         weight, reps = _less(base * part, base, e.step), _range(e.reps, part)
@@ -779,12 +832,19 @@ def strip(a: Analysis) -> str:
     if x is None:
         return ill or f"<button type='button' class='mo-in' data-ache-open>{ICON}{OFFER}</button>"
     step, _ = x.walk(today)
+    where = f"{rodilla.label(x.spots)} · " if x.spots else ""
     if x.plan and step:
         at = tendon.follow(x, today)
         said = f"Etapa {at.rung.stage} de 4 · {tendon.said(at.rung)}"
     else:
         said = "En pausa hasta que moleste menos" if step == 0 else "Ya estás en tu peso de siempre" if step == LAST else f"Paso {step} de {LAST} · {_pct(step)} de tu peso"
-    return f"{ill}<div class='mo'>{header(x, step, said)}{ask(x, question(a, x), today)}{(tendon.LONG if x.plan else SLOW) if x.slow(today) else ''}</div>"
+    said = where + (said[0].lower() + said[1:] if where else said)
+    return f"{ill}<div class='mo'>{header(x, step, said)}{where_ask(x)}{ask(x, question(a, x), today)}{(tendon.LONG if x.plan else SLOW) if x.slow(today) else ''}</div>"
+
+
+def where_ask(x: Ache, where: str = "") -> str:
+    """Si todavía no dijiste en qué punto de la rodilla: se dice en la hoja, tocando el dibujo."""
+    return f"<button type='button' class='mo-where-in' data-ache-open{f'={where}' if where else ''}>Toca en qué punto de la rodilla duele</button>" if x.zone == rodilla.ZONE and not x.spots else ""
 
 
 def brief(x: Ache, today: date) -> str:
@@ -807,8 +867,17 @@ def header(x: Ache, step: int, said: str, where: str = "") -> str:
 def data(a: Analysis, routines: Iterable[tuple[str, str, Sequence[progresion.Advice], Mapping[str, str]]]) -> dict[str, Any]:
     """Lo que necesita la hoja (web/molestia.js). ``routines``: (clave, nombre, ejercicios, imágenes)."""
     out: dict[str, Any] = {"z": {k: {"n": z.label, "s": int(bool(z.many)), "p": [list(p) for p in z.spots]} for k, z in ZONES.items()}, "st": [round(p * 100) for p in STEPS], "sig": SIGNS,
-                           "cold": resfrio.data(resfrio.current(a), a.today.date)}
+                           "cold": resfrio.data(resfrio.current(a), a.today.date), "k": rodilla.data()}
     x, today = current(a), a.today.date
+    known, pics, routines = {}, dict[str, str](), list(routines)
+    for _, _, exercises, pictures in routines:
+        for e in exercises:
+            if not e.added:
+                known.setdefault(_key(e.exercise), (e.exercise, e.muscle))
+                pics.setdefault(_key(e.exercise), gym.safe_image(pictures.get(_key(e.exercise), "")))
+    if x is None or x.zone == rodilla.ZONE:  # al tocar un punto se ve de inmediato cuáles de los tuyos lo cargan
+        out["kx"] = [[known[k][0], pics[k], where] for k, where in rodilla.loaded(known, loads).items()]
+        out["hip"] = hip_shown(a)
     if x is None:
         return out
     step, good = x.walk(today)
@@ -820,15 +889,17 @@ def data(a: Analysis, routines: Iterable[tuple[str, str, Sequence[progresion.Adv
             if e.added:  # lo suma el plan: no hay nada que elegir
                 found.append([name, e.exercise, gym.safe_image(pictures.get(name, "")), e.plan, "", "", 1, 1])
                 continue
-            if x.plan and x.how_is(e.exercise, e.muscle) in (CARE, OFF) and loads(x.zone, e.exercise, e.muscle) and e.muscle != "calves":
+            if x.plan and x.how_is(e.exercise, e.muscle) in (CARE, OFF) and loads(x.zone, e.exercise, e.muscle, x.spots) and e.muscle != "calves":
                 knee.setdefault(name, (e.exercise, e.muscle, e.kind, gym.safe_image(pictures.get(name, ""))))
             before = f"{gym.kg(e.weight / e.scale)} kg" if e.weight and e.scale and abs(e.scale - 1) > 0.001 and e.care else ""
-            found.append([name, e.exercise, gym.safe_image(pictures.get(name, "")), e.plan, before, _mode(x, e), int(loads(x.zone, e.exercise, e.muscle)), 0, *([1] if x.plan and e.action != "cuida" else [])])
+            found.append([name, e.exercise, gym.safe_image(pictures.get(name, "")), e.plan, before, _mode(x, e), int(loads(x.zone, e.exercise, e.muscle, x.spots)), 0, *([1] if x.plan and e.action != "cuida" else [])])
         rows[key] = {"n": title, "e": found}
     out["now"] = {"n": x.name, "step": step, "good": good, "other": x.other, "sano": x.healthy, "slow": x.slow(today), "leg": int(x.info.limb == "la pierna"), "r": rows}
+    if x.zone == rodilla.ZONE:
+        out["now"] |= {"knee": 1, "side": x.side, "how": x.how, **rodilla.advice(x.spots, tendon.limit(tendon.RUNGS[step], x.spots) if x.plan else rodilla.bend(x.spots, x.part(step)))}
     if x.plan:
         out["now"] |= {"plan": tendon.data(x, today, list(knee.values())), "other": ""}
-    elif x.zone == tendon.ZONE and x.how == HOWS[0]:
+    elif x.zone == tendon.ZONE and x.how == HOWS[0] and x.spots and rodilla.tendon(x.spots):
         out["now"]["can"] = 1  # podría seguir el plan por etapas
     return out
 

@@ -97,6 +97,7 @@ TAGS = {  # acción -> (etiqueta, sentido)
     "descarga": ("Descarga", "same"),
     "cuida": ("▼ Más liviano", "care"), "pausa": ("En pausa", "care"),  # por una molestia (molestia.py)
     "lento": ("Lento", "care"), "quieto": ("Sin mover", "care"), "salto": ("Saltos", "care"),  # el plan de tendón (tendon.py)
+    "cadera": ("Se suma", "care"),  # si duele alrededor o por fuera de la rodilla (rodilla.py)
     "fuerza": ("Fuerza", "force"),  # el del foco (fuerza.py)
     "nuevo": ("★ Nuevo", "up"),  # solo en las rutinas que sugiere Pulsar (programa.py)
 }

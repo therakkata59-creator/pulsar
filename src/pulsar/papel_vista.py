@@ -1,5 +1,5 @@
 # Escrito por Matías Hernán
-"""«Qué hay detrás de Pulsar»: los papers de ganar músculo y de correr, para leerlos en la app o descargarlos.
+"""«Qué hay detrás de Pulsar»: los papers de ganar músculo, de correr y de lesiones, para leerlos en la app o descargarlos.
 
 Los PDF y sus páginas como imagen ya vienen hechos en web/papel (los arma papel/hacer.py en un computador). Aquí solo están las tarjetas; el visor lo pone
 papel.js. Las páginas van como imagen porque la app instalada en el iPhone no sabe mostrar un PDF por dentro."""
@@ -28,6 +28,7 @@ PAPERS = {
     "hipertrofia": Paper("Cómo Pulsar arma un entrenamiento para ganar músculo", "Las series, las repeticiones, el esfuerzo y cuándo sube el peso.",
                          "Pulsar - Cómo se arma tu entrenamiento.pdf"),
     "trote": Paper("Cómo Pulsar prepara una carrera", "Los kilómetros, la salida larga, los ritmos y qué pasa cuando algo no sale.", "Pulsar - Cómo se prepara una carrera.pdf"),
+    "lesiones": Paper("Cómo Pulsar trabaja con una lesión", "Qué baja cuando algo duele, la rodilla punto por punto y cómo se vuelve.", "Pulsar - Cómo se trabaja con una lesión.pdf"),
 }
 
 
@@ -70,9 +71,9 @@ def card(name: str) -> str:
 
 
 def cards(running: bool) -> str:
-    """Los dos, primero el de lo que tú haces."""
-    inside = "".join(card(name) for name in sorted(PAPERS, key=lambda n: (n == "trote") != running))
+    """Los tres: primero el de lo que tú haces y después el de lesiones."""
+    inside = "".join(card(name) for name in (("trote", "lesiones", "hipertrofia") if running else ("hipertrofia", "lesiones", "trote")))
     return inside and f"""<section class="group paper-group" id="papel"><div class="group-head"><h2>Qué hay detrás de Pulsar</h2>
-<p>Dos papers con figuras: qué hace Pulsar, en qué estudios se apoya y qué parte es una regla propia.</p></div>
+<p>Tres papers con figuras: qué hace Pulsar, en qué estudios se apoya y qué parte es una regla propia.</p></div>
 {inside}</section>
 """

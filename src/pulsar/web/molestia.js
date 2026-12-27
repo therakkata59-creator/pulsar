@@ -3,6 +3,7 @@
 // aquí solo se elige y se muestra. Los datos llegan en window.PulsarGimnasio.ac y lo que cambias va por la fila de entreno.js.
 // Al correr (trote.py) es la misma hoja, con trote y caminata en vez de kilos: sus datos vienen en [data-run-ache-info] y los cambios los hace el servidor.
 // Un resfrío (resfrio.py) se dice en la misma hoja, en su propia parte. El plan de 4 etapas para el tendón de la rodilla (tendon.py) también.
+// En la rodilla se toca además el punto donde duele: el dibujo es de rodilla.js y lo que se sugiere en cada punto, de rodilla.py.
 (() => {
   "use strict";
   const kit = () => window.PulsarEntreno.kit, AC = () => window.PulsarGimnasio?.ac || null;
@@ -25,8 +26,58 @@
     return [{x: at + left * x, y, side: "izquierda"}, {x: at - left * x, y, side: "derecha"}].filter(c => !side || side === "ambas" || c.side === side);
   });
 
+  // ------------------------------------------------------------------ la rodilla, punto por punto
+  const KN = () => window.PulsarRodilla;
+  const names = data => Object.fromEntries(Object.entries(data.k).map(([k, s]) => [k, s.n]));
+  const tendonOnly = (data, on) => on.length > 0 && on.every(k => data.k[k].t);
+  const swap = (on, k) => on.includes(k) ? on.filter(x => x !== k) : [...on, k];
+
+  // Qué conviene hacer en esos puntos. bend: hasta dónde doblarla hoy; sin decirlo, como se parte.
+  function advise(data, on, run, bend = null) {
+    const {el, face} = kit(), all = on.map(k => data.k[k]).filter(Boolean), out = el("div", {class: "kn-say"});
+    if (!all.length) return out;
+    const starts = all.map(s => s.b).filter(Boolean), limit = bend === null ? starts.length ? Math.min(...starts) : 0 : bend;
+    const row = (pic, title, text) => el("li", {}, pic, el("div", {}, el("b", {}, title), text ? el("small", {}, text) : null));
+    const leg = el("span", {class: "kn-pic"}), hip = all.some(s => s.hip) && data.hip, rows = [];
+    leg.innerHTML = KN().bend(limit);
+    if (!run) rows.push(row(leg, limit ? `Dobla la rodilla hasta ${limit}°` : "Dobla la rodilla como siempre", limit === 60 ? "Bastante menos que un ángulo recto. Al subir de peso, la doblas más." : limit === 90 ? "Un ángulo recto, no más." : ""));
+    if (hip) rows.push(row(face(hip[1]), "Suma fuerza de cadera", run ? `${hip[0]}, en el gimnasio` : `${hip[0]}: lo agrego a tu rutina`));
+    const mine = run || !data.kx ? [] : data.kx.filter(([, , where]) => where.split(" ").some(k => on.includes(k)));
+    out.append(...all.map(s => el("p", {class: "kn-may"}, el("b", {}, s.n), ` ${s.may}`)), el("ul", {class: "kn-do"}, rows));
+    if (mine.length) out.append(el("div", {class: "kn-mine"}, el("b", {}, "Cambian en tu rutina"), el("div", {}, mine.slice(0, 7).map(([name, image]) => { const f = face(image); f.title = name; return f; }), mine.length > 7 ? el("em", {}, `+${mine.length - 7}`) : null)));
+    out.append(el("ul", {class: "kn-tips"}, [...new Set(all.flatMap(s => s.do))].map(t => el("li", {}, t))));
+    const see = [...new Set(all.map(s => s.see).filter(Boolean))];
+    if (see.length) out.append(el("p", {class: "kn-see"}, see.join(" ")));
+    return out;
+  }
+
+  // Ya cuidas la rodilla: el dibujo con tus puntos y qué hacer. Al tocarlo se cambia el punto; al tocarlo de nuevo se cierra.
+  function spots(data, now, tell, run) {
+    const {el, button} = kit(), section = el("section", {class: "kn-box"});
+    if (!now.knee) return null;
+    let on = [...now.spot], open_ = !on.length;
+    const paint = () => {
+      if (!open_) {
+        const small = el("button", {type: "button", class: "kn-mini", "aria-label": "Cambiar dónde duele", onclick: () => { open_ = true; paint(); }});
+        small.innerHTML = KN().markup(now.side, on, true);
+        small.append(el("span", {}, "Cambiar el punto"));
+        return section.replaceChildren(small, advise(data, on, run, now.bend));
+      }
+      const same = on.length === now.spot.length && on.every(k => now.spot.includes(k));
+      const go = button(!on.length ? "Toca el dibujo" : same ? "Cerrar" : "Cambiar a este punto", () => {
+        if (same) { open_ = false; return paint(); }
+        go.disabled = true;
+        tell({punto: on});
+      }, "tr-main");
+      go.disabled = !on.length;
+      section.replaceChildren(el("h4", {}, "¿En qué punto duele?"), KN().draw(names(data), now.side, on, k => { on = swap(on, k); paint(); }), advise(data, on, run), go);
+    };
+    paint();
+    return section;
+  }
+
   function first(box, ready, data = AC(), run = false) {
-    const {el, button} = kit(), st = {z: "", side: "", pain: null, how: "poco", tendon: ""};
+    const {el, button} = kit(), st = {z: "", side: "", pain: null, how: "poco", tendon: "", spots: []};
     let asked = false;
     const figure = el("div", {class: "mo-fig"});
     figure.innerHTML = `<svg viewBox="0 0 ${WIDE} ${TALL}" aria-hidden="true"><use href="#bm-f" width="184" height="${TALL}"/><use href="#bm-b" x="188" width="184" height="${TALL}"/><g></g></svg>`;
@@ -47,10 +98,12 @@
     const zone = el("select", {"aria-label": "Zona que te molesta", onchange: e => { st.z = e.target.value; if (!data.z[st.z]?.s) st.side = ""; paint(); }},
       el("option", {value: ""}, "Toca el dibujo"), Object.entries(data.z).map(([k, z]) => el("option", {value: k}, z.n)));
     const sides = el("div", {class: "mo-how"}), pain = el("div", {class: "mo-scale"}), said = el("p", {class: "mo-said"}), hows = el("div", {class: "mo-how"}), tendon = el("div", {class: "mo-how"});
-    const knee = el("section", {}, el("h4", {}, "¿Duele justo bajo o sobre la rótula, hace meses?"), tendon, el("p", {class: "mo-said"}, "Si es así puede ser el tendón: necesita carga de a poco y paciencia. Para eso hay un plan de 4 etapas."));
+    const knee = el("section", {}, el("h4", {}, "¿Duele hace meses?"), tendon, el("p", {class: "mo-said"}, "Si es así puede ser el tendón: necesita carga de a poco y paciencia. Para eso hay un plan de 4 etapas."));
+    const point = el("section", {class: "kn-box"});
+    let drawn = "";
     const go = button("Cuidar esta zona", () => {
       go.disabled = true;
-      ready({zona: st.z, lado: st.side, dolor: st.pain, como: st.how, ...(!knee.hidden && st.tendon === "si" ? {plan: "tendon"} : {})});
+      ready({zona: st.z, lado: st.side, dolor: st.pain, como: st.how, ...(st.z === "rodilla" ? {punto: st.spots} : {}), ...(!knee.hidden && st.tendon === "si" ? {plan: "tendon"} : {})});
     }, "tr-main");
     const pick = (box_, options, now, on) => box_.replaceChildren(...Object.entries(options).map(([k, v]) => button(v, () => { on(k); paint(); }, "", {"aria-pressed": String(k === now)})));
     const paint = () => {
@@ -61,11 +114,21 @@
       pick(sides, SIDES, st.side, k => { st.side = k; });
       pain.replaceChildren(...Array.from({length: 11}, (_, n) => button(String(n), () => { st.pain = n; paint(); }, "", {"data-l": tone(n, [easy, most]), "aria-label": `${n} de 10`, "aria-pressed": String(n === st.pain)})));
       pick(hows, {poco: "De a poco", golpe: "Un golpe o tirón"}, st.how, k => { st.how = k; });
-      knee.hidden = run || st.z !== "rodilla" || st.how !== "poco";
+      const joint = st.z === "rodilla" && Boolean(st.side), key = `${st.side}|${st.spots}`;
+      point.hidden = !joint;
+      if (joint && key !== drawn) {
+        const fresh = !drawn;
+        drawn = key;
+        point.replaceChildren(el("h4", {}, "¿En qué punto?"), KN().draw(names(data), st.side, st.spots, k => { st.spots = swap(st.spots, k); paint(); }),
+          st.spots.length ? advise(data, st.spots, run) : el("p", {class: "mo-said"}, "Toca dónde duele. Puede ser más de uno."));
+        if (fresh) point.scrollIntoView({block: "start", behavior: "smooth"});
+      }
+      knee.hidden = run || st.z !== "rodilla" || st.how !== "poco" || !tendonOnly(data, st.spots);
       pick(tendon, {si: "Sí", no: "No"}, st.tendon, k => { st.tendon = k; });
       const plan = !knee.hidden && st.tendon === "si";
       const left = !knee.hidden && !st.tendon && st.pain !== null && Boolean(st.side || !z.s);  // solo falta decir si es el tendón
-      go.textContent = left ? "Falta la última pregunta" : plan ? "Empezar el plan" : "Cuidar esta zona";
+      const blank = joint && !st.spots.length && st.pain !== null;
+      go.textContent = blank ? "Falta tocar dónde duele" : left ? "Falta la última pregunta" : plan ? "Empezar el plan" : "Cuidar esta zona";
       if (left && !asked) knee.scrollIntoView({block: "center", behavior: "smooth"});  // queda bajo el botón: se muestra sola, una vez
       asked = asked || left;
       said.textContent = st.pain === null ? "0 es nada y 10 es lo peor."
@@ -73,10 +136,10 @@
         : st.pain > 5 ? "Mejor descansa esa zona. Lo demás lo entrenas igual."
         : plan ? st.pain > 3 ? "Partes en la etapa 1: aguantar el peso sin mover." : "Partes en la etapa 2: peso lento."
         : `Puedes entrenarla con el ${st.pain > 3 ? 50 : st.how === "golpe" ? 60 : 70}% de tu peso.`;
-      go.disabled = !z || z.s && !st.side || st.pain === null || !knee.hidden && !st.tendon;
+      go.disabled = !z || z.s && !st.side || st.pain === null || joint && !st.spots.length || !knee.hidden && !st.tendon;
     };
     paint();
-    box.replaceChildren(el("section", {}, el("div", {class: "mo-where"}, el("h4", {}, "¿Dónde?"), zone), figure, sides), el("section", {}, el("h4", {}, `¿Cuánto molesta al ${run ? "correr" : "entrenar"}?`), pain, said),
+    box.replaceChildren(el("section", {}, el("div", {class: "mo-where"}, el("h4", {}, "¿Dónde?"), zone), figure, sides), point, el("section", {}, el("h4", {}, `¿Cuánto molesta al ${run ? "correr" : "entrenar"}?`), pain, said),
       el("section", {}, el("h4", {}, "¿Cómo empezó?"), hows), knee, el("div", {class: "mo-foot"}, el("p", {}, el("b", {}, run ? "No corras y consulta " : "No entrenes esa zona y consulta "), `si ${data.sig}.`), go));
   }
 
@@ -124,7 +187,7 @@
     st.fresh = false;
     const rows = now.r[st.key].e, list = el("ul", {class: "mo-list"}, rows.map(([key, name, image, plan, before, how, , added, slow]) => {
       const mode = how || "igual";
-      if (added) return el("li", {}, face(image), el("div", {}, el("b", {}, name), el("span", {}, plan)), el("em", {class: "mo-plus"}, "Lo suma el plan"));
+      if (added) return el("li", {}, face(image), el("div", {}, el("b", {}, name), el("span", {}, plan)), el("em", {class: "mo-plus"}, now.plan ? "Lo suma el plan" : "Se suma por tu rodilla"));
       return el("li", {}, face(image), el("div", {}, el("b", {}, name), el("span", {}, plan), before ? el("small", {}, `antes ${before}`) : null),
         el("select", {"aria-label": `Qué hacer con ${name}`, "data-how": mode, onchange: e => {
           e.target.dataset.how = e.target.value;
@@ -155,6 +218,7 @@
       button(text, stay, "tr-second")), "tr-second"));
     return end;
   };
+  const punto = value => save(value, "Guardando…", "Listo: ajusté tu rutina a donde duele.");
   function plan(box) {
     const {el, button, face} = kit(), data = AC(), now = data.now, p = now.plan;
     const rule = (css, name, text) => el("li", {}, el("em", {"data-l": css}, name), el("span", {}, text));
@@ -174,7 +238,7 @@
         c.off ? null : c.e.map(([name, image, text]) => el("div", {class: "mo-one"}, face(image), el("span", {}, el("b", {}, name), el("small", {}, text)))), go);
     }));
     box.append(el("section", {}, el("div", {class: "mo-big"}, el("b", {}, p.stage ? `Etapa ${p.stage}` : "En pausa"), el("span", {}, p.stage ? p.said : "esa zona descansa")), el("p", {class: "mo-said"}, p.next)),
-      el("section", {}, cards),
+      el("section", {}, cards), spots(data, now, punto, false) || "",
       el("section", {}, el("h4", {}, "Después de cada sesión"), el("ul", {class: "mo-rules"}, rule("ok", "0 a 5", "Se acepta, si a la mañana siguiente está como siempre"), rule("bad", "6 o más", "O amaneció peor: vuelves un paso"),
         rule("mid", "Prueba", "Una sentadilla a una pierna con 3 o menos: pasas de etapa"))),
       el("section", {class: "mo-side"}, el("div", {}, el("b", {}, "Con saltos"), el("p", {}, "Apágalo si no corres ni juegas a nada donde se salte.")),
@@ -204,10 +268,10 @@
     const left = 2 - now.good, more = now.step === 0 ? "Vuelve al paso 1 cuando moleste 5 o menos." : now.step === 6 ? "Con dos sesiones buenas aquí, se cierra sola."
       : `${left === 1 ? "Falta 1 sesión buena" : "Faltan 2 sesiones buenas"} para subir. Toca otro paso si prefieres cambiarlo tú.`;
     const rule = (css, name, text) => el("li", {}, el("em", {"data-l": css}, name), el("span", {}, text));
-    box.append(el("section", {}, el("div", {class: "mo-big"}, el("b", {}, now.step ? `Paso ${now.step}` : "En pausa"), el("span", {}, now.step ? `${data.st[now.step]}% de tu peso` : "esa zona descansa")), bars, el("p", {class: "mo-said"}, more), change),
+    box.append(el("section", {}, el("div", {class: "mo-big"}, el("b", {}, now.step ? `Paso ${now.step}` : "En pausa"), el("span", {}, now.step ? `${data.st[now.step]}% de tu peso` : "esa zona descansa")), bars, el("p", {class: "mo-said"}, more), change), spots(data, now, punto, false) || "",
       el("section", {}, el("h4", {}, "Cuándo cambia"), el("ul", {class: "mo-rules"}, rule("ok", "Sube", "2 sesiones seguidas con 3 o menos, sin amanecer peor"), rule("mid", "Se queda", "4 o 5, o todavía no son 2 sesiones"), rule("bad", "Baja", "6 o más, o amaneciste peor"))),
-      now.can ? el("section", {class: "mo-side"}, el("div", {}, el("b", {}, "¿Duele justo bajo o sobre la rótula, hace meses?"), el("p", {}, "Puede ser el tendón: necesita carga de a poco y paciencia. Hay un plan de 4 etapas.")),
-        button("Empezarlo", e => { e.currentTarget.disabled = true; save({plan: "tendon"}, "Guardando…"); }, "mo-can")) : null,
+      now.can ? el("section", {class: "mo-side"}, el("div", {}, el("b", {}, "¿Duele ahí hace meses?"), el("p", {}, "Puede ser el tendón: necesita carga de a poco y paciencia. Hay un plan de 4 etapas.")),
+        button("Empezarlo", e => { e.currentTarget.disabled = true; save({plan: "tendon"}, "Guardando…"); }, "mo-can")) : "",
       el("p", {class: "mo-warn"}, el("b", {}, "Consulta "), `${now.slow ? "a un kinesiólogo o médico: lleva más de 2 semanas sin mejorar. También " : ""}si ${data.sig}.`), farewell("De a poco, por los pasos", () => open.paint()));
   }
 
@@ -247,10 +311,10 @@
       button("A correr como siempre, ahora", () => { send({fin: true}, "Listo."); close(); }, "tr-main"),
       button("De a poco, por los pasos", close, "tr-second")), "tr-second"));
     box.append(el("section", {}, el("div", {class: "mo-big"}, el("b", {}, now.step ? `Paso ${now.step}` : "Sin trotar"), el("span", {}, now.step ? data.say[now.step] : "esa zona descansa")), bars,
-      el("p", {class: "mo-key"}, "Minutos de trote y de caminata en cada vuelta"), said, change),
+      el("p", {class: "mo-key"}, "Minutos de trote y de caminata en cada vuelta"), said, change), spots(data, now, value => { send(value, "Anotado."); close(); }, true) || "",
       el("section", {}, el("h4", {}, "Cuándo cambia"), el("ul", {class: "mo-rules"}, rule("ok", "Sube", `2 salidas seguidas con ${easy} o menos, sin amanecer peor`), rule("mid", "Se queda", `${easy + 1} o ${most}, o todavía no son 2 salidas`),
         rule("bad", "Baja", `${most + 1} o más, o amaneciste peor`))),
-      el("section", {class: "mo-side"}, el("div", {}, el("b", {}, "Mientras corres"), el("p", {}, now.tip))),
+      now.knee && now.spot.length ? "" : el("section", {class: "mo-side"}, el("div", {}, el("b", {}, "Mientras corres"), el("p", {}, now.tip))),
       el("p", {class: "mo-warn"}, el("b", {}, "No corras y consulta "), `${now.slow ? "a un kinesiólogo o médico: lleva más de 2 semanas sin mejorar. También " : ""}si ${data.sig}.`), end);
   }
 

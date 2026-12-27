@@ -23,7 +23,7 @@ from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from typing import TYPE_CHECKING, Any
 
-from . import gym, progresion
+from . import gym, progresion, rodilla
 from .formats import fmt_short
 
 if TYPE_CHECKING:
@@ -223,16 +223,31 @@ def pick(found: Sequence[tuple[str, str, str]], rung: Rung, changes: Mapping[str
     return frozenset([*mine, *best[:room]])
 
 
-def slowly(e: progresion.Advice, rung: Rung, weight: float | None, base: float | None) -> progresion.Advice:
+def limit(rung: Rung, spots: Sequence[str]) -> int:
+    """Hasta cuántos grados doblarla en un ejercicio lento. 0: como siempre. El tendón de arriba de la rótula se carga más mientras más se dobla: parte poco y
+    llega al fondo recién con tu peso completo."""
+    if "arriba" not in spots:
+        return rodilla.SQUARE
+    return rodilla.bend(("arriba",), rung.part) or (rodilla.SQUARE if "abajo" in spots else 0)
+
+
+def _depth(rung: Rung, spots: Sequence[str]) -> str:
+    if rung.stage == 1:
+        return " poco doblada" if "arriba" in spots else " a medio doblar"
+    degrees = limit(rung, spots)
+    return f", doblando la rodilla hasta unos {degrees}°" if degrees == rodilla.LITTLE else f", sin doblar la rodilla más de {degrees}°" if degrees else ", y ya puedes doblarla como siempre"
+
+
+def slowly(e: progresion.Advice, rung: Rung, weight: float | None, base: float | None, spots: Sequence[str] = ()) -> progresion.Advice:
     """Un ejercicio con peso lento o quieto. ``e`` ya trae lo que es igual en todos los que se cuidan (molestia._calm)."""
-    hold, reps = rung.stage == 1, (rung.reps, rung.reps)
+    hold, reps, depth = rung.stage == 1, (rung.reps, rung.reps), _depth(rung, spots)
     of = "" if not weight or e.kind != "peso" else ", con tu peso de siempre" if rung.part == 1 else f", al {rung.part:.0%} de tu peso"
     why = (f"Etapa 4 de 4: este sigue lento{of}, para que el tendón no pierda lo ganado." if rung.stage == 4 else
            f"Etapa {rung.stage} de 4: {'peso quieto' if hold else 'peso lento'}{of}.")
-    how = (f"1 repetición son {HOLD_S} segundos sin mover, con la rodilla a medio doblar." if hold else "Cuenta 3 segundos al bajar y 3 al subir, sin doblar la rodilla más de 90°.")
+    how = (f"1 repetición son {HOLD_S} segundos sin mover, con la rodilla{depth}." if hold else f"Cuenta 3 segundos al bajar y 3 al subir{depth}.")
     calm = replace(e, action=HOLD if hold else SLOW, why=why, notes=(how, PAIN), effort="RPE 7–8 · respira, sin aguantar el aire" if hold else "RPE 7–8 · sin llegar al fallo", rest=120 if hold else 150, sets=rung.sets, reps=reps)
     if e.kind == "tiempo":
-        return replace(calm, notes=("Sin mover, con la rodilla a medio doblar.", PAIN), series=tuple(progresion.SetPlan("normal", None, None, HOLD_S) for _ in range(rung.sets)), plan=dose(rung), reps=None)
+        return replace(calm, notes=(f"Sin mover, con la rodilla{depth}.", PAIN), series=tuple(progresion.SetPlan("normal", None, None, HOLD_S) for _ in range(rung.sets)), plan=dose(rung), reps=None)
     series = tuple(progresion.SetPlan("normal", weight, reps) for _ in range(rung.sets))
     if weight and base:
         return replace(calm, weight=weight, scale=weight / base, series=series, plan=f"{gym.kg(weight)} kg · {dose(rung)}{' sin mover' if hold else ' lento'}")

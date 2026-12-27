@@ -213,6 +213,8 @@ def _why(x: progresion.Advice) -> tuple[str, str]:
         return "Primera vez: parte muy liviano", ""
     if said := tendon.brief(x):
         return said, before
+    if x.action == "cadera":
+        return "Fuerza de cadera, por tu rodilla", ""
     if x.care:
         return molestia.because(x.care), before or ("" if x.action == "pausa" else "Igual")
     if x.force:

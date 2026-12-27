@@ -1,0 +1,374 @@
+% Escrito por Matías Hernán
+% El paper de lesiones. Lo que va entre <<dobles ángulos>> lo pone hacer.py con los números del código (lesiones.py).
+\documentclass[10pt,twocolumn,letterpaper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish,es-tabla,es-noshorthands,es-noindentfirst]{babel}
+\usepackage{newtxtext,newtxmath}
+\usepackage[letterpaper,top=2.1cm,bottom=1.9cm,left=1.65cm,right=1.65cm,columnsep=0.68cm,headheight=14pt]{geometry}
+\usepackage{microtype}
+\usepackage{xcolor,booktabs,tabularx,array,caption,enumitem,titlesec,fancyhdr,cite,amsmath,flushend}
+\usepackage{tikz,pgfplots}
+\pgfplotsset{compat=1.17}
+\usetikzlibrary{arrows.meta,positioning,calc,shapes.geometric,shapes.misc,patterns,svg.path,fadings}
+\definecolor{azul}{HTML}{1757AC}
+\definecolor{azulclaro}{HTML}{E9F1FB}
+\definecolor{azulmedio}{HTML}{84B9F3}
+\definecolor{naranjo}{HTML}{F47230}
+\definecolor{naranjoclaro}{HTML}{FDEBE1}
+\definecolor{gris}{HTML}{A7ADB8}
+\definecolor{grisclaro}{HTML}{F2F3F5}
+\definecolor{tinta}{HTML}{191919}
+\definecolor{suave}{HTML}{5B606A}
+\usepackage[unicode,colorlinks,linkcolor=azul,citecolor=azul,urlcolor=azul,
+  pdftitle={Cómo Pulsar trabaja con una lesión},pdfauthor={Matías Hernán},
+  pdfsubject={Reglas, evidencia y límites},pdfkeywords={dolor, rodilla, tendón rotuliano, volver a correr, carga, resfrío},pdflang={es}]{hyperref}
+\captionsetup{font=small,labelfont={bf,color=azul},labelsep=period,justification=justified,singlelinecheck=false,skip=5pt}
+\titleformat{\section}{\large\bfseries\color{azul}}{\thesection.}{0.45em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.45em}{}
+\titlespacing*{\section}{0pt}{11pt plus 3pt minus 2pt}{4pt}
+\titlespacing*{\subsection}{0pt}{8pt plus 2pt minus 1pt}{3pt}
+\setlist{leftmargin=1.25em,itemsep=2pt,topsep=3pt,parsep=0pt}
+\setlength{\parskip}{0pt}
+\setlength{\parindent}{1em}
+\setlength{\textfloatsep}{12pt plus 3pt minus 3pt}
+\setlength{\dbltextfloatsep}{12pt plus 3pt minus 3pt}
+\renewcommand{\arraystretch}{1.12}
+\renewcommand{\topfraction}{0.92}\renewcommand{\dbltopfraction}{0.92}\renewcommand{\textfraction}{0.06}
+\renewcommand{\floatpagefraction}{0.85}\renewcommand{\dblfloatpagefraction}{0.85}
+\setcounter{topnumber}{3}\setcounter{dbltopnumber}{2}\setcounter{totalnumber}{5}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\color{suave}Matías Hernán}
+\fancyhead[R]{\small\color{suave}Cómo Pulsar trabaja con una lesión}
+\fancyfoot[C]{\small\color{suave}\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\DeclareRobustCommand{\firme}{\tikz[baseline=-0.6ex]{\foreach \x in {0,1,2}\fill[azul] (\x*0.19,0) circle (0.065);}}
+\DeclareRobustCommand{\probable}{\tikz[baseline=-0.6ex]{\foreach \x in {0,1}\fill[azul] (\x*0.19,0) circle (0.065);\draw[azul,line width=0.5pt] (0.38,0) circle (0.058);}}
+\DeclareRobustCommand{\propia}{\tikz[baseline=-0.6ex]{\fill[naranjo] (0,0) circle (0.065);\foreach \x in {1,2}\draw[naranjo,line width=0.5pt] (\x*0.19,0) circle (0.058);}}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcommand{\nota}[1]{{\footnotesize\color{suave}#1}}
+\emergencystretch=1.5em
+
+\begin{document}
+\twocolumn[{%
+\begin{center}
+{\LARGE\bfseries Cómo Pulsar trabaja con una lesión:\\[3pt] reglas, evidencia y límites\par}
+\vspace{9pt}
+{\large Matías Hernán\par}
+\vspace{2pt}
+{\small\color{suave} Proyecto Pulsar · Documento técnico, sin revisión por pares · Versión <<version>>, <<fecha>>\par}
+\end{center}
+\vspace{5pt}
+\begin{center}
+\begin{minipage}{0.92\textwidth}
+\small
+\textbf{\color{azul}Resumen.} Pulsar es una aplicación que arma entrenamientos de gimnasio y planes para correr. Cuando algo duele, no detiene todo: baja lo que carga esa zona, deja igual el resto y vuelve por pasos según lo que la persona responde
+después de cada sesión. Este documento explica cómo decide: de dónde parte, cuándo sube y cuándo baja, qué cambia según el punto de la rodilla que duele, el plan de cuatro etapas para un tendón que duele hace meses, la vuelta a correr y qué
+pasa con un resfrío. Se citan <<estudios>> trabajos, <<completos>> leídos en su texto y <<resumenes>> conocidos solo por su resumen. Lo mejor respaldado es una idea simple: con dolor alrededor de la rótula, hacer algo resultó
+mejor que esperar a que se pase. Casi todo lo demás tiene detrás pocos estudios y con poca gente, y los porcentajes de cada paso son decisiones de Pulsar. El texto dice siempre cuáles son. Pulsar no diagnostica ni reemplaza a quien pueda
+revisar la zona.\par
+\vspace{4pt}
+\textbf{\color{azul}Palabras clave:} dolor · rodilla · tendón rotuliano · carga · volver a correr · resfrío.
+\end{minipage}
+\end{center}
+\vspace{4pt}
+\begin{center}
+\fcolorbox{azul}{azulclaro}{\begin{minipage}{0.92\textwidth}\small\setlength{\parindent}{0pt}\vspace{2pt}
+\textbf{\color{azul}En una mirada}\\[3pt]
+\begin{tabularx}{\textwidth}{@{}>{\bfseries}p{2.15cm}L@{\hspace{14pt}}>{\bfseries}p{2.15cm}L@{}}
+Qué cambia & Solo lo que carga la zona. El resto de la rutina sigue igual. & La rodilla & El punto que duele decide cuánto doblarla y qué sumar. \\
+Cuánto & Se parte entre el <<parte_bajo>> y el <<parte_medio>>\% del peso y se vuelve en <<pasos>> pasos. & Un tendón & Si duele hace meses: aguantar, peso lento, saltos y la rutina. \\
+Quién decide & El dolor, de 0 a 10, en la sesión y a la mañana siguiente. & Correr & Primero vuelven los minutos, con caminata; al final, lo rápido. \\
+\end{tabularx}\vspace{1pt}\end{minipage}}
+\end{center}
+\vspace{3pt}
+\begin{center}
+\fcolorbox{naranjo}{naranjoclaro}{\begin{minipage}{0.92\textwidth}\small\setlength{\parindent}{0pt}\vspace{2pt}
+\textbf{Cuándo no seguir y consultar.} La aplicación lo dice así. En el gimnasio: «No entrenes esa zona y consulta si <<senales_gym>>». Al correr: «No corras y consulta si <<senales_correr>>».\vspace{2pt}\end{minipage}}
+\end{center}
+\vspace{8pt}
+}]
+
+\begin{figure*}[t]
+\centering
+<<fig_mapa>>
+\caption{El recorrido de Pulsar con una molestia. En azul, lo que decide la aplicación; en gris, lo que dice la persona. La flecha naranja se repite en cada sesión hasta volver al peso de siempre.}\label{fig:mapa}
+\end{figure*}
+
+\section{Introducción}
+Cuando algo duele, casi siempre se elige entre dos extremos: seguir igual o dejar de entrenar. El primero puede empeorarlo. El segundo también cuesta: al juntar 103 estudios de gente que dejó de entrenar, la fuerza bajó de forma clara entre la tercera y la cuarta
+semana~\cite{bosquet13}. Entre los dos hay un camino: cargar menos la zona, seguir con el resto y volver de a poco.
+
+Este documento abre lo que hace Pulsar cuando la persona toca «Tengo una molestia». Para cada decisión dice qué hace, por qué, en qué estudios se apoya y qué parte es una regla propia. Está hecho igual que los que explican las rutinas para ganar músculo y los planes para
+correr. La Tabla~\ref{tab:palabras} reúne las palabras que se repiten.
+
+\begin{table}[b]
+\caption{Palabras que se usan en este documento.}\label{tab:palabras}
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}>{\bfseries\raggedright\arraybackslash}p{2.05cm}L@{}}
+\toprule
+Dolor, de 0 a 10 & Cuánto molesta. 0 es nada y 10, lo peor. \\
+Paso & Cada escalón de la vuelta: dice con qué parte del peso de siempre se entrena. \\
+Sesión buena & Una con <<facil>> o menos de dolor, sin amanecer peor. \\
+Rótula & El hueso redondo de adelante de la rodilla. \\
+Tendón & Lo que une un músculo con el hueso. El de la rótula está justo debajo de ella; el del cuádriceps, justo encima. \\
+Cintilla & Una banda que baja por fuera del muslo hasta la rodilla. \\
+Menisco & El amortiguador que va entre los huesos de la rodilla. \\
+Ensayo & Un estudio que reparte a la gente al azar en grupos y los compara. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Cómo se hizo}
+No es una revisión sistemática. En diciembre de 2026 se buscaron estudios sobre entrenar con dolor, sobre la rodilla y sobre volver a correr. Los que se citan se revisaron uno por uno: que existieran, que no se hubieran retirado y que dijeran lo que Pulsar les
+atribuye. En las referencias, un asterisco (*) marca los que se conocen solo por su resumen: pesan menos. Cada regla lleva además una nota de firmeza:
+
+\begin{list}{}{\setlength{\leftmargin}{2.35em}\setlength{\labelwidth}{1.8em}\setlength{\labelsep}{0.55em}\setlength{\itemsep}{2pt}\setlength{\topsep}{3pt}\setlength{\parsep}{0pt}}
+\item[\firme] \textbf{Firme.} Varios estudios, o uno que junta muchos, apuntan a lo mismo.
+\item[\probable] \textbf{Probable.} Hay estudios, pero son pocos, chicos o no coinciden del todo.
+\item[\propia] \textbf{Regla de Pulsar.} Había que elegir un número. Es razonable, pero ningún estudio lo fija.
+\end{list}
+
+La nota la pone el autor: es un juicio, no una medición. En lesiones, lo firme es poco. Casi siempre se estudia con menos de 100 personas, muchas veces hombres jóvenes y deportistas, y pocas veces se compara con no hacer nada.
+
+Los números de Pulsar salen de su propio código, igual que el dibujo de la rodilla. El ejemplo que se muestra es de una persona inventada.
+
+\section{Pulsar por dentro}
+La Figura~\ref{fig:mapa} muestra el recorrido. La persona dice qué zona molesta, de qué lado, cuánto y si empezó de a poco o con un golpe. Pulsar busca qué ejercicios de su rutina cargan esa zona, elige de qué paso partir y arma la sesión con menos peso. Después pregunta
+dos cosas: cuánto molestó y, al otro día, cómo amaneció. Con esas dos respuestas decide el paso siguiente.
+
+Todo se puede cambiar a mano. Cualquier ejercicio se puede dejar igual o en pausa, y el paso se puede mover. Lo que se levanta más liviano mientras tanto no cuenta como fuerza perdida: al volver, se parte del peso de antes.
+
+\subsection{Qué ejercicios bajan}
+Pulsar reconoce <<zonas>> zonas. Un ejercicio carga una si su músculo principal es de esa zona o si su nombre está en una lista: un peso muerto carga la espalda baja aunque trabaje las piernas (Figura~\ref{fig:zonas}). Es una guía hecha a mano, no una medición, y puede
+equivocarse: por eso cada ejercicio se puede cambiar.
+
+\begin{figure}[t]
+\centering
+<<fig_zonas>>
+\caption{Qué baja de peso según la zona que molesta. Un punto azul marca que ese ejercicio la carga.}\label{fig:zonas}
+\end{figure}
+
+\section{Entrenar con algo de dolor}\label{sec:dolor}
+\begin{figure}[t]
+\centering
+<<fig_escala>>
+\caption{El dolor de 0 a 10. Arriba, de dónde se parte; abajo, qué pasa con el paso después de cada sesión.}\label{fig:escala}
+\end{figure}
+
+\subsection{Por qué no se detiene todo}
+En molestias que duran, una revisión comparó hacer ejercicio con algo de dolor y sin nada de dolor, y no vio diferencia, aunque con evidencia muy débil~\cite{tran25}. En 38 personas con dolor del tendón de Aquiles, unas siguieron corriendo y saltando con dolor de hasta 5
+de 10, que se fuera a la mañana siguiente, y otras lo dejaron seis semanas. Un año después, los dos grupos estaban mejor y sin diferencia clara entre ellos; todas las personas hacían además ejercicios de pantorrilla~\cite{silbernagel07}.
+
+De ahí sale la forma de decidir: un poco de dolor se acepta, mucho no, y la mañana siguiente manda.
+
+\subsection{Subir, quedarse o bajar}
+La Figura~\ref{fig:escala} resume la regla. Con <<facil>> o menos en <<buenas>> sesiones seguidas, sin amanecer peor, se sube un paso. Con <<medio>> o <<tope>> se queda. Con <<mucho>> o más, o si amaneció peor, se baja. El límite de <<tope>> viene de los estudios; que se
+suba con <<facil>> y que hagan falta <<buenas>> sesiones es de Pulsar.
+
+\subsection{Los <<pasos>> pasos}
+En el gimnasio son <<parte_bajo>>, 60, 70, 80, 90 y 100\% del peso de siempre. Con <<facil>> o menos de dolor se parte del <<parte_medio>>\%; con <<medio>> o <<tope>>, del <<parte_bajo>>\%; y con más, esa zona descansa hasta que baje a <<tope>>. Si empezó con un golpe o un tirón, se
+parte un poco más abajo. No se encontró un estudio que diga cuánto subir cada semana: esos porcentajes son de Pulsar, y por eso manda lo que siente la persona.
+
+Con menos peso y lejos del límite no se busca que el músculo crezca. Se busca que la zona se siga moviendo, y mientras tanto a esos músculos no se les suman series. Con cargas livianas también se puede crecer, pero acercándose al fallo~\cite{lopez21}, y aquí no es el momento.
+
+\begin{figure*}[t]
+\centering
+<<fig_vuelta>>
+\caption{La vuelta de una persona inventada que entrena piernas dos días por semana. En la sesión <<ej_queda>> molestó un poco más y se quedó en el paso. En la <<ej_baja>> molestó 6 y amaneció peor: bajó del <<ej_antes>> al <<ej_despues>>\% y desde ahí volvió a subir.}\label{fig:vuelta}
+\end{figure*}
+
+La Figura~\ref{fig:vuelta} muestra un caso: parte con <<ej_dolor>> de dolor, al <<ej_parte>>\%, y en <<ej_semanas>> semanas vuelve a su peso, con un tropiezo en el camino. Es lo normal. Si pasan <<sin_avanzar>> días sin poder subir, Pulsar lo dice y sugiere consultar.
+
+\subsection{El lado sano}
+Si duele un brazo o una pierna, se pueden sumar <<series_sano>> series solo con el otro lado. En personas operadas del ligamento cruzado, entrenar la pierna sana además de la rehabilitación ayudó a la fuerza de la operada~\cite{cuyul22}. En otras zonas está menos claro, así que parte apagado.
+
+\section{La rodilla, según dónde duele}\label{sec:rodilla}
+\begin{figure*}[t]
+\centering
+<<fig_rodilla>>
+\caption{El dibujo que se toca en Pulsar, con sus seis puntos. A la derecha, la pierna de lado y hasta dónde se dobla con peso: en azul lo que se usa y en naranjo lo que se evita. Cuándo va cada límite está en la Tabla~\ref{tab:dobla}.}\label{fig:rodilla}
+\end{figure*}
+
+\begin{table*}[t]
+\caption{Qué hace Pulsar en cada punto de la rodilla. «Suele ser» no es un diagnóstico: dos cosas distintas pueden doler en el mismo lugar.}\label{tab:puntos}
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}>{\bfseries\raggedright\arraybackslash}p{2.75cm}>{\raggedright\arraybackslash}p{3.1cm}LLc@{}}
+\toprule
+Dónde duele & \textbf{Suele ser} & \textbf{Qué cambia en la rutina} & \textbf{Qué muestran los estudios} & \textbf{Firmeza} \\
+\midrule
+1. Justo sobre la rótula & El tendón del cuádriceps & Se parte doblando hasta <<poco>>° y se llega más abajo al subir de peso. Si duele hace meses, las cuatro etapas & No hay ensayos. Los expertos dicen que se carga más mientras más se dobla~\cite{sprague19} & \propia \\
+2. Alrededor o detrás de la rótula & La presión detrás de la rótula & Hasta <<poco>>° al partir, la rodilla no pasa la punta del pie y se suma fuerza de cadera & 22 ensayos: cualquier tratamiento fue mejor que esperar~\cite{winters20}. La presión es mayor entre 60 y 90°~\cite{pereira22} & \firme \\
+3. Justo bajo la rótula & El tendón de la rótula & Hasta <<recto>>° con peso. Si duele hace meses, las cuatro etapas & Cargarlo de a poco, por etapas o con peso lento, ayudó en tres ensayos~\cite{breda21,kongsgaard09,agergaard21} & \probable \\
+4. Por fuera & La cintilla & Lo que se hace a una pierna baja más: lo de dos piernas va <<ventaja>> pasos más arriba. Se suma fuerza de cadera & 13 estudios chicos: con fuerza de cadera bajó el dolor~\cite{sanchez24}, pero no más que con estirar en el único ensayo que lo comparó solo con eso~\cite{mckay20} & \probable \\
+5. Por dentro & El menisco, un ligamento o los tendones de ese lado & Hasta <<recto>>°, sin girar con el peso encima. También bajan el curl de pierna y la aducción & Con un menisco gastado, el ejercicio dio lo mismo que operarse, dos años después~\cite{kise16} & \probable \\
+6. Por atrás & Otro problema dentro de la rodilla & Hasta <<recto>>°. También bajan el curl, el peso muerto y la pantorrilla. Pulsar pide consultar & No hay ensayos de ejercicio. Hay que descartar un coágulo si duele la pantorrilla~\cite{frush15} & \propia \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+La rodilla es la zona donde más cambia lo que conviene según el punto exacto. Por eso Pulsar muestra un dibujo (Figura~\ref{fig:rodilla}) y pide tocar dónde duele. Se puede marcar más de uno: manda el más cuidadoso. La Tabla~\ref{tab:puntos} resume qué cambia.
+
+\subsection{Hasta dónde doblarla}
+Doblar más la rodilla con peso carga más lo que hay adelante. En 37 estudios sobre sentadillas, la presión detrás de la rótula fue mayor entre 60 y 90°, y también cuando la rodilla pasa la punta del pie~\cite{pereira22}. En el tendón de abajo, sin peso encima, bajar hasta el fondo carga cerca
+del doble que quedarse en 60°~\cite{scattone24}. Pulsar parte con menos profundidad y la devuelve junto con el peso (Tabla~\ref{tab:dobla}). La idea se apoya en esas mediciones; en qué paso se pasa de un ángulo a otro es regla propia, y ningún ensayo la probó.
+
+\begin{table}[t]
+\caption{Hasta cuántos grados se dobla la rodilla en los ejercicios con peso, según con qué parte del peso se va.}\label{tab:dobla}
+\footnotesize
+\setlength{\tabcolsep}{3.6pt}
+\begin{tabularx}{\columnwidth}{@{}Lcccccc@{}}
+\toprule
+\textbf{Punto} & <<partes>> \\
+\midrule
+<<tabla_dobla>>
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{La fuerza de cadera}
+Con dolor alrededor de la rótula, una guía de 2025 pide ejercicios de muslo, de cadera o de los dos, por 6 a 12 semanas~\cite{ophey25}. Ninguno resultó claramente mejor que otro~\cite{winters20}. En corredores con la cintilla adolorida, fortalecer la cadera es lo que más se
+repite: el dolor bajó entre 27 y 100\% en 2 a 8 semanas, en estudios casi todos muy chicos~\cite{sanchez24}. En el único ensayo que lo comparó solo con estirar, con 24 corredoras, no hubo una diferencia clara~\cite{mckay20}.
+
+Pulsar suma una abducción de cadera, <<cadera_series>> series de <<cadera_bajo>> a <<cadera_alto>>, los días en que se carga la rodilla. Si la rutina de ese día ya trae uno de cadera, no agrega nada.
+
+\subsection{Cuando no alcanza con ajustar}
+En 140 personas de 35 a 60 años con un menisco gastado, 12 semanas de ejercicio dieron lo mismo que operarse, dos años después; una de cada cinco terminó operándose igual~\cite{kise16}. Eso no vale para una rodilla que se traba o que se va: ahí hay que consultar. Un bulto o
+dolor por atrás suele venir de otro problema dentro de la rodilla, y se puede confundir con un coágulo si duele o se hincha la pantorrilla~\cite{frush15}. Y si de golpe no se puede estirar la pierna, se consulta ese mismo día.
+
+\section{Un tendón que duele hace meses}\label{sec:tendon}
+\begin{figure*}[t]
+\centering
+<<fig_etapas>>
+\caption{Las cuatro etapas del tendón, con el tiempo mínimo de cada escalón. El alto es la parte del peso de siempre (en la última, la del resto de la rutina); dentro va la dosis. Entre una etapa y la que sigue hay una prueba: una sentadilla a una pierna que moleste <<prueba>> o menos.}\label{fig:etapas}
+\end{figure*}
+
+Bajar el peso y volver a subirlo sirve para una molestia de días. Un tendón que duele hace meses necesita otra cosa: carga, en un orden y con paciencia. Lo típico del de la rótula es un dolor en un punto, justo debajo de ella, que crece mientras más se carga la rodilla y
+que casi no está en reposo~\cite{malliaras15}.
+
+\subsection{Por qué cuatro etapas}
+En un ensayo, 76 deportistas con dolor hacía unos dos años se repartieron en dos grupos. Uno avanzó por etapas: aguantar, peso lento, saltos y deporte. El otro hizo sentadillas que duelen, que era lo habitual. A las 24 semanas, el primero llegó a 84 puntos de 100 y el
+segundo, a 75 (Figura~\ref{fig:breda}). A las 12 semanas daban casi lo mismo: hay que esperar para ver la diferencia~\cite{breda21}. De ahí salen las etapas de Pulsar (Figura~\ref{fig:etapas}) y la prueba para pasar de una a otra.
+
+\begin{figure}[t]
+\centering
+<<fig_breda>>
+\caption{Cómo cambió la rodilla en el ensayo de las etapas. 100 puntos es una rodilla sin molestias. Datos de Breda y cols.~\cite{breda21}.}\label{fig:breda}
+\end{figure}
+
+\subsection{El peso lento}
+Son 3 segundos al bajar y 3 al subir, con <<tendon_series>> series que parten en <<tendon_reps>> repeticiones y terminan en <<tendon_final>>, cada vez con más peso. Así lo hicieron 13 de los 39 hombres de un estudio. A los seis meses seguían mejor; quienes recibieron cortisona mejoraron al principio y
+después lo perdieron~\cite{kongsgaard09}.
+
+No hace falta llegar al límite: entrenar con el 55\% del máximo o llegar hasta el 90\% dio lo mismo, incluso un año después, en 44 personas~\cite{agergaard21}. Tampoco sumar días: uno o tres por semana dieron lo mismo a las 12 semanas, en 52
+personas~\cite{agergaard26}. Pulsar lo pone en los días de pierna que ya existen y parte al <<tendon_parte>>\% del peso de siempre. Ese porcentaje y los días mínimos de cada escalón son reglas propias.
+
+\subsection{Qué ejercicios van y cuáles esperan}
+Va una prensa, hack o sentadilla y una extensión de pierna, que son los que se usaron en los estudios. En la etapa quieta va uno solo y en máquina: <<aguanta_series>> veces <<aguanta>> segundos sin mover. Las estocadas, lo que se hace a una pierna y los saltos esperan, porque cargan
+mucho más el tendón. Correr también: casi tres veces más que una sentadilla a 60° sin peso (Figura~\ref{fig:carga}).
+
+\begin{figure}[t]
+\centering
+<<fig_carga>>
+\caption{Cuánto carga el tendón de la rótula cada movimiento, sin peso encima, en un índice de 0 a 1. Datos de Scattone Silva y cols.~\cite{scattone24}.}\label{fig:carga}
+\end{figure}
+
+Los saltos van de <<saltos_1>> a <<saltos_2>> series de <<salto_reps>>, siempre con las dos piernas, y se pueden apagar si la persona no corre ni juega a nada donde se salte.
+
+\subsection{Cuánto demora}
+Partiendo del peso lento, lo más rápido es llegar a los saltos en <<hasta_saltos>> semanas y a la rutina completa en <<hasta_rutina>>. Casi nadie va a lo más rápido. Si la prueba molesta, se repite a los <<repite>> días. Si en <<consulta_semanas>> semanas no se llega a los saltos, Pulsar
+sugiere consultar: la guía de 2025 propone pensar en otros tratamientos si después de ese tiempo no hay cambios claros~\cite{ophey25}.
+
+Del tendón de arriba de la rótula no se encontraron ensayos. Pulsar usa las mismas etapas doblando menos la rodilla al principio, como piden los expertos~\cite{sprague19}. Es una suposición.
+
+\section{Volver a correr}\label{sec:correr}
+\begin{figure*}[t]
+\centering
+<<fig_correr>>
+\caption{La misma salida de <<sale>> minutos en cada paso. Parte caminando 5 minutos. Primero se alargan los tramos de trote, después desaparece la caminata y al final vuelve lo rápido.}\label{fig:correr}
+\end{figure*}
+
+Correr no se puede hacer al <<parte_bajo>>\% del peso: cada paso carga el cuerpo entero. Lo que se puede cambiar es cuánto dura y qué tan rápido va. Pulsar parte con trote y caminata y sigue los <<pasos>> pasos de la Figura~\ref{fig:correr}.
+
+Volver así, y recuperar los minutos antes que la velocidad, es lo que recomiendan quienes tratan lesiones de la tibia~\cite{warden21,george24}, casi siempre por experiencia clínica y no por experimentos. Los minutos y los porcentajes son de Pulsar. Se sube y se baja con las mismas
+respuestas que en el gimnasio.
+
+\subsection{Con la canilla, más cuidado}
+Un dolor en la canilla puede ser el hueso, y ahí no se corre con dolor~\cite{warden21}. Pulsar sube solo con <<canilla_sube>> o menos, baja con <<canilla_baja>> o más y, si hubo que descansar, espera <<canilla_dias>> días seguidos con <<canilla_sube>> o menos.
+
+\subsection{Qué carga cada cosa}
+Las subidas cargan más la tibia y el tendón de Aquiles; las bajadas y la velocidad, la rodilla. Dar más pasos por minuto, más cortos, baja la carga en los tres~\cite{vanhooren24} y, con un 10\% más, también en la cadera~\cite{heiderscheit11}. Por eso Pulsar sugiere evitar bajadas con la rodilla
+y subidas con la canilla o la pantorrilla.
+
+En 69 corredores con dolor alrededor de la rótula, aprender a ajustar la carga según lo que sentían funcionó igual que sumarle ejercicios o cambiar la técnica~\cite{esculier18}. Es, en el fondo, lo que intenta hacer la aplicación.
+
+\section{Un resfrío}\label{sec:resfrio}
+No es una lesión, pero cambia el entrenamiento igual, y Pulsar lo pregunta en el mismo lugar. Hay dos caminos (Figura~\ref{fig:resfrio}).
+
+\begin{figure}[t]
+\centering
+<<fig_resfrio>>
+\caption{Con qué parte del peso va cada día, en dos ejemplos: un resfrío de nariz que dura seis días y uno con fiebre los dos primeros. En naranjo, descanso.}\label{fig:resfrio}
+\end{figure}
+
+\textbf{De nariz o garganta, sin fiebre.} Se sigue con el <<resfrio_leve>>\% del peso y una serie menos, o con trotes suaves de hasta <<resfrio_trote>> minutos. A 34 personas les contagiaron un resfrío a propósito y las hicieron entrenar 40 minutos día por medio, a intensidad moderada: no les duró más ni
+les pegó más fuerte que a las que no entrenaron~\cite{weidner98}.
+
+\textbf{Con fiebre, dolor de cuerpo, pecho tomado o mucho cansancio.} Se descansa hasta pasar un día entero sin eso, y se vuelve con <<resfrio_dias>> días al <<resfrio_vuelta>>\% y el resto de la semana al <<resfrio_leve>>\%. Ninguna recomendación apoya volver antes de que pase la
+fiebre~\cite{dick14}. Decidir solo por si es «del cuello para arriba» es una costumbre: una revisión de 54 estudios no le encontró respaldo~\cite{snyders22}.
+
+Los porcentajes y los días son de Pulsar, que también avisa cuándo consultar: «si <<senales_resfrio>>».
+
+\begin{table*}[t]
+\caption{Las reglas de Pulsar con una lesión y qué tan firmes son. \firme~firme, \probable~probable, \propia~regla de Pulsar.}\label{tab:firmeza}
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}>{\bfseries\raggedright\arraybackslash}p{2.75cm}>{\raggedright\arraybackslash}p{4.7cm}Lc@{}}
+\toprule
+Decisión & \textbf{Qué hace Pulsar} & \textbf{Qué muestran los estudios} & \textbf{Firmeza} \\
+\midrule
+Ejercicio para la rótula & Sigue con piernas y suma cadera & 22 ensayos: mejor que esperar, aunque con evidencia débil; ninguno claramente mejor~\cite{winters20,ophey25} & \firme \\
+Menos profundidad & Parte en <<poco>> o <<recto>>° & La carga sube al doblar más~\cite{pereira22,scattone24}; que limitarla acelere la vuelta no se probó & \probable \\
+Entrenar con algo de dolor & Acepta hasta <<tope>> de 10, si se va al otro día & No dio peores resultados~\cite{tran25,silbernagel07}, con evidencia muy débil & \probable \\
+Etapas para el tendón & Aguantar, peso lento, saltos y rutina & Mejor que sentadillas con dolor a las 24 semanas, en un ensayo~\cite{breda21} & \probable \\
+Peso lento & <<tendon_series>> series, de <<tendon_reps>> a <<tendon_final>> repeticiones & Mejora y se mantiene~\cite{kongsgaard09}; da lo mismo pesado o moderado~\cite{agergaard21} & \probable \\
+Sin sumar días & Va en los días de pierna & Uno o tres días, lo mismo a las 12 semanas~\cite{agergaard26} & \probable \\
+Fuerza de cadera & <<cadera_series>> series de <<cadera_bajo>> a <<cadera_alto>> & Ayuda con la rótula~\cite{ophey25}; con la cintilla no está claro~\cite{sanchez24,mckay20} & \probable \\
+Minutos antes que velocidad & Trote y caminata, después suave, al final rápido & Lo recomiendan quienes tratan la tibia, por experiencia~\cite{warden21,george24} & \probable \\
+Resfrío sin fiebre & Se sigue, más suave & No lo alargó ni lo empeoró, en 34 personas~\cite{weidner98} & \probable \\
+El lado sano & Se ofrece, apagado & Ayudó tras operar el ligamento cruzado~\cite{cuyul22}; en lo demás no está claro & \probable \\
+Números exactos & Los <<pasos>> pasos, <<buenas>> sesiones para subir, los ángulos de cada paso, los días mínimos y la vuelta de un resfrío & Son prudentes; ningún estudio los fija & \propia \\
+Qué carga cada zona & Por el músculo principal y el nombre & Es una guía hecha a mano & \propia \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\section{Antes de que duela}
+Pulsar no puede anunciar una lesión, y ninguna aplicación debería prometerlo. Lo que hace, en los planes para correr, es evitar saltos grandes: ninguna salida pasa por más de un 10\% a la más larga del último mes, porque pasarse fue de la mano con más lesiones en un estudio grande~\cite{frandsen25}, y ninguna semana sube más
+de un 30\%~\cite{nielsen14,damsted19}. En deportes como el fútbol, entrenar fuerza redujo las lesiones, y más con más trabajo; en esa revisión no había corredores~\cite{lauersen18}. Lo demás está en los otros dos papers.
+
+\section{Qué tan firme es cada regla}
+La Tabla~\ref{tab:firmeza} resume todo. Conviene leerla así: la dirección, seguir moviéndose con menos carga y subir de a poco, tiene respaldo. Los números exactos, no. Son un punto de partida que la persona corrige con lo que siente.
+
+\section{Lo que Pulsar no sabe}
+\begin{itemize}
+\item \textbf{Qué se lesionó.} Dos cosas distintas pueden doler en el mismo lugar. Pulsar dice qué suele ser y qué conviene bajar, nada más. Quien puede revisar la zona es un kinesiólogo o un médico.
+\item \textbf{Si a otra gente le pasa igual.} En los ensayos del tendón casi todos eran hombres jóvenes y deportistas, y en el de las etapas se cumplió solo el 40\% de los ejercicios~\cite{breda21}.
+\item \textbf{Si este plan completo funciona.} Cada parte sale de algún estudio o de una regla prudente, pero nadie probó Pulsar entero contra otra cosa.
+\item \textbf{Lo que no se le dice.} Todo depende de dos respuestas. Si se contesta 2 cuando molestó 6, el paso siguiente estará mal elegido.
+\item \textbf{Una lesión que necesita otra cosa.} Una fractura, un tendón cortado o una operación reciente tienen su propio plan, y no es este.
+\end{itemize}
+
+\section{Conclusión}
+Lo que muestran los estudios, con toda su debilidad, cabe en pocas líneas: no parar del todo, cargar menos lo que duele, aceptar algo de molestia si se va al otro día, y subir de a poco. En un tendón que duele hace meses, tener paciencia: la diferencia aparece después de las 12 semanas.
+
+El trabajo de la aplicación es llevar esa cuenta: saber qué ejercicios tocan la zona, recordar cómo salió la última sesión y no apurarse. Y decir a tiempo cuándo ya no le corresponde a ella.
+
+\vspace{8pt}
+\noindent\nota{\textbf{Sobre este documento.} El autor desarrolla Pulsar y no es profesional de la salud. No reemplaza una consulta. Los números, el ejemplo y el dibujo de la rodilla se generan desde el código de la aplicación (huella de las reglas: \texttt{<<huella>>}); si una regla cambia, el documento se vuelve a armar.}
+
+{\footnotesize
+\begin{thebibliography}{99}
+\setlength{\itemsep}{1.2pt}\setlength{\parskip}{0pt}\raggedright
+<<referencias>>
+\end{thebibliography}}
+\end{document}

@@ -17,6 +17,22 @@
    "hipertrofia.pdf": "58e2ca70e7"
   }
  },
+ "lesiones": {
+  "paginas": 7,
+  "reglas": "ae3a15997794",
+  "fecha": "2026-12-27",
+  "version": "1.0",
+  "huellas": {
+   "lesiones-01.png": "1dc2498b6f",
+   "lesiones-02.png": "27a5a91a8f",
+   "lesiones-03.png": "2567abcbca",
+   "lesiones-04.png": "27d0d15f17",
+   "lesiones-05.png": "e01f883a20",
+   "lesiones-06.png": "6af9403be5",
+   "lesiones-07.png": "ade05dcbee",
+   "lesiones.pdf": "57ee6e6b75"
+  }
+ },
  "trote": {
   "paginas": 8,
   "reglas": "ee3931b199a3",

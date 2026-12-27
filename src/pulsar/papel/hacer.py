@@ -1,7 +1,7 @@
 # Escrito por Matías Hernán
 """Arma el PDF de cada paper y sus páginas como imagen, y los deja en web/papel.
 
-    python -m pulsar.papel.hacer                 (los dos)
+    python -m pulsar.papel.hacer                 (los tres)
     python -m pulsar.papel.hacer trote           (solo ese)
 
 Necesita LaTeX (pdflatex) y pdftoppm, que vienen con MiKTeX o TeX Live, y Pillow para achicar las imágenes. Solo se usa al cambiar el texto o una regla:
@@ -23,7 +23,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from . import cuentas, hipertrofia, trote
+from . import cuentas, hipertrofia, lesiones, trote
 from .comun import esc
 
 HERE = Path(__file__).parent
@@ -35,7 +35,7 @@ DPI = 200
 @dataclass(frozen=True)
 class Paper:
     version: str
-    checked: int  # los estudios de ese tema que se revisaron uno por uno en diciembre de 2026
+    checked: int  # los estudios de ese tema que se revisaron uno por uno en diciembre de 2026; 0: el texto no da la cuenta
     data: Callable[[], dict[str, Any]]  # los números, desde el código
     numbers: Callable[[Mapping[str, Any]], dict[str, str]]
     pieces: Callable[[Mapping[str, Any], dict[str, str]], dict[str, str]]
@@ -44,6 +44,7 @@ class Paper:
 PAPERS = {
     "hipertrofia": Paper("1.2", 87, cuentas.everything, hipertrofia.numbers, hipertrofia.pieces),
     "trote": Paper("1.2", 73, trote.everything, trote.numbers, trote.pieces),
+    "lesiones": Paper("1.0", 0, lesiones.everything, lesiones.numbers, lesiones.pieces),
 }
 
 

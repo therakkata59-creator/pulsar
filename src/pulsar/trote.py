@@ -28,7 +28,7 @@ from datetime import date, timedelta
 from statistics import median
 from typing import Any
 
-from . import ajustes, analysis, carrera, insights, molestia, resfrio
+from . import ajustes, analysis, carrera, insights, molestia, resfrio, rodilla
 from .analysis import Analysis
 from .carrera import Plan, Session
 from .formats import fmt, fmt_short
@@ -126,6 +126,9 @@ def save(conn: sqlite3.Connection, a: Analysis, value: Any) -> str:
     x = read(going)
     if x is None:
         raise ValueError("Esa molestia ya está cerrada. Recarga la página.")
+    if "punto" in value:
+        molestia._store(conn, {"actual": {**going, **molestia._spots(x.zone, value["punto"])}, "hechas": past[-molestia.KEEP:]}, KEY)
+        return "Listo: anoté dónde duele."
     fresh, said = (dict(going), "") if value.get("fin") is True else molestia.heard(dict(going), x, value, today, named)
     x = read(fresh)
     if value.get("fin") is True or ("dolor" in value or "manana" in value) and x.done(today):
@@ -348,16 +351,19 @@ def strip(a: Analysis, plan: Plan | None, shape: Any, day_label: Any) -> str:
         return f"<div class='mo-box' {info}>{ill or f"<button type='button' class='mo-in' data-ache-open='correr'>{molestia.ICON}{molestia.OFFER}</button>"}</div>"
     step, good = x.walk(today)
     said = "Sin trotar hasta que moleste menos" if step == 0 else "Ya corres como siempre" if step == LAST else f"Paso {step} de {LAST}"
+    if x.spots:
+        said = f"{rodilla.label(x.spots)} · {said[0].lower()}{said[1:]}"
     race = (f"<p class='mo-slow'>Tu carrera llega antes de que termine la vuelta: si ese día molesta más de {x.info.easy}, no la corras a fondo.</p>"
             if plan is not None and plan.goal.race and plan.cared and back(plan) is None else "")
-    return (f"<div class='mo-box' {info}>{ill}<div class='mo mo-jog'>{molestia.header(x, step, said, 'correr')}{molestia.ask(x, question(a, x), today, _put, 'al correr')}"
+    return (f"<div class='mo-box' {info}>{ill}<div class='mo mo-jog'>{molestia.header(x, step, said, 'correr')}{molestia.where_ask(x, 'correr')}{molestia.ask(x, question(a, x), today, _put, 'al correr')}"
             f"{_next(a, x, step, good, plan, shape, day_label)}{race}{molestia.SLOW if x.slow(today) else ''}</div></div>")
 
 
 def data(a: Analysis, plan: Plan | None) -> dict[str, Any]:
     """Lo que necesita la hoja (web/molestia.js)."""
     out: dict[str, Any] = {"z": {k: {"n": z.label, "s": int(bool(z.many)), "p": [list(p) for p in z.spots], "l": [z.easy, z.most]} for k, z in ZONES.items()},
-                           "st": list(SHOWN), "w": list(SHORT), "say": ["", *(named(n) for n in range(1, LAST + 1))], "sig": SIGNS}
+                           "st": list(SHOWN), "w": list(SHORT), "say": ["", *(named(n) for n in range(1, LAST + 1))], "sig": SIGNS, "k": rodilla.data(run=True)}
+    out["hip"] = molestia.hip_shown(a)
     x, today = current(a), a.today.date
     out["cold"] = _cold_data(a, plan)
     if x is None:
@@ -366,6 +372,10 @@ def data(a: Analysis, plan: Plan | None) -> dict[str, Any]:
     when = back(plan) if plan else None
     out["now"] = {"n": x.name, "step": step, "good": good, "slow": x.slow(today), "l": [x.info.easy, x.info.most], "calm": x.info.calm, "out": x.rest_until,
                   "tip": TIPS.get(x.zone, TIP), "back": fmt_short(when, today) if when else ""}
+    if x.zone == rodilla.ZONE:
+        out["now"] |= {"knee": 1, "side": x.side, "how": x.how, **rodilla.advice(x.spots, 0)}
+        if x.spots:
+            out["now"]["tip"] = " ".join(dict.fromkeys(rodilla.SPOTS[k].run for k in x.spots))
     return out
 
 

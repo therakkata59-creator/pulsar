@@ -79,6 +79,7 @@ from . import (
     rendir,
     reposo,
     resfrio,
+    rodilla,
     rutinas,
     salud,
     semana,
@@ -99,7 +100,7 @@ STYLESHEET = f"/* Escrito por Matías Hernán */\n{CSS}"  # la hoja de estilos q
 STYLE = hashlib.sha256(STYLESHEET.encode("utf-8")).hexdigest()[:10]  # con cuál se dibujó: si no calza, la app se renueva
 # Gráficos, día elegido, vista ampliada, guía y tu plan de carrera: el mismo archivo lo usan la app del PC, el HTML
 # exportado y el iPhone.
-CHARTS_JS = "\n".join((WEB / name).read_text(encoding="utf-8") for name in ("graficos.js", "carrera.js", "futuro.js", "entreno.js", "molestia.js", "fuerza.js", "papel.js"))
+CHARTS_JS = "\n".join((WEB / name).read_text(encoding="utf-8") for name in ("graficos.js", "carrera.js", "futuro.js", "entreno.js", "rodilla.js", "molestia.js", "fuerza.js", "papel.js"))
 
 THEME_BOOT = """try { const t = localStorage.getItem("pulsar-theme");
   if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
@@ -2591,6 +2592,30 @@ GYM_REFS: dict[str, tuple[str, str]] = {
     "ophey25": (
         "Ophey y cols. (2025). Guía para el dolor en la parte de adelante de la rodilla. Knee Surg Sports Traumatol Arthrosc 33:457–469.",
         "https://pmc.ncbi.nlm.nih.gov/articles/PMC11792096/"),
+    "sprague19": (
+        "Sprague y cols. (2019). El tendón de arriba y el de abajo de la rótula: en qué se distinguen (opinión de expertos). J Orthop Sports Phys Ther 49:627–630.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC6746230/"),
+    "scattone24": (
+        "Scattone Silva y cols. (2024). Cuánto carga el tendón de la rodilla cada ejercicio. Med Sci Sports Exerc 56:545–552.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC10925836/"),
+    "winters20": (
+        "Winters y cols. (2020). Tratamientos para el dolor alrededor de la rótula: 22 ensayos comparados entre sí. Br J Sports Med, bjsports-2020-102819.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC7982922/"),
+    "pereira22": (
+        "Pereira y cols. (2022). Qué sentadillas cargan más la rótula: revisión de estudios. Int J Environ Res Public Health 19:9241.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC9367913/"),
+    "sanchez24": (
+        "Sanchez-Alvarado y cols. (2024). La cintilla en corredores: revisión de 13 estudios. Front Sports Act Living 6:1386456.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC11377285/"),
+    "mckay20": (
+        "McKay y cols. (2020). Estirar o fortalecer la cadera por la cintilla: 24 corredoras. J Orthop Surg Res 15:188.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC7247177/"),
+    "kise16": (
+        "Kise y cols. (2016). Ejercicio u operación para un menisco gastado: ensayo con 140 personas. BMJ 354:i3740.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC4957588/"),
+    "frush15": (
+        "Frush y Noyes (2015). El quiste de Baker, detrás de la rodilla: revisión. Sports Health 7:359–365.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC4481672/"),
     "cuyul22": (
         "Cuyul-Vásquez y cols. (2022). Entrenar la pierna sana tras operar la rodilla: metaanálisis. J Sport Rehabil 31:605–616.",
         "https://pubmed.ncbi.nlm.nih.gov/35279020/"),
@@ -3591,7 +3616,7 @@ este plan completo. Casi todos se hicieron con hombres jóvenes, así que en tu 
 {molestia.MOST} al 50%, y con más esa zona descansa. Si fue un golpe o un tirón, un poco más abajo. Subes un paso con {molestia.GOOD} sesiones seguidas de {molestia.EASY} o menos sin amanecer peor; bajas uno si molesta {molestia.MOST + 1} o
 más, o si amaneces peor. No encontré un estudio que diga cuánto subir cada semana: por eso manda lo que sientes y puedes cambiar el paso a mano.</p>
 <p><b>Menos peso, más repeticiones.</b> Con cargas livianas también se crece si se llega al fallo [[lopez21]]. Aquí te quedas lejos del fallo: la idea es seguir moviendo la zona, no que crezca.</p>
-<p><b>Si es el tendón de la rodilla.</b> Cuando duele hace meses justo bajo o sobre la rótula, los pasos son otros: están en el tema que sigue.</p>
+<p><b>Si es la rodilla.</b> Lo que cambia depende del punto donde duele, y si es un tendón hace meses los pasos son otros: están en los dos temas que siguen.</p>
 <p><b>El lado sano.</b> Entrenar solo la pierna sana, además de la rehabilitación, ayudó a la fuerza de la operada en personas con cirugía del ligamento cruzado [[cuyul22]]. En otras zonas está menos claro, por eso parte apagado.</p>
 <p><b>Tu progreso no se ensucia.</b> Lo que haces más liviano por cuidarte no cuenta para tu fuerza, y al volver se parte de tu peso de antes. Qué ejercicios cargan cada zona se decide
 por su músculo principal y su nombre: es una guía, y tú puedes cambiarlo en cada uno.</p>
@@ -3605,6 +3630,20 @@ peor, para [[dick14]].</p>
 pasar un día entero sin eso, y vuelves con {resfrio.EASIER} días al {resfrio.pct(1)} y el resto de la semana al {resfrio.pct(2)}. Esos porcentajes y esos días son una regla de Pulsar: no encontré un estudio que los fije. Lo que
 haces más liviano no cuenta para tu fuerza, y si en {resfrio.LONG} días no dices nada, un resfrío sin fiebre se da por pasado. No entrenes y consulta si {resfrio.SIGNS}.</p>""")
     lento, saltos = [r for r in tendon.RUNGS if r.stage == 2], [r for r in tendon.RUNGS if r.jumps]
+    where = _topic("La rodilla, según dónde duele", f"""
+<p><b>Por qué pregunto el punto.</b> Lo que carga una parte de la rodilla no es lo mismo que carga otra. Tocas el dibujo y de ahí salen qué suele ser, qué ejercicios bajan, hasta dónde doblarla y qué sumar. No es un diagnóstico: dos cosas distintas pueden doler
+en el mismo lugar.</p>
+<p><b>Justo bajo la rótula.</b> Suele ser su tendón. Sin peso encima, correr lo carga casi tres veces más que una sentadilla a 60°, y bajar hasta el fondo, cerca del doble [[scattone24]]. Con peso no pasas de {rodilla.SQUARE}°, y si duele hace meses van las 4 etapas.</p>
+<p><b>Justo sobre la rótula.</b> Suele ser el tendón del cuádriceps, que se carga más mientras más doblas la rodilla. No hay ensayos: es la opinión de expertos, que piden llegar a doblarla mucho, pero no de entrada si está muy adolorido [[sprague19]]. Por eso
+partes hasta unos {rodilla.LITTLE}°, desde el 80% de tu peso llegas a {rodilla.SQUARE}° y con tu peso completo la doblas como siempre.</p>
+<p><b>Alrededor o detrás de la rótula.</b> La presión ahí es mayor entre 60 y 90°, y cuando la rodilla pasa la punta del pie [[pereira22]]. Por eso la doblas de a poco, igual que arriba. En 22 ensayos con 1.472 personas, cualquier tratamiento
+fue mejor que esperar a que se pase, y ningún ejercicio claramente mejor que otro, con evidencia débil [[winters20]]. Una guía de 2025 pide ejercicios de muslo, de cadera o de los dos por 6 a 12 semanas [[ophey25]]: por eso sigues entrenando y sumo uno de cadera.</p>
+<p><b>Por fuera.</b> Suele ser la cintilla. Fortalecer la cadera es lo que más se repite en 13 estudios con 201 corredores: el dolor bajó entre 27 y 100% en 2 a 8 semanas, casi todos muy chicos [[sanchez24]]. Ojo: en el único ensayo que lo comparó solo con estirar,
+con 24 corredoras, no hubo una diferencia clara entre los grupos [[mckay20]]. Lo que haces a una pierna baja como en cualquier molestia y lo de dos piernas, {rodilla.AHEAD} pasos menos: eso es regla mía.</p>
+<p><b>Por dentro.</b> En 140 personas de 35 a 60 años con un menisco gastado, 12 semanas de ejercicio dieron lo mismo que operarse, 2 años después; 1 de cada 5 terminó operándose igual [[kise16]]. Si la rodilla se traba, es otra cosa: consulta. Que además bajen
+el curl de pierna y la aducción es prudencia mía, por los tendones que terminan ahí.</p>
+<p><b>Por atrás.</b> Un bulto o dolor detrás suele venir de otro problema dentro de la rodilla, y se confunde con un coágulo cuando duele o se hincha la pantorrilla [[frush15]]. No encontré ensayos de ejercicio: Pulsar solo baja lo que la carga y te pide que la vean.</p>
+<p><b>El ejercicio de cadera.</b> Va en los días en que cargas la rodilla, {rodilla.HIP_SETS} series de {rodilla.HIP_REPS[0]} a {rodilla.HIP_REPS[1]}: en los estudios fueron de 2 a 3 series de 10 a 20 [[mckay20]]. Si ya haces uno ese día, no se suma nada.</p>""")
     knee = _topic("El plan para el tendón de la rodilla", f"""
 <p><b>Para quién es.</b> Lo típico de ese tendón es un dolor en un punto, justo bajo la rótula, que crece mientras más cargas la rodilla y que casi no está en reposo [[malliaras15]]. Si duele alrededor de toda la rótula, o también al caminar o pedalear, puede ser
 otra cosa. Pulsar no diagnostica: un kinesiólogo puede confirmarlo.</p>
@@ -3620,13 +3659,13 @@ escalón; y con más de {tendon.MOST} desde el comienzo, esa zona descansa prime
 <p><b>Qué ejercicios van.</b> Una prensa, hack o sentadilla y una extensión de pierna, que son los que usaron. Las estocadas, los saltos y lo que se hace a una pierna con el cuerpo encima esperan. En la etapa quieta va uno solo y en máquina: aguantar
 {tendon.HOLD_S} segundos con una barra encima no es buena idea. Si no tienes ninguno, sentadilla contra la pared.</p>
 <p><b>Los saltos.</b> De {saltos[0].jumps} × {tendon.JUMP_REPS} a {saltos[-1].jumps} × {tendon.JUMP_REPS}, como en el estudio de las etapas [[breda21]]. Allá terminaban con una pierna; aquí van siempre con las dos. Si no corres ni juegas a nada donde se salte, los puedes apagar.</p>
-<p><b>Lo que no se sabe.</b> Casi todos eran hombres jóvenes y deportistas, en grupos chicos, y en el estudio de las etapas cumplieron el 40% de los ejercicios [[breda21]]. Del tendón de arriba de la rótula no encontré ensayos: usar lo mismo ahí es
-una suposición mía. Nadie probó el plan exactamente como está aquí. Si en {tendon.LONG_DAYS // 7} semanas no llegas a los saltos, Pulsar te dice que consultes: una guía de 2025 propone pensar en otros tratamientos si después de ese tiempo no hay cambios
+<p><b>Lo que no se sabe.</b> Casi todos eran hombres jóvenes y deportistas, en grupos chicos, y en el estudio de las etapas cumplieron el 40% de los ejercicios [[breda21]]. Del tendón de arriba de la rótula no encontré ensayos: usar las mismas etapas ahí es
+una suposición mía, y lo que cambia es cuánto se dobla la rodilla (está en el tema anterior). Nadie probó el plan exactamente como está aquí. Si en {tendon.LONG_DAYS // 7} semanas no llegas a los saltos, Pulsar te dice que consultes: una guía de 2025 propone pensar en otros tratamientos si después de ese tiempo no hay cambios
 claros [[ophey25]].</p>
 <p><b>Tu progreso no se ensucia.</b> Lo que haces lento no cuenta para tu fuerza, y al terminar se parte de tu peso de antes.</p>""")
     return f"""<section class='topics'><h3>Gimnasio</h3>
 <p>Toca un tema para ver qué hace Pulsar y en qué estudios se apoya. Los números abren cada estudio.</p>
-{load_}{who}{which}{weight}{focus}{volume}{effort}{rest}{order}{choice}{sore}{knee}{learn}
+{load_}{who}{which}{weight}{focus}{volume}{effort}{rest}{order}{choice}{sore}{where}{knee}{learn}
 <p class='fine'>Sin Hevy, los dibujos son de <a href='https://github.com/everkinetic/data' target='_blank' rel='noopener noreferrer'>Everkinetic</a> (licencia <a href='https://creativecommons.org/licenses/by-sa/4.0/deed.es' target='_blank' rel='noopener noreferrer'>CC BY-SA 4.0</a>, adaptados) y algunos de Pulsar.</p>
 <p class='fine'>Casi todos estos estudios duran de 6 a 12 semanas y muchos son con principiantes: son promedios, no reglas para cada persona. Donde dice
 «solo el resumen» no tuve el estudio completo.</p></section>"""

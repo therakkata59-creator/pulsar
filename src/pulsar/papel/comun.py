@@ -1,5 +1,5 @@
 # Escrito por Matías Hernán
-"""Lo que comparten los dibujos de los dos papers."""
+"""Lo que comparten los dibujos de los papers."""
 
 from __future__ import annotations
 
