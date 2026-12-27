@@ -85,6 +85,7 @@ from . import (
     senales,
     states,
     sugerencias,
+    tendon,
     trote,
     vistazo,
 )
@@ -2035,7 +2036,7 @@ def _loads_list(a: Analysis) -> str:
 
 def _slot_tools(a: Analysis, slot: programa.Slot, x: programa.Suggested, place: str, every: Sequence[programa.Program]) -> str:
     """Cambiar el ejercicio por otro del mismo músculo, o vetarlo."""
-    sets = len(next((e.series for s, e in zip(x.slots, x.plan.exercises) if s.key == slot.key), ()))
+    sets = len(next((e.series for s, e in programa.pairs(x) if s and s.key == slot.key), ()))
     swap = _swap_picker(a, slot, x.place, every, sets) if len(slot.options) > 1 or a.exercise_list else ""
     return (f"<details class='ex-more ex-edit'><summary>Cambiar o vetar</summary>{swap}<div class='ex-bans'>"
             f"{_ban_buttons(slot.chosen.key, x.place, place)}</div></details>")
@@ -2097,7 +2098,7 @@ def _suggested_panel(a: Analysis, x: programa.Suggested, every: Sequence[program
     p = x.plan
     said = " · ".join([*([label] if label else []), f"la hiciste {_ago(x.last, today)}" if x.last else "primera vez"])
     rows = "".join(_exercise_row(e, today, {**pictures, **x.pictures}, warm=programa.warmup_sets(e, x.warmups.get(gym.plain(e.exercise) or e.exercise, 0)),
-                                 tools=_load_button(e) + ("" if slot.force else _slot_tools(a, slot, x, label, every)) if in_app else "", ban=slot.chosen.key, slot=slot) for slot, e in zip(x.slots, p.exercises))
+                                 tools=(_load_button(e) if slot else "") + ("" if not slot or slot.force else _slot_tools(a, slot, x, label, every)) if in_app else "", ban=slot.chosen.key if slot else "", slot=slot) for slot, e in programa.pairs(x))
     hero = _hero(x.name, {g: n for g, n, _ in p.muscles}, _facts(p), said)
     return (f"<div class='plan' data-plan-id='{_esc(p.key)}'{' hidden' if hidden else ''}{_at_gym(x.place)}>{hero}"
             f"<ol class='plan-list'>{rows}</ol>"
@@ -2146,16 +2147,17 @@ def _history_chart(x: progresion.Advice, today: date) -> str:
 
 def _sets_table(x: progresion.Advice, warm: Sequence[tuple[float | None, int]]) -> str:
     """Las series de hoy, una por una, junto a las de la última vez: lo mismo que verás en Hevy."""
-    weighted, timed, seen = x.kind in ("peso", "asistido"), x.kind == "tiempo", bool(x.sessions and x.before)
+    still = x.action == tendon.HOLD
+    weighted, timed, seen = x.kind in ("peso", "asistido"), x.kind == "tiempo" or still, bool(x.sessions and x.before)
 
     def row(mark: str, css: str, kilos: float | None, goal: str, before: str) -> str:
         weight = f"<td><b>{'—' if kilos is None else gym.kg(kilos)}</b></td>" if weighted else ""
         return f"<tr{f' class={css}' if css else ''}><td><i>{mark}</i></td>{f'<td>{_esc(before)}</td>' if seen else ''}{weight}<td><b>{goal}</b></td></tr>"
 
-    rows = [row("C", "st-warm", kilos, str(reps), "") for kilos, reps in warm]
+    rows = [row("C", "st-warm", kilos, f"{reps} rep." if still else str(reps), "") for kilos, reps in warm]
     for i, s in enumerate(x.series):
         low, high = s.reps or (0, 0)
-        goal = gym.clock(s.seconds or 0) if timed else str(low) if low == high else f"{low}–{high}"
+        goal = gym.clock(s.seconds or tendon.HOLD_S) if timed else str(low) if low == high else f"{low}–{high}"
         rows.append(row("D" if s.kind == "dropset" else str(i + 1), "", s.weight, goal, x.before[i] if i < len(x.before) else "—"))
     head = ("<th>Serie</th>" + ("<th>La última vez</th>" if seen else "") + (f"<th>{'Ayuda kg' if x.kind == 'asistido' else 'Kg'}</th>" if weighted else "")
             + f"<th>{'Tiempo' if timed else 'Reps'}</th>")
@@ -2571,6 +2573,24 @@ GYM_REFS: dict[str, tuple[str, str]] = {
     "silbernagel07": (
         "Silbernagel y cols. (2007). Seguir haciendo deporte vigilando el dolor, en el tendón de Aquiles. Am J Sports Med 35:897–906.",
         "https://pubmed.ncbi.nlm.nih.gov/17307888/"),
+    "breda21": (
+        "Breda y cols. (2021). Cargar el tendón de la rodilla por etapas: ensayo con 76 deportistas. Br J Sports Med 55:501–509.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC8070614/"),
+    "kongsgaard09": (
+        "Kongsgaard y cols. (2009). Cortisona, ejercicio excéntrico o peso lento para el tendón de la rodilla. Scand J Med Sci Sports 19:790–802.",
+        "https://doi.org/10.1111/j.1600-0838.2009.00949.x"),
+    "agergaard21": (
+        "Agergaard y cols. (2021). Peso lento, pesado o moderado, para el tendón de la rodilla. Am J Sports Med 49:982–993.",
+        "https://doi.org/10.1177/0363546520988741"),
+    "agergaard26": (
+        "Agergaard y cols. (2026). Uno o tres días por semana de peso lento para el tendón de la rodilla. Scand J Med Sci Sports 36:e70235.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC12968374/"),
+    "malliaras15": (
+        "Malliaras y cols. (2015). El tendón de la rodilla: cómo reconocerlo y cómo cargarlo. J Orthop Sports Phys Ther 45:887–898.",
+        "https://doi.org/10.2519/jospt.2015.5987"),
+    "ophey25": (
+        "Ophey y cols. (2025). Guía para el dolor en la parte de adelante de la rodilla. Knee Surg Sports Traumatol Arthrosc 33:457–469.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC11792096/"),
     "cuyul22": (
         "Cuyul-Vásquez y cols. (2022). Entrenar la pierna sana tras operar la rodilla: metaanálisis. J Sport Rehabil 31:605–616.",
         "https://pubmed.ncbi.nlm.nih.gov/35279020/"),
@@ -3571,6 +3591,7 @@ este plan completo. Casi todos se hicieron con hombres jóvenes, así que en tu 
 {molestia.MOST} al 50%, y con más esa zona descansa. Si fue un golpe o un tirón, un poco más abajo. Subes un paso con {molestia.GOOD} sesiones seguidas de {molestia.EASY} o menos sin amanecer peor; bajas uno si molesta {molestia.MOST + 1} o
 más, o si amaneces peor. No encontré un estudio que diga cuánto subir cada semana: por eso manda lo que sientes y puedes cambiar el paso a mano.</p>
 <p><b>Menos peso, más repeticiones.</b> Con cargas livianas también se crece si se llega al fallo [[lopez21]]. Aquí te quedas lejos del fallo: la idea es seguir moviendo la zona, no que crezca.</p>
+<p><b>Si es el tendón de la rodilla.</b> Cuando duele hace meses justo bajo o sobre la rótula, los pasos son otros: están en el tema que sigue.</p>
 <p><b>El lado sano.</b> Entrenar solo la pierna sana, además de la rehabilitación, ayudó a la fuerza de la operada en personas con cirugía del ligamento cruzado [[cuyul22]]. En otras zonas está menos claro, por eso parte apagado.</p>
 <p><b>Tu progreso no se ensucia.</b> Lo que haces más liviano por cuidarte no cuenta para tu fuerza, y al volver se parte de tu peso de antes. Qué ejercicios cargan cada zona se decide
 por su músculo principal y su nombre: es una guía, y tú puedes cambiarlo en cada uno.</p>
@@ -3583,9 +3604,29 @@ peor, para [[dick14]].</p>
 <p>La fiebre puede bajar la fuerza y la resistencia, y ninguna recomendación apoya volver antes de que pase; después conviene hacerlo de a poco [[dick14]]. Con fiebre o malestar en todo el cuerpo descansas hasta
 pasar un día entero sin eso, y vuelves con {resfrio.EASIER} días al {resfrio.pct(1)} y el resto de la semana al {resfrio.pct(2)}. Esos porcentajes y esos días son una regla de Pulsar: no encontré un estudio que los fije. Lo que
 haces más liviano no cuenta para tu fuerza, y si en {resfrio.LONG} días no dices nada, un resfrío sin fiebre se da por pasado. No entrenes y consulta si {resfrio.SIGNS}.</p>""")
+    lento, saltos = [r for r in tendon.RUNGS if r.stage == 2], [r for r in tendon.RUNGS if r.jumps]
+    knee = _topic("El plan para el tendón de la rodilla", f"""
+<p><b>Para quién es.</b> Lo típico de ese tendón es un dolor en un punto, justo bajo la rótula, que crece mientras más cargas la rodilla y que casi no está en reposo [[malliaras15]]. Si duele alrededor de toda la rótula, o también al caminar o pedalear, puede ser
+otra cosa. Pulsar no diagnostica: un kinesiólogo puede confirmarlo.</p>
+<p><b>Por qué 4 etapas.</b> En 76 deportistas con dolor hace unos 2 años, ir por etapas (aguantar, peso lento, saltos y deporte) llegó a 84 puntos de 100 en 24 semanas; hacer sentadillas que duelen, a 75. A las 12 semanas todavía daban lo mismo: pide
+paciencia. De ahí salen las etapas y la prueba para pasar a la que sigue: una sentadilla a una pierna que moleste {tendon.EASY} o menos y al menos una semana en la anterior [[breda21]].</p>
+<p><b>El peso lento.</b> 3 segundos al bajar y 3 al subir, con {lento[0].sets} series que parten en {lento[0].reps} repeticiones y terminan en 6, cada vez con más peso. Así lo hicieron 13 de los 39 hombres de un estudio: a los 6 meses seguían mejor, y quienes recibieron
+cortisona mejoraron al principio y después lo perdieron [[kongsgaard09]]. En Pulsar son {", ".join(f"{r.sets} × {r.reps} por {r.days // 7} semana{'s' if r.days > 7 else ''}" for r in lento)}, y 4 × 6 desde ahí.</p>
+<p><b>Cuánto peso.</b> Entrenar con el 55% del máximo o llegar hasta el 90% dio lo mismo, incluso un año después, en 44 personas [[agergaard21]]. Por eso no se busca el límite: partes al {lento[0].part:.0%} de tu peso de siempre y subes hasta tu peso.
+Esos porcentajes, y los días mínimos en cada escalón, son una regla de Pulsar.</p>
+<p><b>Cuántos días.</b> Uno o tres días por semana dieron lo mismo a las 12 semanas, en 52 personas [[agergaard26]]. Por eso no te sumo días: va en los de pierna. En ese estudio no se podía correr ni saltar aparte.</p>
+<p><b>Cuánto puede doler.</b> Hasta {tendon.MOST} de 10 al entrenar, si después no empeora: es el margen de dos de estos estudios [[agergaard21 agergaard26]]. En el de las etapas fue {tendon.EASY} [[breda21]]. Si molesta {tendon.MOST + 1} o más, o amaneces peor, vuelves un
+escalón; y con más de {tendon.MOST} desde el comienzo, esa zona descansa primero.</p>
+<p><b>Qué ejercicios van.</b> Una prensa, hack o sentadilla y una extensión de pierna, que son los que usaron. Las estocadas, los saltos y lo que se hace a una pierna con el cuerpo encima esperan. En la etapa quieta va uno solo y en máquina: aguantar
+{tendon.HOLD_S} segundos con una barra encima no es buena idea. Si no tienes ninguno, sentadilla contra la pared.</p>
+<p><b>Los saltos.</b> De {saltos[0].jumps} × {tendon.JUMP_REPS} a {saltos[-1].jumps} × {tendon.JUMP_REPS}, como en el estudio de las etapas [[breda21]]. Allá terminaban con una pierna; aquí van siempre con las dos. Si no corres ni juegas a nada donde se salte, los puedes apagar.</p>
+<p><b>Lo que no se sabe.</b> Casi todos eran hombres jóvenes y deportistas, en grupos chicos, y en el estudio de las etapas cumplieron el 40% de los ejercicios [[breda21]]. Del tendón de arriba de la rótula no encontré ensayos: usar lo mismo ahí es
+una suposición mía. Nadie probó el plan exactamente como está aquí. Si en {tendon.LONG_DAYS // 7} semanas no llegas a los saltos, Pulsar te dice que consultes: una guía de 2025 propone pensar en otros tratamientos si después de ese tiempo no hay cambios
+claros [[ophey25]].</p>
+<p><b>Tu progreso no se ensucia.</b> Lo que haces lento no cuenta para tu fuerza, y al terminar se parte de tu peso de antes.</p>""")
     return f"""<section class='topics'><h3>Gimnasio</h3>
 <p>Toca un tema para ver qué hace Pulsar y en qué estudios se apoya. Los números abren cada estudio.</p>
-{load_}{who}{which}{weight}{focus}{volume}{effort}{rest}{order}{choice}{sore}{learn}
+{load_}{who}{which}{weight}{focus}{volume}{effort}{rest}{order}{choice}{sore}{knee}{learn}
 <p class='fine'>Sin Hevy, los dibujos son de <a href='https://github.com/everkinetic/data' target='_blank' rel='noopener noreferrer'>Everkinetic</a> (licencia <a href='https://creativecommons.org/licenses/by-sa/4.0/deed.es' target='_blank' rel='noopener noreferrer'>CC BY-SA 4.0</a>, adaptados) y algunos de Pulsar.</p>
 <p class='fine'>Casi todos estos estudios duran de 6 a 12 semanas y muchos son con principiantes: son promedios, no reglas para cada persona. Donde dice
 «solo el resumen» no tuve el estudio completo.</p></section>"""

@@ -260,10 +260,16 @@ def safe_image(url: str | None) -> str:
     return url if url and any(host == known or host.endswith("." + known) for known in IMAGE_HOSTS) else ""
 
 
+# Los que el plan de tendón (tendon.py) puede sumar aunque nunca los hayas hecho: su nombre, su identificador y su imagen en Hevy
+_HEVY_IMAGES = "https://pump-app.s3.eu-west-2.amazonaws.com/exercise-thumbnails/"
+ADDED = {"jump squat": ("Jump Squat", "70D4EBBF", f"{_HEVY_IMAGES}05141201-Jump-Squat_Thighs_thumbnail@3x.jpg"),
+         "wall sit": ("Wall Sit", "C8706C80", f"{_HEVY_IMAGES}07341201-Sit-(wall)_Thighs_thumbnail_@3x.jpg")}
+
+
 @once()
 def pictures(workouts: Iterable[GymWorkout]) -> dict[str, str]:
     """La miniatura de cada ejercicio, si Hevy la tiene y viene de un sitio conocido."""
-    return {plain(s.exercise) or s.exercise: s.image for w in workouts for s in w.sets if s.image and safe_image(s.image)}
+    return {k: image for k, (_, _, image) in ADDED.items()} | {plain(s.exercise) or s.exercise: s.image for w in workouts for s in w.sets if s.image and safe_image(s.image)}
 
 
 @once()

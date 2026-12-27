@@ -1498,15 +1498,34 @@ def _suggest(a: Analysis, p: Program, ctx: progresion.Context) -> list[Suggested
                 seen[name] = image
             advice.append(found)
         advice = list(molestia.adapt(a, prueba.mark(a, advice)))
-        trained, by_muscle = dosis.totals([progresion.item(x) for x in advice])
+        _warm_next(advice, warm)
+        mine = [x for x in advice if not x.added]  # los de tus lugares, sin lo que suma el plan de tendón
+        trained, by_muscle = dosis.totals([progresion.item(x) for x in mine])
         done = ctx.history.workouts.get(key, [])
         muscles = tuple(sorted(((g, v, ctx.weekly.get(g, 0.0)) for g, v in trained.items() if g != "otros"), key=lambda m: -m[1]))
         last = date.fromisoformat(done[-1].date) if done else None
         out.append(Suggested(progresion.RoutinePlan(
             key=key, title=title, sessions=len(done), last=last or today, every=None,
-            minutes=_seconds(day, [x.sets for x in advice], s) / 60, exercises=tuple(advice), muscles=muscles,
+            minutes=_seconds(day, [x.sets for x in mine], s) / 60, exercises=tuple(advice), muscles=muscles,
             load=tuple(sorted(by_muscle.items(), key=lambda m: -m[1]))), p.place, at, p.names[at], day, warm, ids, seen, len(done), last))
     return out
+
+
+def _warm_next(advice: Sequence[progresion.Advice], warm: dict[str, int]) -> None:
+    """Si el primero de un músculo queda en pausa por una molestia, su calentamiento pasa al que sigue."""
+    for i, x in enumerate(advice):
+        key = gym.plain(x.exercise) or x.exercise
+        if x.action != "pausa" or not warm.get(key):
+            continue
+        after = next((gym.plain(y.exercise) or y.exercise for y in advice[i + 1:] if y.group == x.group and y.kind == "peso" and y.action != "pausa"), None)
+        if after and not warm.get(after):
+            warm[after], warm[key] = warm[key], 0
+
+
+def pairs(x: Suggested) -> list[tuple[Slot | None, progresion.Advice]]:
+    """Cada ejercicio con su lugar en el programa. Lo que suma el plan de tendón (tendon.py) no tiene uno."""
+    slots = iter(x.slots)
+    return [(None if e.added else next(slots), e) for e in x.plan.exercises]
 
 
 def _forced(a: Analysis, p: Program, ctx: progresion.Context, x: Slot, mine: str, source: str | None, routine: str, tired: bool) -> progresion.Advice:

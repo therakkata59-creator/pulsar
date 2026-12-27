@@ -349,7 +349,7 @@ def now(a: Analysis) -> Now | None:
     if f is None:
         return None
     x = molestia.current(a)
-    hold = x.name if x and x.walk(a.today.date)[0] < molestia.LAST and x.how_is(f.name, f.muscle) in (molestia.CARE, molestia.OFF) else ""
+    hold = x.name if x and x.busy(a.today.date) and x.how_is(f.name, f.muscle) in (molestia.CARE, molestia.OFF) else ""
     again = any(p["k"] == f.key and p.get("listo") is True and (f.start - date.fromisoformat(p["fin"])).days <= AGAIN_DAYS for p in past(a.focus))
     return replace(follow(f, a.gym, a.same_gear, a.today.date, hold), again=again)
 

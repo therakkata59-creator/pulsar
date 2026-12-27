@@ -1347,7 +1347,7 @@
       return sorter("Reordenar entrenamientos", order.map(i => names[i]), at => arrange({order: at.map(i => order[i]), first: order[at[0]]}, "Nuevo orden guardado."));
     }
     if (has("exSort")) {
-      const list = b.closest("[data-plan-id]").querySelector(".plan-list"), rows = Array.from(list.children);
+      const list = b.closest("[data-plan-id]").querySelector(".plan-list"), rows = Array.from(list.children).filter(r => r.dataset.slot);  // lo que suma el plan de tendón no tiene lugar propio
       return sorter("Reordenar ejercicios", rows.map(r => r.querySelector(".ex-top b").textContent), at => {
         const slots = at.map(i => rows[i].dataset.slot);
         document.querySelectorAll(`[data-ex-sort="${d.exSort}"]`).forEach(x => {  // en todos tus gimnasios va igual

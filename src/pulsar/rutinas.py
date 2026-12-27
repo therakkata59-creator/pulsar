@@ -58,7 +58,7 @@ def from_hevy(template: str | None) -> bool:
 @once()
 def templates(workouts: Sequence[gym.GymWorkout]) -> dict[str, str]:
     """Ejercicio -> su identificador en Hevy, el de la última vez que lo hiciste."""
-    return {gym.plain(s.exercise) or s.exercise: s.template_id
+    return {k: template for k, (_, template, _) in gym.ADDED.items()} | {gym.plain(s.exercise) or s.exercise: s.template_id
             for w in sorted(workouts, key=lambda w: w.start) for s in w.sets if from_hevy(s.template_id)}
 
 
@@ -162,7 +162,13 @@ def _ordered(last: Sequence[str], plan: progresion.RoutinePlan, more: Sequence[s
     moved = iter(inside if keep else [k for k in planned if k in inside])
     order = [next(moved) if k in planned else k for k in last]
     at = max((i + 1 for i, k in enumerate(order) if k in planned), default=len(order))
-    return list(dict.fromkeys([*order[:at], *planned, *more, *order[at:]]))
+    order = list(dict.fromkeys([*order[:at], *planned, *more, *order[at:]]))
+    for x, after in zip(plan.exercises, plan.exercises[1:]):
+        if x.added:  # lo suma el plan de tendón: justo antes del que le sigue
+            key = gym.plain(x.exercise) or x.exercise
+            order.remove(key)
+            order.insert(order.index(gym.plain(after.exercise) or after.exercise), key)
+    return order
 
 
 def _by_template(routine: Mapping[str, Any] | None) -> dict[str, Mapping[str, Any]]:

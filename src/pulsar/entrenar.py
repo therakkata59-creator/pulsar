@@ -89,7 +89,7 @@ def own(a: Analysis, p: progresion.RoutinePlan, place: str, pictures: Mapping[st
         sets.setdefault(_key(s.exercise), []).append(s)
     advice = {_key(x.exercise): x for x in p.exercises if not x.skipped}
     names = {s.template_id: s for w in a.gym for s in w.sets if s.template_id}
-    ids = {_key(s.exercise): t for t, s in names.items()}
+    ids = {k: t for k, (_, t, _) in gym.ADDED.items()} | {_key(s.exercise): t for t, s in names.items()}
     found = []
     order = rutinas._ordered(list(sets), p, [], False)
     warm = rutinas.warmups([advice[k] for k in order if k in advice], a.gym, p.key)

@@ -22,7 +22,7 @@ from pathlib import Path
 from statistics import median
 from typing import Any
 
-from . import avance, db, fuerza, gym, hevy, molestia, musculos, partes, plan_semanal, programa, progresion, prueba, rutinas
+from . import avance, db, fuerza, gym, hevy, molestia, musculos, partes, plan_semanal, programa, progresion, prueba, rutinas, tendon
 from .analysis import PILOT_KEY, Analysis, saved_json
 from .formats import fmt, join_words
 
@@ -211,6 +211,8 @@ def _why(x: progresion.Advice) -> tuple[str, str]:
     before = f"{gym.kg(x.weight / x.scale)} kg" if x.weight and x.scale and abs(x.scale - 1) > 0.001 else ""
     if x.care and x.action == "cuida" and x.kind == "peso" and not x.weight:
         return "Primera vez: parte muy liviano", ""
+    if said := tendon.brief(x):
+        return said, before
     if x.care:
         return molestia.because(x.care), before or ("" if x.action == "pausa" else "Igual")
     if x.force:

@@ -90,6 +90,10 @@ Otras cosas que conviene conocer:
 - **Tengo una molestia** (Gimnasio → Entrenar, dentro de tu próxima rutina). Tocas dónde molesta, de qué lado y cuánto de 0 a 10. Solo los ejercicios que cargan esa zona bajan al 50, 60, 70, 80 o 90% de tu
   peso, o descansan, en Pulsar y en Hevy; los demás siguen igual. Después de entrenar y a la mañana siguiente dices cómo estuvo, y con eso subes, te quedas o bajas un paso. Cada ejercicio se puede dejar igual o
   pausar. Lo que levantas cuidándote no cuenta para tu fuerza, y al volver partes de tu peso de antes. No es un diagnóstico (`molestia.py`, `web/molestia.js`).
+- **Plan para el tendón de la rodilla** (en la misma hoja, si duele hace meses justo bajo o sobre la rótula). Son 4 etapas: aguantar el peso sin mover (5 × 45 s), peso lento (3 segundos al bajar y 3 al subir, de 4 × 15 a 4 × 8), saltos de
+  a poco (de 3 × 10 a 6 × 10, se pueden apagar) y tu rutina de siempre con un ejercicio que sigue lento. Pulsar elige qué ejercicios de tu rutina van lentos, deja los demás de rodilla para el final y suma los saltos cuando tocan, en Pulsar
+  y en Hevy. Se sube con dos sesiones buenas y unos días mínimos; para pasar de etapa pregunta cuánto molesta una sentadilla a una pierna, y con 3 o menos pasas. Con 6 o más, o si amanece peor, vuelves un escalón. Puedes cambiar de etapa a mano
+  o volver a solo bajar el peso. No es un diagnóstico (`tendon.py`).
 - **Piloto automático** (Gimnasio → Entrenar; necesita tu llave de Hevy). Tu próxima rutina va en una sola tarjeta: cuál es, si ya está en Hevy, qué pesos cambian y por qué. Encendido (parte apagado), queda lista en Hevy sin abrir
   Pulsar, en cada gimnasio, y se pone al día cuando algo cambia; apagado, la mandas con «Mandar a Hevy». Si un ejercicio no sube hace semanas, propone otro de la misma parte del músculo: eso lo decides tú (`piloto.py`).
 - **Foco de fuerza** (Gimnasio → Ajustes). Eliges un ejercicio grande (un press, un remo, una sentadilla, un peso muerto…), de 1 a 3 días por semana y 6, 8 o 12 semanas. Esos días va primero: un día

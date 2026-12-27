@@ -121,8 +121,8 @@ def _care(a: Analysis, lowered: set[str]) -> str:
     cold, x = resfrio.current(a), molestia.current(a)
     if cold is not None and resfrio.NAME in lowered and 0 < (step := cold.step(today)) < resfrio.LAST:
         out.append(line(resfrio.ICON, f"Resfrío: {resfrio.pct(step)} del peso y una serie menos"))
-    if x is not None and x.name in lowered and (step := x.walk(today)[0]) < molestia.LAST:
-        out.append(line(molestia.ICON, f"Cuidando {x.name}: " + (f"{round(molestia.STEPS[step] * 100)}% del peso" if step else "esa zona descansa")))
+    if x is not None and x.name in lowered and x.busy(today):
+        out.append(line(molestia.ICON, f"Cuidando {x.name}: {molestia.brief(x, today)}"))
     return "".join(out)
 
 

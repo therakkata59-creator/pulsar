@@ -336,7 +336,7 @@ def _gym(a: Analysis, x: ActivityMetrics, w: gym.GymWorkout, *, upcoming: dict[s
     for key in h.order[routine][-1]:
         if light_sets := [s for s in w.sets if s.cared and (gym.plain(s.exercise) or s.exercise) == key]:  # más liviano a propósito: no se compara
             same.append(0)
-            rows.append(Exercise(h.names[key], "igual", "Más liviano, para cuidarte", gym.sets_text(light_sets), next=coming[key].plan if key in coming else ""))
+            rows.append(Exercise(h.names[key], "igual", molestia.why_light(a, w), gym.sets_text(light_sets), next=coming[key].plan if key in coming else ""))
             continue
         sessions = _comparable(h, key, routine)
         now, before = sessions[-1], sessions[-2] if len(sessions) > 1 else None

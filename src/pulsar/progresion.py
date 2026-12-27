@@ -96,6 +96,7 @@ TAGS = {  # acción -> (etiqueta, sentido)
     "mas_ayuda": ("▼ Más ayuda", "down"), "reps": ("▲ Suma repeticiones", "up"), "tiempo": ("▲ +5 s", "up"),
     "descarga": ("Descarga", "same"),
     "cuida": ("▼ Más liviano", "care"), "pausa": ("En pausa", "care"),  # por una molestia (molestia.py)
+    "lento": ("Lento", "care"), "quieto": ("Sin mover", "care"), "salto": ("Saltos", "care"),  # el plan de tendón (tendon.py)
     "fuerza": ("Fuerza", "force"),  # el del foco (fuerza.py)
     "nuevo": ("★ Nuevo", "up"),  # solo en las rutinas que sugiere Pulsar (programa.py)
 }
@@ -816,6 +817,7 @@ class Advice:
     hands: bool = False  # con mancuernas
     care: str = ""  # la zona por la que baja o se pausa: «la rodilla izquierda» (molestia.py)
     force: str = ""  # es el del foco de fuerza: pesado | medio | suave | prueba | espera (fuerza.py)
+    added: bool = False  # no es de tu rutina: lo suma el plan de tendón (tendon.py)
 
     @property
     def each(self) -> str:
