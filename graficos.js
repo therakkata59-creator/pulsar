@@ -2180,6 +2180,24 @@ window.PulsarGraficos = (() => {
         read.textContent = same ? "" : block.dataset.t;
       });
     });
+    // El calor y tu ritmo: al tocar cerca de un punto se lee qué salida es; el mismo toque lo quita.
+    $$("[data-ca]").forEach(box => {
+      const title = box.querySelector(".ca-title"), dots = Array.from(box.querySelectorAll("[data-t]")), usual = title.textContent;
+      on(box.querySelector(".ca-plot"), "click", e => {
+        const far = d => { const r = d.getBoundingClientRect(); return Math.hypot(r.left + r.width / 2 - e.clientX, r.top + r.height / 2 - e.clientY); };
+        const dot = dots.reduce((a, b) => far(b) < far(a) ? b : a), same = dot.classList.contains("is-on") || far(dot) > 40;
+        dots.forEach(d => d.classList.toggle("is-on", d === dot && !same));
+        title.textContent = same ? usual : dot.dataset.t;
+        title.classList.toggle("is-live", !same);
+      });
+    });
+    $$("[data-clima-on]").forEach(b => on(b, "click", () => {
+      if (b.getAttribute("aria-pressed") === "true") return;
+      const yes = b.dataset.climaOn === "1";
+      $$("[data-clima-on]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+      window.PulsarEntreno?.later({accion: "plan-carrera", datos: {hacer: "clima", activo: yes}, label: "Guardando…"});
+      window.PulsarEntreno?.say(yes ? "Anotado: la temperatura aparece en la próxima actualización." : "Anotado: ya no se pregunta la temperatura.", 5000);
+    }));
     // Tus salidas a fondo: se elige una arriba (o con las flechas) y se ve entera.
     const kms = $(".km-card");
     const showKm = pages(kms, "km");
