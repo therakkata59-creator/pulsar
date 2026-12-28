@@ -19,8 +19,11 @@
   const KEY_TASK = "pulsar-tarea";
   const KEY_NOTICES = "pulsar-avisos";       // {perfil: teléfono}: lo que este dispositivo activó
   const CACHE = "pulsar-datos-v1";
+  const PHOTOS = "pulsar-fotos-1";           // las fotos de los ejercicios y los papers (sw.js)
+  const KEY_KEPT = "pulsar-guardado";        // {perfil: qué datos suyos ya están completos en este teléfono}
   const WORKFLOW = "pulsar.yml";
   const POLL_MS = 1500;
+  const READ_WAIT_MS = 15000;  // una señal que no contesta en este rato es lo mismo que no tener internet
   const FIRST_RUN_POLL_MS = 15000;
   const TASK_TIMEOUT_MS = 45 * 60 * 1000;
   const NO_RUN_TIMEOUT_MS = 2 * 60 * 1000;
@@ -122,13 +125,18 @@
     const headers = {"Accept": accept, "Authorization": `Bearer ${token}`};
     if (body !== undefined) headers["Content-Type"] = "application/json";
     let response;
+    const late = new AbortController(), timer = method === "GET" ? setTimeout(() => late.abort(), READ_WAIT_MS) : 0;
     try {
       response = await fetch(config.api + path, {
-        method, headers, cache: "no-store", body: body === undefined ? undefined : JSON.stringify(body),
+        method, headers, cache: "no-store", signal: late.signal, body: body === undefined ? undefined : JSON.stringify(body),
       });
     } catch (e) {
+      connection(false);
       throw new ApiError(0);
+    } finally {
+      clearTimeout(timer);
     }
+    connection(true);
     if (!response.ok) {
       let detail = "";
       try { detail = (await response.json()).message || ""; } catch (e) { /* sin cuerpo */ }
@@ -153,7 +161,7 @@
   async function readJson(path, branch) {
     const response = await readFile(path, branch);
     if (!response) return null;
-    const bytes = new Uint8Array(await response.arrayBuffer());
+    const bytes = new Uint8Array(await response.arrayBuffer().catch(() => { throw new ApiError(0); }));  // se cortó a la mitad
     if (bytes[0] === 0x1f && bytes[1] === 0x8b) {  // .json.gz
       const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
       return new Response(stream).json();
@@ -175,6 +183,93 @@
       await cache.put(`./__pulsar/${key}`, new Response(JSON.stringify(value), {headers: {"Content-Type": "application/json"}}));
     } catch (e) { /* el caché es solo para abrir más rápido */ }
   }
+
+  // ----------------------------------------------------------- sin internet
+  // Todo lo que ya tenías se ve igual sin internet. La app y el perfil que miras quedan guardados al abrirlos (sw.js, openProfile). Aquí se
+  // guarda lo demás, por detrás y de a poco: tus otros perfiles, las fotos de los ejercicios y los papers. Y se nota solo cuándo vuelve.
+  const RETRY_MS = 30000, KEEP_AFTER_MS = 4000, KEEP_WAIT_MS = 40000, BATCH = 6;
+  const PICTURE = /https:\/\/(?:[\w-]+\.)*(?:pump-app\.s3\.eu-west-2\.amazonaws\.com|d2l9nsnmtah87f\.cloudfront\.net|hevy\.com|hevyapp\.com)\/[^"'\\\s<>]+?\.(?:jpe?g|png|webp|gif)(?=["'\\\s<>]|&quot;|&#)|figuras\/[a-z0-9-]+\.png/gi;
+  const PAPER = /papel\/[\w.-]+\?v=[0-9a-f]+/g;
+  let down = false, retrying = 0, keeping = false;
+
+  function connection(ok) {
+    if (down === !ok) return;
+    down = !ok;
+    paintSync();
+    clearTimeout(retrying);
+    if (down) retrying = setTimeout(retry, RETRY_MS);
+  }
+
+  async function retry() {
+    clearTimeout(retrying);
+    if (!down || !token || !home) return;
+    if (document.visibilityState === "visible" && navigator.onLine !== false) await readFile("perfiles.json", "datos").catch(() => {});
+    if (down) retrying = setTimeout(retry, RETRY_MS);
+    else if (!task && !reading()) refreshIndex();
+  }
+
+  window.addEventListener("offline", () => connection(false));
+  window.addEventListener("online", retry);
+  // Una foto guardada que no se puede mostrar llegó mal: se borra, y se vuelve a pedir la próxima vez.
+  document.addEventListener("error", event => {
+    if (event.target instanceof HTMLImageElement) caches.open(PHOTOS).then(cache => cache.delete(event.target.src)).catch(() => {});
+  }, true);
+
+  const isOld = (view, p) => !view || (p.generado ? view.generado !== p.generado : Date.parse(view.generado) < Date.parse(p.last_sync || ""));
+
+  async function keepProfile(p) {
+    let view = await cacheGet(`vista-${p.id}`);
+    if (p.id !== currentId && isOld(view, p) && !window.PulsarEntreno?.waiting(p.id)) {
+      view = await readJson(`perfiles/${encodeURIComponent(p.id)}.json.gz`, "datos") || view;
+      if (view) await cachePut(`vista-${p.id}`, view);
+    }
+    await Motor.renew(p);
+    return view;
+  }
+
+  function askWorker(urls) {  // cuántas quedaron guardadas; null si nadie contestó
+    return new Promise(done => {
+      const {port1, port2} = new MessageChannel(), worker = navigator.serviceWorker, timer = setTimeout(() => end(null), KEEP_WAIT_MS);
+      const end = kept => { clearTimeout(timer); worker.removeEventListener("controllerchange", changed); port1.close(); done(kept); };
+      const changed = () => end(null);  // llegó una versión nueva de sw.js: la de antes ya no contesta
+      worker.addEventListener("controllerchange", changed);
+      port1.onmessage = ({data}) => end(data.guardadas);
+      worker.controller.postMessage({pulsar: "guardar", urls}, [port2]);
+    });
+  }
+
+  async function keepAll() {
+    if (keeping || !index || !navigator.serviceWorker?.controller || navigator.connection?.saveData) return;
+    keeping = true;
+    try {
+      await sleep(KEEP_AFTER_MS);  // primero lo que estás mirando
+      const stop = () => down || !token || document.visibilityState !== "visible";
+      const profiles = index.perfiles.filter(p => p.has_data), stamp = JSON.stringify(profiles.map(p => [p.id, p.generado || p.last_sync]));
+      if (stop() || local.get(KEY_KEPT) === stamp) return;
+      const seen = [], hidden = [], papers = [];
+      for (const p of profiles) {
+        if (stop()) return;
+        const view = await keepProfile(p);
+        if (!view?.body) continue;
+        seen.push(...(view.body.match(/<img\b[^>]*>/g) || []).join(" ").matchAll(PICTURE));  // las que están a la vista, antes que las de los menús
+        hidden.push(...view.body.matchAll(PICTURE), ...JSON.stringify(view.graficos || "").matchAll(PICTURE));
+        papers.push(...view.body.matchAll(PAPER));
+      }
+      const have = new Set();
+      for (const name of await caches.keys()) for (const {url} of await (await caches.open(name)).keys()) have.add(url);
+      const wanted = [...new Set([...seen, ...hidden, ...papers].map(([text]) => new URL(text.replace(/&amp;/g, "&"), document.baseURI).href))].filter(url => !have.has(url));
+      let missing = 0;
+      for (let i = 0; i < wanted.length; i += BATCH) {
+        if (stop()) return;
+        const urls = wanted.slice(i, i + BATCH), kept = await askWorker(urls);
+        if (kept === null) return;
+        missing += urls.length - kept;
+      }
+      if (!missing) local.set(KEY_KEPT, stamp);
+    } catch (e) { /* se sigue la próxima vez */ } finally { keeping = false; }
+  }
+
+  navigator.serviceWorker?.addEventListener("controllerchange", () => setTimeout(keepAll, 1000));  // la primera vez, sw.js parte después que la página
 
   // ---------------------------------------------------------------- cifrado
   const b64u = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -588,12 +683,19 @@
     }).join("");
   }
 
-  const syncText = profile => `${profile.last_sync ? `Actualizado ${ago(profile.last_sync)}` : "Sin actualizar"}${
+  const syncText = profile => down ? offText(profile) : `${profile.last_sync ? `Actualizado ${ago(profile.last_sync)}` : "Sin actualizar"}${
     quiet?.perfil === profile.id ? " · buscando lo nuevo…" : " · se actualiza solo"}`;
+
+  function offText(profile) {
+    const when = profile.last_sync ? ago(profile.last_sync) : "";
+    return `Sin internet${when && ` · ${when === "recién" ? "de hace un rato" : /^\d/.test(when) ? `del ${when}` : `de ${when}`}`}`;
+  }
 
   function paintSync() {
     const status = $("#sync-status"), profile = profileById(currentId);
-    if (status && profile) status.textContent = syncText(profile);
+    if (!status || !profile) return;
+    status.textContent = syncText(profile);
+    status.classList.toggle("is-off", down);
   }
 
   function renderTopbar(profile) {
@@ -609,7 +711,7 @@
       <div class="title">
         <h1>${esc(profile.name)}</h1>
         <p class="muted about">${esc(about)}</p>
-        <p class="muted sync-line"><span id="sync-status">${esc(syncText(profile))}</span></p>
+        <p class="muted sync-line"><span id="sync-status" class="${down ? "is-off" : ""}">${esc(syncText(profile))}</span></p>
       </div>
       <div class="actions">
         <button type="button" class="primary" data-action="sync">${REFRESH}<span>Actualizar</span></button>
@@ -695,7 +797,9 @@
       fresh = await readJson(`perfiles/${encodeURIComponent(id)}.json.gz`, "datos");
     } catch (e) {
       if (e.status === 401) return tokenProblem();
-      if (!shownVersion[id]) content.innerHTML = stateCard("No se pudieron cargar tus datos", e.message);
+      if (!shownVersion[id]) content.innerHTML = e.status === 0
+        ? stateCard("Este perfil todavía no está guardado aquí", "Sin internet no se puede traer. Aparece solo cuando vuelva.")
+        : stateCard("No se pudieron cargar tus datos", e.message);
       return;
     }
     if (currentId !== id || !fresh || await outdated(fresh)) return;
@@ -763,7 +867,7 @@
           '<button type="button" class="primary" data-retry>Reintentar</button>')}</div></div>`;
         $("[data-retry]").addEventListener("click", start);
       } else {
-        toast(e.status === 0 ? "Sin conexión: muestro lo último que tenía." : `No se pudo actualizar: ${e.message}`);
+        toast(e.status === 0 ? "Ves lo último que quedó guardado. Se actualiza solo cuando vuelva internet." : `No se pudo actualizar: ${e.message}`);
       }
       return;
     }
@@ -806,6 +910,7 @@
     await openProfile(id);
     checkNotices();
     freshen();
+    keepAll();
   }
 
   // Recién instalado: el servidor todavía está preparando los datos por primera vez.
@@ -1000,6 +1105,10 @@
   }
 
   async function runSync(profileId, {all = false} = {}) {
+    if (down) {
+      await Promise.race([retry(), sleep(3000)]);  // puede que ya haya vuelto y Pulsar todavía no lo note
+      if (down) return toast("Todavía no hay internet. Pulsar se actualiza solo cuando vuelva.");
+    }
     const profile = profileById(profileId);
     const label = all ? "Actualizando todos los perfiles…" : "Actualizando con Garmin…";
     const result = !all && !task && quiet?.perfil === profileId ? await adopt(label)
@@ -1040,7 +1149,10 @@
     try {
       await gh(repo(`/actions/workflows/${WORKFLOW}/dispatches`), {method: "POST",
         body: {ref: home.branch || "main", inputs: {accion: mine.accion, perfil: mine.perfil, solicitud: mine.id}}});
-    } catch (e) { sent = false; }  // sin conexión o sin permiso: queda el botón «Actualizar», que sí lo explica
+    } catch (e) {  // sin conexión o sin permiso: queda el botón «Actualizar», que sí lo explica
+      sent = false;
+      if (e.status === 0) local.set(KEY_QUIET, JSON.stringify(asked));  // no alcanzó a pedirse: se pide apenas vuelva internet
+    }
     while (sent && quiet === mine && Date.now() - mine.started < QUIET_TIMEOUT_MS) {
       await sleep(4000);
       const note = await readJson(`buzon/${mine.id}.json`, "buzon").catch(() => null);
@@ -1070,6 +1182,7 @@
     if (task || currentId !== id) return;
     const fresh = await readJson(`perfiles/${encodeURIComponent(id)}.json.gz`, "datos").catch(() => null);
     if (!fresh || task || currentId !== id) return;
+    if (!window.PulsarEntreno?.waiting(id)) cachePut(`vista-${id}`, fresh);  // aunque sigas leyendo, ya queda guardado
     if (sameView(fresh) || !reading()) return refreshIndex();
     const news = unseen(fresh);
     if (!news.length) {  // solo avanzaron los números: no se interrumpe ni se mueve lo que estás leyendo
@@ -1309,12 +1422,12 @@
   async function disconnect(event) {
     event.preventDefault();
     pushSubscription().then(s => s?.unsubscribe()).catch(() => {});  // el servidor lo nota y lo olvida
-    for (const key of [KEY_TOKEN, KEY_TASK, KEY_ACTIVE, KEY_HOME, KEY_PUBLIC, KEY_NOTICES, KEY_SEEN]) local.del(key);
+    for (const key of [KEY_TOKEN, KEY_TASK, KEY_ACTIVE, KEY_HOME, KEY_PUBLIC, KEY_NOTICES, KEY_SEEN, KEY_KEPT]) local.del(key);
     home = null;
     homeChecked = false;
     publicKey = null;
     publicKeyB64 = "";
-    try { await caches.delete(CACHE); } catch (e) { /* nada */ }
+    try { await Promise.all([CACHE, PHOTOS].map(name => caches.delete(name))); } catch (e) { /* nada */ }
     token = "";
     task = null;
     quiet = null;
@@ -1857,12 +1970,18 @@
         const answer = await readFile(`perfiles/${encodeURIComponent(id)}.motor`, "datos");
         if (!answer) return null;
         const bytes = await answer.arrayBuffer();
-        try { await (await caches.open(CACHE)).put(key, new Response(bytes.slice(0))); } catch (e) { /* solo para usarlo sin internet */ }
+        const of = {"X-Generado": profileById(id)?.generado || ""};
+        try { await (await caches.open(CACHE)).put(key, new Response(bytes.slice(0), {headers: of})); } catch (e) { /* solo para usarlo sin internet */ }
         return bytes;
       } catch (e) {
         if (e.status === 401) throw e;
         return (await (await caches.open(CACHE)).match(key))?.arrayBuffer() || null;
       }
+    },
+    // Si ya lo usaste en este teléfono, su copia para usarlo sin internet avanza junto con lo que ves.
+    async renew(p) {
+      const kept = await (await caches.open(CACHE)).match(`./__pulsar/motor-${p.id}`);
+      if (kept && p.generado && kept.headers.get("X-Generado") !== p.generado) await this.pack(p.id);
     },
     async run(accion, datos) {  // null: no se pudo calcular aquí
       const id = currentId, answer = await this.ask({accion: "aplicar", paso: {accion, datos}});
@@ -2139,7 +2258,7 @@
   const KEY_RELOAD = "pulsar-recarga";
 
   function reloadFor(build) {
-    if (!BUILD || !build || build === BUILD || task || editingPlan() || document.querySelector("dialog[open]")) return false;
+    if (!BUILD || !build || build === BUILD || navigator.onLine === false || task || editingPlan() || document.querySelector("dialog[open]")) return false;
     try {
       if (sessionStorage.getItem(KEY_RELOAD) === build) return false;  // ya se intentó: nunca recargar en bucle
       sessionStorage.setItem(KEY_RELOAD, build);
@@ -2165,7 +2284,8 @@
     }
     if (!token || task || editingPlan()) return;
     seeNotice();
-    if (Date.now() - lastCheck > 5 * 60 * 1000) { lastCheck = Date.now(); refreshIndex(); }
+    if (down || Date.now() - lastCheck > 5 * 60 * 1000) { lastCheck = Date.now(); refreshIndex(); }
+    else keepAll();
   });
 
   (async () => {
@@ -2180,6 +2300,7 @@
     // la copia de respaldo de la app en el teléfono (sw.js): si GitHub entrega archivos vacíos, se abre la última
     // versión completa en vez de una página en blanco
     navigator.serviceWorker?.register("sw.js").catch(() => {});
+    if (standalone) navigator.storage?.persist?.().catch(() => {});  // que el teléfono no borre lo guardado cuando le falte espacio
     if (reloadFor(config.build)) return;  // esta página es una copia vieja: trae la nueva
     if (!window.crypto?.subtle || !window.DecompressionStream) {
       root.innerHTML = '<div class="welcome"><div class="welcome-card"><h1>Actualiza tu navegador</h1>' +
