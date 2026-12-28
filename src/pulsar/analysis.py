@@ -14,7 +14,7 @@ from functools import lru_cache
 from statistics import median
 from typing import Any
 
-from . import catalogo, ciclo, db, diario, efficiency, gym, load, molestia, parsers, pesos, registro, states
+from . import catalogo, ciclo, clima, db, diario, efficiency, gym, load, molestia, parsers, pesos, registro, states
 
 DEFAULT_HR_REST = 60.0
 HEVY_ONLY = "hevy"  # método de la carga: esfuerzo anotado en Hevy
@@ -106,6 +106,8 @@ class ActivityMetrics:
     film: tuple[Spot, ...] = ()  # la misma salida, punto a punto
     halts: tuple[Halt, ...] = ()  # dónde paraste o caminaste
     workout_id: int | None = None  # el entrenamiento de Garmin que seguiste
+    weather: clima.Weather | None = None  # el aire que había, si corriste afuera
+    heat: float = 0.0  # qué parte de tu velocidad se llevó el calor, al mismo pulso: ``ef_adj`` ya no la cuenta
 
 
 @dataclass(frozen=True)
@@ -184,6 +186,8 @@ class Analysis:
     pilot: dict[str, Any] = field(default_factory=dict)  # el piloto automático, tal como se guardó (piloto.py)
     trial: dict[str, Any] = field(default_factory=dict)  # tu prueba de 4 semanas, tal como se guardó (prueba.py)
     focus: dict[str, Any] = field(default_factory=dict)  # el ejercicio que quieres subir, tal como se guardó (fuerza.py)
+    heat: clima.Heat = field(default_factory=clima.Heat)  # cuánto te frena el calor
+    asks_weather: bool = True  # si se puede preguntar qué temperatura había (clima.py)
     ache: dict[str, Any] = field(default_factory=dict)  # la zona que cuidas en el gimnasio, tal como se guardó (molestia.py)
     run_ache: dict[str, Any] = field(default_factory=dict)  # la que cuidas al correr (trote.py)
     cycle_starts: tuple[str, ...] = ()  # los días en que te llegó la regla, si los anotas (ciclo.py)
@@ -531,7 +535,10 @@ def analyze(conn: sqlite3.Connection, today: date | None = None, now: datetime |
             raw_runs.append((r["activity_id"], date.fromisoformat(r["date"]), run[0], run[1]))
         partial.append((r, trimp, method, domain, summary, run, efficiency.decoupling(series) if outdoor else None))
 
-    runs, slope, hr_ref = efficiency.adjust_for_intensity(raw_runs)
+    air = clima.load(conn)
+    heat = clima.learn([(day, ef, hr, air.get(key)) for key, day, ef, hr in raw_runs])
+    # con calor el mismo pulso rinde menos: se devuelve esa parte, para que un día caluroso no parezca perder forma
+    runs, slope, hr_ref = efficiency.adjust_for_intensity([(key, day, ef / (1 - heat.loss(air.get(key))), hr) for key, day, ef, hr in raw_runs])
     adjusted = {run.activity_id: run.ef_adj for run in runs}
     activities = [
         ActivityMetrics(
@@ -558,7 +565,7 @@ def analyze(conn: sqlite3.Connection, today: date | None = None, now: datetime |
             gap_speed=r["avg_gap_speed"],
             cadence=r["avg_cadence"],
             splits=(known := by_km.get(r["activity_id"], ((), (), ())))[0], film=known[1], halts=known[2],
-            workout_id=r["workout_id"],
+            workout_id=r["workout_id"], weather=air.get(r["activity_id"]), heat=heat.loss(air.get(r["activity_id"])),
         )
         for r, trimp, method, domain, summary, run, drift in partial
     ]
@@ -638,6 +645,8 @@ def analyze(conn: sqlite3.Connection, today: date | None = None, now: datetime |
         focus=saved_json(conn, FOCUS_KEY),
         ache=ache,
         run_ache=run_ache,
+        heat=heat,
+        asks_weather=clima.on(conn),
         week_plan=_week_plan(conn),
         same_gear=same,
         loads=how,

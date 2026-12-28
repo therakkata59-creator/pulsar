@@ -359,6 +359,17 @@ def _sync_offers(conn: sqlite3.Connection, api: GarminApi, today: date, log: Log
         log(f"  Entrenamientos en tu calendario: {found}")
 
 
+def _weather(conn: sqlite3.Connection, today: date, log: Log) -> None:
+    """Qué temperatura había en cada salida (clima.py). Es un extra: si falla, lo demás sigue."""
+    from . import clima
+
+    try:
+        if found := clima.refresh(conn, today):
+            log(f"  Clima de {found} salida{'' if found == 1 else 's'}")
+    except Exception as exc:
+        log(f"  No se pudo traer el clima de tus salidas: {_short(exc)}")
+
+
 def _care(conn: sqlite3.Connection, today: date, log: Log) -> None:
     """La zona que cuidas al correr: tus próximas salidas, según cómo vas hoy (trote.py). Es un extra: si falla, lo demás sigue."""
     from . import trote  # usa lo que guarda este módulo
@@ -424,6 +435,7 @@ def run_sync(
             start = since or default_daily_start(conn, today)
             _sync_daily(conn, api, report, log, start=start, today=today, full=full, progress=progress)
             _sync_offers(conn, api, today, log)
+            _weather(conn, today, log)
             _care(conn, today, log)
             _auto_send(conn, api, today, log)
         progress("ordenando", 0, 1)

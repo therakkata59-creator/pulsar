@@ -101,6 +101,16 @@ CREATE TABLE IF NOT EXISTS activity_samples (
     PRIMARY KEY (activity_id, idx)
 ) WITHOUT ROWID;
 
+-- El aire de cada salida al aire libre (clima.py). Sin temperatura: se preguntó y no había.
+CREATE TABLE IF NOT EXISTS weather (
+    activity_id INTEGER PRIMARY KEY REFERENCES activities(activity_id) ON DELETE CASCADE,
+    temp        REAL,     -- °C, el promedio de la salida
+    dew         REAL,     -- punto de rocío, °C
+    first       REAL,     -- °C al partir
+    last        REAL,     -- °C al terminar
+    fetched_at  TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS raw_daily (
     kind       TEXT NOT NULL,
     date       TEXT NOT NULL,

@@ -1,12 +1,13 @@
 # Escrito por Matías Hernán
 """Cuando una sesión de tu plan no salió: qué pasó, por qué pudo ser y qué hacer ahora, como lo diría quien te entrena.
 
-``ejecucion.py`` mide la sesión y dice qué falló; aquí se junta con lo que se sabe de esos días (cómo dormiste, si venías de un resfrío, la carga que
-traías, si el ritmo pedido va más rápido que lo que hoy calcula Pulsar para ti) y con lo que viene en tu plan. Son posibles causas, no un
+``ejecucion.py`` mide la sesión y dice qué falló; aquí se junta con lo que se sabe de esos días (qué temperatura hacía, cómo dormiste, si venías de un resfrío, la
+carga que traías, si el ritmo pedido va más rápido que lo que hoy calcula Pulsar para ti) y con lo que viene en tu plan. Son posibles causas, no un
 diagnóstico, y los consejos son reglas simples de entrenamiento:
 
 * No se repite ni se compensa: se sigue con el plan.
 * Si pedía más de lo que hoy se calcula para ti, se ofrece bajar un poco ese ritmo (ajustes.easing). Tú decides.
+* Si no llegaste por un calor poco habitual (clima.py), el ritmo pedido estaba bien: no se baja, y con un día así se parte más lento.
 * Si partiste más rápido de lo pedido, el ritmo estaba bien: se cuida la partida.
 
 Si la sesión salió, no hay nada que decir y ``look`` devuelve None.
@@ -18,8 +19,9 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
+from statistics import mean
 
-from . import ajustes, carrera, ejecucion, insights, resfrio
+from . import ajustes, carrera, clima, ejecucion, insights, resfrio
 from .ajustes import Followed, Proposal
 from .analysis import Analysis
 from .carrera import Plan, Session
@@ -37,7 +39,7 @@ COUNT = ("", "una", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "
 
 @dataclass(frozen=True)
 class Point:
-    icon: str  # sueno | resfrio | ritmo | carga | cuerpo | pausa | duda | no | sigue | meta | ajuste
+    icon: str  # calor | sueno | resfrio | ritmo | carga | cuerpo | pausa | duda | no | sigue | meta | ajuste
     text: str
 
 
@@ -132,6 +134,18 @@ def _sick(a: Analysis, plan: Plan, day: date, seen: Sequence[Followed]) -> Point
     return Point("resfrio", f"Hace poco que saliste {what}" if since else f"Era tu primera sesión rápida después {what}")
 
 
+def _hot(f: Followed) -> Point | None:
+    """El calor que hacía, y cuánto cuesta en un tramo rápido."""
+    assert f.run is not None and f.check is not None
+    w, c = f.run.weather, f.check
+    if w is None or not w.warm or c.story == "ninguna":
+        return None
+    if c.asked:
+        speed = mean(c.paces or c.asked)  # la misma cuenta que en calor.air: las dos se leen juntas
+        return Point("calor", f"Hacía {w.said}: a ritmo rápido, eso cuesta unos {clima.seconds(speed, clima.effort_loss(w))} s por km")
+    return Point("calor", f"Hacía {w.said}: con calor el pulso sube más al mismo ritmo") if c.level == "fuerte" else None  # en una suave, tu nivel ya lo descuenta
+
+
 def _why(a: Analysis, plan: Plan, f: Followed, seen: Sequence[Followed], own: ajustes.Demand | None) -> tuple[Point, ...]:
     assert f.run is not None and f.check is not None
     day, c = date.fromisoformat(f.run.date), f.check
@@ -141,21 +155,26 @@ def _why(a: Analysis, plan: Plan, f: Followed, seen: Sequence[Followed], own: aj
         gap = round(1000 / r.asked[1] - 1000 / (r.speed or 1))
         out.append(Point("ritmo", f"La {i}ª serie fue {gap} s por km más rápida de lo pedido" if f.session.kind == "series" else
                          f"El tramo {i} fue {gap} s por km más rápido de lo pedido"))
+    heat, w = _hot(f), f.run.weather
+    if heat is not None and c.excused:  # con ese calor de menos sí llegabas: es lo primero
+        out.append(heat)
     known = [d for d in a.days if d.date <= day]
     rec = insights.recovery(replace(a, days=known)) if a.wellness and known else None
-    w = a.wellness.get(day.isoformat())
+    night = a.wellness.get(day.isoformat())
     flags = list(rec.flags) if rec is not None and rec.day == day else []
-    if rec is not None and rec.day == day and rec.bad_night and w is not None:
-        if rec.bad_night == "poco" and w.sleep_h:
-            hours, minutes = divmod(round(w.sleep_h * 60), 60)
-            less = (w.sleep_need_h or 0) - w.sleep_h
+    if rec is not None and rec.day == day and rec.bad_night and night is not None:
+        if rec.bad_night == "poco" and night.sleep_h:
+            hours, minutes = divmod(round(night.sleep_h * 60), 60)
+            less = (night.sleep_need_h or 0) - night.sleep_h
             out.append(Point("sueno", f"Dormiste {hours} h {minutes:02d}" + (f", unas {_span(less)} menos de lo que necesitabas" if less >= 1 else "")))
         else:
-            out.append(Point("sueno", f"Dormiste mal: {fmt(w.sleep_score, 0)} puntos de 100"))
+            out.append(Point("sueno", f"Dormiste mal: {fmt(night.sleep_score, 0)} puntos de 100"))
     if (sick := _sick(a, plan, day, seen)) is not None:
         out.append(sick)
-    if own is not None and own.high and c.story in ("final", "lento", "faltaron"):
+    if own is not None and own.high and not c.excused and c.story in ("final", "lento", "faltaron"):
         out.append(Point("ritmo", f"El ritmo pedido es exigente: hoy calculo {pace(own.mine)} por km para {'tus series' if f.session.kind == 'series' else 'un tramo así'}"))
+    if heat is not None and not c.excused:
+        out.append(heat)
     before = next((d for d in a.days if d.date == day - timedelta(days=1)), None)
     if before is not None and before.fatigue in ("cargado", "sobrecarga"):
         out.append(Point("carga", "Venías con carga acumulada"))
@@ -168,8 +187,9 @@ def _why(a: Analysis, plan: Plan, f: Followed, seen: Sequence[Followed], own: aj
             out.append(Point("pausa", f"Hacía {gap} días que no hacías una sesión rápida"))
     if not out:
         rested = rec is not None and rec.day == day and rec.level == "bien"
-        out.append(Point("duda", "En tus datos no se ve la causa: dormiste bien y sin carga de más. Puede ser el calor, el viento o un mal día" if rested else
-                         "En tus datos no se ve la causa: puede ser el calor, el viento, los cerros o un mal día"))
+        known = [*(["dormiste bien", "venías sin carga de más"] if rested else []), *([f"hacía {w.said}, así que no fue el calor"] if w is not None and not w.warm else [])]
+        maybe = [*(["el calor"] if w is None else []), "el viento", *([] if rested else ["los cerros"])]
+        out.append(Point("duda", f"En tus datos no se ve la causa: {join_words(known) + '. Puede' if known else 'puede'} ser {', '.join(maybe)} o un mal día"))
     return tuple(out[:MOST_WHY])
 
 
@@ -229,6 +249,9 @@ def _tip(a: Analysis, plan: Plan, f: Followed, seen: Sequence[Followed], eased: 
         return f"Cuando toque {s.name}, haz {'cada' if len(c.reps) > 1 else 'el'} {noun(s.kind)} a {between((low, high))}" + (" y trota muy suave entre medio" if len(c.reps) > 1 else "")
     if c.story == "apuro":
         return f"La próxima vez no pases de {pace(high)}: {'la primera serie' if s.kind == 'series' else 'el principio'} tiene que sentirse fácil"
+    if c.excused and f.run.weather is not None:
+        loss = clima.effort_loss(f.run.weather)
+        return f"Con un calor así, parte a {between(tuple(ajustes.snap(v * (1 - loss)) for v in (low, high)))} o sal a la hora más fresca"
     if eased is not None:
         return f"En tus próxim{'a' if s.kind == 'series' else 'o'}s {ones}{f' de {_size(s)}' if _size(s) else ''}, parte a {between(eased)}"
     if c.story == "faltaron":

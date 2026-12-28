@@ -153,7 +153,7 @@ def race_line(a: Analysis, name: str) -> str:
 
 def _facts(a: Analysis, fit: carrera.Fitness, race_km: float | None = None) -> str:
     rate = fit.rate
-    trend = ("—", "faltan salidas") if rate is None else ("Mejor", f"{fmt(rate)}% por semana") if rate >= SAME else ("Más lento", "el calor también influye") if rate <= -SAME else ("Igual", "que hace dos meses")
+    trend = ("—", "faltan salidas") if rate is None else ("Mejor", f"{fmt(rate)}% por semana") if rate >= SAME else ("Más lento", f"{fmt(-rate)}% por semana, sin contar el calor" if a.heat.runs else "el calor también influye") if rate <= -SAME else ("Igual", "que hace dos meses")
     limit = insights.run_limit(a)
     mine = _best_at(a, race_km)
     first = ((f"Tu mejor {mine.label.lower()}" if mine.label[:1] == "M" else f"Tus mejores {mine.label}", insights.clock(mine.seconds), f"el {fmt_short(mine.day, a.today.date)}") if mine

@@ -372,7 +372,8 @@ def _trend(a: Analysis, days: list[date]) -> Chart:
     return Chart(
         "c-fi", "Tendencia al correr", "Tu eficiencia de las últimas 2 semanas contra las últimas 6",
         "Sobre 0 (azul) avanzas más metros por latido que en las semanas anteriores: estás corriendo mejor. Bajo 0 "
-        "(rojo) te cuesta más de lo normal: cansancio acumulado, calor, mal sueño, una enfermedad o pérdida de forma. "
+        f"(rojo) te cuesta más de lo normal: cansancio acumulado, {'' if a.heat.runs else 'calor, '}mal sueño, una enfermedad o pérdida de forma. "
+        f"{'El calor de cada salida ya está descontado. ' if a.heat.runs else ''}"
         "Va de −1 a +1, y cerca de 0 es estable. Solo cuentan las carreras al aire libre con pulso: en la cinta el "
         "ritmo del reloj no es confiable.",
         _signed(days, [d.trend for d in a.days]), layout, [item("Tendencia", "trend", "@pos", d=2, s=True, mark="area")],

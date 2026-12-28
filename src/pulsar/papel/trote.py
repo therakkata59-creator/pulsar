@@ -11,7 +11,7 @@ from collections.abc import Iterable, Mapping
 from datetime import date, timedelta
 from typing import Any
 
-from .. import ajustes, carrera, ejecucion, futuro, insights, molestia
+from .. import ajustes, carrera, clima, ejecucion, futuro, insights, molestia
 from .. import trote as cuidado
 from ..formats import fmt
 from .comun import columns, esc
@@ -67,6 +67,8 @@ def values() -> dict[str, str]:
         "gel_desde": str(futuro.GEL_FROM // 60), "gel_cada": str(futuro.GEL_EVERY), "gel_gramos": str(futuro.GEL_GRAMS), "gel_hora": fmt(futuro.GEL_GRAMS * 60 / futuro.GEL_EVERY, 0),
         "gel_seguido": str(futuro.GEL_LONG_EVERY), "gel_hora_largo": fmt(futuro.GEL_GRAMS * 60 / futuro.GEL_LONG_EVERY, 0), "gel_ultimo": str(futuro.GEL_LAST),
         "dolor_sube": str(molestia.EASY), "dolor_tope": str(molestia.MOST), "dolor_buenas": str(molestia.GOOD), "parejo": pct(cuidado.FLAT_SHARE),
+        "calor_desde": fmt(clima.COMFORT, 0), "calor_pulso": fmt(clima.PULSE), "calor_rapido": fmt(clima.EFFORT), "calor_25": pct(clima.Heat().loss(clima.Weather(25.0))),
+        "calor_salidas": str(clima.ENOUGH), "calor_calidas": str(clima.ENOUGH_HOT), "calor_calida": fmt(clima.WARM, 0),
     }
 
 
@@ -298,6 +300,24 @@ def fig_race(target: int) -> str:
     return "\\begin{tikzpicture}\n" + "\n".join(lines) + "\n\\end{tikzpicture}"
 
 
+def fig_heat() -> str:
+    """Cuánto más lento se corre según la temperatura: lo que supone Pulsar y lo medido en dos estudios."""
+    line = lambda loss: " ".join(f"({t},{loss(clima.Weather(float(t))) * 100:.2f})" for t in range(5, 36))  # noqa: E731
+    return r"""\begin{tikzpicture}
+\begin{axis}[width=\columnwidth,height=5.1cm,xmin=5,xmax=36,ymin=0,ymax=12.5,axis x line*=bottom,axis y line*=left,axis line style={gris},tick style={gris},
+  xtick={5,10,15,20,25,30,35},ytick={0,3,6,9,12},yticklabel={\pgfmathprintnumber{\tick}\%},tick label style={font=\scriptsize},label style={font=\scriptsize,color=suave},ymajorgrids,grid style={grisclaro},
+  xlabel={Temperatura (°C)},ylabel={Más lento},clip=false]
+""" + rf"\addplot[azul,line width=1.7pt] coordinates {{{line(clima.Heat().loss)}}};" + "\n" + rf"\addplot[azulmedio,line width=1.7pt] coordinates {{{line(clima.effort_loss)}}};" + r"""
+\addplot[only marks,mark=*,mark size=2.6pt,naranjo] coordinates {(30,7)};
+\addplot[only marks,mark=square*,mark size=2.4pt,tinta] coordinates {(34,4)};
+\addplot[azul,line width=1.7pt] coordinates {(6,11.8) (7.6,11.8)}; \node[font=\scriptsize,anchor=west] at (axis cs:7.8,11.8) {Pulsar, al mismo pulso};
+\addplot[azulmedio,line width=1.7pt] coordinates {(6,10.7) (7.6,10.7)}; \node[font=\scriptsize,anchor=west] at (axis cs:7.8,10.7) {Pulsar, en un tramo rápido};
+\addplot[only marks,mark=*,mark size=2.6pt,naranjo] coordinates {(6.8,9.6)}; \node[font=\scriptsize,anchor=west] at (axis cs:7.8,9.6) {Hunter y cols., al mismo esfuerzo suave};
+\addplot[only marks,mark=square*,mark size=2.4pt,tinta] coordinates {(6.8,8.5)}; \node[font=\scriptsize,anchor=west] at (axis cs:7.8,8.5) {Leslie y cols., a fondo};
+\end{axis}
+\end{tikzpicture}"""
+
+
 def fig_decide(v: Mapping[str, str]) -> str:
     """El orden en que ajustes.py mira el plan cada día."""
     return r"""\begin{tikzpicture}[font=\footnotesize,>={Stealth[length=5pt]},
@@ -356,5 +376,5 @@ def pieces(data: Mapping[str, Any], v: dict[str, str]) -> dict[str, str]:
     weeks = plan["semanas"]
     return {
         "fig_mapa": fig_map(), "fig_mejora": fig_gains(), "fig_semanas": fig_weeks(weeks), "fig_larga": fig_long(), "fig_reparto": fig_share(v, weeks), "fig_sesiones": fig_sessions(plan["dibujos"], plan["ritmos"]),
-        "fig_puesta": fig_taper(), "fig_carrera": fig_race(plan["meta"]), "fig_decide": fig_decide(v), "tabla_ritmos": table_paces(plan["ritmos"], plan["pulso"]), "tabla_plan": table_plan(weeks), "tabla_vuelta": table_back(),
+        "fig_puesta": fig_taper(), "fig_carrera": fig_race(plan["meta"]), "fig_calor": fig_heat(), "fig_decide": fig_decide(v), "tabla_ritmos": table_paces(plan["ritmos"], plan["pulso"]), "tabla_plan": table_plan(weeks), "tabla_vuelta": table_back(),
     }

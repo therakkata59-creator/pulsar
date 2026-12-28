@@ -34,20 +34,21 @@
   }
  },
  "trote": {
-  "paginas": 8,
-  "reglas": "ee3931b199a3",
-  "fecha": "2026-12-26",
-  "version": "1.2",
+  "paginas": 9,
+  "reglas": "e88f84d2aab9",
+  "fecha": "2026-12-28",
+  "version": "1.3",
   "huellas": {
-   "trote-01.png": "02b6d59201",
-   "trote-02.png": "ed82a2814d",
+   "trote-01.png": "0aefacf8ce",
+   "trote-02.png": "b4a58333c2",
    "trote-03.png": "dcbbcc9211",
    "trote-04.png": "2d7b513e30",
-   "trote-05.png": "551d689126",
-   "trote-06.png": "c23b9c2d6b",
-   "trote-07.png": "c523432796",
-   "trote-08.png": "29fe0b065a",
-   "trote.pdf": "accda5ae1e"
+   "trote-05.png": "d9917e90e2",
+   "trote-06.png": "ec1d3bc773",
+   "trote-07.png": "bee308cb29",
+   "trote-08.png": "4d6e490519",
+   "trote-09.png": "e791e68849",
+   "trote.pdf": "e51ad3604f"
   }
  }
 }

@@ -18,7 +18,7 @@ from typing import Any
 
 from garminconnect import GarminConnectAuthenticationError, GarminConnectConnectionError, GarminConnectTooManyRequestsError
 
-from . import ajustes, analysis, carrera, db, garmin, molestia, reloj, resfrio, traer, trote
+from . import ajustes, analysis, carrera, clima, db, garmin, molestia, reloj, resfrio, traer, trote
 from .carrera import BadGoal, Plan
 
 log = logging.getLogger("pulsar.entrenador")
@@ -306,6 +306,9 @@ def act(conn: sqlite3.Connection, token_dir: Path, data: Any, **options: Any) ->
         return coach.gentle(str(data.get("sesion") or ""))
     if what == "auto":
         return coach.auto(bool(data.get("activo")))
+    if what == "clima":
+        clima.switch(conn, bool(data.get("activo")))
+        return "Listo: desde ahora se anota la temperatura de tus salidas." if data.get("activo") else "Listo: ya no se pregunta la temperatura de tus salidas."
     if what == "molestia":
         return coach.ache(data.get("molestia"))
     if what == "malestar" and data.get("motivo") in ("resfrio", "enfermo"):
@@ -329,7 +332,7 @@ def act(conn: sqlite3.Connection, token_dir: Path, data: Any, **options: Any) ->
 STAGES = {"buscar": "Buscando en tu Garmin", "traer": "Trayendo tus entrenamientos", "crear": "Armando tu plan", "enviar": "Mandando a tu Garmin", "responder": "Ajustando tu plan", "quitar": "Quitando el plan",
           "mover": "Cambiando de día", "saltar": "Ajustando tu plan", "suavizar": "Ajustando tu plan", "malestar": "Ajustando tu plan", "recuperado": "Ajustando tu plan",
           "ritmo": "Cambiando tus ritmos", "ritmo-deshacer": "Cambiando tus ritmos",
-          "auto": "Mandando a tu Garmin", "molestia": "Ajustando tus salidas"}
+          "auto": "Mandando a tu Garmin", "molestia": "Ajustando tus salidas", "clima": "Guardando"}
 
 
 def stage(data: Any) -> str:

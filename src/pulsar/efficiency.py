@@ -13,7 +13,9 @@ entre EF y FC (pendiente de Theil–Sen entre tus carreras) y se lleva a tu FC t
                       atenuada cuando hay pocas carreras recientes.
 
 fI > 0: la misma FC te lleva más lejos que en tus semanas anteriores (mejorando).
-fI < 0: te cuesta más (perdiendo forma, fatiga acumulada o calor: no se corrige por clima).
+fI < 0: te cuesta más (perdiendo forma o fatiga acumulada).
+
+El calor también baja la EF: si se sabe la temperatura de la carrera, esa parte se devuelve antes (clima.py, analysis.py).
 """
 
 from __future__ import annotations

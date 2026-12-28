@@ -276,7 +276,7 @@ def _running(a: Analysis, d: Day) -> Answer:
     elif t > -0.3:
         verdict, scale, text = "Un poco por debajo", 3, (
             "Estas semanas necesitas algo más de pulso para el mismo ritmo. Suele pasar con cansancio acumulado, "
-            "calor, mal sueño o un resfrío; si dura poco, no es pérdida de forma.")
+            f"{'' if a.heat.runs else 'calor, '}mal sueño o un resfrío; si dura poco, no es pérdida de forma.")
     else:
         verdict, scale, text = "Por debajo de lo normal", 4, (
             "Estas semanas te cuesta bastante más que antes correr al mismo ritmo. Si además vienes con carga alta, "

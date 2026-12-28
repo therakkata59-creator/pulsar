@@ -31,6 +31,7 @@ from . import (
     ajustes,
     anual,
     avance,
+    calor,
     cardio,
     carrera,
     carrera_vista,
@@ -39,11 +40,12 @@ from . import (
     charts,
     ciclo,
     ciclo_vista,
+    clima,
     coach,
     columnas,
-    curva,
     corredor,
     cuerpo,
+    curva,
     descanso,
     diario,
     dosis,
@@ -655,6 +657,7 @@ def _columns(chart: columnas.Chart) -> str:
 # Trazos simples en un cuadro de 24: por qué pudo pasar y qué hacer (leccion.Point.icon)
 POINT_ICONS = {
     "sueno": "M20 14A8 8 0 1 1 10 4a7 7 0 0 0 10 10Z", "resfrio": "M14 14V5a2 2 0 1 0-4 0v9a4 4 0 1 0 4 0ZM12 9v7",
+    "calor": "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2",
     "ritmo": "M4 16a8 8 0 1 1 16 0M12 16l4-5M12 4v2", "carga": "M4 8h13v8H4zM20 11v2M7 11v2", "cuerpo": "M3 12h4l3-7 4 14 3-7h4",
     "pausa": "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4", "duda": "M9 9a3 3 0 1 1 4 2.8c-.8.4-1 1-1 1.7M12 17.5v.1", "no": "M6 6l12 12M18 6 6 18",
     "sigue": "M5 12h14m-5-5 5 5-5 5", "meta": "M5 21V4M5 5h11l-2.5 4L16 13H5", "ajuste": "M4 7h9M17 7h3M15 5v4M4 17h3M11 17h9M9 15v4",
@@ -744,7 +747,7 @@ def _training_panel(r: entreno.Review, index: int, siblings: Sequence[tuple[int,
     return (f"<div class='tr-panel' data-training='{index}' data-training-label='{_esc(day)} · {_esc(name)}'{' hidden' if index else ''}>"
             + (f"<div class='tc-tabs' role='group' aria-label='Lo que hiciste ese día' data-training-same hidden>{tabs}</div>" if tabs else "")
             + f"<section class='tc-hero m-{_mood(r)}'><p class='tr-headline'>{_esc(r.headline)}</p>"
-            + f"{hero}<dl class='tc-stats'>{stats}</dl></section>{win}{_lesson(r.lesson, in_app) if r.lesson else _ahead(r, today, advice, pictures)}"
+            + f"{hero}<dl class='tc-stats'>{stats}</dl>{calor.strip(r.air)}</section>{win}{_lesson(r.lesson, in_app) if r.lesson else _ahead(r, today, advice, pictures)}"
             + f"<details class='tr-more'><summary>{more}</summary><div class='tr-inside'>{''.join(inside)}</div></details></div>")
 
 
@@ -2514,15 +2517,17 @@ def _run_numbers(r: entreno.Review) -> str:
 def _moving(a: Analysis, race: carrera_vista.View | None, built: dict[str, str], in_app: bool, runner: bool, splits: Sequence[kilometros.Run]) -> str:
     """La pestaña Correr o, si no corres seguido, Cardio: primero tu semana, después cómo vienes, y lo más técnico guardado en una línea."""
     better, week = _performance(a, built), "" if runner or race else cardio.week_card(a)
+    said, heat = calor.card(a)
+    heat = _gy_fold("El calor y tu ritmo", heat, said=said)
     running = corredor.week_card(a) if runner and not race else ""
     if week:
-        better = cardio.month_card(a) + _gy_fold("Tus datos al correr", better)
+        better = cardio.month_card(a) + _gy_fold("Tus datos al correr", better + heat)
     elif running:
-        better = corredor.progress_card(a) + _gy_fold("Más datos al correr", better)
+        better = corredor.progress_card(a) + heat + _gy_fold("Más datos al correr", better)
     form = ""
     if race and not race.over:  # con un plan: tu forma en Avance, y lo más técnico guardado
         form = corredor.progress_card(a, race.plan.goal.km if race.plan.goal.race else None, paces=race.plan.origin == "garmin")
-        better = _gy_fold("Más datos al correr", better)
+        better = heat + _gy_fold("Más datos al correr", better)
     return carrera_vista.card(a, race, in_app=in_app, better=better, stats=_training(a, built), cardio=week, running=running, form=form,
                               kms=kilometros.card(a, splits, _run_numbers, curva.draw), last=kilometros.teaser(a, splits))
 
@@ -2967,6 +2972,21 @@ RUN_REFS: dict[str, tuple[str, str]] = {  # los de correr: los usan la lista de 
     "montain07": (
         "Montain y cols. (2007). El rendimiento en maratón con calor. Sports Med 37:320–323.",
         "https://pubmed.ncbi.nlm.nih.gov/17465598/"),
+    "elhelou12": (
+        "El Helou y cols. (2012). El clima en 60 maratones, con 1,8 millones de corredores. PLoS One 7:e37407.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC3359364/"),
+    "mantzios22": (
+        "Mantzios y cols. (2022). El clima y el rendimiento en 1.258 competencias de fondo. Med Sci Sports Exerc 54:153–161.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC8677617/"),
+    "jenkins23": (
+        "Jenkins y cols. (2023). La temperatura y la humedad, por separado, en 14 ciclistas. Exp Physiol 108:207–220.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC10103870/"),
+    "hunterfujii26": (
+        "Hunter, Fujii y cols. (2026). Correr 90 minutos a 19 y a 30 °C: 10 corredores entrenados. Scand J Med Sci Sports 36:e70394.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC13741990/"),
+    "leslie24": (
+        "Leslie y cols. (2024). El calor y los esfuerzos cortos en 15 corredores aficionados. Physiol Rep 12:e70013.",
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC11329748/"),
     "hottenrott16": (
         "Hottenrott y cols. (2016). Alternar trote y caminata en una maratón. J Sci Med Sport 19:64–68.",
         "https://pubmed.ncbi.nlm.nih.gov/25467199/"),
@@ -3137,7 +3157,7 @@ en metros por latido, sin los primeros 5 minutos. Se corrige por intensidad con 
 FC ({fmt(a.intensity_slope * 10, 3, signed=True)} m/latido por cada 10 lpm, llevada a {fmt(a.hr_ref, 0)} lpm).</p>
 <p><b>Nivel</b> = promedio con peso e^(−días/{efficiency.LEVEL_DAYS:.0f}). <b>Tendencia</b> = tanh((nivel de
 {efficiency.TREND_DAYS:.0f} días / nivel de {efficiency.LEVEL_DAYS:.0f} días − 1) / {efficiency.TREND_SCALE:.0%}),
-atenuada si hay pocas carreras recientes. Ojo: no está corregida por calor, que sube la FC.</p></section>
+atenuada si hay pocas carreras recientes. {'El calor de cada salida ya está descontado (ver «El calor»).' if a.heat.runs else 'Ojo: no está corregida por calor, que sube la FC.'}</p></section>
 <section><h3>Fase y Fatiga</h3>
 <p><b>Fase</b>, según el cambio del Fitness en 7 días: ≥ +10% construcción fuerte, +4 a +10% construcción,
 −4 a +4% mantenimiento, −10 a −4% descarga, &lt; −10% desentrenamiento.</p>
@@ -3259,6 +3279,13 @@ los kilómetros se alejan en promedio más de un {fmt(kilometros.UNEVEN * 100, 0
 <p><b>El pulso que se despega.</b> En una salida larga el pulso sube aunque el ritmo no cambie, más con calor y con falta de agua (Coyle, 1998, en ciclistas). Cuánto sube, y desde qué kilómetro, se relacionó con el tiempo
 final de 82.303 maratonistas (Smyth y cols., 2022). El kilómetro que se nombra es el primero desde el que avanzas un {fmt(kilometros.UNHITCHED * 100, 0)}% menos por latido que al principio y ya no lo recuperas.
 En siete maratones, el calor les costó más tiempo a quienes llegaron del puesto 25 al 300 que a los tres primeros (Montain y cols., 2007).</p>
+<p><b>El calor.</b> La temperatura es la del aire donde partiste, hora por hora ({clima.SOURCE}); la humedad suma algo si hacía calor. Bajo {fmt(clima.COMFORT, 0)} °C no se descuenta nada: en 1.258 competencias lo mejor se corrió entre
+10 y 17,5 °C, y cada grado fuera de ahí costó de 0,3 a 0,4% (Mantzios y cols., 2022). Al mismo pulso cuesta más. En 14 personas pedaleando, el pulso subió cerca de un latido por grado (Jenkins y cols., 2023), y 10 corredores entrenados fueron un 7%
+más lentos en el umbral aeróbico a 30 °C que a 19 (Hunter, Fujii y cols., 2026). Por eso Pulsar parte de {fmt(clima.PULSE)}% por grado al mismo pulso y de {fmt(clima.EFFORT)}% en los tramos rápidos, donde 15 aficionados perdieron un 4% entre 21 y 34 °C (Leslie y cols., 2024).
+Después mide lo tuyo, separándolo de lo que mejoraste en esos meses, y promedia los dos según cuánto se sabe de cada uno: hoy usa {fmt(a.heat.slope, 2)}% por grado para ti. Es una estimación: no cuenta el sol, el viento ni la sombra.
+En «Cómo te fue», la regla marca como ideal de {fmt(clima.COLD, 0)} a {fmt(clima.COMFORT, 0)} °C: en 1,8 millones de llegadas a la meta de maratones, lo mejor estuvo entre 4 y 10 °C según el nivel (El Helou y cols., 2012).</p>
+<p><b>Qué cambia con eso.</b> Tu nivel y tu avance se calculan sin contar el calor, para que el verano no parezca una pérdida de forma. Y si no llegaste a un ritmo por un día más caluroso que los de esas semanas, no se propone bajarlo. Si todas tus
+salidas son con calor, sí: ahí lo que hay que ajustar es el plan.</p>
 <p><b>La técnica.</b> Con el cansancio, a la misma velocidad cada pie pasa más tiempo en el suelo (Trowell y cols., 2024); también se vio en aficionados durante una media maratón (Prigent y cols., 2022).
 Pero ir más lento ya cambia la técnica por sí solo: en 69 maratonistas, a quienes más se les despegó el pulso también se les deterioró más la técnica, pero casi toda esa diferencia desapareció al descontar la velocidad (Hunter y cols., 2026). Por eso primero se calcula cuánto contacto es
 normal en ti a cada ritmo, con tus otras salidas, y solo se avisa si al final pasó {fmt(kilometros.HEAVY_FEET, 0)} milésimas de eso.</p>
@@ -3311,7 +3338,7 @@ Calza bien hasta la media, pero en maratón le da al menos 10 minutos de menos a
 menos kilómetros corres por semana. Ese recargo es un ajuste propio de Pulsar.</p>
 <p><b>De dónde vienes.</b> Tu forma se calcula también para cada semana de los últimos meses (con {carrera.POINT_RUNS} salidas en 6 semanas, o una exigente). De ahí sale cuánto mejoras por semana en dos
 meses: si vas más rápido que el {fmt(carrera.USUAL_RATE, 2)}% habitual, el tiempo razonable sube con un tope, que es mayor si estás recuperando una forma que ya tuviste este año. Si vienes bajando, pesa poco: puede ser
-el calor. También cuentan los kilómetros de tu mejor mes, tu ritmo real cuando corres suave y los días en que haces pierna. Cuánto pesa cada cosa es un ajuste propio de Pulsar.</p>
+{'algo pasajero' if a.heat.runs else 'el calor'}. También cuentan los kilómetros de tu mejor mes, tu ritmo real cuando corres suave y los días en que haces pierna. Cuánto pesa cada cosa es un ajuste propio de Pulsar.</p>
 <p><b>Cómo te salió cada sesión.</b> En la grabación del reloj se buscan tus mejores tramos de la duración que pedía el plan, sin los cerros, y su ritmo se compara con el pedido. Cada uno cuenta como hecho solo si
 se acerca más a ese ritmo que a tu trote de ese día (dentro del calentamiento se pide más); los que faltan, se dice que faltaron. «A ritmo» es dentro de lo pedido, con un 1% de margen por el GPS; «muy cerca», desde el
 {fmt(ejecucion.REP_OK * 100, 0)}% de ese ritmo; menos que eso es «más lenta». La sesión queda hecha si al menos el {fmt(ejecucion.ENOUGH * 100, 0)}% de los tramos llegó. En las suaves se mira cuánto tiempo pasaste sobre tu pulso suave y si, con el mismo pulso, fuiste más rápido que tu nivel. En la cinta no se juzga: ahí el ritmo del reloj no es exacto.</p>
@@ -3853,6 +3880,7 @@ def render_parts(a: Analysis, *, races_hint: str = CLI_RACES_HINT, in_app: bool 
 <button type="button" data-theme-choice="auto" aria-pressed="true">Automático</button>
 <button type="button" data-theme-choice="light" aria-pressed="false">Claro</button>
 <button type="button" data-theme-choice="dark" aria-pressed="false">Oscuro</button></div></div>
+{calor.switch(a) if in_app and (a.heat.runs or not a.asks_weather) else ''}
 <p class="note">Estos índices orientan; no reemplazan cómo te sientes ni el consejo de un entrenador o de un médico.</p>""",
     }
     tabs = {key: TAB_LABELS[key] for key in TABS if inside[key] or key == "hoy"}

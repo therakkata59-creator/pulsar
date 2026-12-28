@@ -3556,3 +3556,45 @@ dialog.paper-read[open] { display: flex; flex-direction: column; }
 .viz-root .pg-bars .pg-in li { align-items: center; }
 .viz-root .pg-bars .pg-in .ex-face { flex: none; width: 28px; height: 28px; border-radius: 8px; background: var(--surface); }
 .ex-face:has(img) { background: #fff; }
+
+/* el calor y tu ritmo: la tabla por temperatura y un punto por salida */
+.viz-root .ca-said { margin: 2px 0 9px; font-size: 14px; line-height: 1.4; }
+.viz-root .ca-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; margin: 0; padding: 0; list-style: none; }
+.viz-root .ca-steps li { --t: var(--ctl); margin: 0; padding: 9px 4px 8px; border-radius: 12px; background: color-mix(in srgb, var(--t) 11%, transparent); text-align: center; font-variant-numeric: tabular-nums; }
+.viz-root .ca-steps .is-warm { --t: var(--atl); }
+.ca-steps small, .ca-steps span { display: block; color: var(--ink2); font-size: 12.5px; line-height: 1.3; }
+.ca-steps b { display: block; font-size: 20px; font-weight: 760; line-height: 1.25; letter-spacing: -.03em; }
+.viz-root .ca-steps + .ca-said { margin: 11px 0 0; }
+.ca { margin: 18px 0 0; }
+.viz-root .ca-title { margin: 0 0 8px; font-size: 14px; font-weight: 700; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.ca-plot { position: relative; height: 170px; margin-right: 38px; border-bottom: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); cursor: pointer; }
+.viz-root .ca-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.ca-plot line { stroke: color-mix(in srgb, var(--ink) 11%, transparent); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.ca-plot polyline { fill: none; stroke: var(--ink); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.ca-plot small { position: absolute; left: calc(100% + 7px); transform: translateY(-50%); color: var(--ink2); font-size: 12px; line-height: 1; font-variant-numeric: tabular-nums; }
+.ca-plot i { --t: var(--ctl); position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: var(--t); box-shadow: 0 0 0 1.5px var(--surface); }
+.ca-plot i.is-warm { --t: var(--atl); }
+.ca-plot i.is-on { z-index: 1; width: 15px; height: 15px; margin: -7.5px 0 0 -7.5px; box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--ink); }
+.ca-x { position: relative; height: 18px; margin: 5px 38px 0 0; }
+.ca-x small { position: absolute; transform: translateX(-50%); color: var(--ink2); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
+.viz-root .ca-key { display: flex; flex-wrap: wrap; gap: 3px 14px; margin: 8px 0 0; padding: 0; color: var(--ink2); font-size: 12.5px; line-height: 1.35; list-style: none; }
+.ca-key li { --t: var(--ctl); position: relative; margin: 0; padding-left: 16px; }
+.ca-key .is-warm { --t: var(--atl); }
+.ca-key li::before { content: ""; position: absolute; top: .3em; left: 0; width: 9px; height: 9px; border-radius: 50%; background: var(--t); }
+.ca-key .is-line { padding-left: 22px; } .ca-key .is-line::before { top: .62em; width: 16px; height: 2.2px; border-radius: 2px; background: var(--ink); }
+.viz-root .ca-note { margin: 8px 0 0; color: var(--ink2); font-size: 12.5px; line-height: 1.4; }
+@media (forced-colors: active) { .ca-plot i, .ca-key li::before { forced-color-adjust: none; } }
+
+/* la temperatura de una corrida, bajo sus números: una regla con la tuya marcada */
+.te { margin: 13px 0 0; padding: 12px 0 0; border-top: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); }
+.viz-root .te-title { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.3; }
+.te-rule { position: relative; padding: 24px 0 17px; }
+.te-rule > div { display: flex; gap: 2px; }
+.te-rule i { --t: var(--ctl); position: relative; height: 8px; background: color-mix(in srgb, var(--t) 78%, transparent); }
+.te-rule i:first-child { border-radius: 4px 0 0 4px; } .te-rule i:last-child { border-radius: 0 4px 4px 0; }
+.te-rule .te-ideal { --t: var(--good); } .te-rule .te-templado { --t: var(--strength); } .te-rule .te-calor { --t: var(--atl); }
+.te-rule small { position: absolute; top: 11px; left: 50%; transform: translateX(-50%); color: var(--ink2); font-size: 12px; font-style: normal; line-height: 1.3; }
+.te-rule > b { position: absolute; top: 2px; transform: translateX(-50%); font-size: 14px; font-weight: 750; line-height: 1.25; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.te-rule > s { position: absolute; z-index: 1; top: 20px; width: 4px; height: 16px; margin-left: -2px; border-radius: 2px; background: var(--ink); box-shadow: 0 0 0 2px var(--surface); }
+.viz-root .te-said { margin: 8px 0 0; color: var(--ink2); font-size: 13.5px; line-height: 1.42; }
+@media (forced-colors: active) { .te-rule :is(i, s) { forced-color-adjust: none; } }

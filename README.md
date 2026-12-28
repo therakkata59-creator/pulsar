@@ -155,7 +155,7 @@ Otras cosas que conviene conocer:
   juntando datos), los 10 km con que se calculan tus ritmos y botones para hacerlos 20 segundos más rápidos o más lentos. Cada cambio, tuyo o
   propuesto por Pulsar, queda en un historial y el último se puede deshacer.
 
-- **Cómo te fue** (en Hoy). Tus últimos 12 entrenamientos: los de gimnasio, con la imagen de cada ejercicio (al tocarla se abren sus series); los de correr, con el mismo dibujo de *Por km*, más breve; el resto, con sus columnas. En todos, tu récord si lo hubo y qué hacer la próxima vez.
+- **Cómo te fue** (en Hoy). Tus últimos 12 entrenamientos: los de gimnasio, con la imagen de cada ejercicio (al tocarla se abren sus series); los de correr, con el mismo dibujo de *Por km*, más breve, y la temperatura que había: cuánto te costó y a cuánto equivale en un día fresco; el resto, con sus columnas. En todos, tu récord si lo hubo y qué hacer la próxima vez.
   En el gimnasio, cada ejercicio contra la vez anterior en la misma rutina; corriendo, tu ritmo y tu pulso con lo que pasó escrito encima; en el cardio, el
   tiempo en la zona que tocaba. Si era una sesión de tu plan
   de carrera, se mide contra lo que pedía y dice qué sigue. El detalle
@@ -411,7 +411,10 @@ las respuestas originales de Garmin: si Garmin cambia un formato, basta con ajus
 ## Privacidad
 
 - Sin la versión en la nube, tus datos no salen de este computador: no hay servidor en internet ni
-  cuentas de Pulsar.
+  cuentas de Pulsar. La única excepción es la temperatura de tus corridas.
+- Para saber la temperatura, al actualizar se le pregunta a [Open-Meteo](https://open-meteo.com) (gratis, sin cuenta; datos CC BY 4.0). Se le manda
+  solo la zona de cada salida, redondeada a unos 10 km, la altura redondeada a 50 m y meses completos: nunca tu nombre, tu recorrido ni
+  qué días corriste. Se apaga en **Más** › *Temperatura al correr*.
 - Con la versión en la nube, todo queda en tu repositorio **privado** de GitHub. Las sesiones de
   Garmin y las bases completas van además cifradas; la llave para abrirlas está solo en un secreto
   de ese repositorio y en este PC. La página pública no tiene datos, y la llave del iPhone sirve
@@ -435,7 +438,7 @@ las respuestas originales de Garmin: si Garmin cambia un formato, basta con ajus
   calibra), la carga crónica mientras Garmin tiene el estado de entrenamiento en pausa y la SpO2
   si el reloj no la mide de noche.
 - La eficiencia (fI) solo usa carreras al aire libre: en la cinta el ritmo del reloj no es
-  confiable. No corrige por calor, que sube el pulso.
+  confiable. Descuenta el calor si se sabe qué temperatura había; el sol, la sombra y el viento no.
 
 ## Desarrollo
 
@@ -477,6 +480,7 @@ Código en `src/pulsar/`:
 | `hevy.py`, `rutinas.py` | Conexión con Hevy: leer tus entrenamientos y mandar tu próxima sesión. |
 | `piloto.py`, `rendir.py`, `prueba.py` | El piloto automático de Hevy, lo que te hace rendir y las pruebas de 4 semanas. |
 | `corredor.py` | La pantalla de Correr de quien corre sin un plan: su semana, sus marcas y cómo mejora. |
+| `clima.py`, `calor.py` | Qué temperatura había en cada corrida, cuánto frena el calor (a ti y en los estudios) y cómo se muestra. |
 | `kilometros.py` | Cómo te fue en cada kilómetro de tus últimas salidas, y por qué. |
 | `musculos.py` | Qué grupos musculares conviene entrenar hoy, según tus series y tu descanso. |
 | `entreno.py` | Cómo te fue en cada entrenamiento: gimnasio, correr y otro cardio. |

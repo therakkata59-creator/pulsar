@@ -63,7 +63,7 @@
 \begin{minipage}{0.92\textwidth}
 \small
 \textbf{\color{azul}Resumen.} Pulsar es una aplicación que arma planes para correr, desde 5 km hasta maratón, manda cada sesión al reloj y corrige el plan según lo que se corre. Este documento explica qué hay
-detrás: cómo estima la forma de hoy y un tiempo razonable, cuántos kilómetros pone cada semana, hasta dónde llega la salida larga, qué parte va suave y cuál rápida, cómo baja la carga antes de la carrera y qué hace cuando algo
+detrás: cómo estima la forma de hoy y un tiempo razonable, cuántos kilómetros pone cada semana, hasta dónde llega la salida larga, qué parte va suave y cuál rápida, cómo baja la carga antes de la carrera, cuánto descuenta por el calor y qué hace cuando algo
 no sale. Cada regla se contrasta con los estudios en que se apoya: se citan <<estudios>> trabajos, <<completos>> leídos en su texto y <<resumenes>> conocidos solo por su resumen. Lo mejor respaldado es simple: correr más kilómetros, la mayoría
 suaves, y bajar el volumen en las últimas dos o tres semanas sin dejar lo rápido. Que ninguna salida pase por mucho a la más larga del mes se apoya en un estudio muy grande, pero en uno solo. Varios números concretos, como el <<rapido>>\% del tiempo
 a ritmo, la banda de pulso o la semana suave cada <<suave_cada>>, son decisiones de Pulsar. El texto dice siempre cuáles son.\par
@@ -117,7 +117,7 @@ VO\textsubscript{2}max & Cuánto oxígeno logra usar el cuerpo como máximo. \\
 
 \section{Cómo se hizo}
 No es una revisión sistemática. En diciembre de 2026 se revisaron uno por uno <<revisados>> estudios sobre correr: que existieran, que no se hubieran retirado y que dijeran lo que Pulsar les atribuía. Esa revisión corrigió varios textos,
-una cita que apuntaba a otro estudio y cuatro reglas:
+una cita que apuntaba a otro estudio y cuatro reglas. Después se sumó el calor (sección~\ref{sec:calor}), con seis estudios leídos completos. Las cuatro reglas son:
 \begin{itemize}
 \item Ninguna semana sube más de un <<salto>>\% sobre la anterior; antes, la que seguía a la semana suave subía cerca de la mitad (sección~\ref{sec:kilometros}).
 \item En media maratón, la salida larga puede llegar a <<tope_media>>~km; antes, a 19 (sección~\ref{sec:larga}).
@@ -327,6 +327,33 @@ En esfuerzos de una hora a dos y media, la guía deportiva de 2016 pide de 30 a 
 \end{itemize}
 Sobre 60 gramos por hora hace falta un gel que mezcle glucosa y fructosa, porque con una sola no se absorbe más~\cite{jeukendrup14}. Pasar de 90 no ha mostrado servirle a un aficionado~\cite{plews26}. El estómago también se entrena, así que conviene probarlos en las salidas largas~\cite{jeukendrup17}.
 
+\section{El calor}\label{sec:calor}
+Con calor, el mismo trote cuesta más: el cuerpo manda sangre a la piel para enfriarse y el corazón tiene que latir más rápido. Si no se cuenta, el verano parece una pérdida de forma.
+
+\subsection{Cuánto frena}
+En 1.258 competencias de fondo, lo mejor se corrió entre 10 y 17,5~°C, y cada grado fuera de ahí costó entre 0,3 y 0,4\%~\cite{mantzios22}. En maratón conviene todavía más fresco: en 1,8 millones de llegadas, lo mejor estuvo entre 4 y 10~°C, según el nivel~\cite{elhelou12}. Al mismo pulso cuesta más: a 30~°C, diez corredores entrenados iban un 7\% más
+lentos que a 19 en el límite de lo suave~\cite{hunterfujii26}, y en catorce personas pedaleando el pulso subió cerca de un latido por grado~\cite{jenkins23}. A fondo se pierde menos: quince aficionados fueron un 4\% más lentos a 34~°C que a 21~\cite{leslie24}.
+
+De ahí parte Pulsar (Figura~\ref{fig:calor}). Hasta <<calor_desde>>~°C no descuenta nada. Desde ahí supone un <<calor_pulso>>\% más lento por grado al mismo pulso, y un <<calor_rapido>>\% en los tramos rápidos. A 25~°C, un trote suave sale un <<calor_25>>\% más lento sin que nadie haya perdido forma.
+
+\begin{figure}[t]
+\centering
+<<fig_calor>>
+\caption{Cuánto más lento se corre según la temperatura. Las líneas son lo que supone Pulsar antes de conocer a la persona. Los puntos son lo medido: a 30~°C contra 19~\cite{hunterfujii26} y a 34~°C contra 21~\cite{leslie24}.}\label{fig:calor}
+\end{figure}
+
+\subsection{A cada persona, lo suyo}
+No a todos les afecta igual. Con <<calor_salidas>> salidas o más, y al menos <<calor_calidas>> de ellas sobre <<calor_calida>>~°C, Pulsar mide cuánto frena el calor a esa persona, sin mezclarlo con lo que mejoró en esos meses. El número que usa es un promedio entre lo suyo y lo de los estudios, y pesa más lo que se sabe mejor. Con pocas salidas calurosas mandan los estudios.
+
+\subsection{Para qué se usa}
+\begin{itemize}
+\item En cada corrida dice qué temperatura había y cuántos segundos por kilómetro costó.
+\item La forma se calcula sin contar el calor. Los ritmos del plan, en cambio, suponen el calor en que se viene corriendo, para no pedir de más en verano.
+\item Si no se llegó al ritmo en un día más caluroso que los de esas semanas, esa sesión no cuenta para bajarlos.
+\end{itemize}
+
+La temperatura es la del aire, hora por hora, en una zona de unos 10~km. No cuenta el sol, la sombra ni el viento: es una estimación.
+
 \section{Cuando algo no sale}\label{sec:cambios}
 \begin{figure*}[t]
 \centering
@@ -349,7 +376,7 @@ Si la fatiga lleva <<carga_dias>> días muy por encima de lo habitual, propone u
 otro, con un poco más: un 6\% más de posibilidades por cada día en que la carga reciente llegó a una vez y media la habitual~\cite{toresdahl23}.
 
 \subsection{No se llegó al ritmo}
-Un tramo cuenta como hecho si llega al <<hecho>>\% del ritmo pedido, y la sesión, si lo hace al menos un <<bastan>>\% de los tramos. Si no, Pulsar dice qué pasó y busca el motivo en los datos: poco sueño, mucha carga, un resfrío o un ritmo que pedía de más. Si no lo encuentra, también lo dice: pudo ser el calor o el viento. Los ritmos bajan si en dos de las últimas tres sesiones no se llegó, o en una sola si además pedía un
+Un tramo cuenta como hecho si llega al <<hecho>>\% del ritmo pedido, y la sesión, si lo hace al menos un <<bastan>>\% de los tramos. Si no, Pulsar dice qué pasó y busca el motivo en los datos: poco sueño, mucha carga, un resfrío, calor o un ritmo que pedía de más. Si no lo encuentra, también lo dice: pudo ser el viento o un mal día. Los ritmos bajan si en dos de las últimas tres sesiones no se llegó, o en una sola si además pedía un
 <<exige>>\% más que la forma de hoy. Suben si dos seguidas quedaron cortas, o al correr algo un <<record>>\% mejor que lo previsto. Todo esto es regla de Pulsar.
 
 \subsection{Una molestia o un resfrío}
@@ -388,6 +415,7 @@ Tope de la larga & <<tope_media>>~km en media, <<tope_maraton>> en maratón & Qu
 Tiempo razonable & <<gana>> a <<gana_mejor>>\% en 12 semanas & Parecido a lo medido en dos experimentos chicos~\cite{munoz14,nuuttila22} & \probable \\
 Sesiones rápidas & Una o dos por semana, rotando & Umbral y series van con mejores tiempos~\cite{vickers16}; cuál se elija cambia poco~\cite{munoz15} & \probable \\
 Ritmo parejo & Partir con calma & Los más rápidos son los más parejos~\cite{ristanovic23,haney11} & \probable \\
+Calor & Descuenta un <<calor_pulso>>\% por grado sobre <<calor_desde>>~°C, y después mide lo de cada persona & Sobre 17,5~°C se corre más lento~\cite{mantzios22,elhelou12}; al mismo pulso, cerca de un 7\% a 30~°C~\cite{hunterfujii26} & \probable \\
 Geles & <<gel_hora>> o <<gel_hora_largo>> gramos por hora & Dentro de lo recomendado, con estudios sobre todo en ciclistas~\cite{morton26,jeukendrup14} & \probable \\
 Ajustar al cuerpo & Propone ir suave si las señales son malas & Ayuda poco o no se distingue del azar~\cite{manresa21,vesterinen16}; un estudio vio bastante más~\cite{nuuttila22} & \probable \\
 Números exactos & <<sube>>\% por semana, una suave cada <<suave_cada>>, <<suave_bajo>>--<<suave_alto>>\% del pulso de umbral, recargos y pasos de vuelta & Son prudentes; ningún estudio los fija & \propia \\
@@ -403,7 +431,7 @@ La Tabla~\ref{tab:firmeza} resume todo. Conviene leerla así: lo firme vale la p
 \item \textbf{Nadie ha probado Pulsar completo.} Cada pieza tiene su respaldo, pero no hay un estudio que compare a quienes lo usan con quienes no.
 \item \textbf{Mucho es observación.} Los datos de relojes juntan a miles de personas, pero no dicen qué habría pasado con otro plan.
 \item \textbf{A quiénes se estudió.} Hay más hombres que mujeres, y en lo de élite, gente que corre 160~km por semana o más. No todo se traslada a quien corre tres días.
-\item \textbf{El tiempo previsto supone un circuito plano y un día fresco.} El calor y los cerros lo cambian. En siete maratones, los días más calurosos les costaron cerca de un 3\% más que los más frescos a los tres primeros, y cerca de un 5\% más a quienes llegaron del puesto 25 al 300~\cite{montain07}. De corredores más lentos no hay datos ahí, pero es probable que pierdan más.
+\item \textbf{El tiempo previsto supone un circuito plano y un clima como el de las últimas semanas.} Los cerros y un día más caluroso lo cambian. En siete maratones, los días más calurosos les costaron cerca de un 3\% más que los más frescos a los tres primeros, y cerca de un 5\% más a quienes llegaron del puesto 25 al 300~\cite{montain07}. Los aficionados pierden más: en tres maratones, y descontando su nivel, a 28~°C tardaron unos 41 minutos más que a 6,5, y a 21~°C unos 16~\cite{inoue26}.
 \item \textbf{No reemplaza la fuerza.} Este documento no trata del trabajo de fuerza para correr, que es otro tema.
 \item \textbf{<<resumenes>> estudios se conocen solo por su resumen.} Si al leerlos completos dicen otra cosa, la regla cambia.
 \item \textbf{No es un consejo médico.} Con dolor, una lesión o una enfermedad, manda la persona profesional que la trate.

@@ -501,7 +501,7 @@ def _basis(v: View, a: Analysis) -> str:
         km = metres / 1000
         lines.append(("Tu mejor tramo reciente", f"{fmt(km, 0 if km % 1 == 0 else 1)} km en {insights.clock(seconds)}, el {fmt_short(date.fromisoformat(run.date), today)}"))
     if fit.rate is not None:
-        pace = (f"mejoras un {fmt(fit.rate)}% por semana" if fit.rate >= 0.15 else f"bajaste un {fmt(-fit.rate)}% por semana (el calor también lo baja)" if fit.rate <= -0.15
+        pace = (f"mejoras un {fmt(fit.rate)}% por semana" if fit.rate >= 0.15 else f"bajaste un {fmt(-fit.rate)}% por semana ({'sin contar el calor' if a.heat.runs else 'el calor también lo baja'})" if fit.rate <= -0.15
                 else "te mantienes parejo")
         lines.append(("Cómo vienes, en dos meses", pace[:1].upper() + pace[1:]))
     lines.append(("Lo que corres por semana", f"{fmt(fit.weekly_km, 0)} km" + (f"; tu mejor mes del año, {fmt(fit.peak_week[0], 0)} km" if fit.peak_week and fit.peak_week[0] > fit.weekly_km * 1.1 else "")))
@@ -579,7 +579,7 @@ def pace_card(v: View, in_app: bool) -> str:
     brought = plan.origin == "garmin"
     if v.over or brought and not plan.pace_log:  # un plan que trajiste usa sus propios ritmos, salvo que ya hayas cambiado alguno
         return ""
-    st = ajustes.pace_status(v.seen)
+    st = ajustes.pace_status(v.seen, v.today)
     bars = ""
     if st.items:
         cols = []

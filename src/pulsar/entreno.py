@@ -25,7 +25,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from statistics import mean, median
 
-from . import ajustes, avance, carrera, ejecucion, fuerza, gym, insights, leccion, molestia, musculos, programa, progresion, semana, trote
+from . import ajustes, avance, calor, carrera, ejecucion, fuerza, gym, insights, leccion, molestia, musculos, programa, progresion, semana, trote
 from .analysis import ActivityMetrics, Analysis, Split
 from .formats import fmt, fmt_short, join_words
 
@@ -42,6 +42,7 @@ EF_GOOD, EF_BAD = 2.0, -4.0  # % de eficiencia contra tu nivel
 EF_HUGE = 8.0  # un salto así en una sola salida no es solo tu forma
 EASY_OK, EASY_ALMOST = 0.70, 0.55  # parte del tiempo en zonas 1 y 2 para que una salida suave haya sido suave
 DRIFT_HIGH = 5.0
+HEAT_SAID = 0.01  # desde cuánto te frenó el calor (1%) para nombrarlo al comparar tu pulso
 ZONE_IN, ZONE_OVER = 0.60, 0.25
 PLAN_EXTRA = 1.25
 USUAL_DAYS = 28
@@ -113,6 +114,7 @@ class Review:
     moves: tuple[Move, ...] = ()  # los pesos que cambian la próxima vez
     tail: str = ""  # lo que ``next`` dice además de esos pesos
     lesson: leccion.Lesson | None = None  # si no salió lo que pedía tu plan: qué pasó, por qué y qué hacer
+    air: calor.Air | None = None  # la temperatura que había al correr y qué significó
     asked: ejecucion.Check | None = None  # sus tramos a ritmo contra lo pedido, si los tenía
     asked_kind: str = ""  # qué sesión era: series, umbral…
 
@@ -638,7 +640,8 @@ def _run(a: Analysis, x: ActivityMetrics, spikes: dict[int, insights.Spike], *, 
     elif ef is not None and ef <= EF_BAD:
         scale, headline, text = 3, "Te costó más que lo habitual", ""
     elif ef is not None:
-        scale, headline, text = 1, "Una salida en tu nivel", "Corriste al ritmo que sueles, con el pulso que sueles."
+        scale, headline, text = 1, "Una salida en tu nivel", ("Descontando el calor, corriste como sueles." if x.heat >= HEAT_SAID else
+                                                              "Corriste al ritmo que sueles, con el pulso que sueles.")
     else:
         scale, headline, text = 1, "Salida hecha", "Todavía no hay con qué comparar tu pulso y tu ritmo de ese día."
     care = trote.cared(a, x) if race is None else None
@@ -648,6 +651,8 @@ def _run(a: Analysis, x: ActivityMetrics, spikes: dict[int, insights.Spike], *, 
     if check is not None:  # era una sesión de tu plan: se mide contra lo que pedía, no contra su nombre
         (scale, headline), text, improve = PLAN_HEAD[check.level], check.text, ""
 
+    air = x.weather
+
     # lo mejor
     best = ""
     failed = check is not None and care is None and bool(check.missing or check.level in ("costo", "corta", "fuerte"))
@@ -656,8 +661,8 @@ def _run(a: Analysis, x: ActivityMetrics, spikes: dict[int, insights.Spike], *, 
         if not failed:  # si la sesión no salió, eso va primero; el récord se ve igual, más abajo
             scale, headline = min(scale, 0), "Nuevo récord" if len(records) == 1 else "Nuevos récords"
     elif ef is not None and ef >= EF_GOOD and aim != "fuerte":
-        best = (f"Con el mismo pulso corriste un {fmt(ef, 0)}% más rápido que tu nivel de las últimas semanas."
-                + (" Una parte puede ser el terreno o el clima." if ef >= EF_HUGE else ""))
+        best = (f"Con el mismo pulso corriste un {fmt(ef, 0)}% más rápido que tu nivel de las últimas semanas{', descontando el calor' if x.heat >= HEAT_SAID else ''}."
+                + ((" Una parte puede ser el terreno." if air else " Una parte puede ser el terreno o el clima.") if ef >= EF_HUGE else ""))
     elif x.decoupling is not None and x.decoupling < DRIFT_HIGH:
         best = "Aguantaste bien el largo: tu pulso casi no se despegó del ritmo en la segunda mitad."
     elif spike is not None and spike.pct > 0 and spike.level is None:
@@ -674,12 +679,13 @@ def _run(a: Analysis, x: ActivityMetrics, spikes: dict[int, insights.Spike], *, 
         if not records and race is None and scale < 3:
             headline = f"{headline}, pero larga de más" if aim == "suave" and easy is not None else "Más larga de la cuenta"
     elif not improve and x.decoupling is not None and x.decoupling >= DRIFT_HIGH:
-        improve = (f"En la segunda mitad tu pulso subió un {fmt(x.decoupling, 0)}% respecto al ritmo. Parte más lento o "
-                   "toma agua antes: el calor también lo sube.")
+        improve = f"En la segunda mitad tu pulso subió un {fmt(x.decoupling, 0)}% respecto al ritmo. " + (
+            "Parte más lento o toma agua antes: el calor también lo sube." if air is None else
+            f"Hacía {air.said}, y el calor también lo sube: en un día así, parte más lento y toma agua antes." if air.warm else "Parte más lento o toma agua antes.")
     elif not improve and ef is not None and ef <= EF_BAD and aim != "fuerte":
         why = reasons(a, day)
-        improve = (f"Con el mismo pulso fuiste un {fmt(-ef, 0)}% más lento que tu nivel. Puede ser "
-                   + (f"porque {join_words(why[:2])}." if why else "por calor, viento o cansancio.")
+        improve = (f"Con el mismo pulso fuiste un {fmt(-ef, 0)}% más lento que tu nivel{', y eso ya sin contar el calor' if x.heat >= HEAT_SAID else ''}. Puede ser "
+                   + (f"porque {join_words(why[:2])}." if why else "por viento o cansancio." if air else "por calor, viento o cansancio.")
                    + " Si se repite en varias salidas, te falta descanso.")
     elif not improve and over and plan:
         improve = (f"La sesión era de {fmt(plan, 0 if plan == int(plan) else 1)} km e hiciste {fmt(km)}. Si sigues un plan, "
@@ -726,6 +732,8 @@ def _run(a: Analysis, x: ActivityMetrics, spikes: dict[int, insights.Spike], *, 
     facts += _load_fact(a, x, insights.is_run)
     if x.elev_gain:
         facts.append(Fact("Subida", f"{fmt(x.elev_gain, 0)} m"))
+    if air is not None:
+        facts.append(Fact("Temperatura", air.said, air.note))
     if x.cadence and x.cadence > 100:
         facts.append(Fact("Cadencia", f"{fmt(x.cadence, 0)}", "pasos por minuto"))
     stats = [Fact("Distancia", fmt(km), "km"), Fact("Tiempo", insights.clock(x.duration_s or 0))]
@@ -733,7 +741,7 @@ def _run(a: Analysis, x: ActivityMetrics, spikes: dict[int, insights.Spike], *, 
         stats.append(Fact("Ritmo", insights.pace(ran).split()[0], "/km"))
     return Review(key=str(x.activity_id), kind="correr", day=day, end=_end(x), title=clean_name(x.name) or "Correr",
                   stats=tuple(stats), scale=scale, headline=headline, text=text, best=best, improve=improve,
-                  next=following, facts=tuple(facts), zones=x.zones_s, splits=x.splits, lesson=lesson, asked=check if check is not None and check.reps else None,
+                  next=following, facts=tuple(facts), zones=x.zones_s, splits=x.splits, lesson=lesson, air=calor.air(a, x, ran, check, compared=care is None), asked=check if check is not None and check.reps else None,
                   asked_kind=planned.session.kind if planned is not None else "",
                   record=_record(*records[0].split(": ", 1), len(records) - 1) if records else None)  # type: ignore[arg-type]
 

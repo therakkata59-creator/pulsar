@@ -33,7 +33,7 @@ from datetime import date, timedelta
 from statistics import mean, median
 from typing import Any
 
-from . import db, efficiency, gym, insights, plan_semanal
+from . import clima, db, efficiency, gym, insights, plan_semanal
 from .analysis import RACE_PLAN_KEY, ActivityMetrics, Analysis
 from .formats import fmt
 
@@ -192,41 +192,52 @@ def weekly_km(a: Analysis) -> float:
     return max(sum(weeks[:4]) / 4, 0.8 * mean(sorted(weeks)[-2:]))
 
 
-def efforts(runs: Iterable[ActivityMetrics], day: date, weekly: float, window: int = EFFORT_DAYS) -> list[tuple[float, ActivityMetrics, float, float]]:
-    """(10 km equivalentes, salida, metros, segundos) de tus mejores tramos hasta ese día, del mejor al peor."""
+def efforts(runs: Iterable[ActivityMetrics], day: date, weekly: float, window: int = EFFORT_DAYS, *, excess: float | None = None) -> list[tuple[float, ActivityMetrics, float, float]]:
+    """(10 km equivalentes, salida, metros, segundos) de tus mejores tramos hasta ese día, del mejor al peor.
+    ``excess``: como si todas hubieran sido con ese calor (clima.Weather.excess)."""
     out = []
     for r in runs:
         ago = _days_ago(r.date, day)
         if 0 <= ago <= window:
-            out += [(ten_for(s, m / 1000, weekly) * (1 + FADE * max(ago - 42, 0)), r, m, s) for m, s in r.best if m >= 1600]
+            fresh = (1 - clima.effort_loss(r.weather)) / (1 - clima.EFFORT * excess / 100) if excess is not None and r.weather else 1.0
+            out += [(ten_for(s, m / 1000, weekly) * (1 + FADE * max(ago - 42, 0)) * fresh, r, m, s) for m, s in r.best if m >= 1600]
     return sorted(out, key=lambda x: x[0])
 
 
-def _by_pulse(a: Analysis, runs: Iterable[ActivityMetrics], day: date, window: int) -> float | None:
-    """Los 10 km que correrías según tu eficiencia: los metros de una hora a tu pulso de umbral."""
-    recent = [r.ef_adj for r in runs if r.ef_adj is not None and 0 <= _days_ago(r.date, day) <= window]
+def _by_pulse(a: Analysis, runs: Iterable[ActivityMetrics], day: date, window: int, *, excess: float | None = None) -> float | None:
+    """Los 10 km que correrías según tu eficiencia: los metros de una hora a tu pulso de umbral. Con el calor típico de esas salidas, porque de aquí
+    salen los ritmos que te toca entrenar; ``excess``: como si todas hubieran sido con ese calor."""
+    recent = [(r.ef_adj, r.heat) for r in runs if r.ef_adj is not None and 0 <= _days_ago(r.date, day) <= window]
     if len(recent) < 2:
         return None
-    beat, level = threshold_hr(a), median(recent)
+    beat, level = threshold_hr(a), median(ef for ef, _ in recent) * (1 - (median(h for _, h in recent) if excess is None else a.heat.at(excess)))
     ef = level * (1 + _clip(a.intensity_slope * (beat - a.hr_ref) / level, -0.2, 0.0))
     metres = ef * (beat - a.athlete.hr_rest) / 60 * 3600
     return 3600 * (10000 / metres) ** RIEGEL if metres > 4000 else None
+
+
+def usual_excess(a: Analysis, window: int = PULSE_DAYS, day: date | None = None) -> float | None:
+    """Los °C de más con que sueles correr ahora (o antes de ``day``). None si no se sabe el clima de tus salidas."""
+    end = day - timedelta(days=1) if day else a.today.date
+    found = [r.weather.excess for r in insights.runs(a) if r.weather and 0 <= _days_ago(r.date, end) <= window]
+    return median(found) if found else None
 
 
 HISTORY_WEEKS = 26
 POINT_RUNS, POINT_BEAT = 4, 0.92  # una o dos salidas tranquilas no dicen tu forma: hacen falta 4, o una exigente de verdad
 
 
-def history(a: Analysis, weeks: int = HISTORY_WEEKS) -> list[tuple[date, float]]:
-    """Tu forma semana a semana (los 10 km que habrías corrido), con lo que hiciste en las 6 semanas anteriores a cada punto."""
+def history(a: Analysis, weeks: int = HISTORY_WEEKS, *, excess: float | None = None) -> list[tuple[date, float]]:
+    """Tu forma semana a semana (los 10 km que habrías corrido), con lo que hiciste en las 6 semanas anteriores a cada punto. ``excess``: como si
+    todas hubieran sido con ese calor, para que el verano no parezca una pérdida de forma."""
     runs, today, weekly = insights.runs(a), a.today.date, weekly_km(a)
     out = []
     for k in range(weeks, -1, -1):
         day = today - timedelta(weeks=k)
         near = [r for r in runs if 0 <= _days_ago(r.date, day) <= 42]
         enough = len(near) >= POINT_RUNS
-        hard = efforts(near if enough else [r for r in near if (r.avg_hr or 0) >= threshold_hr(a) * POINT_BEAT], day, weekly, 42)
-        found = [x for x in (hard[0][0] if hard else None, _by_pulse(a, near, day, 42) if enough else None) if x]
+        hard = efforts(near if enough else [r for r in near if (r.avg_hr or 0) >= threshold_hr(a) * POINT_BEAT], day, weekly, 42, excess=excess)
+        found = [x for x in (hard[0][0] if hard else None, _by_pulse(a, near, day, 42, excess=excess) if enough else None) if x]
         if found:
             out.append((day, min(found)))
     # una semana rara entre dos parecidas no es un cambio de forma; la última se deja tal cual, para no demorar una mejora
@@ -281,7 +292,7 @@ def fitness(a: Analysis) -> Fitness | None:
     points = history(a, 52)
     best = min(points, key=lambda p: p[1], default=None)
     return Fitness(ten, weekly, max(month, default=0.0), sum(1 for r in runs if _days_ago(r.date, today) < 42), max(year, default=0.0), tuple(found),
-                   easy=_easy_speed(a, runs, ten), rate=rate(points, today, sum(1 for r in runs if _days_ago(r.date, today) <= RATE_WEEKS * 7)),
+                   easy=_easy_speed(a, runs, ten), rate=rate(points if (now := usual_excess(a)) is None else history(a, 52, excess=now), today, sum(1 for r in runs if _days_ago(r.date, today) <= RATE_WEEKS * 7)),
                    best_ten=(best[1], best[0]) if best else None, peak_week=_peak_week(runs, today))
 
 

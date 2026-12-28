@@ -27,7 +27,7 @@ from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from typing import Any
 
-from . import carrera, ejecucion, insights, senales
+from . import carrera, clima, ejecucion, insights, senales
 from .analysis import ActivityMetrics, Analysis
 from .carrera import Plan, Session
 from .formats import fmt, fmt_short, join_words
@@ -125,17 +125,27 @@ def plan_ceiling(steps: Any) -> int | None:
 _seen: dict[tuple[Any, ...], ejecucion.Check | None] = {}  # medir una sesión toma un rato y se pide varias veces por página
 
 
+def _odd_heat(run: ActivityMetrics, a: Analysis) -> float:
+    """Cuánto te frenó, en un tramo rápido, el calor que hizo de más ese día. Se mira contra el de tus salidas de esas semanas: si todas son con calor,
+    lo que hay que corregir es el ritmo del plan y no el día."""
+    if run.weather is None:
+        return 0.0
+    usual = carrera.usual_excess(a, day=date.fromisoformat(run.date))
+    return round(max(0.0, clima.effort_loss(run.weather) - clima.EFFORT * (usual or 0.0) / 100), 4)
+
+
 def _check(s: Session, run: ActivityMetrics, a: Analysis) -> ejecucion.Check | None:
     if s.kind in ("carrera", "descanso"):
         return None
     before = a.day(date.fromisoformat(run.date) - timedelta(days=1))
     level, top, beat = before.level if before else None, plan_ceiling(s.steps) or carrera.easy_hr(a)[1], carrera.threshold_hr(a)
     track = a.tracks.get(run.activity_id, ())
-    key = (run.activity_id, run.date, run.distance_m, run.ef_adj, len(track), round(sum((x[2] or 0) + (x[1] or 0) for x in track), 1), s.id, s.km, json.dumps(s.steps), level, top, beat)
+    heat = _odd_heat(run, a)
+    key = (run.activity_id, run.date, run.distance_m, run.ef_adj, run.weather, heat, len(track), round(sum((x[2] or 0) + (x[1] or 0) for x in track), 1), s.id, s.km, json.dumps(s.steps), level, top, beat)
     if key not in _seen:
         if len(_seen) > 600:
             _seen.clear()
-        _seen[key] = ejecucion.check(s.kind, s.km, s.steps, run, track, easy_top=top, threshold=beat, level=level)
+        _seen[key] = replace(ejecucion.check(s.kind, s.km, s.steps, run, track, easy_top=top, threshold=beat, level=level), heat=heat)
     return _seen[key]
 
 
@@ -443,9 +453,13 @@ def _measured(plan: Plan, seen: Sequence[Followed]) -> list[Followed]:
     return sorted((f for f in seen if f.check and f.check.ratio and f.run and f.run.date >= since), key=lambda f: f.run.date if f.run else "")
 
 
-def _fell_short(f: Followed) -> bool:
-    """¿No alcanzó por el ritmo que pedía? Si te apuraste más de lo pedido, el ritmo estaba bien."""
+def _missed_it(f: Followed) -> bool:
     return f.check is not None and f.check.level in ("costo", "corta") and f.check.story != "apuro"
+
+
+def _fell_short(f: Followed) -> bool:
+    """¿No alcanzó por el ritmo que pedía? Si te apuraste más de lo pedido, o lo explica el calor de ese día, el ritmo estaba bien."""
+    return _missed_it(f) and f.check is not None and not f.check.excused
 
 
 def _by_sessions(plan: Plan, seen: Sequence[Followed]) -> tuple[float, str, frozenset[str]] | None:
@@ -456,7 +470,7 @@ def _by_sessions(plan: Plan, seen: Sequence[Followed]) -> tuple[float, str, froz
     down = [f for f in last if _fell_short(f)]
 
     def mean_ratio(found: Sequence[Followed]) -> float:
-        ratios = [min(f.check.ratio, UNFINISHED) if f.check.missing else f.check.ratio for f in found if f.check and f.check.ratio]
+        ratios = [min(f.check.fair, UNFINISHED) if f.check.missing else f.check.fair for f in found if f.check and f.check.fair]
         return sum(ratios) / len(ratios)
 
     if len(up) == 2:
@@ -553,7 +567,7 @@ def _paces(plan: Plan, a: Analysis, seen: Sequence[Followed]) -> Proposal | None
     rec = insights.recovery(a)
     if better and (a.today.fatigue == "sobrecarga" or (rec is not None and rec.level == "baja")):
         return None
-    if better and any(_fell_short(f) and f.run and (today - date.fromisoformat(f.run.date)).days <= SESSION_DAYS for f in _measured(plan, seen)[-1:]):
+    if better and any(_missed_it(f) and f.run and (today - date.fromisoformat(f.run.date)).days <= SESSION_DAYS for f in _measured(plan, seen)[-1:]):
         return None  # acabas de no llegar a los de ahora: no es momento de subirlos
     before = [s for s in plan.sessions if s.date >= since]
     if not any(s.kind in ("umbral", "series", "cambios") for s in before):
@@ -695,25 +709,29 @@ PACE_SHOWN = 5
 PACE_WORDS = {"bien": "En tu ritmo", "delante": "Vas por delante", "cuesta": "Te están costando", "variable": "Variable", "juntando": "Juntando datos"}
 
 
-def pace_status(seen: Sequence[Followed]) -> PaceStatus:
+def pace_status(seen: Sequence[Followed], today: date | None = None) -> PaceStatus:
     """Cómo vienen tus sesiones rápidas contra lo pedido: solo para mirar; los cambios los propone ``_paces``."""
     items = tuple(sorted((f for f in seen if f.check and f.check.ratio and f.run and f.session.kind in ("umbral", "series", "cambios", "ritmo")),
                          key=lambda f: f.run.date if f.run else ""))[-PACE_SHOWN:]
     if len(items) < 2:
         key, text = "juntando", "Con dos o tres sesiones rápidas medidas te digo cómo vas."
     else:
-        ratios = [f.check.ratio for f in items if f.check and f.check.ratio]
+        ratios = [f.check.fair for f in items if f.check and f.check.fair]
         avg, spread = sum(ratios) / len(ratios), max(ratios) - min(ratios)
         ahead = sum(1 for f in items if f.check and f.check.level == "mejor")
-        hard = sum(1 for f in items if f.check and f.check.level in ("costo", "corta"))
+        hard = sum(1 for f in items if f.check and f.check.level in ("costo", "corta") and not f.check.excused)
+        known = all(f.run and f.run.weather for f in items)  # el calor de más ya no se cuenta: si se sabe el clima, no es eso
         if ahead * 2 > len(items) or avg >= 1.02:
             key, text = "delante", f"En promedio fuiste un {fmt((avg - 1) * 100, 0)}% más rápido que lo pedido. Si se mantiene, Pulsar te propone subir los ritmos."
         elif hard * 2 > len(items) or avg <= 0.98:
             key, text = "cuesta", f"En promedio fuiste un {fmt((1 - avg) * 100, 0)}% más lento que lo pedido. Si sigue así, Pulsar te propone bajarlos."
         elif spread > 0.06:
-            key, text = "variable", "Unas te salen rápidas y otras lentas: puede ser el calor, los cerros o el cansancio. Por ahora no cambio nada."
+            key, text = "variable", "Unas te salen rápidas y otras lentas: pueden ser los cerros o el cansancio. Por ahora no cambio nada." if known else \
+                "Unas te salen rápidas y otras lentas: puede ser el calor, los cerros o el cansancio. Por ahora no cambio nada."
         else:
             key, text = "bien", "Vas haciendo lo que pide el plan: los ritmos están bien para ti."
+        if hot := next((f.run for f in reversed(items) if f.check and f.check.excused and f.run and f.run.weather), None):
+            text += f" La del {fmt_short(date.fromisoformat(hot.date), today or date.fromisoformat(hot.date))} no cuenta para bajarlos: hacía {fmt(hot.weather.temp, 0)} °C."
     return PaceStatus(key, PACE_WORDS[key], text, items)
 
 

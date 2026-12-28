@@ -76,6 +76,20 @@ class Check:
     reps: tuple[Rep, ...] = ()  # cada tramo que pedía, hecho o no
     story: str = ""  # qué falló (``story``)
     trail: tuple[Stretch, ...] = ()  # la sesión entera, pedazo a pedazo
+    heat: float = 0.0  # qué parte de tu velocidad se llevó el calor, más allá del que ya es normal para ti (clima.py)
+
+    @property
+    def fair(self) -> float | None:
+        """Tu ritmo contra el pedido, sin contar ese calor."""
+        return self.ratio / (1 - self.heat) if self.ratio else None
+
+    @property
+    def excused(self) -> bool:
+        """¿No llegaste, pero con ese calor de menos sí habrías llegado? Entonces el ritmo pedido estaba bien. La sesión sigue sin salir."""
+        if not self.heat or not self.asked or self.level not in ("costo", "corta") or self.story in ("apuro", "ninguna"):
+            return False
+        cool, low = [v / (1 - self.heat) for v in self.paces], self.asked[0]
+        return sum(v >= low * REP_OK for v in cool) >= len(self.reps) * ENOUGH and sum(cool) / len(cool) > low * WORSE
 
     @property
     def missing(self) -> int:
@@ -367,7 +381,9 @@ def _easy(run: ActivityMetrics, track: Track, top: float, level: float | None) -
         return Check("fuerte", f"El {fmt(over / timed * 100, 0)}% del tiempo fue sobre tu pulso suave ({fmt(top, 0)}). Más lento te sirve más: llegas con piernas a la próxima.")
     change = run.ef_adj / level if run.ef_adj and level else None
     if change is not None and change >= EF_BETTER:
-        return Check("mejor", f"Con el mismo pulso fuiste un {fmt((change - 1) * 100, 0)}% más rápido que tu nivel.")
+        return Check("mejor", f"Con el mismo pulso fuiste un {fmt((change - 1) * 100, 0)}% más rápido que tu nivel{', descontando el calor' if run.heat >= 0.01 else ''}.")
     if change is not None and change <= EF_WORSE:
-        return Check("costo", f"Con el mismo pulso fuiste un {fmt((1 - change) * 100, 0)}% más lento que tu nivel. Puede ser el calor, los cerros o cansancio.")
+        return Check("costo", f"Con el mismo pulso fuiste un {fmt((1 - change) * 100, 0)}% más lento que tu nivel"
+                     + (", y eso ya sin contar el calor. Pueden ser los cerros o cansancio." if run.heat >= 0.01 else ". Pueden ser los cerros o cansancio." if run.weather else
+                        ". Puede ser el calor, los cerros o cansancio."))
     return Check("cumplida", "Suave, como tocaba.")

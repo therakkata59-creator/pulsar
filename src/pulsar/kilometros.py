@@ -20,7 +20,7 @@ from html import escape
 from statistics import mean, median
 from typing import Any
 
-from . import ajustes, carrera, entreno, huella, insights
+from . import ajustes, calor, carrera, clima, entreno, huella, insights
 from .analysis import ActivityMetrics, Analysis, Halt, Split, Spot
 from .formats import fmt, fmt_short, join_words
 
@@ -198,6 +198,7 @@ class _Around:
     fast_start: bool  # el primero fue el más rápido y después no lo sostuviste
     early: int = 0  # cuántos de los primeros kilómetros miran si fueron demasiado rápidos (0: partiste bien)
     best: int = -1  # el kilómetro en que más avanzaste por latido (sin pasarte del pulso)
+    weather: clima.Weather | None = None
 
 
 def _gain(k: Km, rest: float, usual: float | None) -> float:
@@ -279,7 +280,8 @@ def _judge(i: int, k: Km, x: _Around) -> tuple[str, str, str]:
     if k.walk >= WALKED_KM_S and not first and change >= 0.04:
         return "bien", "Con un tramo caminando", f"Caminaste {_span(k.walk)}: por eso salió más lento. Alternar también suma."
     if drift >= 10 and change >= -0.02:
-        return "ojo", "El pulso fue subiendo", f"{drift} pulsaciones más sin ir más rápido: calor, sed o cansancio."
+        return "ojo", "El pulso fue subiendo", f"{drift} pulsaciones más sin ir más rápido: " + (
+            "calor, sed o cansancio." if x.weather is None else f"con {x.weather.said} es esperable, y la sed también cuenta." if x.weather.warm else "sed o cansancio.")
     if x.kind == "libre" and not first and change >= 0.12:
         return "ojo", "Bajaste el ritmo", f"{gap} s por km más lento que tu ritmo típico."
     if i == x.best:
@@ -566,7 +568,7 @@ def analyze(a: Analysis, x: ActivityMetrics, planned: Any = None, *, others: Seq
     fast = _too_fast_early(kind, parts)
     around = _Around(kind, typical, ceiling, median(warm) if warm else None, 4 if long else 2, usual, rest, len(parts),
                      _fast_start(parts, typical), max(1, len(full) // 3) if fast else 0,
-                     max(good)[1] if good and kind in ("suave", "libre") and not fast else -1)
+                     max(good)[1] if good and kind in ("suave", "libre") and not fast else -1, x.weather)
     check = planned.check if planned is not None else None
     asked = _against_plan(parts, check, planned.session.kind) if kind == "fuerte" and check is not None and check.reps else None
     judged = []
@@ -742,6 +744,7 @@ def _panel(r: Run, index: int, today: date, others: Sequence[Run], numbers: Call
             f"<section class='card km-b km-hero g-{r.level}'><p class='km-when'>{_esc(_label(r, today))}</p><div class='km-top'>{_ring(r, score)}<div><span class='km-kind'>{KINDS[r.kind]}</span>"
             f"<p class='km-headline'>{_esc(r.headline)}</p></div><button type='button' class='km-fold' data-km-fold aria-expanded='true' aria-label='Abrir o cerrar el detalle' hidden></button></div>{drawing(r) if drawing else ''}"
             f"<dl class='km-stats'><div><dt>Distancia</dt><dd>{fmt(r.km, 1)}<small> km</small></dd></div><div><dt>Tiempo</dt><dd>{insights.clock(r.seconds)}</dd></div>{pace}</dl>"
+            + calor.strip(r.review.air if r.review is not None else None)
             + (f"<p class='km-text'>{_esc(r.text)}</p>" if r.text else "") + "</section>"
             + (f"<p class='km-tip'>{TIP_ICON}<span><b>La próxima vez</b>{_esc(r.tip)}</span></p>" if r.tip else "") + found
             + f"<section class='card km-b'><h4>Kilómetro por kilómetro</h4>{_chart(r)}<div class='km-pick' aria-live='polite' hidden></div>"
@@ -762,6 +765,7 @@ HOW = ("<details class='km-how'><summary>Cómo se analiza cada salida</summary>"
        "recuperación; si la sesión es de tu plan, cada serie se compara con el ritmo que pedía. <b>Libre:</b> cuánto avanzas por cada latido, comparado contigo.</p>"
        "<p><b>Tu técnica</b> (cadencia, zancada, contacto con el suelo y rebote) se compara solo contigo: no hay un número ideal para todos.</p>"
        "<p><b>Caminar o parar</b> no cuenta como error.</p>"
+       "<p><b>El clima</b> es la temperatura del aire donde partiste, a esa hora (Open-Meteo.com). Desde los 15 °C, el calor te frena al mismo pulso; se compara con cómo sueles correr.</p>"
        "<p>Son reglas de entrenamiento para orientarte, no un diagnóstico.</p></details>")
 
 
