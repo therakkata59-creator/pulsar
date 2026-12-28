@@ -200,4 +200,4 @@ def switch(a: Analysis) -> str:
     on = a.asks_weather
     return ("<div class='theme-row'><span class='muted'>Temperatura al correr</span><div class='seg' role='group' aria-label='Temperatura al correr' data-clima>"
             f"<button type='button' data-clima-on='1' aria-pressed='{'true' if on else 'false'}'>Sí</button><button type='button' data-clima-on='0' aria-pressed='{'false' if on else 'true'}'>No</button></div></div>"
-            f"<p class='note'>Datos del clima: {clima.SOURCE}. Se le manda solo el lugar de cada salida, redondeado a unos 10 km, y el mes. Nunca tu nombre, tu recorrido ni el día.</p>")
+            f"<p class='note'>Datos del clima: {clima.SOURCE}. Se le manda solo el lugar de cada salida, redondeado a unos 10 km, y el mes. El pronóstico se pide para el de la última. Nunca tu nombre, tu recorrido ni el día en que corriste.</p>")

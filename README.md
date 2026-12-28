@@ -151,6 +151,9 @@ Otras cosas que conviene conocer:
 - **Tu salud a largo plazo** (en Más). VO2max, pulso en reposo, sueño y ejercicio del último año, mes a mes, contra hace un año y contra lo que
   recomienda la OMS. Con «Informe para tu médico» se abre una hoja sobria. «Guardar o compartir PDF» arma el archivo en el mismo teléfono y abre la hoja de
   Compartir del iPhone; en el PC se descarga.
+- **A qué hora salir** (en Hoy y en Correr). Con el pronóstico de donde corres, la mejor hora para tu próxima salida y a qué ritmo partir si solo
+  puedes con calor. Cuenta el aire de todo el rato que vas a correr, prefiere tus horas de siempre y cambia a medida que pasa el día. Si da lo mismo,
+  también lo dice. Al tocar una columna se ve a qué ritmo irías a esa hora.
 - **Tus ritmos.** Tus últimas 5 sesiones rápidas contra lo pedido, con un estado (en tu ritmo, vas por delante, te están costando, variable o
   juntando datos), los 10 km con que se calculan tus ritmos y botones para hacerlos 20 segundos más rápidos o más lentos. Cada cambio, tuyo o
   propuesto por Pulsar, queda en un historial y el último se puede deshacer.
@@ -414,7 +417,8 @@ las respuestas originales de Garmin: si Garmin cambia un formato, basta con ajus
   cuentas de Pulsar. La única excepción es la temperatura de tus corridas.
 - Para saber la temperatura, al actualizar se le pregunta a [Open-Meteo](https://open-meteo.com) (gratis, sin cuenta; datos CC BY 4.0). Se le manda
   solo la zona de cada salida, redondeada a unos 10 km, la altura redondeada a 50 m y meses completos: nunca tu nombre, tu recorrido ni
-  qué días corriste. Se apaga en **Más** › *Temperatura al correr*.
+  qué días corriste. Para decirte a qué hora conviene salir se pide además el pronóstico de los próximos días, solo para la zona de tu última
+  salida. Se apaga en **Más** › *Temperatura al correr*.
 - Con la versión en la nube, todo queda en tu repositorio **privado** de GitHub. Las sesiones de
   Garmin y las bases completas van además cifradas; la llave para abrirlas está solo en un secreto
   de ese repositorio y en este PC. La página pública no tiene datos, y la llave del iPhone sirve
@@ -481,6 +485,7 @@ Código en `src/pulsar/`:
 | `piloto.py`, `rendir.py`, `prueba.py` | El piloto automático de Hevy, lo que te hace rendir y las pruebas de 4 semanas. |
 | `corredor.py` | La pantalla de Correr de quien corre sin un plan: su semana, sus marcas y cómo mejora. |
 | `clima.py`, `calor.py` | Qué temperatura había en cada corrida, cuánto frena el calor (a ti y en los estudios) y cómo se muestra. |
+| `pronostico.py`, `mejor_hora.py` | El pronóstico de donde corres y, con él, a qué hora conviene salir y a qué ritmo. |
 | `kilometros.py` | Cómo te fue en cada kilómetro de tus últimas salidas, y por qué. |
 | `musculos.py` | Qué grupos musculares conviene entrenar hoy, según tus series y tu descanso. |
 | `entreno.py` | Cómo te fue en cada entrenamiento: gimnasio, correr y otro cardio. |

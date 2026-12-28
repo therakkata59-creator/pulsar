@@ -361,15 +361,17 @@ def _sync_offers(conn: sqlite3.Connection, api: GarminApi, today: date, log: Log
 
 
 def _weather(conn: sqlite3.Connection, today: date, log: Log) -> str:
-    """Qué temperatura había en cada salida (clima.py). Es un extra: si falla, lo demás sigue."""
-    from . import clima
+    """Qué temperatura había en cada salida (clima.py) y la de los próximos días (pronostico.py). Es un extra: si falla, lo demás sigue."""
+    from . import clima, pronostico
 
-    try:
-        found = clima.refresh(conn, today)
-        said = f"Clima de {found} salida{'' if found == 1 else 's'}" if found else ""
-    except Exception as exc:
-        said = f"No se pudo traer el clima de tus salidas: {_short(exc)}"
-    if said:
+    told = []
+    for what, ask in (("el clima de tus salidas", clima.refresh), ("el pronóstico", pronostico.refresh)):
+        try:
+            if found := ask(conn, today):
+                told.append("Pronóstico al día" if ask is pronostico.refresh else f"Clima de {found} salida{'' if found == 1 else 's'}")
+        except Exception as exc:
+            told.append(f"No se pudo traer {what}: {_short(exc)}")
+    if said := ". ".join(told):
         log(f"  {said}")
     return said
 

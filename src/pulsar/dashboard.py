@@ -68,6 +68,7 @@ from . import (
     kilometros,
     leccion,
     load,
+    mejor_hora,
     molestia,
     musculos,
     papel_vista,
@@ -217,10 +218,10 @@ SEEN = ("recuperacion", "fitness", "fatiga", "hoy", "fuerza", "entrenamiento", "
 LISTED = ("distancia", "carrera")  # las que se dicen con un dato, en renglones
 
 
-def _row(label: str, value: str, *, scale: int | None = None, note: str = "", inside: str = "") -> str:
+def _row(label: str, value: str, *, scale: int | None = None, note: str = "", inside: str = "", attrs: str = "") -> str:
     """Un renglón de «Hoy»: de qué habla y cómo está. Si tiene más que decir, se abre al tocarlo."""
     dot = _swatch(scale) or "<span class='swatch none' aria-hidden='true'></span>"
-    head = f"{dot}<span class='row-said'><small>{_esc(label)}</small><b>{_esc(value)}</b>{f'<em>{_esc(note)}</em>' if note else ''}</span>"
+    head = f"{dot}<span class='row-said'><small>{_esc(label)}</small><b>{_esc(value)}</b>{f'<em{attrs}>{_esc(note)}</em>' if note else ''}</span>"
     return f"<details class='row'><summary>{head}</summary><div class='row-in'>{inside}</div></details>" if inside else f"<div class='row'>{head}</div>"
 
 
@@ -448,8 +449,10 @@ def _today_panel(r: coach.Reading, tabs: dict[str, str], *, a: Analysis | None =
     listed = [_answer_row(found[k], tabs) for k in (*(k for k in SEEN if k not in drawn), *LISTED) if k in found]
     if race and not race.over and not planned and not off and race.coming and "correr" in tabs:
         ahead = race.coming.session
+        when = race.hours.get(ahead.id)
         listed.insert(0, _row("Tu próxima salida", f"{fmt_long(ahead.date).rsplit(' de ', 1)[0]}: {carrera_vista.plain_name(ahead.name)}",
-                              inside=f"<p>{_esc(carrera.WHY.get(ahead.kind, ''))}</p>{_more('correr', tabs, 'Tu plan de carrera')}"))
+                              note=mejor_hora.short(when), attrs=" data-mh-short",
+                              inside=f"<p>{_esc(carrera.WHY.get(ahead.kind, ''))}</p>{mejor_hora.piece(when)}{_more('correr', tabs, 'Tu plan de carrera')}"))
     title = "Para mañana" if tomorrow and done else ""
     return (f"{hero}{middle}{below}{_odd_box(r)}" + (_rows(title, coming) if coming else "")
             + (f"<div class='glances' data-glances><h3>Cómo estás <small>últimas 6 semanas</small></h3>{cards}</div>" if cards else "")
@@ -2519,6 +2522,7 @@ def _moving(a: Analysis, race: carrera_vista.View | None, built: dict[str, str],
     better, week = _performance(a, built), "" if runner or race else cardio.week_card(a)
     said, heat = calor.card(a)
     heat = _gy_fold("El calor y tu ritmo", heat, said=said)
+    heat = f"{mejor_hora.fold(a) if runner and not (race and not race.over) else ''}{heat}"
     running = corredor.week_card(a) if runner and not race else ""
     if week:
         better = cardio.month_card(a) + _gy_fold("Tus datos al correr", better + heat)
@@ -3284,7 +3288,8 @@ En siete maratones, el calor les costó más tiempo a quienes llegaron del puest
 más lentos en el umbral aeróbico a 30 °C que a 19 (Hunter, Fujii y cols., 2026). Por eso Pulsar parte de {fmt(clima.PULSE)}% por grado al mismo pulso y de {fmt(clima.EFFORT)}% en los tramos rápidos, donde 15 aficionados perdieron un 4% entre 21 y 34 °C (Leslie y cols., 2024).
 Después mide lo tuyo, separándolo de lo que mejoraste en esos meses, y promedia los dos según cuánto se sabe de cada uno: hoy usa {fmt(a.heat.slope, 2)}% por grado para ti. Es una estimación: no cuenta el sol, el viento ni la sombra.
 En «Cómo te fue», la regla marca como ideal de {fmt(clima.COLD, 0)} a {fmt(clima.COMFORT, 0)} °C: en 1,8 millones de llegadas a la meta de maratones, lo mejor estuvo entre 4 y 10 °C según el nivel (El Helou y cols., 2012).</p>
-<p><b>Qué cambia con eso.</b> Tu nivel y tu avance se calculan sin contar el calor, para que el verano no parezca una pérdida de forma. Y si no llegaste a un ritmo por un día más caluroso que los de esas semanas, no se propone bajarlo. Si todas tus
+<p><b>Qué cambia con eso.</b> Tu nivel y tu avance se calculan sin contar el calor, para que el verano no parezca una pérdida de forma. Con el pronóstico ({clima.SOURCE}) se calcula lo mismo para cada hora de partida, de las {mejor_hora.FIRST} a las {mejor_hora.LAST}, con el aire de todo el rato
+que vas a correr: si entre la mejor y la peor hay menos de {mejor_hora.EVEN} segundos por km, cualquier hora sirve. Y si no llegaste a un ritmo por un día más caluroso que los de esas semanas, no se propone bajarlo. Si todas tus
 salidas son con calor, sí: ahí lo que hay que ajustar es el plan.</p>
 <p><b>La técnica.</b> Con el cansancio, a la misma velocidad cada pie pasa más tiempo en el suelo (Trowell y cols., 2024); también se vio en aficionados durante una media maratón (Prigent y cols., 2022).
 Pero ir más lento ya cambia la técnica por sí solo: en 69 maratonistas, a quienes más se les despegó el pulso también se les deterioró más la técnica, pero casi toda esa diferencia desapareció al descontar la velocidad (Hunter y cols., 2026). Por eso primero se calcula cuánto contacto es

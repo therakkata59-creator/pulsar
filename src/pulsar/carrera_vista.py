@@ -14,7 +14,7 @@ from datetime import date, timedelta
 from html import escape
 from typing import Any
 
-from . import ajustes, carrera, charts, corredor, futuro, hoy, huella, insights, leccion, molestia, plan_semanal, reloj, resfrio, traer, trote
+from . import ajustes, carrera, charts, corredor, futuro, hoy, huella, insights, leccion, mejor_hora, molestia, plan_semanal, reloj, resfrio, traer, trote
 from .ajustes import Followed, Proposal
 from .analysis import Analysis
 from .carrera import Plan, Session
@@ -60,6 +60,7 @@ class View:
     moves: Mapping[str, tuple[date, ...]] = field(default_factory=dict)  # a qué días se puede pasar cada sesión que falta
     gym: Mapping[date, tuple[str, bool]] = field(default_factory=dict)  # día -> (rutina de gimnasio, ya hecha)
     lessons: Mapping[str, leccion.Lesson] = field(default_factory=dict)  # las que no salieron: qué pasó y qué hacer
+    hours: Mapping[str, mejor_hora.Hours] = field(default_factory=dict)  # las que vienen: a qué hora conviene salir
 
     @property
     def now(self) -> Followed | None:
@@ -82,7 +83,8 @@ def view(a: Analysis) -> View | None:
     seen = tuple(ajustes.follow(plan, a))
     moves = {f.session.id: tuple(ajustes.move_days(plan, a, f.session)) for f in seen
              if not f.done and f.session.date >= a.today.date and f.session.kind not in ("carrera", "descanso")}
-    return View(plan, seen, ajustes.proposal(plan, a), a.today.date, moves, gym_days(a, plan), leccion.troubles(a, plan, seen))
+    return View(plan, seen, ajustes.proposal(plan, a), a.today.date, moves, gym_days(a, plan), leccion.troubles(a, plan, seen),
+                {f.session.id: x for f in seen if not f.done and (x := mejor_hora.for_session(a, f.session)) is not None})
 
 
 def gym_days(a: Analysis, plan: Plan) -> dict[date, tuple[str, bool]]:
@@ -208,7 +210,7 @@ def _inside(v: View, f: Followed, in_app: bool) -> str:
     note = f"<p class='rc-note'>{_esc(s.note)}</p>" if s.note else ""
     why = f"<p class='rc-why'>{_esc(carrera.WHY[s.kind])}</p>" if s.kind in carrera.WHY else ""
     drawn = "class='hu'" in done  # si ya se ve lo que corriste, no se repite lo que pedía
-    return f"{done}{note}{'' if drawn else shape(s.steps)}{steps_html(s.steps) if s.steps else ''}{why}{_watch(plan, f, today, in_app)}{_mine(v, f, in_app)}"
+    return f"{done}{note}{'' if drawn else shape(s.steps)}{steps_html(s.steps) if s.steps else ''}{why}{mejor_hora.piece(v.hours.get(s.id))}{_watch(plan, f, today, in_app)}{_mine(v, f, in_app)}"
 
 
 def _mine(v: View, f: Followed, in_app: bool) -> str:
@@ -326,7 +328,7 @@ def hero(v: View, in_app: bool, extra: str = "") -> str:
     return (f"<section class='card today td rc-today' aria-labelledby='hoy-titulo'><div class='td-run'><div><p class='eyebrow'>{_esc(s.name) if race else f'{day} te toca'}</p>"
             f"<h2 id='hoy-titulo'>{_esc(title)}</h2><p class='td-big'>{fmt(s.km, 0 if s.km % 1 == 0 else 1)} <small>km</small></p>"
             f"<p class='td-time'>{'' if race else 'unos '}{_minutes(round(s.seconds / 60) * 60)}</p></div>{_drawing(s)}</div>"
-            f"{f'<div class=td-notes>{why}{sent}</div>' if why or sent else ''}{steps}{send}{_buttons(v, s) if in_app else ''}{extra}</section>")
+            f"{f'<div class=td-notes>{why}{sent}</div>' if why or sent else ''}{mejor_hora.today_line(v.hours.get(s.id))}{steps}{send}{_buttons(v, s) if in_app else ''}{extra}</section>")
 
 
 def race_near(v: View, day: date) -> bool:

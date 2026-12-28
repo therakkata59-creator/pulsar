@@ -46,6 +46,7 @@ JOIN_DAYS = 62  # dos temporadas en el mismo lugar se piden juntas si las separa
 BATCH, MOST = 10, 4  # lugares por pedido y pedidos por actualización
 RETRY = (3, 8)  # segundos: si no contesta, se espera eso y se insiste
 GIVE_UP = 5  # días: si para entonces no hay dato, no se vuelve a preguntar
+STAMP = "%Y-%m-%dT%H:00"  # así nombra el servicio cada hora
 MOMENTS = 5  # cuántos momentos de la salida se promedian
 
 COMFORT, HOTTEST = 15.0, 35.0  # °C: hasta ahí no frena, y desde ahí ya no se calcula más
@@ -260,9 +261,22 @@ def _number(value: object) -> float | None:
 
 def pending(conn: sqlite3.Connection) -> list[Outing]:
     """Las salidas al aire libre, con lugar, que todavía no tienen clima. La más nueva primero."""
+    return _outings(conn, "activity_id NOT IN (SELECT activity_id FROM weather)")
+
+
+def last_place(conn: sqlite3.Connection, since: date) -> Outing | None:
+    """Tu última salida al aire libre desde ese día: ahí es donde corres."""
+    return next(iter(_outings(conn, "start_gmt >= ?", since.isoformat())), None)
+
+
+def rounded(height: float) -> float:
+    return round(height / HEIGHT) * HEIGHT
+
+
+def _outings(conn: sqlite3.Connection, only: str, *values: str) -> list[Outing]:
     marks = ", ".join("?" * len(EFFICIENCY_TYPES))
     rows = conn.execute(f"SELECT activity_id, start_gmt, duration_s, raw_json FROM activities WHERE type_key IN ({marks}) AND start_gmt IS NOT NULL "
-                        "AND activity_id NOT IN (SELECT activity_id FROM weather) ORDER BY start_gmt DESC", sorted(EFFICIENCY_TYPES)).fetchall()
+                        f"AND {only} ORDER BY start_gmt DESC", [*sorted(EFFICIENCY_TYPES), *values]).fetchall()
     out = []
     for r in rows:
         raw = json.loads(r["raw_json"] or "{}")
@@ -309,7 +323,7 @@ def asks(found: Sequence[Outing], today: date) -> list[Ask]:
         for season in seasons:
             heights = [o.height for o in season if o.height is not None]
             until = _month(season[-1].end.date(), True)
-            out.append(Ask(url, place, round(median(heights) / HEIGHT) * HEIGHT if heights else None, _month(season[0].start.date(), False),
+            out.append(Ask(url, place, rounded(median(heights)) if heights else None, _month(season[0].start.date(), False),
                            min(until, today + timedelta(days=1)), tuple(season)))  # mañana: de noche, en UTC ya es el otro día
     return sorted(out, key=lambda x: x.outings[-1].start, reverse=True)
 
@@ -325,21 +339,35 @@ def _body(items: Sequence[Ask]) -> bytes:
 def _between(hours: Mapping[str, tuple[float, float | None]], at: datetime) -> tuple[float, float | None] | None:
     """La temperatura y el rocío a esa hora, entre una medida y la que sigue."""
     base = at.replace(minute=0, second=0, microsecond=0)
-    a, b = (hours.get(x.strftime("%Y-%m-%dT%H:00")) for x in (base, base + timedelta(hours=1)))
+    a, b = (hours.get(x.strftime(STAMP)) for x in (base, base + timedelta(hours=1)))
     if a is None or b is None:
         return a or b
     part = (at - base).total_seconds() / 3600
     return a[0] + (b[0] - a[0]) * part, a[1] + (b[1] - a[1]) * part if a[1] is not None and b[1] is not None else None
 
 
-def read(answer: Any, outing: Outing) -> Weather | None:
-    """El clima de una salida, con lo que contestó el servicio para su lugar."""
+def column(answer: Any, name: str) -> dict[str, float]:
+    """Una de las medidas que contestó el servicio, por hora."""
     hourly = answer.get("hourly") if isinstance(answer, Mapping) else None
     if not isinstance(hourly, Mapping):
-        return None
-    temps, dews = hourly.get("temperature_2m") or [], hourly.get("dew_point_2m") or []
-    hours = {str(t): (v, _number(dews[i]) if i < len(dews) else None) for i, (t, x) in enumerate(zip(hourly.get("time") or [], temps)) if (v := _number(x)) is not None}
-    seen = [_between(hours, outing.start + timedelta(seconds=outing.seconds * i / (MOMENTS - 1))) for i in range(MOMENTS)]
+        return {}
+    return {str(t): v for t, x in zip(hourly.get("time") or [], hourly.get(name) or []) if (v := _number(x)) is not None}
+
+
+def by_hour(answer: Any) -> dict[str, tuple[float, float | None]]:
+    """La temperatura y el punto de rocío de cada hora."""
+    dews = column(answer, "dew_point_2m")
+    return {t: (v, dews.get(t)) for t, v in column(answer, "temperature_2m").items()}
+
+
+def read(answer: Any, outing: Outing) -> Weather | None:
+    """El clima de una salida, con lo que contestó el servicio para su lugar."""
+    return average(by_hour(answer), outing.start, outing.seconds)
+
+
+def average(hours: Mapping[str, tuple[float, float | None]], start: datetime, seconds: float) -> Weather | None:
+    """El aire que hubo, o que habrá, en ese rato."""
+    seen = [_between(hours, start + timedelta(seconds=seconds * i / (MOMENTS - 1))) for i in range(MOMENTS)]
     if any(x is None for x in seen):
         return None
     dew = [d for _, d in seen if d is not None]  # type: ignore[misc]

@@ -14,7 +14,7 @@ from functools import lru_cache
 from statistics import median
 from typing import Any
 
-from . import catalogo, ciclo, clima, db, diario, efficiency, gym, load, molestia, parsers, pesos, registro, states
+from . import catalogo, ciclo, clima, db, diario, efficiency, gym, load, molestia, parsers, pesos, pronostico, registro, states
 
 DEFAULT_HR_REST = 60.0
 HEVY_ONLY = "hevy"  # método de la carga: esfuerzo anotado en Hevy
@@ -188,6 +188,7 @@ class Analysis:
     focus: dict[str, Any] = field(default_factory=dict)  # el ejercicio que quieres subir, tal como se guardó (fuerza.py)
     heat: clima.Heat = field(default_factory=clima.Heat)  # cuánto te frena el calor
     asks_weather: bool = True  # si se puede preguntar qué temperatura había (clima.py)
+    forecast: pronostico.Forecast | None = None  # hora por hora, donde corres (pronostico.py)
     ache: dict[str, Any] = field(default_factory=dict)  # la zona que cuidas en el gimnasio, tal como se guardó (molestia.py)
     run_ache: dict[str, Any] = field(default_factory=dict)  # la que cuidas al correr (trote.py)
     cycle_starts: tuple[str, ...] = ()  # los días en que te llegó la regla, si los anotas (ciclo.py)
@@ -647,6 +648,7 @@ def analyze(conn: sqlite3.Connection, today: date | None = None, now: datetime |
         run_ache=run_ache,
         heat=heat,
         asks_weather=clima.on(conn),
+        forecast=pronostico.load(conn, end),
         week_plan=_week_plan(conn),
         same_gear=same,
         loads=how,
