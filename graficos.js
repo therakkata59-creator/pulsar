@@ -2191,6 +2191,55 @@ window.PulsarGraficos = (() => {
         title.classList.toggle("is-live", !same);
       });
     });
+    // A qué hora salir: lo que corresponde a este momento del día, aunque la página se haya armado antes (mejor_hora.py).
+    const outings = $$("[data-mh]").map(box => ({box, plan: JSON.parse(box.dataset.mh), bars: Array.from(box.querySelectorAll("[data-h]")), read: box.querySelector("[data-mh-read]")}));
+    const timely = () => {
+      const now = new Date(), day = x => [x.getFullYear(), x.getMonth() + 1, x.getDate()].map(n => String(n).padStart(2, "0")).join("-");
+      const today = day(now), hour = now.getHours() + (now.getMinutes() > 30 ? 1 : 0), tomorrow = day(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
+      const shown = new Map();
+      outings.forEach(({box, plan, bars}) => {
+        const here = box.closest("[data-mh-in]"), head = box.closest("details")?.querySelector(":scope > summary [data-mh-short]");
+        const same = plan.dia === today, listed = here?.dataset.mhIn === "correr";
+        box.hidden = plan.dia < today || (same && hour > Number(bars[bars.length - 1].dataset.h)) || (here !== null && shown.has(here));
+        if (box.hidden) {
+          if (head && !shown.has(here)) head.textContent = "";
+          return;
+        }
+        const [, title, text, good, name, what, short] = (same && plan.dice.filter(x => x[0] <= hour).pop()) || plan.dice[0];
+        box.querySelector("[data-mh-title]").textContent = title;
+        box.querySelector("[data-mh-text]").textContent = text;
+        bars.forEach(b => {
+          const h = Number(b.dataset.h);
+          b.classList.toggle("is-best", good.includes(h));
+          b.classList.toggle("is-past", same && h < hour);
+        });
+        box.querySelector("[data-mh-key]").hidden = !good.length;
+        const more = box.querySelector("[data-mh-box]");
+        more.hidden = !name;
+        more.firstElementChild.textContent = name;
+        more.lastElementChild.textContent = what;
+        const word = same ? "Hoy" : plan.dia === tomorrow ? "Mañana" : new Date(`${plan.dia}T12:00`).toLocaleDateString("es", {weekday: "long"});
+        const dated = box.querySelector("[data-mh-day]");
+        if (dated) dated.textContent = word;
+        if (head) head.textContent = listed ? `${word}, ${title.replace(/^Sal /, "").replace(/^./, c => c.toLowerCase())}` : short;
+        if (here) shown.set(here, listed || Boolean(short));
+      });
+      $$("[data-mh-in]").forEach(x => { x.hidden = !shown.get(x); });
+    };
+    outings.forEach(({box, bars, read}) => {
+      const usual = read.textContent;
+      on(box.querySelector(".mh-bars"), "click", e => {
+        const far = b => { const r = b.getBoundingClientRect(); return Math.abs(r.left + r.width / 2 - e.clientX); };
+        const bar = bars.reduce((a, b) => far(b) < far(a) ? b : a), same = bar.classList.contains("is-on");
+        bars.forEach(b => b.classList.toggle("is-on", b === bar && !same));
+        read.textContent = same ? usual : bar.dataset.t;
+        read.classList.toggle("is-live", !same);
+      });
+    });
+    if (outings.length) {
+      timely();
+      on(document, "visibilitychange", () => { if (!document.hidden) timely(); });
+    }
     $$("[data-clima-on]").forEach(b => on(b, "click", () => {
       if (b.getAttribute("aria-pressed") === "true") return;
       const yes = b.dataset.climaOn === "1";

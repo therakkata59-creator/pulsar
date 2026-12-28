@@ -3599,3 +3599,30 @@ dialog.paper-read[open] { display: flex; flex-direction: column; }
 .te-rule > s { position: absolute; z-index: 1; top: 20px; width: 4px; height: 16px; margin-left: -2px; border-radius: 2px; background: var(--ink); box-shadow: 0 0 0 2px var(--surface); }
 .viz-root .te-said { margin: 8px 0 0; color: var(--ink2); font-size: 13.5px; line-height: 1.42; }
 @media (forced-colors: active) { .te-rule :is(i, s) { forced-color-adjust: none; } }
+
+/* a qué hora salir: la temperatura de cada hora de partida, con la mejor marcada */
+.mh { margin: 12px 0 4px; }
+.viz-root .mh-day { margin: 0; color: var(--ink2); font-size: 13px; line-height: 1.3; }
+.viz-root .mh h4 { margin: 0; font-size: 18px; font-weight: 740; line-height: 1.25; letter-spacing: -.015em; }
+.viz-root .mh-text { margin: 4px 0 0; font-size: 14.5px; line-height: 1.42; }
+.viz-root .mh-read { margin: 12px 0 0; color: var(--ink2); font-size: 13px; line-height: 1.35; font-variant-numeric: tabular-nums; }
+.viz-root .mh-read.is-live { color: var(--ink); font-weight: 700; }
+.mh-bars { display: flex; align-items: flex-end; gap: 3px; height: 132px; padding-top: 20px; border-bottom: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); cursor: pointer; }
+.mh-bars i { --t: var(--ctl); position: relative; flex: 1; border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--t) 78%, transparent); font-style: normal; }
+.mh .te-ideal { --t: var(--good); } .mh .te-templado { --t: var(--strength); } .mh .te-calor { --t: var(--atl); }
+.mh-bars b { position: absolute; bottom: calc(100% + 2px); left: 50%; transform: translateX(-50%); font-size: 12px; font-weight: 650; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.mh-bars i.is-best::after { content: ""; position: absolute; right: -1.5px; bottom: -5px; left: -1.5px; height: 4px; background: var(--ink); }
+.mh-bars i.is-past { opacity: .28; }
+.mh-bars i.is-on { z-index: 1; background: var(--t); box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--ink); }
+.mh-x { display: flex; gap: 3px; margin-top: 7px; }
+.mh-x small { flex: 1; color: var(--ink2); font-size: 12px; line-height: 1.3; text-align: center; font-variant-numeric: tabular-nums; }
+.viz-root .mh-key { display: flex; flex-wrap: wrap; gap: 3px 14px; margin: 8px 0 0; padding: 0; color: var(--ink2); font-size: 12.5px; line-height: 1.35; list-style: none; }
+.mh-key li { --t: var(--ctl); position: relative; margin: 0; padding-left: 16px; }
+.mh-key li[hidden], .mh-box[hidden] { display: none; }
+.mh-key li::before { content: ""; position: absolute; top: .3em; left: 0; width: 10px; height: 10px; border-radius: 3px; background: color-mix(in srgb, var(--t) 78%, transparent); }
+.mh-key .is-best { padding-left: 22px; } .mh-key .is-best::before { top: .52em; width: 16px; height: 4px; border-radius: 0; background: var(--ink); }
+.mh-box { margin: 12px 0 0; padding: 11px 13px; border-radius: 13px; background: color-mix(in srgb, var(--accent) 13%, transparent); }
+.mh-box b { font-size: 14px; line-height: 1.3; } .viz-root .mh-box p { margin: 2px 0 0; font-size: 14px; line-height: 1.42; }
+.viz-root .mh-note { margin: 9px 0 0; color: var(--ink2); font-size: 12.5px; line-height: 1.4; }
+.td-hours > summary svg { flex: none; width: 18px; height: 18px; margin-right: 7px; }
+@media (forced-colors: active) { .mh-bars i, .mh-key li::before { forced-color-adjust: none; } }
