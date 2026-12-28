@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import math
 import sqlite3
+import time
 from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -43,6 +44,7 @@ AGENT = "app-de-entrenamiento"  # genérico: no dice de quién es
 PLACE, HEIGHT = 1, 50.0  # decimales de la latitud y la longitud (unos 10 km), y metros de la altura
 JOIN_DAYS = 62  # dos temporadas en el mismo lugar se piden juntas si las separa menos que esto
 BATCH, MOST = 10, 4  # lugares por pedido y pedidos por actualización
+RETRY = (3, 8)  # segundos: si no contesta, se espera eso y se insiste
 GIVE_UP = 5  # días: si para entonces no hay dato, no se vuelve a preguntar
 MOMENTS = 5  # cuántos momentos de la salida se promedian
 
@@ -240,8 +242,16 @@ class Outing:
 
 def urllib_post(url: str, data: bytes) -> Any:
     request = Request(url, data=data, headers={"Content-Type": "application/json", "User-Agent": AGENT}, method="POST")  # el lugar va adentro, no en la dirección
-    with urlopen(request, timeout=20) as response:  # noqa: S310 - dirección fija
-        return json.loads(response.read().decode("utf-8"))
+    for wait in (*RETRY, None):
+        try:
+            with urlopen(request, timeout=20) as response:  # noqa: S310 - dirección fija
+                return json.loads(response.read().decode("utf-8"))
+        except OSError as exc:  # sin conexión, demora o una respuesta de error
+            code = getattr(exc, "code", 503)
+            if wait is None or (code < 500 and code != 429):  # lo que está mal pedido no mejora insistiendo
+                raise
+            time.sleep(wait)
+    raise AssertionError("no se llega aquí")
 
 
 def _number(value: object) -> float | None:

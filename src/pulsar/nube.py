@@ -501,6 +501,8 @@ def _sync_garmin(cloud: Cloud, mailbox: Mailbox, profile_id: str, *, prefix: str
     else:
         store.update(profile_id, last_sync=now_iso(), last_status="ok" if not report.errors else "ok con avisos")
         cloud.say(f"  listo: {report.activities_new} actividades nuevas")
+        if report.weather:
+            cloud.say(f"  {report.weather}")
         return Outcome("listo", "", profile_id, report.activities_new)
     store.update(profile_id, last_status=status)
     cloud.say(f"  sin actualizar: {status}")

@@ -78,6 +78,7 @@ class SyncReport:
     profile_items: int = 0
     api_calls: int = 0
     errors: list[str] = field(default_factory=list)
+    weather: str = ""  # cómo salió lo del clima, para el registro del servidor
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -359,15 +360,18 @@ def _sync_offers(conn: sqlite3.Connection, api: GarminApi, today: date, log: Log
         log(f"  Entrenamientos en tu calendario: {found}")
 
 
-def _weather(conn: sqlite3.Connection, today: date, log: Log) -> None:
+def _weather(conn: sqlite3.Connection, today: date, log: Log) -> str:
     """Qué temperatura había en cada salida (clima.py). Es un extra: si falla, lo demás sigue."""
     from . import clima
 
     try:
-        if found := clima.refresh(conn, today):
-            log(f"  Clima de {found} salida{'' if found == 1 else 's'}")
+        found = clima.refresh(conn, today)
+        said = f"Clima de {found} salida{'' if found == 1 else 's'}" if found else ""
     except Exception as exc:
-        log(f"  No se pudo traer el clima de tus salidas: {_short(exc)}")
+        said = f"No se pudo traer el clima de tus salidas: {_short(exc)}"
+    if said:
+        log(f"  {said}")
+    return said
 
 
 def _care(conn: sqlite3.Connection, today: date, log: Log) -> None:
@@ -435,7 +439,7 @@ def run_sync(
             start = since or default_daily_start(conn, today)
             _sync_daily(conn, api, report, log, start=start, today=today, full=full, progress=progress)
             _sync_offers(conn, api, today, log)
-            _weather(conn, today, log)
+            report.weather = _weather(conn, today, log)
             _care(conn, today, log)
             _auto_send(conn, api, today, log)
         progress("ordenando", 0, 1)

@@ -741,7 +741,9 @@ def _run(a: Analysis, x: ActivityMetrics, spikes: dict[int, insights.Spike], *, 
         stats.append(Fact("Ritmo", insights.pace(ran).split()[0], "/km"))
     return Review(key=str(x.activity_id), kind="correr", day=day, end=_end(x), title=clean_name(x.name) or "Correr",
                   stats=tuple(stats), scale=scale, headline=headline, text=text, best=best, improve=improve,
-                  next=following, facts=tuple(facts), zones=x.zones_s, splits=x.splits, lesson=lesson, air=calor.air(a, x, ran, check, compared=care is None), asked=check if check is not None and check.reps else None,
+                  next=following, facts=tuple(facts), zones=x.zones_s, splits=x.splits, lesson=lesson,
+                  air=calor.air(a, x, ran, check, compared=care is None and "tu nivel" not in f"{text} {best} {improve}"),  # ya dicho arriba: no se repite
+                  asked=check if check is not None and check.reps else None,
                   asked_kind=planned.session.kind if planned is not None else "",
                   record=_record(*records[0].split(": ", 1), len(records) - 1) if records else None)  # type: ignore[arg-type]
 
