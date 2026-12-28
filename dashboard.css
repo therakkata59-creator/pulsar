@@ -2634,6 +2634,12 @@ dialog.vt-sheet[open] { display: flex; flex-direction: column; animation: vt-up 
 .ld-list button::after { content: ""; flex: none; width: 7px; height: 7px; margin: 0 4px; border: solid var(--ink3); border-width: 0 2px 2px 0; transform: rotate(-45deg); }
 .ld-sheet h4 { margin: 14px 0 8px; font-size: 15px; }
 .ld-sheet .tr-chips { flex-wrap: wrap; margin-bottom: 10px; }
+.ld-before { display: flex; align-items: center; gap: 12px; margin: 12px 0 4px; padding: 10px 14px; border-radius: 14px; background: var(--surface2); }
+.ld-before span { flex: 1; min-width: 0; }
+.ld-before b { display: block; font-size: 14.5px; font-weight: 600; }
+.ld-before small { display: block; color: var(--ink2); font-size: 12.5px; line-height: 1.35; }
+.tr-layer .ld-before button, .viz-root .ld-before button { flex: none; min-height: 44px; padding: 0 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--accent); font: inherit; font-size: 14.5px; font-weight: 600; }
+.ld-sheet .ld-too { margin: 8px 0 0; }
 .ld-how { margin: 2px 0 10px; }
 .ld-sheet .muted { margin: 0 0 8px; font-size: 13px; }
 .ld-cells { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 8px 0; }
