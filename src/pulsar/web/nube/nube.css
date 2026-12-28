@@ -16,6 +16,7 @@ body { background: var(--page, #f9f9f9); }
 .hint p { margin: 0 0 6px; }
 .welcome-card .lead b { color: var(--ink); }
 .sync-line { font-size: 13px; margin-top: 2px; }
+.sync-line .is-off { color: var(--ink); font-weight: 600; }
 
 /* primera vez: los pasos para dejar Pulsar en tu GitHub */
 .mode-switch { display: flex; width: 100%; box-sizing: border-box; margin: 4px 0 16px; }

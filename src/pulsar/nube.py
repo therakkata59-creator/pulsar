@@ -1179,6 +1179,7 @@ def draw(cloud: Cloud, results: Mapping[str, analysis.Analysis | None], book: av
             "last_status": status, "message": message,
             "has_session": session,
             "has_data": bool(view and view["body"]),
+            "generado": view["generado"] if view else None,  # qué datos son: el teléfono sabe si los que guardó siguen al día
             "summary": view["summary"] if view else None,
             "hevy": hevy_info(store, profile),
             "avisos": book.for_profile(profile.id),

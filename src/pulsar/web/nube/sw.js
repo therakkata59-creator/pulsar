@@ -1,15 +1,19 @@
 // Escrito por Matías Hernán
 // La copia de respaldo de la app dentro del teléfono. GitHub a veces entrega archivos vacíos justo después de
 // publicar y la app quedaba en blanco: aquí se guarda la última versión que llegó completa, y una nueva solo la
-// reemplaza cuando todos sus archivos llegaron bien. También deja abrir la app sin internet.
-// Solo mira los archivos de la propia página: nunca toca api.github.com ni guarda tus datos.
+// reemplaza cuando todos sus archivos llegaron bien. También deja abrir la app sin internet, con las fotos de los
+// ejercicios y los papers: se guardan al verlos y, por detrás, cuando la página lo pide (nube.js, «sin internet»).
+// Solo mira los archivos de la propia página y las fotos de Hevy: nunca toca api.github.com ni guarda tus datos.
 // Y es quien muestra los avisos (avisos.py los manda cifrados; solo este teléfono puede leerlos).
 "use strict";
 
 const CACHE = "pulsar-app-1";
+const PHOTOS = "pulsar-fotos-1";  // las fotos de Hevy y los papers: no cambian con cada versión de la app
+const PHOTO_HOSTS = ["pump-app.s3.eu-west-2.amazonaws.com", "d2l9nsnmtah87f.cloudfront.net", "hevy.com", "hevyapp.com"];  // los de gym.IMAGE_HOSTS
 const PAGE = new URL("./", self.location.href).href;
 const CONFIG = new URL("config.json", PAGE).href;
-const PAGE_WAIT = 4000;     // cuánto espera la página nueva antes de abrir la guardada
+const PAGE_WAIT = 2500;     // cuánto espera la página nueva antes de abrir la guardada
+const POOR_MS = 20000;      // si la página no llegó, por este rato lo demás sale de lo guardado, sin volver a esperar
 const UPDATE_WAIT = 12000;  // y cuánto espera los archivos de una versión nueva
 
 const late = ms => new Promise((_, no) => setTimeout(() => no(new Error("tarde")), ms));
@@ -74,15 +78,22 @@ async function keep(cache, text) {
   }
 }
 
+let poor = 0;  // la última vez que la página no llegó: sin internet, o con una señal que no contesta
+
 async function page(event) {
   const cache = await caches.open(CACHE);
   const saved = await (await cache.match(PAGE))?.text();
+  const coming = freshPage();
   let text;
   try {
-    text = await (saved ? within(freshPage(), PAGE_WAIT) : freshPage());
+    text = await (saved ? within(coming, PAGE_WAIT) : coming);
   } catch (e) {
-    return saved ? html(saved) : fetch(event.request);
+    if (!saved) return fetch(event.request);
+    poor = Date.now();
+    later(event, coming.then(late => late !== saved && keep(cache, late)));  // si igual llega, queda lista para la próxima vez
+    return html(saved);
   }
+  poor = 0;
   if (text === saved) return html(text);
   const kept = keep(cache, text);
   later(event, kept);  // si tarda, queda lista para la próxima vez
@@ -101,19 +112,66 @@ async function asset(event) {
 }
 
 // Los dibujos de los ejercicios y el motor del gimnasio: una vez bajados quedan guardados, para usarlos sin internet.
-async function figure(event) {
+async function figure(event, url = event.request.url) {
   const cache = await caches.open(CACHE);
-  const kept = await cache.match(event.request.url);
+  const kept = await cache.match(url);
   if (kept) return kept;
-  const answer = await fetch(event.request);
+  const answer = await fetch(url);
   if (!answer.ok) return answer;
   const body = await answer.arrayBuffer(), copy = () => new Response(body, {headers: {"Content-Type": answer.headers.get("Content-Type") || ""}});
-  if (body.byteLength > 200) later(event, cache.put(event.request.url, copy()));  // GitHub a veces entrega archivos vacíos
+  if (body.byteLength > 200) later(event, cache.put(url, copy()));  // GitHub a veces entrega archivos vacíos
   return copy();
 }
 
+// Las fotos de Hevy. El navegador no deja mirar si llegaron bien (son de otro sitio): si una no se puede mostrar, la página la borra de aquí.
+const isPhoto = url => url.protocol === "https:" && PHOTO_HOSTS.some(host => url.hostname === host || url.hostname.endsWith(`.${host}`));
+
+async function photo(event, url = event.request.url) {
+  const cache = await caches.open(PHOTOS);
+  const kept = await cache.match(url);
+  if (kept) return kept;
+  const answer = await fetch(url, {mode: "no-cors", credentials: "omit", referrerPolicy: "no-referrer"});
+  if (answer.type === "opaque" || answer.ok) later(event, cache.put(url, answer.clone()));
+  return answer;
+}
+
+// Los papers: su dirección trae su huella, así que se guarda solo lo que llegó completo, y el de antes se va.
+async function paper(event, url = event.request.url) {
+  const cache = await caches.open(PHOTOS);
+  const kept = await cache.match(url);
+  if (kept) return kept;
+  const answer = await freshAsset(url);
+  later(event, (async () => {
+    await cache.put(url, answer.clone());
+    for (const old of await cache.keys()) if (old.url !== url && old.url.split("?")[0] === url.split("?")[0]) await cache.delete(old);
+  })());
+  return answer.clone();
+}
+
+const isPaper = url => url.href.startsWith(`${PAGE}papel/`) && url.searchParams.has("v");
+const isFigure = url => url.href.startsWith(`${PAGE}figuras/`);
+
+// La página pide guardar lo que muestran tus datos, de a pocos, para que se vea aunque después no haya internet.
+self.addEventListener("message", event => {
+  if (event.data?.pulsar !== "guardar" || !Array.isArray(event.data.urls)) return;
+  const answer = event.ports[0];
+  event.waitUntil((async () => {
+    const work = event.data.urls.map(async text => {
+      const url = new URL(text, PAGE), waits = [];
+      const kind = isPhoto(url) ? photo : isPaper(url) ? paper : isFigure(url) ? figure : null;
+      if (!kind) return;
+      await kind({waitUntil: promise => waits.push(promise)}, url.href);
+      await Promise.all(waits);
+    });
+    const done = await Promise.allSettled(work);
+    answer?.postMessage({guardadas: done.filter(x => x.status === "fulfilled").length});
+  })());
+});
+
 async function settings(event) {
   const cache = await caches.open(CACHE);
+  const kept = Date.now() - poor < POOR_MS && await cache.match(CONFIG);
+  if (kept) return kept;
   try {
     const text = await within(freshConfig(), PAGE_WAIT);
     later(event, cache.put(CONFIG, json(text)));
@@ -177,12 +235,15 @@ self.addEventListener("notificationclick", event => {
 self.addEventListener("fetch", event => {
   const {request} = event;
   const url = new URL(request.url);
-  if (request.method !== "GET" || !url.href.startsWith(PAGE)) return;
+  if (request.method !== "GET") return;
   const plain = () => fetch(request);  // ante cualquier problema, como si esto no existiera
+  if (isPhoto(url) && request.destination === "image") return void event.respondWith(photo(event).catch(plain));
+  if (!url.href.startsWith(PAGE)) return;
   const where = url.origin + url.pathname;
   if (request.mode === "navigate") {
     if (where === PAGE || where === `${PAGE}index.html`) event.respondWith(page(event).catch(plain));
   } else if (where === CONFIG) event.respondWith(settings(event).catch(plain));
   else if (where.startsWith(`${PAGE}figuras/`) || where.startsWith(`${PAGE}motor/`)) event.respondWith(figure(event).catch(plain));
+  else if (isPaper(url)) event.respondWith(paper(event).catch(plain));
   else if (url.searchParams.has("v")) event.respondWith(asset(event).catch(plain));
 });

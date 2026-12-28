@@ -304,6 +304,12 @@ Llegan entre las 8:00 y las 22:00, junto con las actualizaciones automáticas: G
 salta varias. Se
 activan por perfil y por teléfono, y al tocarlos se abre justo lo que avisan.
 
+**Sin internet se ve todo lo que ya tenías.** La app, los perfiles, los gráficos, las fotos de los ejercicios y los papers quedan
+guardados en el teléfono. Arriba dice «Sin internet» y de cuándo son los datos, y se pone al día sola cuando vuelve la señal. Se guarda
+por detrás, unos segundos después de abrir Pulsar con internet: la primera vez son unos 14 MB (las fotos vienen de Hevy, sin decirle
+quién las pide) y después solo lo que cambió. En Android, con el ahorro de datos encendido, no se adelanta nada. «Desconectar este
+dispositivo» también borra lo guardado.
+
 **El gimnasio responde al instante, también sin internet.** Cambiar o vetar ejercicios, elegir músculos, ordenar, armar o
 cambiar de plan, y guardar o borrar un entrenamiento se calcula en el propio teléfono, con el mismo código del servidor. GitHub
 guarda la copia después, por detrás: junta varios cambios en una sola vuelta y, si no hay internet, espera. La primera vez el
@@ -505,6 +511,7 @@ Código en `src/pulsar/`:
 | `reloj.py`, `entrenador.py` | Mandar las sesiones a Garmin y atender lo que pide la página sobre el plan. |
 | `carrera_vista.py`, `web/carrera.js` | Cómo se ve el plan y el formulario que opina de tu meta. |
 | `avisos.py`, `web/nube/sw.js` | Los avisos en el teléfono: qué avisar, a qué hora, cifrarlos y mostrarlos. |
+| `web/nube/sw.js`, `web/nube/nube.js` | Lo que queda guardado en el teléfono para ver Pulsar sin internet. |
 | `github.py`, `cifrado.py` | Conexión con GitHub y cifrado. |
 
 Para probar la página del iPhone sin GitHub ni Garmin de verdad (los datos de prueba están al
