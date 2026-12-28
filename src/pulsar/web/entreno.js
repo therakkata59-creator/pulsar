@@ -444,7 +444,11 @@
     if (!gyms.includes(gym)) gym = gyms[0] ?? "";
     let two = every ? was.lados === 2 : sidesOf(key) === 2, before = null;
     const first = two;
-    const last = every ? null : (past(key, gym) || []).filter(p => p[0] !== "w" && p[1] && p[2])[0];
+    const seen = every ? {} : w.a?.[key] || {}, fixed = {}, open = new Set();  // lo de antes en cada gimnasio, tal como lo anotaste; lo que corriges; dónde se pregunta
+    const wrote = every ? null : (past(key, gym) || []).filter(p => p[0] !== "w" && p[1] && p[2])[0]?.slice(1, 3), asks = gym;
+    // En otro gimnasio se corrige igual solo si se había convertido igual y con repeticiones parecidas. Lo que se cuenta tal cual lo anotaste puede estar bien ahí.
+    const alike = (a, b) => a[2] !== "peso" && a[2] === b[2] && a[1] / b[1] > .6 && a[1] / b[1] < 1.5;
+    const follow = g => Object.keys(fixed).find(c => c !== g && !(g in fixed) && fixed[c] !== seen[c][2] && alike(seen[c], seen[g]));
     const sidesBox = el("div"), beforeBox = el("div"), stepBox = el("div");
     const paintSides = () => {
       sidesBox.replaceChildren(el("h4", {}, key === "*p" ? "En los de un brazo, ¿qué peso anotas?" : hand ? "¿Qué peso anotas?" : "¿Cómo lo haces?"), choices(key === "*p"
@@ -453,14 +457,26 @@
         ? [{v: false, text: "El de una mancuerna", on: !two}, {v: true, text: "El de las dos, sumadas", said: "16 kg en cada mano se anotan como 32", on: two}]
         : [{v: false, text: "Los dos lados juntos", on: !two}, {v: true, text: "Un lado a la vez", said: "Anotas la suma de los dos lados: 16 kg por lado son 32", on: two}], c => {
         two = c.v;
-        if (two && !first && !every && before === null) before = last && last[2] >= 16 ? "reps" : "peso";
+        if (two && !first && !every && before === null) before = wrote && wrote[1] >= 16 ? "reps" : "peso";
         paintSides();
         paintStep();
       }));
-      beforeBox.replaceChildren(...(!two || first || every || !last ? [] : [el("h4", {}, `La última vez anotaste ${show(last[1])} kg × ${show(last[2])}. Eso era…`), choices([
-        {v: "peso", text: "La suma de los dos lados", said: `${show(last[1] / 2)} kg por lado, ${show(last[2])} repeticiones con cada uno`, on: before === "peso"},
-        {v: "reps", text: "Un lado, y las repeticiones de los dos", said: `${show(last[1])} kg por lado, ${Math.round(last[2] / 2)} repeticiones con cada uno`, on: before === "reps"},
-        {v: "uno", text: "Un solo lado", said: `${show(last[1])} kg por lado, ${show(last[2])} repeticiones con cada uno`, on: before === "uno"}], c => { before = c.v; paintSides(); })]));
+      paintBefore();
+    };
+    const paintBefore = () => {
+      if (!two || every || !(first ? seen[gym] : wrote)) return beforeBox.replaceChildren();
+      const [kg, reps, how] = first ? seen[gym] : wrote, now_ = first ? fixed[gym] || fixed[follow(gym)] || how : before, half = Math.max(Math.round(reps / 2), 1);
+      const title = `${first && was.hasta ? "Antes" : "La última vez"} anotaste ${show(kg)} kg × ${show(reps)}${first && label(gym) && Object.keys(seen).filter(label).length > 1 ? ` en ${label(gym)}` : ""}`;
+      const too = first && fixed[gym] ? Object.keys(seen).filter(g => label(g) && follow(g) === gym) : [];
+      const did = {reps: [half, kg], uno: [reps, kg], peso: [reps, kg / 2], todo: [half, kg / 2]};  // lo que hiciste con cada lado, según cómo lo anotaste
+      const each_ = v => `${show(did[v][0])} repeticiones con ${show(Math.round(did[v][1] * 100) / 100)} kg`;
+      if (first && !open.has(gym)) return beforeBox.replaceChildren(el("div", {class: "ld-before"}, el("span", {}, el("b", {}, title), el("small", {}, `Se cuenta como ${each_(now_)} ${hand ? "en cada mano" : "por lado"}`)),
+        button("Corregir", () => { open.add(gym); paintBefore(); }, "", {"aria-label": "Corregir cómo se cuenta lo de antes"})));
+      beforeBox.replaceChildren(el("h4", {}, `${title}. Con cada ${hand ? "mano" : "lado"} hiciste…`), choices([
+        {v: "reps", said: "Anotaste el peso de un lado y las repeticiones de los dos"}, {v: "uno", said: "Anotaste un solo lado"},
+        {v: "peso", said: "Anotaste el peso de los dos lados, sumado"}, {v: "todo", said: "Anotaste el peso y las repeticiones de los dos lados, sumados"},
+      ].map(x => ({...x, text: each_(x.v), on: now_ === x.v})), c => { if (first) fixed[gym] = c.v; else before = c.v; paintBefore(); }),
+        too.length ? el("p", {class: "muted ld-too"}, `También se corrige en ${too.map(label).join(" y ")}: estaba contado igual.`) : "");
     };
     const quick = [1, 2, 2.5, 5, 7, 10];
     const stacked = key === "*p" || ["Máquina", "Polea"].includes(rowOf(key)[3]) || !!w.k?.[key];
@@ -585,7 +601,7 @@
       const others = fam ? Object.keys(w.e || {}).filter(k => k !== key && familyOf(k) === fam && w.e[k].saltos?.[gym] != null).length : 0;
       const rest = others ? ` ${others === 1 ? "Uno tiene pesos propios y no cambia." : `${others} tienen pesos propios y no cambian.`}` : "";
       stepBox.replaceChildren(...[el("h4", {}, "Pesos"),
-        gyms.length > 1 ? el("div", {class: "tr-row tr-chips"}, gyms.map(g => button(label(g) || "Sin nombre", () => { gym = g; panel = ""; asList = hasList(); paintStep(); }, g === gym ? "is-on" : ""))) : null,
+        gyms.length > 1 ? el("div", {class: "tr-row tr-chips"}, gyms.map(g => button(label(g) || "Sin nombre", () => { gym = g; panel = ""; asList = hasList(); paintStep(); if (first) paintBefore(); }, g === gym ? "is-on" : ""))) : null,
         fam && !every ? el("div", {class: "seg ld-how", role: "group", "aria-label": "Para quién valen estos pesos"},
           button(`Todas las ${kin}`, () => move(true), "", {"aria-pressed": String(isJoint())}), button("Solo este", () => move(false), "", {"aria-pressed": String(!isJoint())})) : null,
         fam ? el("p", {class: "muted ld-who"}, isJoint() ? `Lo que cambies aquí vale para todas las ${kin}${where(gym)}.${rest}` : `Lo que cambies aquí es solo de este ejercicio${label(gym) ? ` en ${label(gym)}` : ""}.`) : null,
@@ -597,12 +613,19 @@
     const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
     const merge = (old, add) => {  // lo mismo que pesos._joined, para verlo en el acto
       const out = {...old, ...add};
-      for (const part of ["saltos", "extras", "tope"]) out[part] = Object.fromEntries(Object.entries({...(old[part] || {}), ...(add[part] || {})}).filter(([, v]) => v !== null && v !== false));
+      for (const part of ["saltos", "extras", "tope", "antes_en"]) out[part] = Object.fromEntries(Object.entries({...(old[part] || {}), ...(add[part] || {})}).filter(([, v]) => v !== null && v !== false));
       return out;
     };
     const store = () => {
       const entry = {lados: two ? 2 : 1, saltos: {}, extras: {}, tope: {}}, general = {saltos: {}, extras: {}, tope: {}}, touched = new Set();
-      if (two && !first && !every) entry.antes = before || "peso";
+      const now_ = {};  // cómo se cuenta lo de antes, en cada gimnasio que cambia
+      if (two && !every && !first) {
+        entry.antes = before || "peso";
+        if (wrote && G().u[key]?.[asks]) { entry.antes_en = {[asks]: entry.antes}; now_[asks] = [...wrote, entry.antes]; }
+      } else if (two && !every) for (const g of Object.keys(seen)) {
+        const how = fixed[g] || fixed[follow(g)];
+        if (how && how !== seen[g][2]) { (entry.antes_en ||= {})[g] = how; now_[g] = [seen[g][0], seen[g][1], how]; }
+      }
       for (const g of gyms) {
         const d = at(g), out = d === ours ? general : entry, list = listAt(g), fresh = d === mine && fam && joint[g] === false && !alone(g);
         let v = d.steps[g] ?? null;
@@ -622,6 +645,8 @@
       const lists = Object.fromEntries(gyms.map(g => [g, [listAt(g), plusAt(g)]]));
       if (fam) w[fam] = merge(w[fam] || {}, general);
       if (!every) w.e[key] = merge(w.e[key] || {}, entry);
+      const recount = first && now_[now?.gym] ? [seen[now.gym], now_[now.gym]] : null;
+      if (Object.keys(now_).length) (w.a ??= {})[key] = {...seen, ...now_};
       for (const [k, e] of Object.entries(extra)) {
         w.e[k] = merge(w.e[k] || {}, e);
         for (const g of Object.keys(e.saltos)) w.k[k][g] = [e.saltos[g], [], e.extras[g]];
@@ -632,7 +657,7 @@
           ((w.k ??= {})[k] ??= {})[g] = list.length > 1 ? [list, [], plus] : [old[0], old[1], plus];
         }
       const general_ = ["saltos", "extras", "tope"].some(p => Object.keys(general[p]).length) || every;
-      (now?.ej || []).filter(x => x.k === key || extra[x.k] || general_ && familyOf(x.k) === fam).forEach(x => reload(x, x.k === key ? entry.antes : undefined));
+      (now?.ej || []).filter(x => x.k === key || extra[x.k] || general_ && familyOf(x.k) === fam).forEach(x => reload(x, x.k === key && !first ? entry.antes : undefined, x.k === key ? recount : null));
       close_();
       if (isOpen()) { keepNow(); render(); }
       queue({accion: "iguales", datos: {pesos: {...(general_ && fam ? {[kin]: general} : {}), ...(every ? {} : {ejercicios: {[key]: entry, ...extra}})}}, label: "Guardando tus pesos…"});
@@ -644,19 +669,26 @@
     paintStep();
     sheet(name, close => { close_ = close; return [sidesBox, beforeBox, stepBox, save]; }, {cls: "ld-sheet"});
   }
-  function reload(x, how) {  // el entrenamiento en curso: las series que faltan pasan a los pesos que existen
+  function reload(x, how, recount) {  // el entrenamiento en curso: las series que faltan pasan a los pesos que existen
     if (x.kind !== "weight_reps") return;
-    const double = how === "reps" || how === "uno", half = v => v ? Math.max(Math.round(v / 2), 1) : v;
-    if (double) {
-      x.prev = (x.prev || []).map(p => [p[0], p[1] ? p[1] * 2 : p[1], how === "reps" ? half(p[2]) : p[2], ...p.slice(3)]);
+    const double = how === "reps" || how === "uno", fewer = how === "reps" || how === "todo", half = v => v ? Math.max(Math.round(v / 2), 1) : v;
+    if (double || fewer) {
+      x.prev = (x.prev || []).map(p => [p[0], double && p[1] ? p[1] * 2 : p[1], fewer ? half(p[2]) : p[2], ...p.slice(3)]);
       x.best = null;  // la marca se vuelve a calcular al guardar
+    }
+    if (recount) {  // se corrigió cómo se contaba «la última vez», si era esa
+      const [[kg, reps, was], [, , is]] = recount, twice = h => (h === "reps" || h === "uno" ? 2 : 1), fewer_ = h => (h === "reps" || h === "todo" ? 2 : 1);
+      if ((x.prev || []).some(p => p[0] !== "w" && Math.abs(p[1] - kg * twice(was)) < .02 && Math.abs(p[2] - reps / fewer_(was)) <= 1)) {
+        x.prev = x.prev.map(p => [p[0], p[1] ? p[1] / twice(was) * twice(is) : p[1], p[2] ? Math.max(Math.round(p[2] * fewer_(was) / fewer_(is)), 1) : p[2], ...p.slice(3)]);
+        x.best = null;
+      }
     }
     x.ld = sidesOf(x.k);
     x.st = stepOf(x.k, now.gym) || x.st;
     const anchor = (x.prev || []).find(p => p[0] !== "w" && p[1])?.[1] || 0;
     x.s.filter(s => !s.ok && s.pk).forEach(s => {
       s.pk = toStep(double ? s.pk * 2 : s.pk, anchor, stepOf(x.k, now.gym));
-      if (how === "reps") [s.lo, s.hi] = [half(s.lo), half(s.hi)];
+      if (fewer) [s.lo, s.hi] = [half(s.lo), half(s.hi)];
     });
   }
 

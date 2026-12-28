@@ -126,7 +126,7 @@ def data(a: Analysis, every: Sequence[programa.Program], found: Sequence[program
         "r": {**{p.key: own(a, p, where.get(p.key, ""), pictures) for p in routines}, **{x.plan.key: suggested(a, x, pictures) for x in found}},
         "u": last, "b": best, "w": {"d": dict(a.loads.dumbbells), "c": dict(a.loads.pulleys), "e": {k: dict(v) for k, v in a.loads.exercises.items()},
                                     "p": {x.key: 2 if pesos.ONE_ARM.search(x.key) else 1 for x in options if pesos.family(x.key, x.equipment) == "poleas"},
-                                    "k": pesos.known(a.gym, a.loads, a.same_gear, a.today.date)}, "p": {"rev": plan.rev, "orden": list(plan.order), "n": list(plan.names), "sigue": now.index if now else plan.order[0]} if plan else None,
+                                    "k": pesos.known(a.gym, a.loads, a.same_gear, a.today.date), "a": pesos.asked(a.gym, a.loads)}, "p": {"rev": plan.rev, "orden": list(plan.order), "n": list(plan.names), "sigue": now.index if now else plan.order[0]} if plan else None,
         "ac": molestia.data(a, [*((x.plan.key, x.plan.title, x.plan.exercises, {**pictures, **x.pictures}) for x in found),
                                 *((p.key, p.title, [e for e in p.exercises if not e.skipped], pictures) for p in routines)]),
         "h": [[x.workout_id, x.title, x.start.isoformat(), x.sets, int(x.sent), int(x.ready)] for x in a.own_workouts[:RECENT]],

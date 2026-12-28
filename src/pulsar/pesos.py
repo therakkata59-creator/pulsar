@@ -14,11 +14,13 @@
 
 Lo que ya tenías anotado de otra manera (un solo lado, o el doble de repeticiones) se lleva a la suma de los dos lados solo para calcular
 y mostrar: en Hevy y en la base queda tal como lo escribiste. Dices cómo contaste la última vez y desde ahí se revisa hacia atrás: si en una
-sesión el peso es cerca de la mitad que en la siguiente y las repeticiones cerca del doble, esa se anotó con el doble de repeticiones."""
+sesión el peso es cerca de la mitad que en la siguiente y las repeticiones cerca del doble, esa se anotó con el doble de repeticiones. Esa
+respuesta se guarda por gimnasio y se puede cambiar después (``asked`` dice por cuál sesión se pregunta)."""
 
 from __future__ import annotations
 
 import json
+import math
 import re
 import sqlite3
 from collections import defaultdict
@@ -31,7 +33,8 @@ from typing import Any
 from . import db, gym, progresion
 
 KEY = "pesos_ejercicios"  # en la tabla meta
-BEFORE = ("peso", "reps", "uno")  # cómo lo anotabas: la suma, el doble de repeticiones, o un solo lado
+BEFORE = ("peso", "reps", "uno", "todo")  # cómo lo anotabas: la suma, un lado con las repeticiones de los dos, un solo lado, o todo sumado
+ONE_SIDE, BOTH_REPS = ("reps", "uno"), ("reps", "todo")  # en cuáles el peso era el de un lado, y en cuáles las repeticiones eran las de los dos
 DUMBBELL = "dumbbell"
 MAX_EXTRAS, MOST_EXTRA = 8, 20.0  # los pesos intermedios de una máquina
 MAX_ITEMS, MAX_GYMS, MAX_TEXT, MAX_LIST, MOST_KG = 500, 20, 200, 60, 500.0
@@ -135,6 +138,10 @@ def _entry(value: Any) -> dict[str, Any]:
         if before not in BEFORE:
             raise ValueError(BAD)
         out["antes"] = before
+    if (each := value.get("antes_en")) is not None:
+        if not isinstance(each, Mapping) or len(each) > MAX_GYMS or not all(isinstance(k, str) and len(k) <= MAX_TEXT and v in BEFORE for k, v in each.items()):
+            raise ValueError(BAD)
+        out["antes_en"] = {gym.plain(k): v for k, v in each.items()}
     steps = value.get("saltos")
     if steps is not None:
         if not isinstance(steps, Mapping) or len(steps) > MAX_GYMS or not all(isinstance(k, str) and len(k) <= MAX_TEXT for k in steps):
@@ -166,6 +173,8 @@ def _joined(old: Mapping[str, Any], new: Mapping[str, Any]) -> dict[str, Any]:
              if k in steps or k in extras}
     tops = {k: True for k, v in {**(old.get("tope") or {}), **(new.get("tope") or {})}.items() if v and isinstance(steps.get(k), list)}
     out = {**old, **new, "saltos": steps, "desde": since, "tope": tops, "extras": extras}
+    if each := {**(old.get("antes_en") or {}), **(new.get("antes_en") or {})}:
+        out["antes_en"] = each
     if not steps:
         out.pop("saltos")
     if not extras:
@@ -175,8 +184,8 @@ def _joined(old: Mapping[str, Any], new: Mapping[str, Any]) -> dict[str, Any]:
     if not tops:
         out.pop("tope")
     if out.get("lados") != 2:
-        out.pop("antes", None)
-        out.pop("hasta", None)
+        for part in ("antes", "antes_en", "hasta"):
+            out.pop(part, None)
     return out
 
 
@@ -270,7 +279,7 @@ def save(conn: sqlite3.Connection, value: Any) -> str:
         key = gym.plain(name) or name
         old = exercises.get(key, {})
         made = _joined(old, _entry(entry))
-        if made.get("lados") == 2 and "antes" in made and "hasta" not in made:
+        if made.get("lados") == 2 and ("antes" in made or "antes_en" in made) and "hasta" not in made:
             made["hasta"] = latest.get(key, "")  # lo que hagas desde ahora ya va con la suma
         exercises[key] = made
     exercises = {k: v for k, v in exercises.items() if v}
@@ -295,21 +304,42 @@ def _within(value: float, edges: tuple[float, float]) -> bool:
     return edges[0] <= value <= edges[1]
 
 
-def _like(level: tuple[float, float], near: tuple[float, float]) -> str:
-    """Cómo se anotó una sesión, comparada con la vecina que ya está bien."""
+def _power(level: tuple[float, float]) -> float:
+    return level[0] * (1 + level[1] / 30)
+
+
+def _like(level: tuple[float, float], near: tuple[float, float], written: tuple[float, float] | None = None, how: str = "peso") -> str:
+    """Cómo se anotó una sesión, comparada con la vecina que ya está bien. ``written`` y ``how``: esa vecina tal como se anotó, y de qué manera."""
     weight, reps = level[0] / near[0], level[1] / near[1]
     if _within(weight, HALF):
+        if _within(reps, SAME) and how == "reps":  # con más peso que la vecina, 16 repeticiones pueden ser 8 y 8: lo que más se parece a lo que venías haciendo
+            return min(("uno", "reps"), key=lambda x: abs(math.log(_power(_turned(level, x)) / _power(near))))
         return "reps" if _within(reps, TWICE) else "uno" if _within(reps, SAME) else "peso"
+    if written and how in BOTH_REPS and _within(level[1] / written[1], SAME) and _within(reps, TWICE):  # seguías contando las repeticiones de los dos lados
+        raw = level[0] / written[0]
+        if _within(raw, SAME):
+            return how  # anotado igual, con algo más o algo menos de peso
+        if how == "reps" and _within(raw, TWICE):
+            return "todo"  # ahí el peso iba sumado
     return "peso"
 
 
 def _turned(level: tuple[float, float], how: str) -> tuple[float, float]:
-    return (level[0] * (1 if how == "peso" else 2), level[1] / (2 if how == "reps" else 1))
+    return (level[0] * (2 if how in ONE_SIDE else 1), level[1] / (2 if how in BOTH_REPS else 1))
 
 
 def _set(s: gym.GymSet, how: str) -> gym.GymSet:
-    return replace(s, weight_kg=round(s.weight_kg * 2, 2) if s.weight_kg else s.weight_kg,
-                   reps=float(max(int(s.reps / 2 + 0.5), 1)) if how == "reps" and s.reps else s.reps)
+    return replace(s, weight_kg=round(s.weight_kg * 2, 2) if how in ONE_SIDE and s.weight_kg else s.weight_kg,
+                   reps=float(max(int(s.reps / 2 + 0.5), 1)) if how in BOTH_REPS and s.reps else s.reps, wrote=(s.weight_kg, s.reps, how))
+
+
+def _first(said: Mapping[str, Any], place: str, last: tuple[float, float], before: tuple[float, float] | None) -> str:
+    """Cómo se anotó la última sesión de antes en un gimnasio: lo que dijiste de él o, si respondiste mirando otro, lo mismo. Salvo que ahí ya
+    se vea el cambio: con el doble de peso y la mitad de repeticiones que la sesión previa, esa ya iba sumada."""
+    if place in (each := said.get("antes_en") or {}):
+        return each[place]
+    how = said.get("antes", "peso")
+    return "peso" if how != "peso" and before and _like(before, last) == how else how
 
 
 def normal(workouts: Sequence[gym.GymWorkout], loads: Loads) -> list[gym.GymWorkout]:
@@ -326,18 +356,18 @@ def normal(workouts: Sequence[gym.GymWorkout], loads: Loads) -> list[gym.GymWork
         for key, sets in here.items():
             equip = progresion.equipment(sets[0].exercise, next((s.equipment for s in sets if s.equipment), None))
             if loads.sides(key, equip) == 2 and (level := _level(sets)):
-                groups[key, places.get(title, "")].append((i, level))
+                groups[key, gym.plain(places.get(title, ""))].append((i, level))
     how: dict[tuple[int, str], str] = {}
-    for (key, _), found in groups.items():
+    for (key, place), found in groups.items():
         found.sort(key=lambda x: workouts[x[0]].start)
         said = loads.exercises.get(key, {})
         until = said.get("hasta")
         old = [x for x in found if until is None or workouts[x[0]].start.isoformat() <= until]
         new = found[len(old):]
-        near = None
+        near, written, mode = None, None, "peso"
         for at, (i, level) in enumerate(reversed(old)):
-            mode = said.get("antes", "peso") if near is None or not at else _like(level, near)
-            how[i, key], near = mode, _turned(level, mode)
+            mode = _like(level, near, written, mode) if at and near else _first(said, place, level, old[-2][1] if len(old) > 1 else None)
+            how[i, key], near, written = mode, _turned(level, mode), level
         near = _turned(old[-1][1], how[old[-1][0], key]) if old else None
         for i, level in new:
             mode = _like(level, near) if near else "peso"
@@ -346,6 +376,28 @@ def normal(workouts: Sequence[gym.GymWorkout], loads: Loads) -> list[gym.GymWork
     for i, w in enumerate(workouts):
         sets = tuple(_set(s, mode) if (mode := how.get((i, gym.plain(s.exercise) or s.exercise), "peso")) != "peso" else s for s in w.sets)
         out.append(replace(w, sets=sets) if sets != w.sets else w)
+    return out
+
+
+def asked(workouts: Sequence[gym.GymWorkout], loads: Loads) -> dict[str, dict[str, list[Any]]]:
+    """{ejercicio: {gimnasio: [kilos, repeticiones, cómo se cuenta]}} de los que se anotan sumando los dos lados: la última sesión de antes de
+    empezar a sumar, tal como la escribiste. Es lo que se vuelve a preguntar para corregirlo. ``workouts`` ya vienen con la suma (``normal``)."""
+    if not any(x.get("lados") == 2 for x in (loads.dumbbells, loads.pulleys, *loads.exercises.values())):
+        return {}
+    places = gym.places(dict.fromkeys(" ".join(w.title.split()) for w in workouts))
+    out: dict[str, dict[str, list[Any]]] = {}
+    for w in sorted(workouts, key=lambda w: w.start, reverse=True):
+        place = gym.plain(places.get(" ".join(w.title.split()), ""))
+        here: dict[str, list[gym.GymSet]] = {}
+        for s in w.sets:
+            here.setdefault(gym.plain(s.exercise) or s.exercise, []).append(s)
+        for key, sets in here.items():
+            until = loads.exercises.get(key, {}).get("hasta")
+            if place in out.get(key, {}) or until is not None and w.start.isoformat() > until:
+                continue
+            equip = progresion.equipment(sets[0].exercise, next((s.equipment for s in sets if s.equipment), None))
+            if loads.sides(key, equip) == 2 and (level := _level([replace(s, weight_kg=s.wrote[0], reps=s.wrote[1]) if s.wrote else s for s in sets])):
+                out.setdefault(key, {})[place] = [level[0], round(level[1]), next((s.wrote[2] for s in sets if s.wrote), "peso")]
     return out
 
 

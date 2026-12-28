@@ -199,6 +199,7 @@ class GymSet:
     template_id: str | None = None  # el ejercicio en Hevy (solo con la llave): para mandarle una rutina
     image: str | None = None  # la dirección de su miniatura en Hevy (solo con la llave)
     cared: bool = False  # la hiciste más liviana por cuidar una zona: no dice nada de tu fuerza (molestia.py)
+    wrote: tuple[float | None, float | None, str] | None = None  # si se convirtió a la suma de los dos lados: los kilos y repeticiones que anotaste, y cómo (pesos.py)
 
     @property
     def working(self) -> bool:
