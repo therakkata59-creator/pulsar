@@ -221,7 +221,9 @@ Otras cosas que conviene conocer:
   rutina; sin plan, la eliges tú. Los planes del iPhone y del PC se guardan por separado, como las carreras.
 - **El mapa de tus músculos** (en Gimnasio). Cada uno se pinta según sus series duras de la semana, de lunes a domingo:
   con las flechas ves las anteriores (hasta un año) y en «Todas» están juntas en una tabla. También está el promedio de 4 semanas. Toca un
-  músculo para ver de qué ejercicios vienen.
+  músculo para ver de qué ejercicios vienen. Los abductores se cuentan aparte de los glúteos.
+- **Cambiar tus minutos no cambia tus ejercicios.** Con más tiempo se suman ejercicios y, si vuelves, quedan los mismos de antes. En pierna,
+  un día suma abductores y el otro aductores.
 - **Mandar a Hevy** (en Gimnasio, con Hevy Pro conectado). Deja «Tu próxima sesión» en Hevy con los pesos y las
   repeticiones puestos en cada serie y el descanso en cada ejercicio, en una carpeta llamada «Pulsar». Si en tu rutina descansas más, o
   cambias el descanso en esa carpeta, se respeta el tuyo. Cada ejercicio lleva una nota con la meta, el esfuerzo

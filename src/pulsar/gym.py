@@ -69,14 +69,15 @@ GROUPS: tuple[tuple[str, str, frozenset[str]], ...] = (
     ("antebrazos", "Antebrazos", frozenset({"forearms"})),
     ("cuadriceps", "Cuádriceps", frozenset({"quadriceps"})),
     ("isquios", "Isquiotibiales", frozenset({"hamstrings"})),
-    ("gluteos", "Glúteos", frozenset({"glutes", "abductors"})),
+    ("gluteos", "Glúteos", frozenset({"glutes"})),
+    ("abductores", "Abductores", frozenset({"abductors"})),
     ("aductores", "Aductores", frozenset({"adductors"})),
     ("pantorrillas", "Pantorrillas", frozenset({"calves"})),
     ("abdomen", "Abdomen", frozenset({"abdominals"})),
     ("otros", "Otros", frozenset({"neck", "full_body", "other"})),
 )
 GROUP_OF = {muscle: key for key, _, muscles in GROUPS for muscle in muscles}
-PLURAL = frozenset({"hombros", "biceps", "triceps", "antebrazos", "cuadriceps", "isquios", "gluteos", "aductores",
+PLURAL = frozenset({"hombros", "biceps", "triceps", "antebrazos", "cuadriceps", "isquios", "gluteos", "abductores", "aductores",
                     "pantorrillas"})  # «tus hombros llevan»; los demás, «tu pecho lleva»
 GROUP_LABELS = {key: label for key, label, _ in GROUPS}
 
@@ -92,7 +93,8 @@ KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("hamstrings", ("leg curl", "lying curl", "seated curl", "curl femoral", "curl de pierna", "femoral", "hamstring", "isquio",
                     "romanian", "rumano", "stiff leg", "piernas rigidas", "good morning", "buenos dias", "nordic",
                     "nordico", "deadlift", "peso muerto")),
-    ("glutes", ("hip thrust", "empuje de cadera", "glute", "gluteo", "bridge", "puente", "abduct", "abducc", "frog pump")),
+    ("abductors", ("abduct", "abducc")),
+    ("glutes", ("hip thrust", "empuje de cadera", "glute", "gluteo", "bridge", "puente", "frog pump")),
     ("adductors", ("adduct", "aduct", "aducc")),
     ("quadriceps", ("squat", "sentadilla", "leg press", "prensa", "press de pierna", "leg extension", "extension de pierna",
                     "extensiones de pierna", "extension de cuadriceps", "extensiones de cuadriceps", "cuadricep",

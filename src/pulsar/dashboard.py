@@ -3524,7 +3524,7 @@ así pesa más el que siempre queda corto. Un músculo espera 2 días desde la
 menos la mitad terminó al fallo (RPE 9,5 o más). Un día después de 6 series de press de banca cerca del fallo todavía se levanta algo más lento y a los
 dos ya no se nota, tampoco llegando al fallo [[refalo23]]. En otro, con 10 hombres muy entrenados, llegar al fallo en todas las series sí demoró la recuperación entre 1 y 2 días más [[moran17]]: por las dudas, ahí dejo 3. El músculo sigue construyéndose
 más de un día y, en un estudio, hasta 48 horas [[davies24]]. Son estudios con pocas personas: entrenar antes no es peligroso, solo suele rendir menos.
-Antebrazos y aductores no salen ahí porque casi siempre trabajan de paso con otros. Si hoy ya entrenaste, el consejo es para mañana. Al elegir
+Antebrazos, abductores y aductores no salen ahí: son músculos chicos o que casi siempre trabajan de paso con otros. Si hoy ya entrenaste, el consejo es para mañana. Al elegir
 una rutina, te dice qué músculos de esa rutina lo necesitan y cuáles todavía se recuperan.</p>
 <p><b>Tu semana de gimnasio.</b> La rutina de cada día la eliges tú. Una rutina del plan cuenta como hecha si la hiciste
 cualquier día de la semana (lunes a domingo). Las series por músculo suman las que ya hiciste y, por cada rutina que

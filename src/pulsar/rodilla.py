@@ -147,7 +147,7 @@ def hip_added(name: str, care: str, today: date) -> progresion.Advice:
     """El ejercicio de cadera que se suma a una sesión que carga la rodilla. En los estudios fueron de 2 a 3 series de 10 a 20."""
     low, high = HIP_REPS
     return progresion.Advice(
-        exercise=name, group="gluteos", kind="peso", action="cadera", plan=f"{HIP_SETS} × {low}–{high}", effort="RPE 7–8 · sin llegar al fallo",
+        exercise=name, group="abductores", kind="peso", action="cadera", plan=f"{HIP_SETS} × {low}–{high}", effort="RPE 7–8 · sin llegar al fallo",
         why="Una cadera más fuerte es parte de lo que se usa cuando duele ahí. No está en tu rutina: lo sumo yo.", notes=("Con un peso que te deje 2 o 3 repeticiones de sobra.",),
         last="", last_day=today, sessions=0, weight=None, sets=HIP_SETS, reps=HIP_REPS, learned=False, e1rm=None, change=None, status=None, best="", best_now=False, spark=(),
         series=tuple(progresion.SetPlan("normal", None, HIP_REPS) for _ in range(HIP_SETS)), muscle="abductors", rest=90, care=care, added=True)

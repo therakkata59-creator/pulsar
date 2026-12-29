@@ -101,10 +101,14 @@ WARMUPS = ((0.4, 8), (0.6, 5))  # (parte del peso de trabajo, repeticiones)
 LAST_WARMUP = (0.8, 2)  # una más, antes de la serie pesada del foco de fuerza
 FIRST_WARMUPS = 2  # las del primer ejercicio de cada músculo
 KINDS = frozenset({"weight_reps", "bodyweight_reps", "reps_only", "bodyweight_assisted_reps"})  # los que se proponen solos
-VERSION = 3  # 2: las mismas rutinas en todos tus gimnasios. 3: potenciar un músculo ya no deja a otro sin su único ejercicio del día
-NAMES = {"quad": "quadriceps", "ham": "hamstrings", "glu": "glutes", "cal": "calves", "add": "adductors", "che": "chest", "lat": "lats",
+VERSION = 4  # 2: las mismas rutinas en todos tus gimnasios. 3: potenciar un músculo ya no deja a otro sin su único ejercicio del día. 4: abductores
+LIGHT = {"minutos", "descanso", "descarga"}  # cambiar esto no hace partir tus semanas de cero
+PARTS = ("v", "inicio", "ajustes", "musculos", "gimnasios", "descargas", "orden", "sigue", "dentro", "pausa", "antes")
+REMEMBER = 3  # cuántos planes anteriores se recuerdan, por si vuelves a las mismas respuestas
+NAMES = {"quad": "quadriceps", "ham": "hamstrings", "glu": "glutes", "cal": "calves", "add": "adductors", "abd": "abductors", "che": "chest", "lat": "lats",
          "up": "upper_back", "sho": "shoulders", "bic": "biceps", "tri": "triceps", "abs": "abdominals"}
-NEAR = {"glutes": ("abductors",), "lats": ("upper_back",), "upper_back": ("lats", "traps"), "adductors": ("abductors", "glutes")}
+NEAR = {"glutes": ("abductors",), "lats": ("upper_back",), "upper_back": ("lats", "traps"), "adductors": ("abductors", "glutes"),
+        "abductors": ("adductors",)}
 FOCUS = {"pecho": ("chest", SINGLE), "espalda": ("lats", COMPOUND), "hombros": ("shoulders", SINGLE), "biceps": ("biceps", SINGLE),
          "triceps": ("triceps", SINGLE), "cuadriceps": ("quadriceps", SINGLE), "isquios": ("hamstrings", SINGLE),
          "gluteos": ("glutes", COMPOUND), "pantorrillas": ("calves", SINGLE), "abdomen": ("abdominals", SINGLE)}
@@ -120,8 +124,10 @@ FULL = ("quad.c che.c lat.c ham.i sho.i tri.i abs.i bic.i", "ham.c sho.c up.c qu
         "ham.c che.c up.c sho.i quad.i tri.i cal.i abs.i")
 UPPER = ("che.c lat.c sho.c up.c tri.i bic.i che.i sho.i", "up.c che.c lat.c sho.i bic.i tri.i che.i sho.c",
          "lat.c sho.c che.c up.c bic.i tri.i sho.i che.i")
-LOWER = ("quad.c ham.c quad.i cal.i abs.i ham.i glu.c add.i", "ham.c quad.c ham.i cal.i glu.c quad.i abs.i glu.i",
-         "glu.c quad.c ham.i cal.i abs.i quad.i ham.c add.i")
+LEG_DAY = "quad.c ham.c quad.i cal.i abs.i ham.i glu.c add.i"  # si hay un solo día de pierna en la semana
+# Con dos o más, lo que se suma va a otros músculos en vez de repetir los mismos: abductores un día y aductores el otro.
+LOWER = ("quad.c ham.c quad.i cal.i abs.i abd.i glu.c add.i ham.i", "ham.c quad.c ham.i cal.i glu.c quad.i add.i abs.i glu.i",
+         "glu.c quad.c ham.i cal.i abs.i quad.i abd.i ham.c add.i")
 PUSH = ("che.c sho.c tri.i che.i sho.i tri.i che.c sho.i", "sho.c che.c che.i tri.i sho.i tri.i che.c sho.i")
 PULL = ("lat.c up.c bic.i sho.i bic.i abs.i lat.c up.c", "up.c lat.c sho.i bic.i bic.i abs.i up.c lat.c")
 
@@ -145,6 +151,7 @@ KNOWN_GOOD: dict[tuple[str, str], tuple[str, ...]] = {
     ("glutes", COMPOUND): ("hip thrust barbell", "hip thrust machine", "hip thrust smith machine", "glute bridge"),
     ("glutes", SINGLE): ("hip abduction machine", "glute kickback machine"),
     ("adductors", SINGLE): ("hip adduction machine",),
+    ("abductors", SINGLE): ("hip abduction machine",),
     ("biceps", SINGLE): ("bicep curl dumbbell", "ez bar biceps curl", "seated incline curl dumbbell", "preacher curl machine",
                          "hammer curl dumbbell", "bicep curl cable", "bicep curl barbell"),
     ("triceps", SINGLE): ("triceps pushdown", "overhead triceps extension cable", "triceps rope pushdown", "skullcrusher barbell",
@@ -245,11 +252,12 @@ def _days(s: Settings) -> list[tuple[str, str]]:
     if s.split == "completo":
         return [("Cuerpo completo" + (f" {letters[i]}" if s.days > 1 else ""), FULL[i]) for i in range(s.days)]
     if s.split == "torso-pierna":
-        return [(f"{name} {letters[i]}" if s.days > 2 else name, part[i]) for i in range(s.days // 2) for name, part in (("Torso", UPPER), ("Pierna", LOWER))]
+        return [(f"{name} {letters[i]}" if s.days > 2 else name, part[i]) for i in range(s.days // 2)
+                for name, part in (("Torso", UPPER), ("Pierna", LOWER if s.days > 3 else (LEG_DAY,)))]
     if s.split == "mixta":
         return [("Empuje", PUSH[0]), ("Tirón", PULL[0]), ("Pierna A", LOWER[0]), ("Torso", UPPER[1]), ("Pierna B", LOWER[1])]
     return [(f"{name} {letters[i]}" if s.days > 3 else name, part[i]) for i in range(s.days // 3)
-            for name, part in (("Empuje", PUSH), ("Tirón", PULL), ("Pierna", LOWER))]
+            for name, part in (("Empuje", PUSH), ("Tirón", PULL), ("Pierna", LOWER if s.days > 5 else (LEG_DAY,)))]
 
 
 def _slots(s: Settings, text: str) -> list[tuple[str, str]]:
@@ -494,10 +502,26 @@ def create(conn: sqlite3.Connection, every: Sequence[Settings], today: date, ban
         "musculos": {"mas": list(s.focus), "no": list(s.skip)}, "gimnasios": gyms, "vetados": [dict(b) for b in bans]}
 
 
+def _sign(raw: Mapping[str, Any]) -> str:
+    """Lo que respondiste para armar un plan, para reconocerlo si vuelves a responder lo mismo."""
+    return json.dumps([raw.get("ajustes"), raw.get("musculos"), sorted((x["nombre"], sorted(x["equipo"])) for x in raw["gimnasios"])], sort_keys=True, ensure_ascii=False)
+
+
+def _memory(now: Mapping[str, Any], before: Sequence[Program]) -> dict[str, Any]:
+    """El plan que dejas, resumido: en cada hueco, el ejercicio que tenía. Si vuelves a esas respuestas, vuelven los mismos."""
+    gyms = []
+    for entry, p in zip(now["gimnasios"], before):
+        chosen = {x.key: _as_json(x.chosen) for r in p.routines for x in r}
+        gyms.append({"nombre": entry["nombre"], "cambios": {k: v for k, v in entry["cambios"].items() if chosen.get(k, {}).get("k") == v}, "rutinas": [
+            {"nombre": day["nombre"], "huecos": [{"musculo": x["musculo"], "tipo": x["tipo"], "opciones": [chosen[k]] if (k := f"{d}-{n}") in chosen else []}
+                                                 for n, x in enumerate(day["huecos"])]} for d, day in enumerate(entry["rutinas"])]})
+    return {"firma": _sign(now), "gimnasios": gyms, "dentro": now.get("dentro") or {}}
+
+
 def rebuild(conn: sqlite3.Connection, now: Mapping[str, Any], every: Sequence[Settings], today: date, *, restart: bool, same: bool = False) -> dict[str, Any]:
-    """Arma el plan de nuevo sin perder lo tuyo: los ejercicios que cambiaste a mano, los vetados, el orden de la semana y, si no cambió
-    el músculo de un hueco, el ejercicio que tenía. ``restart``: las semanas parten de cero. ``same``: no cambiaste nada tú, así que cada
-    ejercicio de hoy sigue, aunque ya no esté entre los primeros de la lista."""
+    """Arma el plan de nuevo sin perder lo tuyo: los vetados, el orden y, en cada hueco del mismo músculo, el ejercicio que tenía, si todavía
+    calza con tus respuestas. Si vuelves a unas que ya usaste, lo que falte sale de ese plan. ``restart``: las semanas parten de cero, salvo que
+    solo cambies tus minutos o descansos. ``same``: no cambiaste nada tú, así que cada ejercicio de hoy sigue."""
     fresh = create(conn, every, today, _as_bans(now))
     fresh["rev"] = int(now.get("rev") or 0) + 1
     fresh["descargas"] = [x.isoformat() for x in sorted(avance.deload_weeks(now, today))]
@@ -506,36 +530,69 @@ def rebuild(conn: sqlite3.Connection, now: Mapping[str, Any], every: Sequence[Se
         fresh.update({k: now[k] for k in ("orden", "sigue") if k in now})
     if not restart:
         fresh.update({k: now[k] for k in ("inicio", "pausa", "detenido", "modo") if k in now})
+    elif before and all(now["ajustes"].get(k) == v for k, v in fresh["ajustes"].items() if k not in LIGHT):
+        fresh.update(inicio=now["inicio"], pausa=_paused(now, today))
     old = {gym.plain(x["nombre"]): x for x in now.get("gimnasios") or []} if before else {}
-    picks = {p.place: {x.key: x.chosen.key for r in p.routines for x in r} for p in before}
+    picks = {gym.plain(p.place): {x.key: x.chosen.key for r in p.routines for x in r} for p in before}
     turns = dict(zip((COMPOUND, SINGLE), _turns(every[0].change, _weeks_in(fresh, today))))
     legacy = int(now.get("v") or 1) < 2  # antes de la 2, cada gimnasio tenía sus propios ejercicios
+    apart = every[0].same == "si" and (now.get("ajustes") or {}).get("iguales") == "no"  # eran distintos y ahora los quieres iguales
+    first = next(iter(old), None) if every[0].same == "si" else None  # un gimnasio nuevo parte con los del primero
+    past = [x for x in now.get("antes") or [] if isinstance(x, Mapping)] if before else []
+    back = next((x for x in past if x.get("firma") == _sign(fresh)), None)
+    again = {gym.plain(x["nombre"]): x for x in back["gimnasios"]} if back else {}
     kept: dict[str, dict[str, Any]] = {}  # hueco -> el ejercicio que elegiste a mano, en cualquiera de tus gimnasios
-    for entry in fresh["gimnasios"]:
-        place = gym.plain(entry["nombre"])
-        was = old.get(place)
-        for d, day in enumerate(entry["rutinas"] if was else ()):
-            if d >= len(was["rutinas"]) or was["rutinas"][d]["nombre"] != day["nombre"]:
-                continue
+    moved: dict[int, dict[int, int]] = {}  # rutina -> dónde quedó cada hueco, para no perder el orden que les diste
+
+    def keep(entry: dict[str, Any], slot: str, option: dict[str, Any], mine: bool) -> None:
+        options = _hole(entry, slot)["opciones"]
+        if not any(x["k"] == option["k"] for x in options):
+            options[KEEP - 1:] = [option]
+        if mine:
+            entry["cambios"][slot] = option["k"]
+            kept.setdefault(slot, option)
+        else:
+            entry["relevos"][slot] = {"k": option["k"], "t": turns[_hole(entry, slot)["tipo"]], "p": 1}
+
+    for g, entry in zip(every, fresh["gimnasios"]):
+        place, no = gym.plain(entry["nombre"]), _refused(fresh["vetados"], g.place)
+        new = place not in old
+        was, had = old.get(first if new else place), again.get(place)
+        at_first = first if new else place
+        for d, day in enumerate(entry["rutinas"]):
             taken: set[int] = set()
-            for n, hole in enumerate(was["rutinas"][d]["huecos"]):
-                mine = was["cambios"].get(f"{d}-{n}")
-                key = mine or ("" if legacy or restart else picks.get(place, {}).get(f"{d}-{n}", ""))
+            used: set[str] = set()
+            for n, hole in enumerate(was["rutinas"][d]["huecos"] if was and d < len(was["rutinas"]) and was["rutinas"][d]["nombre"] == day["nombre"] else ()):
                 at = next((i for i, x in enumerate(day["huecos"]) if i not in taken and (x["musculo"], x["tipo"]) == (hole["musculo"], hole["tipo"])), None)
+                mine = None if new else was["cambios"].get(f"{d}-{n}")
+                key = mine or ("" if legacy or apart else picks.get(at_first, {}).get(f"{d}-{n}", ""))
                 option = next((x for x in hole["opciones"] if x["k"] == key), None)
                 if at is None or option is None:
                     continue
-                taken.add(at)
-                options = day["huecos"][at]["opciones"]
-                if not any(x["k"] == key for x in options):
-                    if not mine and not same:
-                        continue
-                    options[KEEP - 1:] = [option]
-                if mine:
-                    entry["cambios"][f"{d}-{at}"] = key
-                    kept.setdefault(f"{d}-{at}", option)
-                else:
-                    entry["relevos"][f"{d}-{at}"] = {"k": key, "t": turns[hole["tipo"]], "p": 1}
+                if not mine and not same and not _allowed(_from_json(option), g, no):
+                    continue
+                taken.add(at)  # aunque el de antes sea tuyo y el de al lado no, cada uno sigue en su lugar
+                used.add(key)
+                moved.setdefault(d, {}).setdefault(n, at)
+                keep(entry, f"{d}-{at}", option, bool(mine))
+            for n, hole in enumerate(had["rutinas"][d]["huecos"] if had and d < len(had["rutinas"]) else ()):
+                if n in taken or n >= len(day["huecos"]) or day["huecos"][n]["musculo"] != hole["musculo"] or not hole["opciones"]:
+                    continue
+                option = hole["opciones"][0]
+                if option["k"] not in used and _allowed(_from_json(option), g, no):
+                    used.add(option["k"])
+                    keep(entry, f"{d}-{n}", option, had["cambios"].get(f"{d}-{n}") == option["k"])
+    if inside := {**(back.get("dentro") or {} if back else {}), **{
+            str(d): [f"{d}-{at[n]}" for x in order if (n := int(x.split("-")[1])) in at]
+            for d, at in moved.items() if (order := (now.get("dentro") or {}).get(str(d)))
+            and not (back and len(fresh["gimnasios"][0]["rutinas"][d]["huecos"]) > len(at) and str(d) in (back.get("dentro") or {}))}}:
+        fresh["dentro"] = inside
+    if before:
+        try:
+            left = _memory(now, before)
+            fresh["antes"] = [left, *(x for x in past if x.get("firma") not in (left["firma"], _sign(fresh)))][:REMEMBER] if left["firma"] != _sign(fresh) else past
+        except (KeyError, TypeError, AttributeError):
+            pass  # un plan antiguo sin todas sus partes: no hay nada que recordar
     if legacy and every[0].same == "si":  # antes cada gimnasio tenía los suyos: lo que elegiste en uno vale también en los demás
         for g, entry in zip(every, fresh["gimnasios"]):
             no = _refused(fresh["vetados"], g.place)
@@ -766,6 +823,14 @@ def save(conn: sqlite3.Connection, value: Any, today: date | None = None) -> str
             fresh = rebuild(conn, {**fresh, "musculos": now.get("musculos")}, every, today, restart=False)
         said = ("Listo: " + (f"potencio {_names(more)}" if more else "los entreno parejo")
                 + (f" y dejo de buscarle series a {_names(no)}" if no else "") + ".")
+    elif isinstance(value.get("volver"), Mapping):  # un plan tuyo guardado de antes, tal como estaba; tus vetos siguen siendo los de ahora
+        plan, bans = {k: v for k, v in value["volver"].items() if k in PARTS}, _as_bans(now)
+        if not (before := _programs(plan, today)):
+            raise ValueError("Ese plan ya no se puede abrir.")
+        if any(b not in _as_bans(value["volver"]) for b in bans):
+            _after_bans(conn, {gym.plain(g["nombre"]): g for g in plan["gimnasios"]}, bans, before, today)
+        fresh = {**plan, "modo": "pulsar", "vetados": bans, "rev": int(now.get("rev") or 0) + 1}
+        said = "Listo: volviste a tu plan de antes, con los mismos ejercicios."
     elif value.get("borrar") is True:
         fresh = {"modo": "mio", "vetados": _as_bans(now), **{k: now[k] for k in ("musculos", "descargas") if k in now}}
         said = "Listo: tu plan se borró. Tus rutinas y tu historial siguen igual."

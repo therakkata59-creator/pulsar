@@ -1,20 +1,20 @@
 {
  "hipertrofia": {
   "paginas": 9,
-  "reglas": "330f2b0f0bee",
-  "fecha": "2026-12-26",
-  "version": "1.2",
+  "reglas": "6321346d7bb4",
+  "fecha": "2026-12-28",
+  "version": "1.3",
   "huellas": {
-   "hipertrofia-01.png": "2cb4ac9cc9",
-   "hipertrofia-02.png": "71f0d47934",
-   "hipertrofia-03.png": "8c6aed3ba2",
-   "hipertrofia-04.png": "11e3754f42",
-   "hipertrofia-05.png": "5363bec237",
-   "hipertrofia-06.png": "b54f80fb9a",
-   "hipertrofia-07.png": "3d2b500eb8",
-   "hipertrofia-08.png": "d793c9d323",
-   "hipertrofia-09.png": "419900a78a",
-   "hipertrofia.pdf": "58e2ca70e7"
+   "hipertrofia-01.png": "251cc1dd76",
+   "hipertrofia-02.png": "0d815062a2",
+   "hipertrofia-03.png": "770811eae7",
+   "hipertrofia-04.png": "66c00b2f3d",
+   "hipertrofia-05.png": "a46c044e93",
+   "hipertrofia-06.png": "f48da18969",
+   "hipertrofia-07.png": "0590722d2d",
+   "hipertrofia-08.png": "fb513900c5",
+   "hipertrofia-09.png": "8dd63e2c58",
+   "hipertrofia.pdf": "8a547536b2"
   }
  },
  "lesiones": {
