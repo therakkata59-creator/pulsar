@@ -75,7 +75,7 @@ def _figure(name: str, shapes: tuple[tuple[str, str], ...], values: Mapping[str,
     for muscle, paths in groups.items():
         marks = "".join(f" data-l{period}='{level(by.get(muscle, 0.0))}'" for period, by in values.items())
         tip = ", ".join(f"{fmt(by.get(muscle, 0.0), 1 if by.get(muscle, 0.0) % 1 else 0)} {text}" for by, text in
-                        zip(values.values(), ("series en 7 días", "por semana en promedio")))
+                        zip(values.values(), ("series esta semana", "por semana en promedio")))
         parts.append(f"<g class='bm-m' data-m='{muscle}'{marks}><title>{escape(gym.GROUP_LABELS[muscle])}: {tip}"
                      f"</title>{''.join(paths)}</g>")
     if lines:
@@ -85,7 +85,7 @@ def _figure(name: str, shapes: tuple[tuple[str, str], ...], values: Mapping[str,
 
 
 def svg(week: Mapping[str, float], month: Mapping[str, float]) -> str:
-    """Las dos figuras. ``week``: series de los últimos 7 días; ``month``: promedio semanal de 4 semanas."""
+    """Las dos figuras. ``week``: series de esta semana, desde el lunes; ``month``: promedio semanal de 4 semanas."""
     values = {"7": week, "28": month}
     # los colores van en el CSS; estos atributos son el respaldo si la página guardada es de una versión anterior
     return ("<svg class='body-map' viewBox='0 0 372 422' fill='#b9c0c9' stroke='#ffffff' stroke-width='0' role='img' aria-label='Mapa del cuerpo, de frente y de espalda: "

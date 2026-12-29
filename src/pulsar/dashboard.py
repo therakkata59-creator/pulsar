@@ -95,7 +95,7 @@ from . import (
 )
 from .analysis import STILL_SPEED, Analysis, Day, Split, Wellness
 from .charts import comparison, pearson, split_by_sign  # noqa: F401  (se usan desde fuera)
-from .formats import WEEKDAYS, clock, fmt, fmt_date, fmt_long, fmt_short, join_words
+from .formats import MONTHS, WEEKDAYS, clock, fmt, fmt_date, fmt_long, fmt_short, join_words
 
 WEB = Path(__file__).with_name("web")
 CSS = (WEB / "pulsar.css").read_text(encoding="utf-8")
@@ -2379,7 +2379,24 @@ def _days_per_week(value: float) -> str:
     return f"{days} {'día' if days == 1 else 'días'} por semana"
 
 
-MAP_HINT = "Toca un músculo para ver cuántas series lleva, su meta y de qué ejercicios vienen."
+MAP_HINT = "Toca un músculo para ver de qué ejercicios vienen sus series."
+
+
+def _week_span(start: date, today: date) -> str:
+    end = start + timedelta(days=6)
+    if end >= today:  # la de ahora: sin el año, aunque termine en el siguiente
+        return f"{start.day}{'' if start.month == end.month else f' {MONTHS[start.month - 1]}'} al {end.day} {MONTHS[end.month - 1]}"
+    return f"{start.day if start.month == end.month else fmt_short(start, end)} al {fmt_short(end, today)}"
+
+
+def _muscle_weeks(a: Analysis, goals: Mapping[str, float]) -> str:
+    """Tus semanas para el mapa (graficos.js): cada una con sus series por músculo y los ejercicios de donde salen."""
+    today, pictures, names = a.today.date, gym.pictures(a.gym), {}
+    weeks = [{"n": _week_span(w.start, today), "d": f"{w.start.day} {MONTHS[w.start.month - 1]}", "t": w.total, "s": w.sessions,
+              "m": {key: [[names.setdefault(ex, len(names)), *n] for ex, n in sorted(by.items(), key=lambda x: (-x[1][0] - x[1][1] / 2, x[0]))]
+                    for key, by in w.muscles.items()}} for w in gym.muscle_weeks(a.gym, today)]
+    return _json({"w": weeks, "e": [[ex, gym.safe_image(pictures.get(gym.plain(ex) or ex)) or ""] for ex in names],
+                  "g": {k: round(v) for k, v in goals.items() if v}})
 
 
 def _muscles(a: Analysis) -> str:
@@ -2390,7 +2407,7 @@ def _muscles(a: Analysis) -> str:
     if not weekly:
         return ""
     month, goals = dict(weekly), avance.goals(a)
-    start = today - timedelta(days=6)
+    start = insights.monday(today)
     week, days = gym.group_sets(a.gym, start, today), gym.group_days(a.gym, start, today)
     came = {"7": gym.group_sources(a.gym, start, today),
             "28": gym.group_sources(a.gym, today - timedelta(days=27), today)}
@@ -2400,7 +2417,7 @@ def _muscles(a: Analysis) -> str:
         return f"{gym.GROUP_LABELS[key]}: {lead}." + (f" De: {from_}." if from_ else "")
 
     def number(value: float) -> str:
-        return fmt(value, 1 if value % 1 and value < 10 else 0)
+        return fmt(value, 1 if value % 1 and (value < 10 or value * 2 % 1 == 0) else 0)
 
     order = sorted((k for k in gym.GROUP_LABELS if k != "otros"), key=lambda k: -month.get(k, 0.0))
     items = []
@@ -2408,7 +2425,7 @@ def _muscles(a: Analysis) -> str:
         now, usual, n = week.get(key, 0.0), month.get(key, 0.0), days.get(key, 0)
         # cada lista dice lo mismo que el dibujo, en números: el mapa nunca es la única forma de leerlo
         goal = f" (tu meta: {round(goals[key])} por semana)" if goals.get(key) else ""
-        seven = said(key, "7", f"{number(now)} {'serie dura' if now == 1 else 'series duras'} en los últimos 7 días{goal}"
+        seven = said(key, "7", f"{number(now)} {'serie dura' if now == 1 else 'series duras'} esta semana{goal}"
                      + (f", en {n} {'día' if n == 1 else 'días'}" if n else ""))
         avg = said(key, "28", f"{number(usual)} {'serie dura' if usual == 1 else 'series duras'} por semana{goal}, {_days_per_week(freq.get(key, 0.0))}"
                    if usual else "nada en las últimas 4 semanas")
@@ -2420,11 +2437,15 @@ def _muscles(a: Analysis) -> str:
     hint = (" Con el archivo de Hevy, el músculo de cada ejercicio (y los secundarios de los ejercicios compuestos) "
             "se deduce de su nombre; con la llave de Hevy Pro llega exacto.") if guessed else ""
     return (f"<section class='card list-card map-card' data-map='7'><div class='map-head'><div>"
-            f"<h3>Series duras por músculo</h3><p class='sub'><span data-p='7'>en los últimos 7 días</span>"
+            f"<h3>Series duras por músculo</h3><p class='sub'><span data-p='7'>de lunes a domingo</span>"
             f" <span data-p='28'>por semana, promedio de las últimas 4</span></p></div>"
             "<div class='seg' role='group' aria-label='Período del mapa' data-map-picker hidden>"
-            "<button type='button' data-map-to='7' aria-pressed='true'>7 días</button>"
+            "<button type='button' data-map-to='7' aria-pressed='true'>Semana</button>"
+            "<button type='button' data-map-to='todas' aria-pressed='false'>Todas</button>"
             "<button type='button' data-map-to='28' aria-pressed='false'>Promedio</button></div></div>"
+            f"<div class='mw-nav' data-p='7' data-mw='{_esc(_muscle_weeks(a, goals))}'><button type='button' data-mw-go='-1' aria-label='Semana anterior' hidden>‹</button>"
+            f"<p aria-live='polite'><b data-mw-name>Esta semana</b><small data-mw-said>{_week_span(start, today)}</small></p>"
+            "<button type='button' data-mw-go='1' aria-label='Semana siguiente' hidden>›</button></div><div class='mw-all' data-mw-all></div>"
             f"<div class='map-body'><div class='map-figure'>{cuerpo.svg(week, month)}{cuerpo.legend()}"
             f"<p class='bm-detail' data-map-detail data-idle='{MAP_HINT}' aria-live='polite' hidden></p></div>"
             f"<div class='map-side'><ul class='bm-list'>{''.join(items)}</ul></div></div>"

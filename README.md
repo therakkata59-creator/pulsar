@@ -219,8 +219,9 @@ Otras cosas que conviene conocer:
   se repite cada semana, marca lo que ya hiciste (aunque lo hayas cambiado de día) y cuenta cuántas series suma cada
   músculo. «Poner lo que hice la semana pasada» lo llena de una vez. El día que toca, «Tu próxima sesión» abre en esa
   rutina; sin plan, la eliges tú. Los planes del iPhone y del PC se guardan por separado, como las carreras.
-- **El mapa de tus músculos** (en Gimnasio). Cada uno se pinta según sus series duras, de los últimos 7 días o en
-  promedio. Toca un músculo para ver de qué ejercicios vienen.
+- **El mapa de tus músculos** (en Gimnasio). Cada uno se pinta según sus series duras de la semana, de lunes a domingo:
+  con las flechas ves las anteriores (hasta un año) y en «Todas» están juntas en una tabla. También está el promedio de 4 semanas. Toca un
+  músculo para ver de qué ejercicios vienen.
 - **Mandar a Hevy** (en Gimnasio, con Hevy Pro conectado). Deja «Tu próxima sesión» en Hevy con los pesos y las
   repeticiones puestos en cada serie y el descanso en cada ejercicio, en una carpeta llamada «Pulsar». Si en tu rutina descansas más, o
   cambias el descanso en esa carpeta, se respeta el tuyo. Cada ejercicio lleva una nota con la meta, el esfuerzo

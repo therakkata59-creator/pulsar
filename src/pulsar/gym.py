@@ -679,6 +679,43 @@ def group_sources(workouts: Iterable[GymWorkout], start: date, end: date) -> dic
     return {key: sorted(by.items(), key=lambda kv: -kv[1]) for key, by in out.items()}
 
 
+@dataclass(frozen=True)
+class MuscleWeek:
+    """Una semana de lunes a domingo: tus series duras y de qué ejercicios salen las de cada músculo."""
+
+    start: date
+    total: int  # series duras de la semana, cada una contada una vez
+    sessions: int
+    muscles: dict[str, dict[str, tuple[int, int]]]  # grupo -> ejercicio -> (series directas, series en que ayudó: valen ½)
+
+    def sets(self, key: str) -> float:
+        return sum(main + other / 2 for main, other in self.muscles.get(key, {}).values())
+
+
+def muscle_weeks(workouts: Iterable[GymWorkout], today: date, most: int = 52) -> list[MuscleWeek]:
+    """Tus semanas, de la primera que anotaste a la de hoy (las últimas ``most``). Una sin entrenar queda en cero: también dice algo."""
+    this = today - timedelta(days=today.weekday())
+    found: dict[date, tuple[list[GymWorkout], dict[str, dict[str, list[int]]]]] = {}
+    for w in workouts:
+        day = date.fromisoformat(w.date)
+        start = day - timedelta(days=day.weekday())
+        if day > today or start <= this - timedelta(weeks=most):
+            continue
+        done, muscles = found.setdefault(start, ([], defaultdict(lambda: defaultdict(lambda: [0, 0]))))
+        done.append(w)
+        for s in w.sets:
+            if s.hard:
+                main = group_of(s.muscle)
+                muscles[main][s.exercise][0] += 1
+                for other in helped(main, s.secondary):
+                    muscles[other][s.exercise][1] += 1
+    first, out = min(found, default=this), []
+    for k in range((this - first).days // 7 + 1):
+        done, muscles = found.get(start := first + timedelta(weeks=k), ([], {}))
+        out.append(MuscleWeek(start, sum(w.hard_sets for w in done), len(done), {m: {ex: (n[0], n[1]) for ex, n in by.items()} for m, by in muscles.items()}))
+    return out
+
+
 def effort_stats(workouts: Iterable[GymWorkout], start: date, end: date) -> tuple[float | None, float | None]:
     """(RPE medio anotado, fracción de series efectivas al fallo) en ese período."""
     working = [s for w in _between(workouts, start, end) for s in w.sets if s.working]
