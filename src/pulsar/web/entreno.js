@@ -1414,6 +1414,7 @@
       if (has("muTo")) {
         const row = b.closest("[data-mu]");
         row.dataset.muNow2 = d.muTo;
+        all.querySelector("[data-mu-body]")?.style.setProperty(`--g-${row.dataset.mu}`, `var(--mu-${d.muTo || "normal"})`);
         row.querySelectorAll("[data-mu-to]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
       }
       const rows = Array.from(all.querySelectorAll("[data-mu]")), of = r => r.dataset.muNow2 ?? r.dataset.muNow;
@@ -1421,6 +1422,8 @@
       save.hidden = rows.every(r => of(r) === r.dataset.muNow);
       if (!has("muSave")) return;
       rows.forEach(r => { r.dataset.muNow = of(r); });
+      const small = b.closest(".st-row")?.querySelector("summary [data-mu-body]");  // el de la fila, igual que el grande
+      if (small) small.style.cssText = all.querySelector("[data-mu-body]").style.cssText;
       save.hidden = true;
       return program({musculos: Object.fromEntries(["mas", "no"].map(k => [k, rows.filter(r => of(r) === k).map(r => r.dataset.mu)]))}, "Guardando tus músculos…", "Guardado aquí. Tus rutinas cambian en unos segundos.");
     }

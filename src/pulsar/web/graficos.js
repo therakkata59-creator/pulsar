@@ -1466,6 +1466,12 @@ window.PulsarGraficos = (() => {
         save.hidden = false;
         who.requestSubmit(save);
       });
+      who.querySelectorAll("[data-pick]").forEach(b => on(b, "click", () => {  // las respuestas a la vista: el valor va en el select escondido
+        const box = b.closest(".pg-pick"), kept = box.querySelector("select");
+        box.querySelectorAll("[data-pick]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+        kept.value = b.dataset.pick;
+        kept.dispatchEvent(new Event("change"));
+      }));
       on(split, "change", () => { chosen = true; });
       on(days, "change", () => {
         if (!chosen) split.value = (allowed[days.value] || [])[0];

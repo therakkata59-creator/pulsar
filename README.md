@@ -198,7 +198,7 @@ Otras cosas que conviene conocer:
 - **Ejercicios que me recomienda.** La lista completa, con una columna por gimnasio: desmarcas lo que no está o no te gusta.
 - **Las partes de cada músculo** (`partes.py`). Entre los ejercicios de la semana se busca que cada parte tenga el suyo (cabezas del bíceps y del tríceps, los tres
   hombros…). «Series por músculo en una semana» se abre y dice a dónde va cada serie; los ejercicios se cambian y se buscan por parte.
-- **Qué músculos quiero trabajar.** «Más» va primero y lleva más series; «No» queda sin meta ni recomendaciones. También están los chicos: antebrazos, abductores (abrir las
+- **Qué músculos quiero trabajar.** Un cuerpo se pinta con lo que eliges. «Más» va primero y lleva más series; «No» queda sin meta ni recomendaciones. También están los chicos: antebrazos, abductores (abrir las
   piernas) y aductores (cerrarlas). Además, cada lunes las series de
   cada músculo suben o bajan según cómo va su fuerza (`avance.py`).
 - **Semana de descarga.** La mitad de las series y menos peso: cuando la pides, cada 4, 6 u 8 semanas, o sugerida si bajan varios músculos a la vez.

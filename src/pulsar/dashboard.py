@@ -1366,6 +1366,34 @@ def _gy_fold(title: str, inner: str, *, said: str = "", css: str = "", opened: b
             f"<div class='gy-in'>{inner}</div></details>") if inner else ""
 
 
+# Los dibujos de Ajustes que no son un ejercicio ni el cuerpo (de 24 × 24, solo líneas).
+ST_ICONS = {
+    "iguales": "<path d='M4 8h13l-3.5-3.5M20 16H7l3.5 3.5'/>",
+    "pesos": "<path d='M3 9.5v5M6 7v10M18 7v10M21 9.5v5M6 12h12'/>",
+    "semana": "<path d='M4 6.5h16v13H4zM4 10.5h16M8.5 4v4M15.5 4v4'/>",
+    "sonido": "<path d='M12 7.5V12l3 2M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z'/>",
+    "lista": "<path d='M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01'/>",
+    "fuerza": "<path d='M12 4l2.3 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.8 2.7 1.1-5.4-4-3.7 5.4-.6z'/>"}
+
+
+def _st_icon(name: str) -> str:
+    return f"<i class='st-pic st-ico' aria-hidden='true'><svg viewBox='0 0 24 24'>{ST_ICONS[name]}</svg></i>"
+
+
+def _st_text(title: str, said: str) -> str:
+    return f"<span class='st-t'><b>{title}</b>{f'<small>{said}</small>' if said else ''}</span>"
+
+
+def _st_fold(picture: str, title: str, inner: str, said: str = "") -> str:
+    """Una opción de Ajustes: su imagen, su nombre y lo que tienes puesto. Se abre ahí mismo."""
+    return (f"<details class='gy-fold st-row'><summary>{picture}{_st_text(title, said)}</summary><div class='gy-in'>{inner}</div></details>") if inner else ""
+
+
+def _st_group(title: str, *rows: str) -> str:
+    inside = "".join(rows)
+    return f"<section class='st-group'><h4>{title}</h4><div class='st-list'>{inside}</div></section>" if inside else ""
+
+
 STATE_CSS = {avance.MORE: "up", avance.FLAT: "flat", avance.LESS: "down", avance.UNKNOWN: ""}
 
 
@@ -1788,6 +1816,15 @@ def _pg_select(name: str, label: str, options: Sequence[tuple[str, str]], now: s
     return f"<label><span>{label}</span><select name='{name}' data-pg='{name}'{more}>{inside}</select></label>"
 
 
+def _pg_pick(name: str, label: str, options: Sequence[tuple[str, str, str]], now: str, css: str) -> str:
+    """Una pregunta corta, con todas sus respuestas a la vista: (valor, respuesta, detalle o dibujo). El valor lo guarda el select escondido."""
+    inside = "".join(f"<button type='button' data-pick='{_esc(k)}' aria-pressed='{'true' if k == now else 'false'}'>{more if more.startswith('<') else ''}<b>{_esc(t)}</b>"
+                     f"{f'<small>{_esc(more)}</small>' if more and not more.startswith('<') else ''}</button>" for k, t, more in options)
+    kept = "".join(f"<option value='{_esc(k)}'{' selected' if k == now else ''}></option>" for k, _, _ in options)
+    return (f"<div class='pg-pick {css}' role='group' aria-label='{_esc(label)}'><h4>{label}</h4><select name='{name}' data-pg='{name}' hidden>{kept}</select>"
+            f"<div>{inside}</div></div>")
+
+
 def _pg_checks(name: str, options: Sequence[tuple[str, str]], now: Sequence[str]) -> str:
     return "".join(f"<label class='pg-chip'><input type='checkbox' data-pg-many='{name}' value='{_esc(k)}'{' checked' if k in now else ''}>"
                    f"<span>{_esc(t)}</span></label>" for k, t in options)
@@ -1812,11 +1849,12 @@ def _program_form(a: Analysis, every: Sequence[programa.Program]) -> str:
     places = list(dict.fromkeys([*programa.places_of(a.gym), *(s.place for s in mine.values() if s.place)]))
     s = every[0].settings if every else programa.Settings()
     splits = _esc(_json({str(d): list(k) for d, k in programa.BY_DAYS.items()}))
+    levels = [(k, *t.rstrip(")").split(" (")) for k, t in programa.LEVELS.items()]
     first = [
-        _pg_select("dias", "Días por semana", [(str(d), f"{d} día{'s' if d != 1 else ''}") for d in programa.BY_DAYS], str(s.days)),
-        _pg_select("minutos", "Tiempo por sesión, sin calentar", [(str(k), t) for k, t in programa.MINUTES.items()], str(s.minutes)),
-        _pg_select("meta", "Tu meta", list(programa.GOALS.items()), s.goal),
-        _pg_select("nivel", "Tu nivel", list(programa.LEVELS.items()), s.level),
+        _pg_pick("dias", "Días por semana", [(str(d), str(d), "") for d in programa.BY_DAYS], str(s.days), "is-num"),
+        _pg_pick("minutos", "Minutos por sesión, sin calentar", [(str(k), str(k), "") for k in programa.MINUTES], str(s.minutes), "is-num"),
+        _pg_pick("meta", "Tu meta", [(k, t, f"<svg viewBox='0 0 24 24' aria-hidden='true'>{GOAL_ICONS[k]}</svg>") for k, t in programa.GOALS.items()], s.goal, "is-goal"),
+        _pg_pick("nivel", "Tu nivel", [(k, t, more) for k, t, more in levels], s.level, "is-level"),
     ]
     more = [
         _pg_select("division", "Cómo repartir la semana", list(programa.SPLITS.items()), s.split, f" data-pg-splits='{splits}'"),
@@ -1836,12 +1874,15 @@ def _program_form(a: Analysis, every: Sequence[programa.Program]) -> str:
             "Marca qué hay. ¿Entrenas en más de uno? Termina el nombre de tus rutinas con el gimnasio, como «Tirón (Centro)», y cada uno tendrá su set.")
     add = (_pg_gym("", programa.default_equipment((), ""), on=True, new=True)
            + "<button type='button' class='pg-add' data-pg-add>+ Agregar otro gimnasio</button>") if places and len(places) < programa.MAX_GYMS else ""
-    return (f"<div class='pg-fields'>{''.join(first)}</div><div class='pg-gyms'><h4>Tus gimnasios</h4><p>{said}</p>{gyms}{add}</div>"
+    return (f"{''.join(first)}<div class='pg-gyms'><h4>Tus gimnasios</h4><p>{said}</p>{gyms}{add}</div>"
             f"<details class='pg-extra'><summary>Más opciones</summary><div class='pg-fields'>{''.join(more)}</div>"
             f"<div class='pg-gyms'><h4>Zonas que quieres cuidar</h4><div class='pg-chips'>{care}</div>"
             "<p>Deja fuera los ejercicios que más las cargan. No reemplaza a un médico: si algo te duele, consúltalo.</p></div></details>")
 
 
+GOAL_ICONS = {"musculo": ST_ICONS["pesos"], "fuerza": ST_ICONS["fuerza"],
+              "grasa": "<path d='M12 3.5c.6 3.6 5 5.2 5 10a5 5 0 0 1-10 0c0-2 1-3.200 2-4 .2 1.300.8 2 1.600 2.300C10.300 8.500 10.600 5.800 12 3.500z'/>",
+              "correr": "<path d='M3 13h4l2.500-6 4 11 2.500-5H21'/>"}
 PG_ICONS = {"mio": "<path d='M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4zM13.5 6.5l4 4'/>",
             "pulsar": "<path d='M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z'/>"}
 
@@ -1851,9 +1892,9 @@ def _program_card(a: Analysis) -> str:
     every = programa.programs(a)
     plan = every or programa.saved(a)  # el que está en uso o el que dejaste guardado
     now = "pulsar" if every else "mio"
-    ways = (("mio", "Las armo yo", "Pulsar adapta los pesos, las series, las repeticiones y el descanso de tus rutinas."),
-            ("pulsar", "Que las sugiera Pulsar", "Vuelve a tu plan guardado, sin responder nada de nuevo." if plan and not every else
-             "Te propone rutinas y ejercicios, los mismos en todos tus gimnasios. Cambias lo que quieras."))
+    ways = (("mio", "Las armo yo", "Pulsar adapta pesos, series, repeticiones y descansos."),
+            ("pulsar", "Que las sugiera Pulsar", "Vuelve a tu plan guardado, sin responder de nuevo." if plan and not every else
+             "Te propone rutinas y ejercicios. Cambias lo que quieras."))
     who = "".join(f"<label><input type='radio' name='modo' value='{k}'{' checked' if k == now else ''}><svg viewBox='0 0 24 24' aria-hidden='true'>"
                   f"{PG_ICONS[k]}</svg><span><b>{t}</b><small>{d}</small></span></label>" for k, t, d in ways)
     status = edit = ""
@@ -1862,12 +1903,17 @@ def _program_card(a: Analysis) -> str:
         s = p.settings
         turn = f"Los ejercicios cambian el {fmt_short(p.changes_on, a.today.date)}" if p.changes_on else "Los ejercicios no cambian solos"
         rest = [f"Descarga el {fmt_short(p.deload_on, a.today.date)}"] if p.deload_on and every else []
-        facts = [f"{s.days} día{'s' if s.days != 1 else ''}", programa.SPLITS[s.split], programa.GOALS[s.goal], f"{s.minutes} min",
-                 *([join_words([x.settings.place for x in plan])] if s.place else []), f"Semana {p.week}", *([turn] if every else []), *rest]
+        block = 6 if s.change == "seis" else 0  # las semanas con los mismos ejercicios
+        at = (p.week - 1) % block + 1 if block else p.week
+        steps = f"<div class='st-steps' aria-hidden='true'>{''.join(f'<i{' class=on' if i < at else ''}></i>' for i in range(block))}</div>" if block and every else ""
+        facts = ((str(s.days), "día por semana" if s.days == 1 else "días por semana"), (str(s.minutes), "minutos por sesión"),
+                 (f"{at}<small> de {block}</small>" if block else str(at), "semanas con estos ejercicios" if block else "semana del plan"))
+        where = f"<p class='st-where'>{_esc(join_words([x.settings.place for x in plan]))}</p>" if s.place else ""
         resume = "" if every else ("<p class='pg-kept'><b>Tu plan está guardado.</b> Al volver sigue donde lo dejaste, con los ejercicios que cambiaste y "
                                    "los que vetaste.</p>")
-        status = (f"<div class='pg-now' data-pg-now>{resume}<ul class='pg-facts'>{''.join(f'<li>{_esc(x)}</li>' for x in facts)}</ul>"
-                  + "</div>")
+        status = (f"<div class='pg-now' data-pg-now>{resume}<div class='st-plan'><small>{_esc(programa.GOALS[s.goal])}</small><h4>{_esc(programa.SPLITS[s.split])}</h4>{where}"
+                  f"<ul>{''.join(f'<li><b>{n}</b><span>{t}</span></li>' for n, t in facts)}</ul>{steps}"
+                  + (f"<p class='st-turn'>{_esc(' · '.join([turn, *rest]))}</p>" if every else "") + "</div></div>")
         edit = ("<button type='button' class='pill pg-drop' data-pg-drop>Borrar mi plan</button>"
                 "<button type='button' class='pill' data-pg-edit>Cambiar mis respuestas</button>")
     again = ("<p class='pg-again'>Al guardar se arma de nuevo. Los ejercicios que cambiaste a mano se quedan mientras su rutina siga existiendo; los vetados siguen "
@@ -1929,19 +1975,40 @@ MUSCLE_MOVES = {"abductores": "Abrir las piernas", "aductores": "Cerrar las pier
 MUSCLE_WAYS = (("mas", "Más"), ("", "Normal"), ("no", "No"))
 
 
+MUSCLE_PARTS = (("Torso", ("pecho", "espalda", "hombros", "abdomen")), ("Brazos", ("biceps", "triceps", "antebrazos")),
+                ("Piernas", ("cuadriceps", "isquios", "gluteos", "aductores", "abductores", "pantorrillas")))
+
+
+def _choice_body(more: Sequence[str], no: Sequence[str]) -> str:
+    """El cuerpo pintado con lo que elegiste para cada músculo; entreno.js lo repinta al tocar."""
+    paint = ";".join(f"--g-{k}:var(--mu-{'mas' if k in more else 'no' if k in no else 'normal'})" for k in avance.CHOICE)
+    return (f"<svg class='bm-mini' data-mu-body viewBox='0 0 372 410' aria-hidden='true' style='{paint}'><use href='#bm-f' width='184' height='410'/>"
+            "<use href='#bm-b' x='188' width='184' height='410'/></svg>")
+
+
+def _choice_said(a: Analysis) -> str:
+    more, no = avance.muscles(a.program)
+    names = (lambda keys: join_words([gym.GROUP_LABELS[k].lower() for k in keys]))
+    return ". ".join([*([f"Más {names(more)}"] if more else []), *([f"Sin {names(no)}"] if no else [])]) or "Todos parejo"
+
+
 def _muscle_choice(a: Analysis) -> str:
     """Qué músculos quieres potenciar y cuáles no te interesan. Vale para tus rutinas y para las de Pulsar."""
     more, no = avance.muscles(a.program)
-    rows, usual, found = [], gym.weekly_group_sets(a.gym, a.today.date), {x.key: x for x in avance.trends(a)}
+    rows, usual, found = {}, gym.weekly_group_sets(a.gym, a.today.date), {x.key: x for x in avance.trends(a)}
     for x in (found.get(k) or avance.Trend(k, None, 0, usual.get(k, 0.0), 0.0) for k in avance.CHOICE):
         now = "mas" if x.key in more else "no" if x.key in no else ""
         said = [avance.STATES[x.state] + (f" {fmt(x.change, 0, signed=True)}%" if x.change is not None and x.state != avance.FLAT else "")] if x.change is not None else []
-        said += [f"{_sets_said(round(x.usual * 2) / 2)} por semana"] if x.usual else []
+        said += [_sets_said(round(x.usual * 2) / 2)] if x.usual else []
         said = [MUSCLE_MOVES[x.key], *said] if x.key in MUSCLE_MOVES else said
         ways = "".join(f"<button type='button' data-mu-to='{k}' aria-pressed='{'true' if k == now else 'false'}'>{t}</button>" for k, t in MUSCLE_WAYS)
-        rows.append(f"<li data-mu='{x.key}' data-mu-now='{now}'><span><b>{gym.GROUP_LABELS[x.key]}</b><small>{_esc(' · '.join(said)) or 'Todavía sin datos'}</small></span>"
+        rows[x.key] = (f"<li data-mu='{x.key}' data-mu-now='{now}'><span><b>{gym.GROUP_LABELS[x.key]}</b><small>{_esc(' · '.join(said)) or 'Todavía sin datos'}</small></span>"
                     f"<div class='seg' role='group' aria-label='{gym.GROUP_LABELS[x.key]}'>{ways}</div></li>")
-    return (f"<div class='mu' data-mu-box><p><b>Más</b>: va primero en la sesión y lleva más series. <b>No</b>: no le busco series ni te lo recomiendo.</p><ul>{''.join(rows)}</ul>"
+    parts = "".join(f"<h5>{title}</h5><ul>{''.join(rows[k] for k in keys)}</ul>" for title, keys in MUSCLE_PARTS)
+    key = "".join(f"<li><i class='is-{css}'></i><span><b>{t}</b> {about}</span></li>" for css, t, about in
+                  (("mas", "Más", "va primero y lleva más series"), ("normal", "Normal", "su parte de siempre"), ("no", "No", "no le busco series")))
+    return (f"<div class='mu' data-mu-box><div class='mu-map'>{_choice_body(more, no)}<ul>{key}</ul></div>"
+            f"<p>Al lado de cada músculo, cómo va tu fuerza y tus series por semana.</p>{parts}"
             "<div class='wp-actions'><button type='button' class='pill wp-save' data-mu-save hidden>Guardar</button></div></div>")
 
 
@@ -1950,7 +2017,7 @@ def _exercise_table(a: Analysis, data: dict[str, Any]) -> str:
     gyms = data["g"]
     some = [(g["l"], len(g["v"])) for g in gyms.values()]
     said = " · ".join(f"{n} vetados en {label}" if label else f"{n} vetados" for label, n in some if n) or "Ninguno vetado"
-    return (f"<button type='button' class='gy-go' data-table-open><span><b>Ejercicios que me recomienda</b><small>{len(data['x'])} ejercicios · {_esc(said)}</small></span></button>")
+    return (f"<button type='button' class='gy-go st-row' data-table-open>{_st_icon('lista')}<span><b>Ejercicios que me recomienda</b><small>{len(data['x'])} ejercicios · {_esc(said)}</small></span></button>")
 
 
 NO_PICTURE = ("<svg class='ex-none' viewBox='0 0 24 24' aria-hidden='true'><path d='M3 9.5v5M6 7v10M18 7v10M21 9.5v5M6 12h12'/></svg>")
@@ -2052,7 +2119,7 @@ def _slot_tools(a: Analysis, slot: programa.Slot, x: programa.Suggested, place: 
 
 
 PENDING = "<div data-train-pending></div>"  # lo llena entreno.js: el entrenamiento en curso y lo que falta subir
-REST_SETTINGS = "<button type='button' class='gy-go' data-train-settings><span><b>Sonido, descansos y pantalla</b><small>Para cuando entrenas con Pulsar</small></span></button>"
+REST_SETTINGS = f"<button type='button' class='gy-go st-row' data-train-settings>{_st_icon('sonido')}<span><b>Sonido, descansos y pantalla</b><small>Para cuando entrenas con Pulsar</small></span></button>"
 
 # Guardar lo que cambiaste en las rutinas sugeridas, todo junto: en el iPhone cada guardado tarda cerca de un minuto.
 EDIT_BAR = ("<form class='pg-bar' data-pg-edits data-pg-bar novalidate hidden><span data-pg-count></span><p class='wp-error' role='alert' hidden></p>"
@@ -3852,17 +3919,29 @@ def gym_part(a: Analysis, cards: dict[str, str], *, in_app: bool) -> GymPart:
             card, pending = _same_card(a) if a.gym else ("", False)
             waiting = sum(q.pending for q in iguales.questions(a)) if pending else 0
             focus, focus_said = fuerza_vista.settings(a, _face, routines)
-            settings = (_gy_fold("Foco de fuerza", focus, said=_esc(focus_said)) + _program_card(a) + _exercise_table(a, data) + _gy_fold("Qué músculos quiero trabajar", _muscle_choice(a))
-                        + _gy_fold("Series por músculo en una semana", _program_weeks(every, gym.pictures(a.gym)) if every else "")
-                        + _gy_fold("Ejercicios iguales en tus gimnasios", card, said=f"faltan {waiting}" if waiting else "")
-                        + _gy_fold("Unilaterales y saltos de peso", _loads_list(a))
-                        + _gy_fold("Planificar mi semana", "" if total else week) + REST_SETTINGS)
+            strength = fuerza.now(a)
+            face = gym.safe_image(gym.pictures(a.gym).get(strength.focus.key, "")) if strength and strength.ended is None else ""
+            sums = programa.weekly(every[0], programa.allocate(every[0])) if every else {}
+            settings = _program_card(a) + _st_group(
+                "Lo que entrenas",
+                _st_fold(f"<i class='st-pic'>{_choice_body(*avance.muscles(a.program))}</i>", "Qué músculos quiero trabajar", _muscle_choice(a), _esc(_choice_said(a))),
+                _st_fold(f"<i class='st-pic'>{_face(face)}</i>" if face else _st_icon("fuerza"), "Foco de fuerza", focus, _esc(focus_said[:1].upper() + focus_said[1:])),
+                _exercise_table(a, data),
+                _st_fold(f"<i class='st-pic'>{cuerpo.mini(sums, weekly=True)}</i>", "Series por músculo en una semana",
+                         _program_weeks(every, gym.pictures(a.gym)) if every else "", "Lo que suma tu plan contra la meta de cada uno"),
+            ) + _st_group(
+                "Tus pesos y gimnasios",
+                _st_fold(_st_icon("iguales"), "Ejercicios iguales en tus gimnasios", card, f"Te falta responder {waiting}" if waiting else "Comparten historial, metas y récords"),
+                _st_fold(_st_icon("pesos"), "Unilaterales y saltos de peso", _loads_list(a), "Cómo anotas cada uno y de a cuánto sube"),
+            ) + _st_group("Cuando entrenas", _st_fold(_st_icon("semana"), "Planificar mi semana", "" if total else week, "Qué día va cada rutina"), REST_SETTINGS)
             bar = (EDIT_BAR if suggested else "") + _gym_data(data)
             train = PENDING + train
     elif in_app and data:  # sin ninguna rutina todavía: se puede partir de cero, sin Hevy
         more = _muscle_card(a) if a.gym else ""
         train = PENDING + _first_steps()
-        settings = _program_card(a) + _exercise_table(a, data) + _gy_fold("Qué músculos quiero trabajar", _muscle_choice(a)) + REST_SETTINGS
+        settings = _program_card(a) + _st_group(
+            "Lo que entrenas", _st_fold(f"<i class='st-pic'>{_choice_body(*avance.muscles(a.program))}</i>", "Qué músculos quiero trabajar", _muscle_choice(a), _esc(_choice_said(a))),
+            _exercise_table(a, data)) + _st_group("Cuando entrenas", REST_SETTINGS)
         bar = _gym_data(data)
     elif a.gym:
         more = _muscle_card(a)
