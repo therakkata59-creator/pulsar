@@ -1954,28 +1954,100 @@ window.PulsarGraficos = (() => {
       if (copy) on(copy, "click", () => fill(JSON.parse(copy.dataset.wpCopy)));
       picks.forEach(p => on(p, "change", add));
     }
-    // El mapa del cuerpo: de los últimos 7 días o el promedio; al tocar un músculo se ve de dónde vienen sus series.
+    // El mapa del cuerpo: una semana (de lunes a domingo), todas en una tabla o el promedio; al tocar un músculo se ve de dónde vienen sus series.
     const map = $(".map-card");
     if (map) {
       const detail = map.querySelector("[data-map-detail]");
       const marked = Array.from(map.querySelectorAll("[data-m]"));
-      let muscle = null;
+      const nav = map.querySelector("[data-mw]"), all = map.querySelector("[data-mw-all]"), {w: weeks, e: moves, g: goals} = JSON.parse(nav.dataset.mw);
+      const total = by => (by || []).reduce((t, x) => t + x[1] + x[2] / 2, 0), num = v => String(v).replace(".", ","), many = (n, one, more) => `${num(n)} ${n === 1 ? one : more}`;
+      const levelOf = v => [15, 10, 5, .01].findIndex(x => v >= x), level = v => levelOf(v) < 0 ? 0 : 4 - levelOf(v);
+      const nameOf = m => map.querySelector(`.bm-list [data-m="${m}"] span`)?.textContent || "Otros";
+      const make = (tag, text, cls) => Object.assign(document.createElement(tag), {textContent: text ?? "", className: cls || ""});
+      const last = weeks.length - 1;
+      let muscle = null, at = last;
+      const called = i => i === last ? "Esta semana" : i === last - 1 ? "La semana pasada" : `Hace ${last - i} semanas`;
+      const tell = () => {  // de dónde salen: las directas valen 1 y las de ayuda, ½
+        const by = weeks[at].m[muscle] || [], own = by.reduce((t, x) => t + x[1], 0), help = by.reduce((t, x) => t + x[2], 0);
+        const goal = at === last && goals[muscle] ? ` Tu meta: ${goals[muscle]}.` : "";
+        const lead = make("p");
+        lead.append(make("b", `${nameOf(muscle)}: ${many(total(by), "serie", "series")}.`),
+          help ? ` ${many(own, "directa", "directas")}, más ${num(help)} en que ayudó (cuentan la mitad).` : "", goal);
+        const list = make("ul", "", "mw-from");
+        by.forEach(([i, a, b]) => {
+          const face = make("span", "", "ex-face"), item = make("li");
+          if (moves[i][1]) face.append(Object.assign(make("img", "", "ex-pic"), {src: moves[i][1], alt: "", width: 30, height: 30, loading: "lazy", referrerPolicy: "no-referrer"}));
+          else face.innerHTML = "<svg class='ex-none' viewBox='0 0 24 24' aria-hidden='true'><path d='M3 9.5v5M6 7v10M18 7v10M21 9.5v5M6 12h12'/></svg>";
+          item.append(face, make("span", moves[i][0]), make("small", b ? `ayudó en ${a + b}` : ""), make("b", num(a + b / 2)));
+          list.append(item);
+        });
+        detail.replaceChildren(lead, ...(by.length ? [list] : []));
+      };
+      const toWeek = i => {
+        at = Math.min(Math.max(i, 0), last);
+        const {n, t, s, m} = weeks[at];
+        nav.querySelector("[data-mw-name]").textContent = called(at);
+        nav.querySelector("[data-mw-said]").textContent = `${n} · ${many(t, "serie", "series")} en ${many(s, "sesión", "sesiones")}`;
+        nav.querySelectorAll("[data-mw-go]").forEach(b => { b.hidden = false; b.disabled = !weeks[at + Number(b.dataset.mwGo)]; });
+        marked.forEach(x => {
+          const v = total(m[x.dataset.m]), b = x.querySelector("b[data-p='7']"), title = x.querySelector("title");
+          x.dataset.l7 = level(v);
+          if (b) b.textContent = num(v);
+          if (title) title.textContent = `${nameOf(x.dataset.m)}: ${many(v, "serie", "series")}`;
+        });
+        paint();
+      };
+      const table = () => {  // todas las semanas, con la de ahora a la derecha
+        const box = make("div", "", "mw-scroll"), grid = make("table"), head = make("tr"), body = make("tbody");
+        const shown = Array.from(map.querySelectorAll(".bm-list [data-m]")).map(x => x.dataset.m);
+        if (!shown.includes("otros") && weeks.some(w => w.m.otros)) shown.push("otros");
+        head.append(make("th", "Desde el lunes"));
+        weeks.forEach((w, i) => {
+          const th = make("th"), go = make("button", i === last ? "Esta" : w.d);
+          go.type = "button";
+          go.setAttribute("aria-label", `Ver la semana del ${w.n}`);
+          on(go, "click", () => { show("7"); toWeek(i); });
+          th.append(go);
+          head.append(th);
+        });
+        shown.forEach(m => {
+          const row = make("tr"), th = make("th", nameOf(m));
+          th.scope = "row";
+          row.append(th, ...weeks.map(w => { const v = total(w.m[m]), td = make("td"), b = make("span", v ? num(v) : "–"); b.dataset.l = level(v); td.append(b); return td; }));
+          body.append(row);
+        });
+        const sum = make("tr", "", "mw-sum");
+        sum.append(make("th", "Series hechas"), ...weeks.map(w => make("td", w.t || "–")));
+        body.append(sum);
+        const top = make("thead");
+        top.append(head);
+        grid.append(top, body);
+        box.append(grid);
+        all.replaceChildren(box, map.querySelector(".bm-legend").cloneNode(true), make("p", "Toca una fecha para ver esa semana. «Series hechas» cuenta cada serie una sola vez.", "fine"));
+      };
+      const show = to => {
+        map.dataset.map = to;
+        picker.querySelectorAll("[data-map-to]").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.mapTo === to)));
+        if (to === "todas") {
+          if (!all.firstChild) table();
+          all.firstChild.scrollLeft = all.firstChild.scrollWidth;
+        }
+        paint();
+      };
       const paint = () => {
         const row = muscle && map.querySelector(`.bm-list [data-m="${muscle}"]`);
         map.classList.toggle("has-sel", !!row);
         marked.forEach(m => m.classList.toggle("on", !!row && m.dataset.m === muscle));
-        detail.textContent = row ? row.dataset[`t${map.dataset.map}`] : detail.dataset.idle;
+        if (row && map.dataset.map !== "28") tell();
+        else detail.textContent = row ? row.dataset.t28 : detail.dataset.idle;
       };
       marked.forEach(m => on(m, "click", () => { muscle = muscle === m.dataset.m ? null : m.dataset.m; paint(); }));
       const picker = map.querySelector("[data-map-picker]");
       picker.hidden = false;
-      picker.querySelectorAll("[data-map-to]").forEach(b => on(b, "click", () => {
-        map.dataset.map = b.dataset.mapTo;
-        picker.querySelectorAll("[data-map-to]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
-        paint();
-      }));
+      picker.querySelectorAll("[data-map-to]").forEach(b => on(b, "click", () => show(b.dataset.mapTo)));
+      nav.querySelectorAll("[data-mw-go]").forEach(b => on(b, "click", () => toWeek(at + Number(b.dataset.mwGo))));
       detail.hidden = false;
-      paint();
+      toWeek(last);
     }
     const bottomTabs = window.matchMedia("(max-width: 860px)");
     const scroller = () => document.scrollingElement || html;
