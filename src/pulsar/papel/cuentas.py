@@ -39,7 +39,7 @@ def values() -> dict[str, str]:
         "suma_musculo": str(dosis.PER_MUSCLE), "suma_sesion": str(dosis.PER_SESSION),
         "reps_grandes": span(reps[big]), "reps_chicos": span(reps[small]), "base_grandes": str(reps[big][0]), "tope_grandes": str(reps[big][1]),
         "rango_min": str(programa.OWN_RANGE[0]), "rango_max": str(programa.OWN_RANGE[1]),
-        "ejercicios_40": str(programa.SLOTS[40]), "ejercicios_60": str(programa.SLOTS[60]), "ejercicios_80": str(programa.SLOTS[80]),
+        "ejercicios_40": str(programa.SLOTS[40]), "ejercicios_60": str(programa.SLOTS[60]), "ejercicios_70": str(programa.SLOTS[70]), "ejercicios_80": str(programa.SLOTS[80]),
         "serie_s": str(programa.SET_S), "cambio_s": str(programa.SETUP_S), "semanas_ejercicio": str(programa.BLOCK_WEEKS),
         "descanso_grande": fmt(programa._pace(big, s) / 60, 0), "descanso_chico": fmt(programa._pace(small, s) / 60, 0),
         "descanso_corto_grande": fmt(programa._paced(180, programa.Settings(rest="corto")) / 60, 0),

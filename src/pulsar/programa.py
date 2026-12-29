@@ -56,7 +56,7 @@ NO_POOL = ("No encontré ejercicios con ese equipo. Marca más equipo o conecta 
            "ejercicios.")
 GOALS = {"musculo": "Ganar músculo", "fuerza": "Ganar fuerza", "grasa": "Perder grasa", "correr": "Correr mejor"}
 LEVELS = {"principiante": "Principiante (menos de 1 año)", "intermedio": "Intermedio (1 a 3 años)", "avanzado": "Avanzado (más de 3 años)"}
-MINUTES = {40: "40 minutos", 60: "60 minutos", 80: "80 minutos"}
+MINUTES = {40: "40 minutos", 60: "60 minutos", 70: "70 minutos", 80: "80 minutos"}
 SPLITS = {"completo": "Cuerpo completo", "torso-pierna": "Torso y pierna", "empuje-tiron-pierna": "Empuje, tirón y pierna",
           "mixta": "Empuje, tirón, pierna y torso"}
 BY_DAYS = {1: ("completo",), 2: ("completo", "torso-pierna"), 3: ("completo", "empuje-tiron-pierna"),
@@ -89,7 +89,7 @@ REPS = {"musculo": {COMPOUND: (8, 12), SINGLE: (12, 15)}, "fuerza": {COMPOUND: (
 RUNNER = {"pantorrillas": 1.25, "pecho": 0.6, "espalda": 0.6, "hombros": 0.6, "biceps": 0.6, "triceps": 0.6}
 STRAIGHT = ("fuerza", "correr")  # las metas que usan siempre su rango de repeticiones, no el tuyo
 OWN_RANGE = (6, 20)  # para ganar músculo, tu rango de siempre vale si cae aquí (Lopez y cols., 2021)
-SLOTS = {40: 4, 60: 6, 80: 8}
+SLOTS = {40: 4, 60: 6, 70: 7, 80: 8}
 MIN_SETS, MAX_SETS = 2, 4
 BLOCK_WEEKS = 6
 KEEP, ROTATE = 6, 3  # ejercicios posibles que se guardan por hueco, y entre cuántos se va rotando
@@ -111,7 +111,10 @@ NEAR = {"glutes": ("abductors",), "lats": ("upper_back",), "upper_back": ("lats"
         "abductors": ("adductors",)}
 FOCUS = {"pecho": ("chest", SINGLE), "espalda": ("lats", COMPOUND), "hombros": ("shoulders", SINGLE), "biceps": ("biceps", SINGLE),
          "triceps": ("triceps", SINGLE), "cuadriceps": ("quadriceps", SINGLE), "isquios": ("hamstrings", SINGLE),
-         "gluteos": ("glutes", COMPOUND), "pantorrillas": ("calves", SINGLE), "abdomen": ("abdominals", SINGLE)}
+         "gluteos": ("glutes", COMPOUND), "pantorrillas": ("calves", SINGLE), "abdomen": ("abdominals", SINGLE),
+         "antebrazos": ("forearms", SINGLE), "abductores": ("abductors", SINGLE), "aductores": ("adductors", SINGLE)}
+WITH = {"antebrazos": "espalda", "abductores": "cuadriceps", "aductores": "cuadriceps"}  # los chicos, si los quieres potenciar, van el día de estos
+SMALL_SETS = 8.0  # y llegan hasta estas series por semana, contando las ½: una decisión de Pulsar, no de un estudio
 MAX_GYMS, MAX_NAME = 4, 40
 EVERYWHERE = "*"  # un veto que vale en todos tus gimnasios
 FOCUS_AT = 3  # el lugar de los músculos que potencias: entran incluso en las sesiones de 40 minutos
@@ -152,6 +155,7 @@ KNOWN_GOOD: dict[tuple[str, str], tuple[str, ...]] = {
     ("glutes", SINGLE): ("hip abduction machine", "glute kickback machine"),
     ("adductors", SINGLE): ("hip adduction machine",),
     ("abductors", SINGLE): ("hip abduction machine",),
+    ("forearms", SINGLE): ("seated palms up wrist curl",),
     ("biceps", SINGLE): ("bicep curl dumbbell", "ez bar biceps curl", "seated incline curl dumbbell", "preacher curl machine",
                          "hammer curl dumbbell", "bicep curl cable", "bicep curl barbell"),
     ("triceps", SINGLE): ("triceps pushdown", "overhead triceps extension cable", "triceps rope pushdown", "skullcrusher barbell",
@@ -226,10 +230,10 @@ def _gyms(value: Any, places: Sequence[str]) -> list[tuple[str, tuple[str, ...]]
 def muscle_choice(more: Any, no: Any) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """(los músculos que quieres potenciar, los que no te interesan). Si uno está en las dos listas, no te interesa."""
     more = [more] if isinstance(more, str) and more else more or []
-    skip = _many(no or [], avance.MAIN)
-    if len(skip) > len(avance.MAIN) - 2:
+    skip = _many(no or [], avance.CHOICE)
+    if len(set(skip) & set(avance.MAIN)) > len(avance.MAIN) - 2:
         raise ValueError("Deja al menos dos músculos para entrenar.")
-    return tuple(x for x in _many(more, avance.MAIN) if x not in skip), skip
+    return tuple(x for x in _many(more, avance.CHOICE) if x not in skip), skip
 
 
 def settings(value: Mapping[str, Any], places: Sequence[str]) -> list[Settings]:
@@ -270,7 +274,9 @@ def _slots(s: Settings, text: str) -> list[tuple[str, str]]:
     found = [x for x in found if group(x[0]) not in s.skip]
     room = SLOTS[s.minutes]
     usual = found[:room]
-    for at, key in enumerate(k for k in s.focus if k in day):
+    small = {k for k in s.focus if WITH.get(k) in day}
+    found = [x for x in found if group(x[0]) not in small]  # un ejercicio al día les basta: sube de lugar, no se repite
+    for at, key in enumerate(k for k in s.focus if k in day or k in small):
         found.insert(min(FOCUS_AT, len(found)) + at, FOCUS[key])
     if len(found) < 4:  # casi todo lo de ese día no te interesa: se completa con el resto del cuerpo
         more = [(NAMES[muscle], kind) for x in FULL for muscle, kind in (y.split(".") for y in x.split())]
@@ -929,6 +935,8 @@ class Program:
         s = self.settings
         if group in s.skip:
             return 0.0
+        if group in avance.SMALL:
+            return SMALL_SETS
         runner = RUNNER.get(group, 1.0) if s.goal == "correr" and group not in s.focus else 1.0
         if group in self.aims:
             return self.aims[group].sets * runner
@@ -1041,7 +1049,8 @@ def _picks(raw: Mapping[str, Any], every: Sequence[Settings], turns: Mapping[str
         day = slot.split("-")[0] + "-"
         busy = set().union(*(here[g] for g in gs))
         later = set().union(*({v for k, v in mine[g].items() if k.startswith(day) and k != slot} for g in gs))  # los que elegiste para otro hueco
-        taken = set().union(*(used[g] | {v for k, v in stay[g].items() if k != slot} for g in gs))
+        # los chicos se repiten: casi siempre hay una sola máquina para cada uno
+        taken = set() if gym.group_of(options[0].muscle) in avance.SMALL else set().union(*(used[g] | {v for k, v in stay[g].items() if k != slot} for g in gs))
         room = all(hard[g] < limit for g in gs)
         tests = (lambda x: x.key not in busy | taken and (room or x.fatigue < catalogo.HIGH), lambda x: x.key not in busy | taken,
                  lambda x: x.key not in busy | later)
@@ -1387,7 +1396,7 @@ def _allocated(p: Program) -> list[list[int]]:
     known: dict[tuple[tuple[int, ...], ...], dict[str, float]] = {}  # con las mismas series se pregunta por cada ejercicio: se suma una vez
 
     def part(group: str) -> float:
-        if group not in dosis.MAIN or not p.goal(group):
+        if group not in dosis.MAIN and group not in s.focus or not p.goal(group):
             return 9.0
         if (now := tuple(map(tuple, counts))) not in known:
             known[now] = weekly(p, counts)

@@ -1925,17 +1925,19 @@ def _program_weeks(every: Sequence[programa.Program], pictures: Mapping[str, str
     return "".join(out)
 
 
+MUSCLE_MOVES = {"abductores": "Abrir las piernas", "aductores": "Cerrar las piernas"}  # sus nombres se confunden
 MUSCLE_WAYS = (("mas", "Más"), ("", "Normal"), ("no", "No"))
 
 
 def _muscle_choice(a: Analysis) -> str:
     """Qué músculos quieres potenciar y cuáles no te interesan. Vale para tus rutinas y para las de Pulsar."""
     more, no = avance.muscles(a.program)
-    rows = []
-    for x in avance.trends(a):
+    rows, usual, found = [], gym.weekly_group_sets(a.gym, a.today.date), {x.key: x for x in avance.trends(a)}
+    for x in (found.get(k) or avance.Trend(k, None, 0, usual.get(k, 0.0), 0.0) for k in avance.CHOICE):
         now = "mas" if x.key in more else "no" if x.key in no else ""
         said = [avance.STATES[x.state] + (f" {fmt(x.change, 0, signed=True)}%" if x.change is not None and x.state != avance.FLAT else "")] if x.change is not None else []
         said += [f"{_sets_said(round(x.usual * 2) / 2)} por semana"] if x.usual else []
+        said = [MUSCLE_MOVES[x.key], *said] if x.key in MUSCLE_MOVES else said
         ways = "".join(f"<button type='button' data-mu-to='{k}' aria-pressed='{'true' if k == now else 'false'}'>{t}</button>" for k, t in MUSCLE_WAYS)
         rows.append(f"<li data-mu='{x.key}' data-mu-now='{now}'><span><b>{gym.GROUP_LABELS[x.key]}</b><small>{_esc(' · '.join(said)) or 'Todavía sin datos'}</small></span>"
                     f"<div class='seg' role='group' aria-label='{gym.GROUP_LABELS[x.key]}'>{ways}</div></li>")

@@ -30,6 +30,8 @@ from .analysis import Analysis
 from .memoria import once
 
 MAIN = tuple(k for k, _, _ in gym.GROUPS if k in dosis.MAIN)
+SMALL = ("antebrazos", "abductores", "aductores")  # también se eligen, pero no tienen una meta que perseguir: casi siempre trabajan de paso con otros
+CHOICE = tuple(k for k, _, _ in gym.GROUPS if k in MAIN or k in SMALL)
 MORE, FLAT, LESS, UNKNOWN = "sube", "igual", "baja", "sin-datos"
 STATES = {MORE: "Subiendo", FLAT: "Se mantiene", LESS: "Bajando", UNKNOWN: "Faltan sesiones"}
 FOCUS_MORE = 1.3
@@ -68,9 +70,9 @@ def muscles(raw: Any) -> tuple[tuple[str, ...], tuple[str, ...]]:
     if not isinstance(saved, Mapping):
         old = raw.get("ajustes") if isinstance(raw, Mapping) else None
         one = old.get("foco") if isinstance(old, Mapping) else ""
-        return ((one,) if one in MAIN else ()), ()
+        return ((one,) if one in CHOICE else ()), ()
     more, no = (saved.get(k) if isinstance(saved.get(k), list) else [] for k in ("mas", "no"))
-    return tuple(k for k in MAIN if k in more and k not in no), tuple(k for k in MAIN if k in no)
+    return tuple(k for k in CHOICE if k in more and k not in no), tuple(k for k in CHOICE if k in no)
 
 
 def skipped(a: Analysis) -> frozenset[str]:
