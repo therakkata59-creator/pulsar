@@ -2,7 +2,8 @@
 """«Piloto automático»: tu próxima rutina, lista en Hevy sin que abras Pulsar.
 
 Encendido, el servidor mira en cada vuelta (una por hora) qué sesión sigue y, si algo cambió desde la última vez (entrenaste, amaneciste cansado,
-cambiaste un ejercicio), la deja en la carpeta «Pulsar» de Hevy con sus pesos, series y descansos (rutinas.py). Si nada cambió, no se toca Hevy.
+cambiaste un ejercicio), la deja en Hevy con sus pesos, series y descansos (rutinas.py): en la carpeta «Pulsar» y, para encontrarla rápido, en «Hoy», donde está solo la que sigue.
+Si nada cambió, no se toca Hevy.
 Parte apagado, y nunca toca las rutinas que hiciste tú.
 
 Los pesos los pone solo. Cambiar un ejercicio, no: si uno lleva semanas sin subir, propone otro de la misma parte del músculo y decides tú.
@@ -100,6 +101,11 @@ class Next:
         return hashlib.sha256(repr(parts).encode()).hexdigest()[:16]
 
 
+def _there(pilot: Mapping[str, Any], x: Next) -> bool:
+    """¿Ya está en Hevy, en su carpeta y en «Hoy», tal como va ahora?"""
+    return ((pilot.get("mandadas") or {}).get(x.plan.key) or {}).get("huella") == x.print and (pilot.get("hoy") or {}).get(gym.plain(x.place)) == x.plan.key
+
+
 def coming(a: Analysis, suggested: Sequence[programa.Suggested], now: programa.Now | None, own: Sequence[progresion.RoutinePlan] = ()) -> list[Next]:
     """La que sigue en tu programa, en cada gimnasio, o la próxima de tu semana si las rutinas las armas tú."""
     if suggested and now:
@@ -119,7 +125,9 @@ def fly(conn: sqlite3.Connection, token_dir: Path, a: Analysis, *, transport: he
     suggested = programa.suggestions(a, ready)
     now = programa.now(suggested, a, musculos.advice(a)) if suggested else None
     sent = {k: v for k, v in (state.get("mandadas") or {}).items() if isinstance(v, Mapping)}
-    todo = [x for x in coming(a, suggested, now, () if suggested else avance.plans(a, ready)) if (sent.get(x.plan.key) or {}).get("huella") != x.print]
+    here = {k: v for k, v in (state.get("hoy") or {}).items() if isinstance(v, str)}
+    ahead = coming(a, suggested, now, () if suggested else avance.plans(a, ready))
+    todo = [x for x in ahead if not _there(state, x)]
     if not todo:
         return state
     problem = ""
@@ -130,12 +138,13 @@ def fly(conn: sqlite3.Connection, token_dir: Path, a: Analysis, *, transport: he
         api = hevy.HevyApi(secret, transport=transport, sleep=sleep)
         for x in todo:
             try:
-                rutinas.send(api, a, x.plan.key)
+                rutinas.send_today(api, a, x.plan.key, x.place, [n.place for n in ahead])
             except hevy.HevyError as exc:
                 problem = str(exc)
                 break
             sent[x.plan.key] = {"huella": x.print, "dia": a.today.date.isoformat()}
-    fresh = {**{k: v for k, v in state.items() if k != "problema"}, "mandadas": sent, **({"problema": problem} if problem else {})}
+            here[gym.plain(x.place)] = x.plan.key
+    fresh = {**{k: v for k, v in state.items() if k != "problema"}, "mandadas": sent, "hoy": here, **({"problema": problem} if problem else {})}
     if fresh != state:
         _store(conn, fresh)
     return fresh
@@ -269,10 +278,10 @@ def inside(a: Analysis, x: Next, face: Face, pictures: Mapping[str, str], *, ski
         send = (f"<button type='button' class='rt-go' data-action='hevy-send' data-routine='{key}' data-needs-hevy hidden><span class='label'>Mandar a Hevy</span></button>"
                 "<p class='pl-sent' data-hevy-sent role='status' hidden></p>")
         return f"{_rows(x, face, pictures)}{send}{_strip('Piloto automático', 'La deja en tu Hevy sin abrir Pulsar', on)}{foot}"
-    there = ((a.pilot.get("mandadas") or {}).get(x.plan.key) or {}).get("huella") == x.print
+    there = _there(a.pilot, x)
     problem = "" if there else str(a.pilot.get("problema") or "")
     title = "Ya está en tu Hevy" if there else "No pude mandarla a Hevy" if problem else "Va camino a tu Hevy"
-    return f"{_strip(title, problem or 'Piloto automático', on, there=there, bad=bool(problem))}{_rows(x, face, pictures)}{foot}"
+    return f"{_strip(title, problem or ('En la carpeta «Hoy»' if there else 'Piloto automático'), on, there=there, bad=bool(problem))}{_rows(x, face, pictures)}{foot}"
 
 
 def waiting(a: Analysis) -> str:

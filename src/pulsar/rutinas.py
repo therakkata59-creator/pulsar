@@ -10,6 +10,9 @@ la carpeta «Pulsar» también se conservan.
 El descanso es el que conviene en cada ejercicio. Si en tu rutina tenías uno más largo, se queda el tuyo; y si lo cambias en la
 carpeta «Pulsar», se respeta. Los ejercicios sugeridos que marcas en la página (sugerencias.py) van al final de las pesas.
 
+El piloto automático (piloto.py) deja además la que sigue en otra carpeta, «Hoy», con una sola rutina por gimnasio que se va reescribiendo: así se
+encuentra de una mirada. Ahí solo se tocan las que llevan notas de Pulsar, y lo que cambies en ellas pasa a la de la carpeta «Pulsar».
+
 Cada ejercicio lleva el peso y las repeticiones que recomienda progresion.py, y una nota con lo que conviene tener a
 la vista al entrenar: la meta, por qué, el esfuerzo y lo que hiciste la última vez. Los calentamientos son los tuyos, y cambian
 en la misma proporción que el peso de trabajo; lo que Pulsar no recomienda (el cardio) va como la última vez. Necesita la llave de Hevy (Hevy Pro): con el archivo
@@ -22,7 +25,7 @@ import re
 import time
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -33,6 +36,7 @@ from .formats import fmt_date, fmt_short
 from .memoria import once
 
 FOLDER = "Pulsar"
+TODAY = "Hoy"  # la carpeta con solo la que sigue
 SIGN = "Pulsar"  # así parten sus notas: en el próximo envío se cambian esas y se conservan las tuyas
 NO_KEY = "Para mandarla hace falta tu llave de Hevy (botón «Hevy»). Con el archivo importado no se puede."
 GONE = "Esa rutina ya no está entre tus próximas sesiones. Recarga la página y vuelve a elegirla."
@@ -253,6 +257,7 @@ class Sent:
     updated: bool  # ya estaba en la carpeta «Pulsar» y se reemplazó
     missing: tuple[str, ...]
     added: tuple[str, ...] = ()  # los sugeridos que marcaste
+    routine: Mapping[str, Any] = field(default_factory=dict)  # lo que se mandó
 
     @property
     def message(self) -> str:
@@ -266,6 +271,49 @@ class Sent:
         return text
 
 
+def _is_ours(routine: Mapping[str, Any]) -> bool:
+    """¿La dejó Pulsar? Por su nombre o por sus notas."""
+    return progresion.routine_key(str(routine.get("title") or "")).startswith(gym.plain(programa.PREFIX) + " ") or any(n.startswith(SIGN) for x in routine.get("exercises") or [] if isinstance(x, Mapping) for n in _notes(x))
+
+
+def _place(title: str) -> str:
+    return gym.plain(gym.places([title]).get(title, ""))
+
+
+def _yours(routine: Mapping[str, Any]) -> dict[str, tuple[int, list[str]]]:
+    """Lo que puedes haber cambiado en Hevy y conviene conservar: el descanso y tus notas de cada ejercicio."""
+    return {k: (int(x.get("rest_seconds") or 0), [n for n in _notes(x) if not n.startswith(SIGN)]) for k, x in _by_template(routine).items()}
+
+
+def send_today(api: hevy.HevyApi, a: Analysis, key: str, place: str, places: Sequence[str]) -> None:
+    """La que sigue en un gimnasio: en la carpeta «Pulsar», como siempre, y en «Hoy», donde reemplaza a la que hiciste. ``places``: todos tus
+    gimnasios de ahora; el lugar de uno que ya no usas se aprovecha."""
+    folders = {str(f.get("title") or "").strip().lower(): f["id"] for f in reversed(list(api.folders())) if f.get("id") is not None}
+    everything = list(api.routines())
+    today, known = folders.get(TODAY.lower()), {gym.plain(p) for p in places}
+    here = [r for r in everything if today is not None and r.get("folder_id") == today and r.get("id") and _is_ours(r)]
+    slot = next((r for r in here if _place(str(r.get("title") or "")) == gym.plain(place)), None) or next(
+        (r for r in here if _place(str(r.get("title") or "")) not in known), None)
+    if slot and (old := progresion.routine_key(str(slot.get("title") or ""))) != key:  # la que hiciste: si le cambiaste algo, pasa a la suya antes de reescribirla
+        kept = next((r for r in everything if r.get("folder_id") == folders.get(FOLDER.lower()) and progresion.routine_key(str(r.get("title") or "")) == old), None)
+        mine, there = _yours(slot), _yours(kept or {})
+        if kept and any(k in there and there[k] != v for k, v in mine.items()):
+            try:
+                send(api, a, old)
+            except HevyGone:
+                pass  # ya no es de tu plan: no hay dónde guardarlo
+    routine = send(api, a, key).routine
+    if today is None:
+        today = api.create_folder(TODAY)
+    routine = {**routine, "folder_id": today}
+    if not (slot and api.update_routine(str(slot["id"]), routine)):
+        api.create_routine(routine)
+
+
+class HevyGone(hevy.HevyError):
+    """La rutina ya no está en tu plan."""
+
+
 def send(api: hevy.HevyApi, a: Analysis, key: str, add: Sequence[str] = ()) -> Sent:
     """Deja en Hevy la próxima sesión de una rutina, con los ejercicios sugeridos que marcaste (``add``). HevyError (con un
     mensaje para mostrar) si no se puede."""
@@ -273,21 +321,24 @@ def send(api: hevy.HevyApi, a: Analysis, key: str, add: Sequence[str] = ()) -> S
     suggested = next((x for x in programa.suggestions(a, ready) if x.plan.key == key), None)
     plan = suggested.plan if suggested else next((p for p in avance.plans(a, ready) if p.key == key), None)
     if plan is None:
-        raise hevy.HevyError(GONE)
+        raise HevyGone(GONE)
     more = sugerencias.chosen(plan, progresion.context(a.gym, a.today.date, ready, a.same_gear, a.loads, avance.goals(a)), a, musculos.advice(a), add) if add and not suggested else []
-    folder = next((f.get("id") for f in api.folders()
-                   if str(f.get("title") or "").strip().lower() == FOLDER.lower() and f.get("id") is not None), None)
+    folders = {str(f.get("title") or "").strip().lower(): f["id"] for f in reversed(list(api.folders())) if f.get("id") is not None}
+    folder, today = folders.get(FOLDER.lower()), folders.get(TODAY.lower())
     ours: dict[str, Any] | None = None
+    latest: dict[str, Any] | None = None  # la copia de «Hoy»: con ella entrenas, así que lo que cambiaste está ahí
     original: dict[str, Any] | None = None
     for routine in api.routines():
         if progresion.routine_key(str(routine.get("title") or "")) != plan.key:
             continue
         if folder is not None and routine.get("folder_id") == folder:
             ours = ours or routine
+        elif today is not None and routine.get("folder_id") == today and _is_ours(routine):
+            latest = latest or routine
         elif original is None or str(routine.get("updated_at") or "") > str(original.get("updated_at") or ""):
             original = routine
-    exercises, missing = (build_suggested(suggested, a.gym, a.today.date, ours) if suggested else
-                          build(plan, a.gym, a.today.date, original, ours, more))
+    exercises, missing = (build_suggested(suggested, a.gym, a.today.date, latest or ours) if suggested else
+                          build(plan, a.gym, a.today.date, original, latest or ours, more))
     if not exercises:
         raise hevy.HevyError(NOTHING)
     if folder is None:
@@ -300,7 +351,7 @@ def send(api: hevy.HevyApi, a: Analysis, key: str, add: Sequence[str] = ()) -> S
     updated = bool(ours and ours.get("id") and api.update_routine(str(ours["id"]), routine))
     if not updated:
         api.create_routine(routine)
-    return Sent(plan.title, len(exercises), updated, tuple(missing), tuple(x.exercise for x in more if x.exercise not in missing))
+    return Sent(plan.title, len(exercises), updated, tuple(missing), tuple(x.exercise for x in more if x.exercise not in missing), routine)
 
 
 ALL = "*"  # «*centro»: todas las sugeridas de ese gimnasio

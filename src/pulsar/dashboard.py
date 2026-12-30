@@ -3683,7 +3683,7 @@ mismo gimnasio. Después separo los días por hora, sueño, descanso y carga. So
 Lo de partir al fallo compara las dos series siguientes con el mismo ejercicio, gimnasio y peso. Usa lo hecho hasta el domingo pasado y dice qué cosas van juntas en tus datos,
 no cuál causa cuál.</p>
 <p><b>Lo de la noche.</b> Si rindes menos desde las {rendir.NIGHT} h, esa diferencia se suma a tus sesiones de noche al ver tu tendencia y cómo te fue. Los pesos que te tocan no cambian.</p>
-<p><b>Piloto automático.</b> En cada actualización mira qué rutina sigue. Si algo cambió, la deja en la carpeta «Pulsar» de Hevy; las tuyas no se tocan. Propone cambiar un ejercicio
+<p><b>Piloto automático.</b> En cada actualización mira qué rutina sigue. Si algo cambió, la deja en Hevy: en la carpeta «Pulsar», con todas, y en «Hoy», donde está solo la que sigue. Las tuyas no se tocan. Propone cambiar un ejercicio
 cuando su fuerza de las últimas {piloto.RECENT // 7} semanas no supera en {fmt(piloto.GREW, 0)}% la de hace {piloto.OLD[0] // 7} a {piloto.OLD[1] // 7} semanas, por otro de la misma parte del músculo. Si lo dejas, no
 vuelvo a preguntar en {piloto.LEAVE // 7} semanas.</p>
 <p><b>Pruebas de {prueba.WEEKS} semanas.</b> Se alterna una semana de cada forma, decidido desde antes: así un día malo no confunde. Solo cuentan las series y las noches en que hiciste lo que tocaba,
