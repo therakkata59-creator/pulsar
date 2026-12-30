@@ -1728,7 +1728,7 @@ window.PulsarGraficos = (() => {
         const name = text.value.trim().slice(0, 80);
         if (ask.create && name.length > 2 && !found.some(r => plain(r.name) === plain(name))) {
           const group = muscle.value, kind = group === "cardio" ? "distance_duration" : "weight_reps";
-          const inside = {pecho: "chest", espalda: "lats", hombros: "shoulders", biceps: "biceps", triceps: "triceps", antebrazos: "forearms", cuadriceps: "quadriceps", isquios: "hamstrings",
+          const inside = {pecho: "chest", espalda: "lats", trapecios: "traps", hombros: "shoulders", biceps: "biceps", triceps: "triceps", antebrazos: "forearms", cuadriceps: "quadriceps", isquios: "hamstrings",
             gluteos: "glutes", abductores: "abductors", aductores: "adductors", pantorrillas: "calves", abdomen: "abdominals", cardio: "cardio"}[group] || "";
           list.append(line("", `Crear «${name}»`, group ? `${gymData.m[group]}${gear.value ? ` · ${gear.value}` : ""}` : "Elige antes el músculo, arriba", () => {
             const row = [plain(name).replace(/[^a-z0-9]+/g, " ").trim(), name, group, gear.value || "Otro", "", "", kind, inside, 0, "", "", []];
