@@ -58,7 +58,7 @@ _RULES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
     "abdomen": ((r"oblique|oblicuos?|flexion lateral|side|twist|rotation|rotacion|heel taps|pallof|landmine|lenadora|elbow to knee|bicycle|lateral", ("oblicuos",)),
                 (r"crunch|abdominal|raise|elevacion|sit up|wheel|rueda|plank|plancha|toes? |v up|jack ?knife|hollow|dead bug|scissors|flutter|dragon\w*|l sit|spiderman", ("recto",))),
 }
-_BACK = {"lats": ("dorsal",), "upper_back": ("media",)}  # trapecios y espalda baja van aparte
+_BACK = {"lats": ("dorsal",), "upper_back": ("media",)}  # la espalda baja va aparte
 _BOTH = re.compile(r"\b(meadows|low row|single arm cable row|remo en polea a una mano)\b")  # remos con el codo pegado: también dorsales
 
 

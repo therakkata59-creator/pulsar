@@ -101,19 +101,19 @@ WARMUPS = ((0.4, 8), (0.6, 5))  # (parte del peso de trabajo, repeticiones)
 LAST_WARMUP = (0.8, 2)  # una más, antes de la serie pesada del foco de fuerza
 FIRST_WARMUPS = 2  # las del primer ejercicio de cada músculo
 KINDS = frozenset({"weight_reps", "bodyweight_reps", "reps_only", "bodyweight_assisted_reps"})  # los que se proponen solos
-VERSION = 4  # 2: las mismas rutinas en todos tus gimnasios. 3: potenciar un músculo ya no deja a otro sin su único ejercicio del día. 4: abductores
+VERSION = 5  # 2: las mismas rutinas en todos tus gimnasios. 3: potenciar un músculo ya no deja a otro sin su único ejercicio del día. 4: abductores. 5: trapecios
 LIGHT = {"minutos", "descanso", "descarga"}  # cambiar esto no hace partir tus semanas de cero
 PARTS = ("v", "inicio", "ajustes", "musculos", "gimnasios", "descargas", "orden", "sigue", "dentro", "pausa", "antes")
 REMEMBER = 3  # cuántos planes anteriores se recuerdan, por si vuelves a las mismas respuestas
 NAMES = {"quad": "quadriceps", "ham": "hamstrings", "glu": "glutes", "cal": "calves", "add": "adductors", "abd": "abductors", "che": "chest", "lat": "lats",
-         "up": "upper_back", "sho": "shoulders", "bic": "biceps", "tri": "triceps", "abs": "abdominals"}
+         "up": "upper_back", "sho": "shoulders", "bic": "biceps", "tri": "triceps", "abs": "abdominals", "tra": "traps"}
 NEAR = {"glutes": ("abductors",), "lats": ("upper_back",), "upper_back": ("lats", "traps"), "adductors": ("abductors", "glutes"),
         "abductors": ("adductors",)}
-FOCUS = {"pecho": ("chest", SINGLE), "espalda": ("lats", COMPOUND), "hombros": ("shoulders", SINGLE), "biceps": ("biceps", SINGLE),
+FOCUS = {"trapecios": ("traps", SINGLE), "pecho": ("chest", SINGLE), "espalda": ("lats", COMPOUND), "hombros": ("shoulders", SINGLE), "biceps": ("biceps", SINGLE),
          "triceps": ("triceps", SINGLE), "cuadriceps": ("quadriceps", SINGLE), "isquios": ("hamstrings", SINGLE),
          "gluteos": ("glutes", COMPOUND), "pantorrillas": ("calves", SINGLE), "abdomen": ("abdominals", SINGLE),
          "antebrazos": ("forearms", SINGLE), "abductores": ("abductors", SINGLE), "aductores": ("adductors", SINGLE)}
-WITH = {"antebrazos": "espalda", "abductores": "cuadriceps", "aductores": "cuadriceps"}  # los chicos, si los quieres potenciar, van el día de estos
+WITH = {"trapecios": "espalda", "antebrazos": "espalda", "abductores": "cuadriceps", "aductores": "cuadriceps"}  # los chicos, si los quieres potenciar, van el día de estos
 SMALL_SETS = 8.0  # y llegan hasta estas series por semana, contando las ½: una decisión de Pulsar, no de un estudio
 MAX_GYMS, MAX_NAME = 4, 40
 EVERYWHERE = "*"  # un veto que vale en todos tus gimnasios
@@ -132,7 +132,8 @@ LEG_DAY = "quad.c ham.c quad.i cal.i abs.i ham.i glu.c add.i"  # si hay un solo 
 LOWER = ("quad.c ham.c quad.i cal.i abs.i abd.i glu.c add.i ham.i", "ham.c quad.c ham.i cal.i glu.c quad.i add.i abs.i glu.i",
          "glu.c quad.c ham.i cal.i abs.i quad.i abd.i ham.c add.i")
 PUSH = ("che.c sho.c tri.i che.i sho.i tri.i che.c sho.i", "sho.c che.c che.i tri.i sho.i tri.i che.c sho.i")
-PULL = ("lat.c up.c bic.i sho.i bic.i abs.i lat.c up.c", "up.c lat.c sho.i bic.i bic.i abs.i up.c lat.c")
+# Los encogimientos («tra.i») no ocupan un hueco: se suman un día de tirón si todavía alcanza el tiempo (_slots).
+PULL = ("tra.i lat.c up.c bic.i sho.i bic.i abs.i lat.c up.c", "up.c lat.c sho.i bic.i bic.i abs.i up.c lat.c")
 
 # Ejercicios conocidos, en el orden en que se proponen si todavía no haces ninguno (los nombres son los de la lista de Hevy).
 KNOWN_GOOD: dict[tuple[str, str], tuple[str, ...]] = {
@@ -155,6 +156,7 @@ KNOWN_GOOD: dict[tuple[str, str], tuple[str, ...]] = {
     ("glutes", SINGLE): ("hip abduction machine", "glute kickback machine"),
     ("adductors", SINGLE): ("hip adduction machine",),
     ("abductors", SINGLE): ("hip abduction machine",),
+    ("traps", SINGLE): ("shrug dumbbell", "shrug barbell", "shrug machine", "shrug cable", "shrug smith machine"),
     ("forearms", SINGLE): ("seated palms up wrist curl",),
     ("biceps", SINGLE): ("bicep curl dumbbell", "ez bar biceps curl", "seated incline curl dumbbell", "preacher curl machine",
                          "hammer curl dumbbell", "bicep curl cable", "bicep curl barbell"),
@@ -267,9 +269,16 @@ def _days(s: Settings) -> list[tuple[str, str]]:
 def _slots(s: Settings, text: str) -> list[tuple[str, str]]:
     """(músculo, compuesto o de una articulación) de los huecos que caben en tu tiempo. Primero lo que quieres potenciar y, dentro de
     eso y de lo demás, los compuestos. Lo que no te interesa deja su lugar a lo que sigue. Si por lo que potencias otro músculo se
-    queda sin su ejercicio del día, se suma uno más cuando alcanza el tiempo; si no alcanza, sale uno que se repite."""
+    queda sin su ejercicio del día, se suma uno más cuando alcanza el tiempo; si no alcanza, sale uno que se repite. Los encogimientos van
+    al final y solo si caben: nunca le quitan el lugar a otro."""
     group = gym.group_of
     found = [(NAMES[muscle], kind) for muscle, kind in (x.split(".") for x in text.split())]
+    last = [x for x in found if x[0] == "traps" and "trapecios" not in (*s.skip, *s.focus)]
+    found = [x for x in found if x[0] != "traps"]
+
+    def fits(chosen: Iterable[tuple[str, str]]) -> bool:
+        return sum((MIN_SETS + (kind != COMPOUND)) * (SET_S + _pace(kind, s)) + SETUP_S for _, kind in chosen) <= s.minutes * 60 * TOLERANCE
+
     day = {group(m) for m, _ in found}
     found = [x for x in found if group(x[0]) not in s.skip]
     room = SLOTS[s.minutes]
@@ -283,11 +292,14 @@ def _slots(s: Settings, text: str) -> list[tuple[str, str]]:
         found += [x for x in more if group(x[0]) not in s.skip][:4 - len(found)]
     now = {m for m, _ in found[:room]}
     if lost := next((x for x in usual if x[0] not in now), None):
-        if sum((MIN_SETS + (kind != COMPOUND)) * (SET_S + _pace(kind, s)) + SETUP_S for _, kind in (*found[:room], lost)) <= s.minutes * 60 * TOLERANCE:
+        if fits((*found[:room], lost)):
             found, room = [*found[:room], lost], room + 1
         elif twin := [i for i, x in enumerate(found[:room]) if x in found[:i] and group(x[0]) not in s.focus]:
             found = [*(x for i, x in enumerate(found[:room]) if i != twin[-1]), lost]
-    return sorted(found[:room], key=lambda x: (group(x[0]) not in s.focus, x[1] != COMPOUND))
+    found = found[:room]
+    if last and fits((*found, *last)):
+        found += last
+    return sorted(found, key=lambda x: (group(x[0]) not in s.focus, x[1] != COMPOUND))
 
 
 # ------------------------------------------------------------------ los ejercicios posibles
@@ -1381,7 +1393,17 @@ def weekly(p: Program, counts: Sequence[Sequence[int]]) -> dict[str, float]:
 
 def allocate(p: Program) -> list[list[int]]:
     """Las series de cada ejercicio, rutina por rutina (_allocated)."""
-    return [list(day) for day in _allocated(p)]
+    added = [next((i for i, x in enumerate(day) if x.muscle == "traps" and not x.sets), None) if "trapecios" not in p.settings.focus else None for day in p.routines]
+    counts = [list(day) for day in _allocated(replace(p, routines=tuple(tuple(x for i, x in enumerate(day) if i != at) for day, at in zip(p.routines, added))))]
+    for day, sets, at in zip(p.routines, counts, added):
+        if at is None:
+            continue
+        for n in range(MIN_SETS + (p.settings.level != "principiante"), MIN_SETS - 1, -1):  # se suman a lo que ya había: a nadie le quitan una serie
+            tried = [*sets[:at], n, *sets[at:]]
+            if _seconds(day, tried, p.settings) <= p.settings.minutes * 60 * TOLERANCE or n == MIN_SETS:
+                sets[:] = tried
+                break
+    return counts
 
 
 @once(keep=16)

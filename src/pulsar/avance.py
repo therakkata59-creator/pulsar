@@ -30,7 +30,7 @@ from .analysis import Analysis
 from .memoria import once
 
 MAIN = tuple(k for k, _, _ in gym.GROUPS if k in dosis.MAIN)
-SMALL = ("antebrazos", "abductores", "aductores")  # también se eligen, pero no tienen una meta que perseguir: casi siempre trabajan de paso con otros
+SMALL = ("trapecios", "antebrazos", "abductores", "aductores")  # también se eligen, pero no tienen una meta que perseguir: casi siempre trabajan de paso con otros
 CHOICE = tuple(k for k, _, _ in gym.GROUPS if k in MAIN or k in SMALL)
 MORE, FLAT, LESS, UNKNOWN = "sube", "igual", "baja", "sin-datos"
 STATES = {MORE: "Subiendo", FLAT: "Se mantiene", LESS: "Bajando", UNKNOWN: "Faltan sesiones"}

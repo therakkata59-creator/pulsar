@@ -199,7 +199,7 @@ Otras cosas que conviene conocer:
 - **Ejercicios que me recomienda.** La lista completa, con una columna por gimnasio: desmarcas lo que no está o no te gusta.
 - **Las partes de cada músculo** (`partes.py`). Entre los ejercicios de la semana se busca que cada parte tenga el suyo (cabezas del bíceps y del tríceps, los tres
   hombros…). «Series por músculo en una semana» se abre y dice a dónde va cada serie; los ejercicios se cambian y se buscan por parte.
-- **Qué músculos quiero trabajar.** Un cuerpo se pinta con lo que eliges. «Más» va primero y lleva más series; «No» queda sin meta ni recomendaciones. También están los chicos: antebrazos, abductores (abrir las
+- **Qué músculos quiero trabajar.** Un cuerpo se pinta con lo que eliges. «Más» va primero y lleva más series; «No» queda sin meta ni recomendaciones. También están los chicos: trapecios (subir los hombros), antebrazos, abductores (abrir las
   piernas) y aductores (cerrarlas). Además, cada lunes las series de
   cada músculo suben o bajan según cómo va su fuerza (`avance.py`).
 - **Semana de descarga.** La mitad de las series y menos peso: cuando la pides, cada 4, 6 u 8 semanas, o sugerida si bajan varios músculos a la vez.
@@ -225,7 +225,7 @@ Otras cosas que conviene conocer:
   con las flechas ves las anteriores (hasta un año) y en «Todas» están juntas en una tabla. También está el promedio de 4 semanas. Toca un
   músculo para ver de qué ejercicios vienen. Los abductores se cuentan aparte de los glúteos.
 - **Cambiar tus minutos no cambia tus ejercicios.** Con más tiempo se suman ejercicios y, si vuelves, quedan los mismos de antes. En pierna,
-  un día suma abductores y el otro aductores.
+  un día suma abductores y el otro aductores. Un día de tirón suma encogimientos de hombros si caben en tu tiempo, sin quitarle series a nadie.
 - **Mandar a Hevy** (en Gimnasio, con Hevy Pro conectado). Deja «Tu próxima sesión» en Hevy con los pesos y las
   repeticiones puestos en cada serie y el descanso en cada ejercicio, en una carpeta llamada «Pulsar». Si en tu rutina descansas más, o
   cambias el descanso en esa carpeta, se respeta el tuyo. Cada ejercicio lleva una nota con la meta, el esfuerzo

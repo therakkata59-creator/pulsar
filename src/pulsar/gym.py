@@ -62,7 +62,8 @@ SESSION_MAX = 11.0  # series de un músculo en una sesión desde las que las sig
 # Grupos musculares de Hevy -> cómo se muestran.
 GROUPS: tuple[tuple[str, str, frozenset[str]], ...] = (
     ("pecho", "Pecho", frozenset({"chest"})),
-    ("espalda", "Espalda", frozenset({"lats", "upper_back", "traps", "lower_back"})),
+    ("espalda", "Espalda", frozenset({"lats", "upper_back", "lower_back"})),
+    ("trapecios", "Trapecios", frozenset({"traps"})),
     ("hombros", "Hombros", frozenset({"shoulders"})),
     ("biceps", "Bíceps", frozenset({"biceps"})),
     ("triceps", "Tríceps", frozenset({"triceps"})),
@@ -77,7 +78,7 @@ GROUPS: tuple[tuple[str, str, frozenset[str]], ...] = (
     ("otros", "Otros", frozenset({"neck", "full_body", "other"})),
 )
 GROUP_OF = {muscle: key for key, _, muscles in GROUPS for muscle in muscles}
-PLURAL = frozenset({"hombros", "biceps", "triceps", "antebrazos", "cuadriceps", "isquios", "gluteos", "abductores", "aductores",
+PLURAL = frozenset({"trapecios", "hombros", "biceps", "triceps", "antebrazos", "cuadriceps", "isquios", "gluteos", "abductores", "aductores",
                     "pantorrillas"})  # «tus hombros llevan»; los demás, «tu pecho lleva»
 GROUP_LABELS = {key: label for key, label, _ in GROUPS}
 

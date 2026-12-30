@@ -32,7 +32,7 @@ from . import avance, gym, molestia, progresion
 from .analysis import Analysis
 from .formats import join_words
 
-# Antebrazos, abductores y aductores quedan fuera: casi siempre trabajan de paso con otros. Siguen en el mapa del cuerpo.
+# Trapecios, antebrazos, abductores y aductores quedan fuera: casi siempre trabajan de paso con otros. Siguen en el mapa del cuerpo.
 MAIN = ("pecho", "espalda", "hombros", "biceps", "triceps", "cuadriceps", "isquios", "gluteos", "pantorrillas", "abdomen")
 DIRECT, PARTIAL, SESSION_MAX = gym.DIRECT, gym.PARTIAL, gym.SESSION_MAX
 REST_DAYS, REST_FAILURE = 2, 3  # días hasta volver a entrenarlo; el segundo, si terminó casi todo al fallo
