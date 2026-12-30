@@ -91,6 +91,7 @@ Otras cosas que conviene conocer:
 - **Tengo una molestia** (Gimnasio → Entrenar, dentro de tu próxima rutina). Tocas dónde molesta, de qué lado y cuánto de 0 a 10. Solo los ejercicios que cargan esa zona bajan al 50, 60, 70, 80 o 90% de tu
   peso, o descansan, en Pulsar y en Hevy; los demás siguen igual. Después de entrenar y a la mañana siguiente dices cómo estuvo, y con eso subes, te quedas o bajas un paso. Cada ejercicio se puede dejar igual o
   pausar. Lo que levantas cuidándote no cuenta para tu fuerza, y al volver partes de tu peso de antes. No es un diagnóstico (`molestia.py`, `web/molestia.js`).
+  Lo que anotas de cada sesión queda siempre a la vista en Hoy («Cómo te fue»), en la tarjeta de la zona y en su hoja, y ahí mismo se pone o se corrige; igual en Correr.
 - **La rodilla, punto por punto** (en la misma hoja, en Gimnasio y en Correr). En un dibujo de la rodilla, de frente y por atrás, tocas dónde duele: justo sobre o bajo la rótula, alrededor, por fuera, por dentro o por atrás; puede ser más
   de uno. Según el punto cambian qué ejercicios bajan y cuánto, hasta dónde doblarla (60°, 90° o como siempre, con un dibujo), qué cuidar en cada ejercicio y cuándo consultar; si duele alrededor de la rótula o por fuera, suma uno de cadera a
   esa sesión. Al correr cambian los consejos. El punto se puede corregir después (`rodilla.py`, `web/rodilla.js`).

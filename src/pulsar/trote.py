@@ -303,7 +303,18 @@ def question(a: Analysis, x: Ache) -> tuple[str, date] | None:
     today = a.today.date
     if x.walk(today)[0] == 0:
         return None if any(e.resting and e.day == today for e in x.log) else ("hoy", today)
-    return molestia.about(x, today, [date.fromisoformat(r.date) for r in insights.runs(a) if r.start > x.since])
+    return molestia.about(x, today, sessions(a, x))
+
+
+def sessions(a: Analysis, x: Ache) -> dict[date, str]:
+    """Los días que saliste a correr desde que te cuidas."""
+    return {date.fromisoformat(r.date): "al correr" for r in insights.runs(a) if r.start > x.since}
+
+
+def by_day(a: Analysis) -> dict[str, str]:
+    """Lo que anotaste por cada salida, para «Cómo te fue»."""
+    x = current(a)
+    return molestia.by_day(x, sessions(a, x), a.today.date, _put) if x else {}
 
 
 def _put(value: Mapping[str, Any]) -> str:
@@ -353,9 +364,10 @@ def strip(a: Analysis, plan: Plan | None, shape: Any, day_label: Any) -> str:
     said = "Sin trotar hasta que moleste menos" if step == 0 else "Ya corres como siempre" if step == LAST else f"Paso {step} de {LAST}"
     if x.spots:
         said = f"{rodilla.label(x.spots)} · {said[0].lower()}{said[1:]}"
+    found = question(a, x)
     race = (f"<p class='mo-slow'>Tu carrera llega antes de que termine la vuelta: si ese día molesta más de {x.info.easy}, no la corras a fondo.</p>"
             if plan is not None and plan.goal.race and plan.cared and back(plan) is None else "")
-    return (f"<div class='mo-box' {info}>{ill}<div class='mo mo-jog'>{molestia.header(x, step, said, 'correr')}{molestia.where_ask(x, 'correr')}{molestia.ask(x, question(a, x), today, _put, 'al correr')}"
+    return (f"<div class='mo-box' {info}>{ill}<div class='mo mo-jog'>{molestia.header(x, step, said, 'correr')}{molestia.where_ask(x, 'correr')}{molestia.ask(x, found, today, _put, 'al correr')}{molestia.last_row(x, sessions(a, x), found, today, _put)}"
             f"{_next(a, x, step, good, plan, shape, day_label)}{race}{molestia.SLOW if x.slow(today) else ''}</div></div>")
 
 
@@ -371,7 +383,7 @@ def data(a: Analysis, plan: Plan | None) -> dict[str, Any]:
     step, good = x.walk(today)
     when = back(plan) if plan else None
     out["now"] = {"n": x.name, "step": step, "good": good, "slow": x.slow(today), "l": [x.info.easy, x.info.most], "calm": x.info.calm, "out": x.rest_until,
-                  "tip": TIPS.get(x.zone, TIP), "back": fmt_short(when, today) if when else ""}
+                  "tip": TIPS.get(x.zone, TIP), "back": fmt_short(when, today) if when else "", "log": molestia.history(x, sessions(a, x), today, _put)}
     if x.zone == rodilla.ZONE:
         out["now"] |= {"knee": 1, "side": x.side, "how": x.how, **rodilla.advice(x.spots, 0)}
         if x.spots:

@@ -34,7 +34,7 @@ from functools import lru_cache
 from typing import TYPE_CHECKING, Any
 
 from . import db, gym, progresion, resfrio, rodilla, tendon
-from .formats import WEEKDAYS
+from .formats import WEEKDAYS, fmt_short
 
 if TYPE_CHECKING:
     from .analysis import Analysis
@@ -470,6 +470,8 @@ def _put(log: list[dict[str, Any]], entry: Mapping[str, Any]) -> list[dict[str, 
     def kind(e: Mapping[str, Any]) -> tuple[Any, ...]:
         return e["dia"], "paso" in e, "prueba" in e, e.get("reposo") is True
 
+    if "dolor" in entry and any(kind(e) == kind(entry) for e in log):  # corregir no la mueve: si después cambiaste de paso a mano, eso sigue mandando
+        return [dict(entry) if kind(e) == kind(entry) else e for e in log]
     return sorted([*(e for e in log if kind(e) != kind(entry)), dict(entry)], key=lambda e: e["dia"])[-ENTRIES:]
 
 
@@ -763,8 +765,14 @@ def question(a: Analysis, x: Ache) -> tuple[str, date] | None:
     today = a.today.date
     if x.walk(today)[0] == 0:
         return None if any(e.resting and e.day == today for e in x.log) else ("hoy", today)
-    found = about(x, today, [date.fromisoformat(w.date) for w in a.gym if w.start.isoformat() > x.since and any(s.working and x.how_is(s.exercise, s.muscle) == CARE for s in w.sets)])
+    found = about(x, today, sessions(a, x))
     return found or (("prueba", today) if x.plan and tendon.follow(x, today).due else None)
+
+
+def sessions(a: Analysis, x: Ache) -> dict[date, str]:
+    """Los días que entrenaste esa zona desde que la cuidas, y con qué rutina."""
+    return {date.fromisoformat(w.date): re.sub(r"^Pulsar |\s*\([^()]*\)$", "", " ".join(w.title.split())) for w in a.gym
+            if w.start.isoformat() > x.since and any(s.working and x.how_is(s.exercise, s.muscle) == CARE for s in w.sets)}
 
 
 def about(x: Ache, today: date, days: Iterable[date]) -> tuple[str, date] | None:
@@ -801,8 +809,79 @@ def tone(n: int, z: Zone) -> str:
     return "ok" if n <= z.easy else "mid" if n <= z.most else "bad"
 
 
-def _scale(put: Callable[[int], str], tone_of: Callable[[int], str]) -> str:
-    return "<div class='mo-scale'>" + "".join(f"<button type='button' data-l='{tone_of(n)}' aria-label='{n} de 10' {put(n)}>{n}</button>" for n in range(11)) + "</div>"
+def _scale(put: Callable[[int], str], tone_of: Callable[[int], str], now: int | None = None) -> str:
+    """``now``: lo que ya habías anotado."""
+    pressed = (lambda n: "" if now is None else f" aria-pressed='{'true' if n == now else 'false'}'")
+    return "<div class='mo-scale'>" + "".join(f"<button type='button' data-l='{tone_of(n)}' aria-label='{n} de 10'{pressed(n)} {put(n)}>{n}</button>" for n in range(11)) + "</div>"
+
+
+def _tone_of(x: Ache) -> Callable[[int], str]:
+    return lambda n: "ok" if x.plan and n <= tendon.MOST else tone(n, x.info)
+
+
+# ------------------------------------------------------------------ lo que anotaste: siempre a la vista y se puede corregir
+
+SHOWN = 4  # sesiones a la vista en la hoja; las de antes, al abrirlas
+
+
+def _pain_said(n: int) -> str:
+    return "no dolió nada" if n == 0 else "molestó muy poco" if n <= 2 else "molestó un poco" if n <= 5 else "molestó bastante" if n <= 7 else "molestó mucho"
+
+
+def _when(day: date, today: date) -> str:
+    ago = (today - day).days
+    return "Hoy" if ago == 0 else "Ayer" if ago == 1 else f"{WEEKDAYS[day.weekday()].capitalize()} {fmt_short(day, today)}"
+
+
+def entry_row(x: Ache, day: date, title: str, today: date, put: Callable[[Mapping[str, Any]], str] = _set, *, named: bool = False, opened: bool = False) -> str:
+    """Lo que anotaste por una sesión (o que falta anotarlo). Al tocarlo se abre la escala para ponerlo o corregirlo, y al tocarlo de nuevo se cierra.
+    ``named``: dice qué zona es, si se ve lejos de la tarjeta que la cuida."""
+    e = next((e for e in x.log if e.day == day and e.pain is not None and not e.resting), None)
+    pain = e.pain if e else None
+    said = "Falta anotar cuánto molestó" if pain is None else f"{pain} de 10, {_pain_said(pain)}"
+    if named:
+        name = x.name.removeprefix("la ").removeprefix("el ").removeprefix("los ").removeprefix("las ")
+        said = f"{name[0].upper()}{name[1:]}: {said[0].lower()}{said[1:]}"
+    small = " · ".join(filter(None, [_when(day, today), html.escape(title), f"amaneció {MORNINGS[e.morning].lower()}" if e and e.morning else ""]))
+    inside = _scale(lambda n: put({"dolor": {"dia": day.isoformat(), "nivel": n}}), _tone_of(x), pain) + "<p><span>Nada</span><span>Lo peor</span></p>"
+    if e and day < today:
+        inside += "<b>¿Y a la mañana siguiente?</b><div class='mo-how'>" + "".join(
+            f"<button type='button' aria-pressed='{'true' if k == e.morning else 'false'}' {put({'manana': {'dia': day.isoformat(), 'como': k}})}>{v}</button>" for k, v in MORNINGS.items()) + "</div>"
+    level = "none" if pain is None else _tone_of(x)(pain)
+    return (f"<details class='mo-told' data-mo-day='{day.isoformat()}'{' open' if opened else ''}><summary><em data-l='{level}'>{'?' if pain is None else pain}</em><span><b>{html.escape(said)}</b><small>{small}</small></span>"
+            f"<i>{'Anotar' if pain is None else 'Corregir'}</i></summary><div class='mo-fix'>{inside}</div></details>")
+
+
+def last_row(x: Ache, days: Mapping[date, str], found: tuple[str, date] | None, today: date, put: Callable[[Mapping[str, Any]], str] = _set) -> str:
+    """Lo último que anotaste, bajo la tarjeta que cuida la zona. Si justo se está preguntando por esa sesión, nada."""
+    told = [e.day for e in x.log if e.pain is not None and not e.resting]
+    if not told or found and found[0] == "sesion":
+        return ""
+    return entry_row(x, max(told), days.get(max(told), ""), today, put)
+
+
+def by_day(x: Ache | None, days: Mapping[date, str], today: date, put: Callable[[Mapping[str, Any]], str] = _set) -> dict[str, str]:
+    """Para «Cómo te fue»: el renglón de cada sesión, por día. La de hoy sin anotar viene abierta."""
+    if x is None:
+        return {}
+    told = {e.day for e in x.log if e.pain is not None and not e.resting}
+    return {d.isoformat(): entry_row(x, d, days.get(d, ""), today, put, named=True, opened=d == today and d not in told) for d in {*days, *told} if d >= x.start}
+
+
+def history(x: Ache, days: Mapping[date, str], today: date, put: Callable[[Mapping[str, Any]], str] = _set) -> str:
+    """Todo lo que anotaste desde que cuidas la zona, lo más nuevo primero, con los pasos que cambiaste a mano."""
+    rows: list[tuple[date, int, str]] = [(d, 0, entry_row(x, d, days.get(d, ""), today, put)) for d in {*days, *(e.day for e in x.log if e.pain is not None and not e.resting)} if d >= x.start]
+    for e in x.log:
+        if e.step is not None:
+            to = "esa zona descansa" if e.step == 0 else f"la etapa {tendon.RUNGS[e.step].stage}" if x.plan else f"el paso {e.step}"
+            rows.append((e.day, 1, f"<p class='mo-moved'>{_when(e.day, today)}: elegiste {to if e.step else 'que ' + to.replace('descansa', 'descanse')}.</p>"))
+        elif e.test is not None or e.resting:
+            rows.append((e.day, 2, f"<p class='mo-moved'>{_when(e.day, today)}: {'la prueba' if e.test is not None else 'en reposo'} molestó {e.test if e.test is not None else e.pain} de 10.</p>"))
+    made = [r for *_, r in sorted(rows, key=lambda r: (-r[0].toordinal(), r[1]))]
+    if not made:
+        return "<p class='mo-said'>Después de tu próxima sesión con esa zona, aquí anotas cuánto molestó.</p>"
+    more = f"<details class='mo-before'><summary>Ver lo de antes</summary>{''.join(made[SHOWN:])}</details>" if len(made) > SHOWN else ""
+    return "".join(made[:SHOWN]) + more
 
 
 def ask(x: Ache, found: tuple[str, date] | None, today: date, put: Callable[[Mapping[str, Any]], str] = _set, doing: str = "al entrenar") -> str:
@@ -821,7 +900,7 @@ def ask(x: Ache, found: tuple[str, date] | None, today: date, put: Callable[[Map
     ago = (today - day).days
     when = "hoy" if ago == 0 else "ayer" if ago == 1 else f"el {WEEKDAYS[day.weekday()]}"
     verb = ("molestan" if x.plural else "molesta") if kind == "hoy" else "molestaron" if x.plural else "molestó"
-    scale = _scale(lambda n: put({"hoy": n} if kind == "hoy" else {"dolor": {"dia": day.isoformat(), "nivel": n}}), lambda n: "ok" if x.plan and n <= tendon.MOST else tone(n, x.info))
+    scale = _scale(lambda n: put({"hoy": n} if kind == "hoy" else {"dolor": {"dia": day.isoformat(), "nivel": n}}), _tone_of(x))
     return f"<div class='mo-ask'><b>¿Cuánto te {verb} {when}{'' if kind == 'hoy' else f' {doing}'}?</b>{scale}<p><span>Nada</span><span>Lo peor</span></p></div>"
 
 
@@ -839,7 +918,8 @@ def strip(a: Analysis) -> str:
     else:
         said = "En pausa hasta que moleste menos" if step == 0 else "Ya estás en tu peso de siempre" if step == LAST else f"Paso {step} de {LAST} · {_pct(step)} de tu peso"
     said = where + (said[0].lower() + said[1:] if where else said)
-    return f"{ill}<div class='mo'>{header(x, step, said)}{where_ask(x)}{ask(x, question(a, x), today)}{(tendon.LONG if x.plan else SLOW) if x.slow(today) else ''}</div>"
+    found = question(a, x)
+    return f"{ill}<div class='mo'>{header(x, step, said)}{where_ask(x)}{ask(x, found, today)}{last_row(x, sessions(a, x), found, today)}{(tendon.LONG if x.plan else SLOW) if x.slow(today) else ''}</div>"
 
 
 def where_ask(x: Ache, where: str = "") -> str:
@@ -894,7 +974,8 @@ def data(a: Analysis, routines: Iterable[tuple[str, str, Sequence[progresion.Adv
             before = f"{gym.kg(e.weight / e.scale)} kg" if e.weight and e.scale and abs(e.scale - 1) > 0.001 and e.care else ""
             found.append([name, e.exercise, gym.safe_image(pictures.get(name, "")), e.plan, before, _mode(x, e), int(loads(x.zone, e.exercise, e.muscle, x.spots)), 0, *([1] if x.plan and e.action != "cuida" else [])])
         rows[key] = {"n": title, "e": found}
-    out["now"] = {"n": x.name, "step": step, "good": good, "other": x.other, "sano": x.healthy, "slow": x.slow(today), "leg": int(x.info.limb == "la pierna"), "r": rows}
+    out["now"] = {"n": x.name, "step": step, "good": good, "other": x.other, "sano": x.healthy, "slow": x.slow(today), "leg": int(x.info.limb == "la pierna"), "r": rows,
+                  "log": history(x, sessions(a, x), today), "days": by_day(x, sessions(a, x), today)}
     if x.zone == rodilla.ZONE:
         out["now"] |= {"knee": 1, "side": x.side, "how": x.how, **rodilla.advice(x.spots, tendon.limit(tendon.RUNGS[step], x.spots) if x.plan else rodilla.bend(x.spots, x.part(step)))}
     if x.plan:
