@@ -5181,6 +5181,14 @@ window.PulsarFuturo = (() => {
     box.append(el("p", {class: "tr-fine"}, `Tú decides qué hacer con cada uno.${now.leg ? " En el cardio, elige el que no la moleste." : ""}`));
   }
 
+  // Lo que anotaste por cada sesión: se ve siempre y al tocarlo se corrige. Lo dibuja molestia.py (history).
+  const diary = (log, run) => {
+    const section = kit().el("section", {class: "mo-diary"}, kit().el("h4", {}, `Cuánto te ha molestado al ${run ? "correr" : "entrenar"}`)), rows = kit().el("div", {});
+    rows.innerHTML = log;
+    section.append(rows);
+    return section;
+  };
+
   // El plan de 4 etapas: dónde vas, qué ejercicio toca en cada una y las dos preguntas que lo mueven.
   const farewell = (text, stay) => {  // «Ya no me molesta»
     const {el, button} = kit(), end = el("div", {}, button("Ya no me molesta", () => end.replaceChildren(el("p", {class: "mo-said"}, "¿Cómo quieres volver?"),
@@ -5207,7 +5215,7 @@ window.PulsarFuturo = (() => {
       }}, el("header", {}, el("i", {}, n < p.stage ? "✓" : String(n)), el("div", {}, el("b", {}, c.n), el("small", {}, c.off ? "Sin saltos: el plan se la salta" : c.s)), here ? el("em", {}, `semana ${p.week}`) : null),
         c.off ? null : c.e.map(([name, image, text]) => el("div", {class: "mo-one"}, face(image), el("span", {}, el("b", {}, name), el("small", {}, text)))), go);
     }));
-    box.append(el("section", {}, el("div", {class: "mo-big"}, el("b", {}, p.stage ? `Etapa ${p.stage}` : "En pausa"), el("span", {}, p.stage ? p.said : "esa zona descansa")), el("p", {class: "mo-said"}, p.next)),
+    box.append(el("section", {}, el("div", {class: "mo-big"}, el("b", {}, p.stage ? `Etapa ${p.stage}` : "En pausa"), el("span", {}, p.stage ? p.said : "esa zona descansa")), el("p", {class: "mo-said"}, p.next)), diary(now.log, false),
       el("section", {}, cards), spots(data, now, punto, false) || "",
       el("section", {}, el("h4", {}, "Después de cada sesión"), el("ul", {class: "mo-rules"}, rule("ok", "0 a 5", "Se acepta, si a la mañana siguiente está como siempre"), rule("bad", "6 o más", "O amaneció peor: vuelves un paso"),
         rule("mid", "Prueba", "Una sentadilla a una pierna con 3 o menos: pasas de etapa"))),
@@ -5238,7 +5246,7 @@ window.PulsarFuturo = (() => {
     const left = 2 - now.good, more = now.step === 0 ? "Vuelve al paso 1 cuando moleste 5 o menos." : now.step === 6 ? "Con dos sesiones buenas aquí, se cierra sola."
       : `${left === 1 ? "Falta 1 sesión buena" : "Faltan 2 sesiones buenas"} para subir. Toca otro paso si prefieres cambiarlo tú.`;
     const rule = (css, name, text) => el("li", {}, el("em", {"data-l": css}, name), el("span", {}, text));
-    box.append(el("section", {}, el("div", {class: "mo-big"}, el("b", {}, now.step ? `Paso ${now.step}` : "En pausa"), el("span", {}, now.step ? `${data.st[now.step]}% de tu peso` : "esa zona descansa")), bars, el("p", {class: "mo-said"}, more), change), spots(data, now, punto, false) || "",
+    box.append(el("section", {}, el("div", {class: "mo-big"}, el("b", {}, now.step ? `Paso ${now.step}` : "En pausa"), el("span", {}, now.step ? `${data.st[now.step]}% de tu peso` : "esa zona descansa")), bars, el("p", {class: "mo-said"}, more), change), diary(now.log, false), spots(data, now, punto, false) || "",
       el("section", {}, el("h4", {}, "Cuándo cambia"), el("ul", {class: "mo-rules"}, rule("ok", "Sube", "2 sesiones seguidas con 3 o menos, sin amanecer peor"), rule("mid", "Se queda", "4 o 5, o todavía no son 2 sesiones"), rule("bad", "Baja", "6 o más, o amaneciste peor"))),
       now.can ? el("section", {class: "mo-side"}, el("div", {}, el("b", {}, "¿Duele ahí hace meses?"), el("p", {}, "Puede ser el tendón: necesita carga de a poco y paciencia. Hay un plan de 4 etapas.")),
         button("Empezarlo", e => { e.currentTarget.disabled = true; save({plan: "tendon"}, "Guardando…"); }, "mo-can")) : "",
@@ -5281,7 +5289,7 @@ window.PulsarFuturo = (() => {
       button("A correr como siempre, ahora", () => { send({fin: true}, "Listo."); close(); }, "tr-main"),
       button("De a poco, por los pasos", close, "tr-second")), "tr-second"));
     box.append(el("section", {}, el("div", {class: "mo-big"}, el("b", {}, now.step ? `Paso ${now.step}` : "Sin trotar"), el("span", {}, now.step ? data.say[now.step] : "esa zona descansa")), bars,
-      el("p", {class: "mo-key"}, "Minutos de trote y de caminata en cada vuelta"), said, change), spots(data, now, value => { send(value, "Anotado."); close(); }, true) || "",
+      el("p", {class: "mo-key"}, "Minutos de trote y de caminata en cada vuelta"), said, change), diary(now.log, true), spots(data, now, value => { send(value, "Anotado."); close(); }, true) || "",
       el("section", {}, el("h4", {}, "Cuándo cambia"), el("ul", {class: "mo-rules"}, rule("ok", "Sube", `2 salidas seguidas con ${easy} o menos, sin amanecer peor`), rule("mid", "Se queda", `${easy + 1} o ${most}, o todavía no son 2 salidas`),
         rule("bad", "Baja", `${most + 1} o más, o amaneciste peor`))),
       now.knee && now.spot.length ? "" : el("section", {class: "mo-side"}, el("div", {}, el("b", {}, "Mientras corres"), el("p", {}, now.tip))),
@@ -5350,7 +5358,20 @@ window.PulsarFuturo = (() => {
   document.addEventListener("click", event => {
     const b = event.target.closest?.("[data-ache-open], [data-run-ache]");
     if (!b) return;
-    if (b.dataset.runAche) send(JSON.parse(b.dataset.runAche), "Anotado.");
+    if (b.dataset.runAche) {
+      const answer = JSON.parse(b.dataset.runAche), row = b.closest(".mo-told");
+      if (row) {  // el servidor demora: mientras tanto se ve lo que pusiste
+        b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+        if (answer.dolor) {
+          const mark = row.querySelector("summary em");
+          mark.textContent = answer.dolor.nivel;
+          mark.dataset.l = b.dataset.l;
+          row.querySelector("summary b").textContent = `Anotaste ${answer.dolor.nivel} de 10`;
+        }
+        row.open = false;
+      }
+      send(answer, "Anotado.");
+    }
     else if (b.dataset.acheOpen === "correr") running(b.dataset.acheTab);
     else if (AC()) show(b.closest("[data-rt]")?.dataset.rt || "", b.dataset.acheTab);
   });
@@ -5359,6 +5380,11 @@ window.PulsarFuturo = (() => {
     failed: () => waiting(""),  // el servidor dijo que no: se puede volver a responder
     refresh() {  // la página se volvió a dibujar: la hoja abierta muestra lo nuevo
       if (window.PulsarEntreno.queued("plan-carrera")) waiting("Anotado. Se pone al día en un minuto.");  // lo que respondiste todavía va en camino
+      const days = AC()?.now?.days || {};  // «Cómo te fue» está en Hoy, que no se vuelve a dibujar aquí
+      document.querySelectorAll("#ultimo-entreno .mo-told").forEach(row => {
+        const fresh = days[row.dataset.moDay];
+        if (fresh && !row.querySelector("[data-run-ache]") && fresh !== row.outerHTML) row.outerHTML = fresh;
+      });
       if (!open?.dialog.isConnected) return;
       if (open.st.tab === "resfrio") {  // solo si cambió: si no, se perdería lo que estás eligiendo
         const ill = AC()?.cold?.on;
