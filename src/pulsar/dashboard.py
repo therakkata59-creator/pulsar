@@ -3625,7 +3625,9 @@ parecido que progresar en peso [[plotkin22]]. El 12% y las 4 son reglas mías. P
 de forma clara entre la tercera y la cuarta semana, y más mientras más larga fue la pausa; las repeticiones cayeron algo más que el peso máximo [[bosquet13]]. Los porcentajes son una regla mía. Si desde la última vez en esa rutina mejoraste o empeoraste el mismo ejercicio en otra, el
 peso se ajusta con ese cambio. Si llevas 3 sesiones sin mejorar tu 1RM estimado (o tus repeticiones, si es sin peso), se propone una salida: una serie más
 si ese músculo no llega a su meta semanal, acercarte más al fallo, quitar una serie si vienes cargado o
-cambiar de rango; si bajó más de un 5%, una sesión más liviana. Y si tu reloj dice que amaneciste mal (VFC
+cambiar de rango; si bajó más de un 5%, y no solo quedó atrás un día muy bueno, una sesión más liviana, nunca dos seguidas. Si la cumples, la próxima vuelves al peso de
+antes: directo si te sobraron 2 repeticiones o más, a mitad de camino si te costó. Una sesión con al menos un {fmt((1 - progresion.LIGHTER) * 100, 0)}% menos de peso y lejos del fallo no cuenta para medir tu fuerza,
+y tampoco se comparan series que difieren en más de {progresion.LIKE_REPS} repeticiones: con las muy largas la estimación se pasa de optimista. Son reglas mías. Y si tu reloj dice que amaneciste mal (VFC
 baja, pulso en reposo alto, poco sueño o mucha carga acumulada), hoy no se sube.</p>""")
     volume = _topic("Cuántas series por músculo", f"""
 <p>Una <b>serie dura</b> es la que termina a 3 repeticiones del fallo o menos [[baz21]]. Suma 1 al músculo principal y ½ a los

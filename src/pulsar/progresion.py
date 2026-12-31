@@ -53,6 +53,10 @@ BREAK_DAYS = 21  # sin hacer el ejercicio en ninguna rutina: se retoma más livi
 STALL = 3  # sesiones sin mejorar tu 1RM estimado para hablar de estancamiento
 STALL_GAIN = 1.01  # mejorar menos de un 1% no cuenta
 DROP_ALERT = 0.95  # un 5% bajo tu mejor marca de antes: vienes bajando
+LIGHTER = 0.95  # con un peso así de menor que la vez anterior, y sin llegar cerca del fallo, la sesión fue liviana: no mide tu fuerza
+LIGHT_RPE = 9.0  # desde este esfuerzo una serie sí mide, aunque sea con menos peso
+LIKE_REPS = 6  # series que difieren en más repeticiones no se comparan: con las muy largas el 1RM estimado se pasa de optimista
+RETURN_DAYS = 42  # hasta cuánto después se vuelve al peso de antes de bajar
 WINDOW = timedelta(days=84)  # 12 semanas para la tendencia y el estancamiento
 ELSEWHERE_DAYS = 10  # desde esta pausa en una rutina cuenta lo que hiciste del ejercicio en las otras
 ELSEWHERE_UP, ELSEWHERE_DOWN = 1.025, 0.95  # cambios en tus otras rutinas que mueven el peso
@@ -409,6 +413,37 @@ def session_level(x: Session, usual_rpe: float) -> float | None:
     return best * (1 + x.handicap) if best else None
 
 
+def is_light(now: Session, before: Session, usual_rpe: float) -> bool:
+    """¿Bastante menos peso que la vez anterior y sin acercarse al fallo? Así es una baja para recuperar: no dice que perdiste fuerza. Si aun así
+    rendiste lo mismo o más, no fue liviana."""
+    w0, w1 = main_weight(before.sets), main_weight(now.sets)
+    if (session_level(now, usual_rpe) or 0.0) >= (session_level(before, usual_rpe) or math.inf):
+        return False
+    return bool(w0 and w1 and w1 <= w0 * LIGHTER) and not any(s.set_type == "failure" or (s.rpe or 0) >= LIGHT_RPE for s in straight(now.sets))
+
+
+def lights(sessions: Sequence[Session], usual_rpe: float) -> list[bool]:
+    """Cuáles fueron livianas. Nunca dos seguidas: si te quedas en ese peso, ya es tu peso de ahora y cuenta."""
+    found: list[bool] = []
+    for i, x in enumerate(sessions):
+        found.append(i > 0 and not found[-1] and is_light(x, sessions[i - 1], usual_rpe))
+    return found
+
+
+def marks(sessions: Sequence[Session], usual_rpe: float, since: date = date.min) -> list[tuple[date, float]]:
+    """Tu fuerza en cada sesión que se puede comparar con las de ahora: sin las livianas ni las de muchas más, o muchas menos, repeticiones."""
+    found = []
+    for x, light in zip(sessions, lights(sessions, usual_rpe)):
+        level = session_level(x, usual_rpe) if x.day >= since and not light else None
+        if level:
+            top = max(straight(x.sets), key=lambda s: estimate(s.weight_kg or 0.0, s.reps or 0.0, rir(s, usual_rpe)) or 0.0)
+            found.append((x.day, level, top.reps or 0.0))
+    if not found:
+        return []
+    now = median(r for _, _, r in found[-STALL:])
+    return [(d, v) for d, v, r in found if abs(r - now) <= LIKE_REPS]
+
+
 # ------------------------------------------------------------------ historial
 
 
@@ -629,7 +664,7 @@ def elsewhere(per_routine: dict[str, list[Session]], routine: str, since: date, 
     for other, sessions in per_routine.items():
         if other == routine:
             continue
-        points = [(x.day, b) for x in sessions if (b := session_level(x, usual_rpe))]
+        points = marks(sessions, usual_rpe)
         before = [v for d, v in points if d <= edge]
         after = [v for d, v in points if d > edge]
         if before and after:
@@ -706,7 +741,7 @@ def lifts(workouts: Sequence[gym.GymWorkout], today: date, same: Same | None = N
             place = h.place(ex, routine)
             done[place] += recent
             if (today - recent[-1].day).days <= STRENGTH_RECENT:
-                series[place].append([(x.day, b) for x in recent if (b := session_level(x, usual))])
+                series[place].append(marks(sessions, usual, today - WINDOW))
         places = []
         for place, sessions in done.items():
             last = max(x.day for x in sessions)
@@ -992,7 +1027,8 @@ def _advise(ex: str, routine: str, ctx: Context, *, skipped: bool = False, chang
     usual_sets = min(round(median(counts)), MAX_SETS) if counts else 0  # si la última vez hiciste menos, se completan
     dropset = any(s.set_type == "dropset" for s in last.sets)
     usual = ctx.usual_rpe
-    points = [(x.day, b) for x in hist if x.day >= ctx.today - WINDOW and (b := session_level(x, usual))]
+    points = marks(hist, usual, ctx.today - WINDOW)
+    light = lights(hist, usual)[-1]  # la última vez bajaste el peso: ahora toca volver
     all_points = [(x.day, b) for x in hist if (b := session_best(x.sets, usual))]
     low, high, learned = rep_range(hist, kind)
     if not multi and low < GROWTH_REPS and kind in ("peso", "asistido"):
@@ -1002,6 +1038,8 @@ def _advise(ex: str, routine: str, ctx: Context, *, skipped: bool = False, chang
     status = stall(points) if kind == "peso" else None
     if kind == "reps" and reps_stall([x for x in hist if x.day >= ctx.today - WINDOW]):
         status = ("estancado", 0.0)
+    if status and status[0] == "bajando" and (way := trend(points)) is not None and way > -STRENGTH_STEP:
+        status = "estancado", status[1]  # solo un día muy bueno quedó atrás: el resto va parejo, y eso no es bajar
     if status and status[0] == "estancado" and (trend(points) or 0.0) >= STRENGTH_STEP:
         status = None  # sin marca nueva en las últimas sesiones, pero en 6 semanas vas subiendo: eso no es estancarse
     weight: float | None = None
@@ -1081,6 +1119,14 @@ def _advise(ex: str, routine: str, ctx: Context, *, skipped: bool = False, chang
                 why = f"{before} Para {low}–{high}, parte con {gym.kg(weight)} kg: si te sobran repeticiones, la próxima subes más."
             else:
                 why = f"{before} Para {low}–{high}, según tu historial, te tocan {gym.kg(weight)} kg."
+        elif (light and prev and w0 and not assisted and min(reps) >= low <= median(prev_reps or [0]) and (last.day - prev.day).days <= RETURN_DAYS
+              and nxt > w):
+            spare = logged and median(reserves) >= TARGET_RIR
+            weight = w0 if spare or nxt >= w0 else min(max(snap((w + w0) / 2, w, grid), nxt), w0)
+            action = "sube"
+            targets = [(low, high)] * n
+            why = (f"Cumpliste con {gym.kg(w)} kg, tu peso liviano: vuelve a {gym.kg(w0)} kg, el de antes de bajar." if weight >= w0 else
+                   f"Cumpliste con {gym.kg(w)} kg, tu peso liviano: sube a {gym.kg(weight)} kg y desde ahí vuelves a los {gym.kg(w0)}.")
         elif all_top or easy:
             if assisted:
                 weight = harder(grid)
@@ -1175,7 +1221,7 @@ def _advise(ex: str, routine: str, ctx: Context, *, skipped: bool = False, chang
                        f"repite {gym.kg(w)} kg.")
 
         # tu fuerza en este ejercicio, sesión a sesión
-        if status and status[0] == "bajando" and action == "repite" and not (assisted or climbing):
+        if status and status[0] == "bajando" and action == "repite" and not (assisted or climbing or light):  # nunca dos bajas seguidas
             weight = max(snap(w * 0.9, w, grid, "down"), lowest)
             if weight >= w:
                 weight = prv

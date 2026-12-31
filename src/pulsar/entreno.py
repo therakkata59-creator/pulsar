@@ -362,6 +362,8 @@ def _gym(a: Analysis, x: ActivityMetrics, w: gym.GymWorkout, *, upcoming: dict[s
         tag, change, gain = compare(now, before, kind, usual)
         if tag == "menos" and goal and goal.action in ("baja", "retoma", "mas_ayuda") and extra["reached"]:
             tag, change = "igual", "Más liviano, como tocaba"
+        elif tag == "menos" and kind == "peso" and progresion.lights(sessions, usual)[-1] and min(_reps(now.sets) or [0]) >= median(_reps(before.sets) or [0]):
+            tag, change = "igual", "Más liviano, y cumpliste las repeticiones"  # una baja para recuperar no es ir para atrás
         rows.append(Exercise(h.names[key], tag, change, done, gym.sets_text(before.sets), before.day, gain=gain,
                              before_at=there if (there := h.gyms.get(before.routine, "")) != h.gyms.get(routine, "") else "",
                              before_in=h.titles[before.routine] if before.routine != routine else "", **extra))
@@ -370,7 +372,7 @@ def _gym(a: Analysis, x: ActivityMetrics, w: gym.GymWorkout, *, upcoming: dict[s
     compared = len(rows) - count["nuevo"]
     gap = (day - date.fromisoformat(previous.date)).days if previous else 0
     summary = x.gym or gym.summarize(w)
-    scale, headline, text = _gym_verdict(a, day, count, compared, gap, previous, today, h.gyms.get(routine, ""))
+    scale, headline, text = _gym_verdict(a, day, count, compared, gap, previous, today, h.gyms.get(routine, ""), sum(r.change.startswith("Más liviano") for r in rows))
 
     # lo mejor: un récord o, si no, lo que más subió
     names = {r.name for r in rows}
@@ -466,7 +468,8 @@ def _readiness(a: Analysis, day: date) -> progresion.Readiness | None:
 
 
 def _gym_verdict(a: Analysis, day: date, count: dict[str, int], compared: int, gap: int,
-                 previous: gym.GymWorkout | None, today: date, place: str = "") -> tuple[int, str, str]:
+                 previous: gym.GymWorkout | None, today: date, place: str = "", eased: int = 0) -> tuple[int, str, str]:
+    """``eased``: cuántos de los iguales fueron más livianos a propósito."""
     if not compared:
         return 2, "Primera vez con esta rutina", ("Quedó como punto de partida: la próxima vez verás en qué mejoraste.")
     up, same, down = count["mejor"], count["igual"], count["menos"]
@@ -474,9 +477,10 @@ def _gym_verdict(a: Analysis, day: date, count: dict[str, int], compared: int, g
                else f"que la última vez que {'lo hiciste' if compared == 1 else 'los hiciste'}{f' en {place}' if place else ''}")
     if up:
         text = f"Hiciste más en {up} de {_plural(compared, 'ejercicio', 'ejercicios')} {against}"
-        rest = ([f"{same} {'quedó igual' if same == 1 else 'quedaron igual'}"] if same else []) + (
-            [f"{down} {'bajó' if down == 1 else 'bajaron'}"] if down else [])
-        text += f"; {' y '.join(rest)}." if rest else "."
+        level = same - eased
+        rest = ([f"{level} {'quedó igual' if level == 1 else 'quedaron igual'}"] if level else []) + (
+            [f"{eased} {'fue más liviano' if eased == 1 else 'fueron más livianos'}"] if eased else []) + ([f"{down} {'bajó' if down == 1 else 'bajaron'}"] if down else [])
+        text += f"; {join_words(rest)}." if rest else "."
     elif down:
         text = f"Hiciste menos en {down} de {_plural(compared, 'ejercicio', 'ejercicios')} {against}."
     else:
