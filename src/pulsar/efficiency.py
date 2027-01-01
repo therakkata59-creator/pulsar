@@ -15,6 +15,9 @@ entre EF y FC (pendiente de Theil–Sen entre tus carreras) y se lleva a tu FC t
 fI > 0: la misma FC te lleva más lejos que en tus semanas anteriores (mejorando).
 fI < 0: te cuesta más (perdiendo forma o fatiga acumulada).
 
+La EF cambia sola de una salida a otra (en una persona real, cerca de un 7%), y con eso la tendencia también se mueve sin que cambies nada.
+Por eso solo se dice que mejoras o empeoras cuando pasa de lo que se movería por azar (``margin``).
+
 El calor también baja la EF: si se sabe la temperatura de la carrera, esa parte se devuelve antes (clima.py, analysis.py).
 """
 
@@ -38,6 +41,8 @@ LEVEL_DAYS = 42.0
 TREND_DAYS = 14.0
 TREND_SCALE = 0.05  # un 5% de diferencia entre niveles da fI ≈ ±0,76
 FULL_EVIDENCE = 2.0  # "carreras recientes" (con peso) para que la tendencia valga completa
+SURE = 2.0  # cuántas veces lo que se mueve sola la tendencia tiene que cambiar para decir que corres mejor o peor
+SPREAD, SPREAD_LEAST, SPREAD_RUNS = 0.06, 0.02, 9  # lo que cambia la EF de una salida a otra: mientras no se conoce, lo mínimo, y las salidas para conocerlo
 
 Sample = tuple[float | None, float | None, float | None, float | None]  # (segundo, FC, vel., vel. GAP)
 
@@ -64,8 +69,35 @@ def run_efficiency(samples: Sequence[Sample], hr_rest: float) -> tuple[float, fl
     return distance / beats * 60.0, hr_time / covered
 
 
+STEADY_SKIP_S, STEADY_JUMP = 180.0, 1.12  # desde el minuto 3, un rato un 12% más rápido que todo lo anterior ya es otro ritmo
+STEADY_SPAN, STEADY_LEAST_S = 0.08, 300.0  # cuánto tiene que durar ese rato: un 8% de la salida, y 5 minutos o más
 DECOUPLING_MIN_S = 3600.0  # solo fondos de 1 hora o más
 DECOUPLING_SKIP_S = 600.0  # sin los primeros 10 minutos: la FC todavía está subiendo
+
+
+def steady(samples: Sequence[Sample]) -> bool:
+    """¿Fue de un tirón, sin apurar a propósito en el camino? Series, umbral o un final a ritmo de carrera son otra cosa; ir bajando el ritmo, no."""
+    points = [(t, v) for t, _, speed, gap in samples if t is not None and (v := gap if gap is not None else speed) is not None and t >= STEADY_SKIP_S and MIN_SPEED <= v <= MAX_SPEED]
+    steps = [(min(t1 - t0, MAX_GAP_S), v) for (t0, v), (t1, _) in zip(points, points[1:]) if t1 > t0]
+    total = sum(dt for dt, _ in steps)
+    span = max(total * STEADY_SPAN, STEADY_LEAST_S)
+    if total < span * 2:
+        return True
+    times, metres = [0.0], [0.0]
+    for dt, v in steps:
+        times.append(times[-1] + dt)
+        metres.append(metres[-1] + v * dt)
+    j = 0
+    for i, t in enumerate(times):
+        if t < STEADY_LEAST_S:
+            continue
+        while j < len(times) - 1 and times[j] < t + span:
+            j += 1
+        if times[j] < t + span:
+            return True
+        if (metres[j] - metres[i]) / (times[j] - t) >= metres[i] / t * STEADY_JUMP:
+            return False
+    return True
 
 
 def decoupling(samples: Sequence[Sample]) -> float | None:
@@ -74,8 +106,11 @@ def decoupling(samples: Sequence[Sample]) -> float | None:
     Compara latidos por metro (FC / velocidad ajustada por pendiente) entre la primera y la segunda
     mitad del tiempo en movimiento, sin los primeros 10 minutos. Cuanto más bajo, más «durable»:
     tu pulso no se despega de tu ritmo con el paso de los kilómetros (Maunder et al., 2021;
-    Smyth et al., 2022). El calor también lo sube.
+    Smyth et al., 2022). El calor también lo sube. Solo dice algo si fuiste parejo: con series, o con
+    un final a ritmo de carrera, el pulso cambia porque cambió el ritmo.
     """
+    if not steady(samples):
+        return None
     parts: list[tuple[float, float, float]] = []
     for (t0, hr, speed, gap), following in zip(samples, samples[1:]):
         t1 = following[0]
@@ -154,6 +189,22 @@ def weighted_level(runs: Sequence[tuple[date, float]], day: date, tau: float) ->
         weights += w
         count += 1
     return (total / weights if weights else None), weights, count
+
+
+def spread(values: Sequence[float]) -> float:
+    """Cuánto cambia tu EF de una salida a la siguiente, en partes de uno. Se mira de a dos seguidas: así una mejora lenta no cuenta como variación."""
+    steps = [abs(math.log(y / x)) for x, y in zip(values, values[1:]) if x > 0 and y > 0]
+    return max(median(steps) / 0.954, SPREAD_LEAST) if len(steps) >= SPREAD_RUNS - 1 else SPREAD  # la mediana de |x − y| es 0,954 desvíos
+
+
+def margin(runs: Sequence[tuple[date, float]], day: date) -> float:
+    """Desde qué tendencia se puede decir que algo cambió ese día: por debajo, se movería igual aunque corrieras siempre igual."""
+    known = [(d, v) for d, v in runs if d <= day]
+    if not known:
+        return 1.0
+    short, long = ([math.exp(-(day - d).days / tau) for d, _ in known] for tau in (TREND_DAYS, LEVEL_DAYS))
+    alone = spread([v for _, v in known]) * math.sqrt(sum((x / sum(short) - y / sum(long)) ** 2 for x, y in zip(short, long)))
+    return math.tanh(SURE * alone / TREND_SCALE) * min(1.0, sum(short) / FULL_EVIDENCE)
 
 
 def form_series(

@@ -20,27 +20,31 @@ Las razones de una sesión floja son pistas (sueño, VFC, carga, una pausa larga
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from statistics import mean, median
 
-from . import ajustes, avance, calor, carrera, ejecucion, fuerza, gym, insights, leccion, molestia, musculos, programa, progresion, semana, trote
+from . import ajustes, avance, calor, carrera, ejecucion, fuerza, gym, insights, leccion, molestia, musculos, partes, programa, progresion, semana, trote
 from .analysis import ActivityMetrics, Analysis, Split
 from .formats import fmt, fmt_short, join_words
 
 SHOWN = 12  # sesiones que se pueden revisar con las flechas
 MIN_MINUTES = 10.0  # menos que esto (y sin series anotadas) no se revisa
 NEW_WEIGHT = 0.01  # kg: diferencia con la que ya es otro peso
-E1RM_UP, E1RM_DOWN = 1.0, -2.5  # % de cambio de tu 1RM estimado que cuenta como mejor o como menos
+E1RM_UP, E1RM_DOWN = 1.0, -2.5  # % de cambio de tu 1RM estimado: mejor desde aquí, y lo más que puede bajar para que subir de peso también sea mejorar
+LESS_REP, LESS_E1RM, LESS_TIME = 1.0, -3.5, -10.0  # menos: una repetición por serie, o lo mismo dicho en fuerza o en tiempo. Con una diferencia más chica, es lo que varía un día de otro
+WORTH = -7.0  # % de fuerza: con menos que esto, un solo día no da para decirte qué mejorar
+DAILY = ", lo normal de un día a otro"
 LONG_GAP = 21  # días sin la rutina desde los que es normal volver con menos
 FAILURE_MANY, FAILURE_SHARE = 6, 0.6
 SIDES_KG, SIDES_REPS = 0.06, (0.4, 0.65)  # el doble de peso con cerca de la mitad de repeticiones: es otra forma de anotar los dos lados
+SAME_WEIGHT = ("repite", "aguanta", "reps", "tiempo")
+COST_SHARE = 1 / 3  # parte de los ejercicios que tiene que bajar para decir que la sesión costó más: uno solo es lo normal de cualquier día
 COPIED_EXERCISES, COPIED_SETS = 3, 8  # desde aquí, que todo quede idéntico a la vez anterior no es casualidad
 RPE_FAR, RPE_LOGGED = 7.0, 0.5
-EF_GOOD, EF_BAD = 2.0, -4.0  # % de eficiencia contra tu nivel
 EF_HUGE = 8.0  # un salto así en una sola salida no es solo tu forma
-EASY_OK, EASY_ALMOST = 0.70, 0.55  # parte del tiempo en zonas 1 y 2 para que una salida suave haya sido suave
+EASY_OK, EASY_ALMOST = 0.70, 0.55  # parte del tiempo con pulso suave para que una salida suave haya sido suave
 DRIFT_HIGH = 5.0
 HEAT_SAID = 0.01  # desde cuánto te frenó el calor (1%) para nombrarlo al comparar tu pulso
 ZONE_IN, ZONE_OVER = 0.60, 0.25
@@ -87,6 +91,7 @@ class Exercise:
     reached: bool = False
     next: str = ""  # solo si es tu última vez en esa rutina
     gain: float = 0.0  # para ordenar: cuánto cambió, en %
+    instead: str = ""  # el que tocaba y no hiciste, si este ocupó su lugar
 
 
 @dataclass(frozen=True)
@@ -226,7 +231,8 @@ def compare(now: progresion.Session, before: progresion.Session, kind: str, usua
         heavier = (w1 < w0) if assisted else (w1 > w0)
         step = f"{gym.kg(abs(w1 - w0))} kg {'menos' if w1 < w0 else 'más'}{' de ayuda' if assisted else ''}"
         if assisted:
-            return ("mejor" if heavier else "menos"), _sentence(step), (w0 - w1) / max(w0, 1.0) * 100
+            more = mean(_reps(new) or [0]) - mean(_reps(old) or [0])  # con más ayuda, y con bastantes más repeticiones: es otra forma de hacer lo mismo
+            return ("mejor" if heavier else "igual" if more >= 2 else "menos"), _sentence(step) + (", con más repeticiones" if more >= 2 else ""), (w0 - w1) / max(w0, 1.0) * 100
         e0, e1 = progresion.session_level(before, usual), progresion.session_level(now, usual)
         change = (e1 / e0 - 1) * 100 if e0 and e1 else (w1 / w0 - 1) * 100
         if heavier:
@@ -235,13 +241,14 @@ def compare(now: progresion.Session, before: progresion.Session, kind: str, usua
             return "igual", f"{_sentence(step)}, con menos repeticiones: normal al subir", change
         if change >= E1RM_UP:
             return "mejor", f"{_sentence(step)}, con más repeticiones", change
-        return ("igual" if change > E1RM_DOWN else "menos"), _sentence(step), change
+        return ("igual" if change > LESS_E1RM else "menos"), _sentence(step), change
     if kind == "tiempo":
         old_s, new_s = ([s.duration_s or 0.0 for s in x.sets if s.duration_s] for x in (before, now))
         n = min(len(old_s), len(new_s))
         diff = sum(new_s[:n]) - sum(old_s[:n])
         if n and abs(diff) >= 3:
-            return ("mejor" if diff > 0 else "menos"), _count(diff, "segundo", "segundos"), diff / sum(old_s[:n]) * 100
+            part, said = diff / sum(old_s[:n]) * 100, _count(diff, "segundo", "segundos")
+            return ("mejor", said, part) if diff > 0 else ("menos", said, part) if part <= LESS_TIME else ("igual", said + DAILY, part)
         return _more_sets(len(new_s) - len(old_s)) or ("igual", "Igual que la última vez", 0.0)
     return _same_weight([s for s in now.sets if s.reps], [s for s in before.sets if s.reps], "")
 
@@ -259,7 +266,7 @@ def _same_weight(new: Sequence[gym.GymSet], old: Sequence[gym.GymSet], where: st
     total = sum(_reps(old)[:n])
     diff = sum(_reps(new)[:n]) - total
     effort = _effort_change(new[:n], old[:n])
-    share = diff / total * 100 if total else 0.0
+    share = diff / n / (30 + total / n) * 100  # en fuerza: con el mismo peso, una repetición vale cerca de 3% de tu 1RM
     if diff > 0:
         return "mejor", _count(diff, "repetición", "repeticiones") + where, share
     if diff == 0:
@@ -267,9 +274,9 @@ def _same_weight(new: Sequence[gym.GymSet], old: Sequence[gym.GymSet], where: st
             return "mejor", f"Lo mismo{where}, con menos esfuerzo", 0.1
         return _more_sets(len(new) - len(old)) or ("igual", f"Igual que la última vez{where}", 0.0)
     said = _count(diff, "repetición", "repeticiones") + where
-    if diff == -1 or effort <= diff / n:  # una menos no dice nada; y si paraste antes, tampoco es ir para atrás
-        return "igual", said + (", pero con más margen" if effort <= diff / n else ""), share
-    return "menos", said, share
+    if effort <= diff / n:  # si paraste antes, no es ir para atrás
+        return "igual", said + ", pero con más margen", share
+    return ("menos", said, share) if diff / n <= -LESS_REP else ("igual", said + DAILY, share)
 
 
 def _reached(goal: progresion.Advice, now: progresion.Session) -> bool:
@@ -289,6 +296,18 @@ def _reached(goal: progresion.Advice, now: progresion.Session) -> bool:
         elif p.reps is not None and (s.reps or 0) < p.reps[0]:
             return False
     return True
+
+
+def _as_asked(kind: str, now: progresion.Session, before: progresion.Session, goal: progresion.Advice, change: str) -> str:
+    """Hiciste menos, pero era lo que tocaba: cómo se dice. Vacío si no tocaba."""
+    assisted = kind == "asistido"
+    w0, w1 = (progresion.main_weight(x.sets, assisted=assisted) for x in (before, now))
+    if w0 and w1 and goal.weight and (w0 < w1 <= goal.weight + NEW_WEIGHT if assisted else w0 > w1 >= goal.weight - NEW_WEIGHT):
+        done = [s for s in now.sets if s.set_type != "dropset"]
+        short = round(sum(max(p.reps[0] - (s.reps or 0), 0) for p, s in zip([p for p in goal.series if p.kind == "normal"], done) if p.reps))
+        left = f", y {'faltó' if short == 1 else 'faltaron'} {_plural(short, 'repetición', 'repeticiones')}" if short else ""
+        return f"{'Con más ayuda' if assisted else 'Más liviano'}, como tocaba{left}"
+    return f"{change}, dentro de lo que tocaba" if _reached(goal, now) else ""
 
 
 def _same_sets(now: progresion.Session, before: progresion.Session) -> bool:
@@ -320,18 +339,20 @@ def _gym(a: Analysis, x: ActivityMetrics, w: gym.GymWorkout, *, upcoming: dict[s
          newest: bool) -> Review:
     day, today = date.fromisoformat(w.date), a.today.date
     routine = progresion.routine_key(w.title)
-    past = [y for y in a.gym if y.start <= w.start]
+    # sin las semanas de descarga: ni esa sesión liviana es tu vez anterior, ni volver a tus pesos después es haber mejorado
+    past = [*(y for y in avance.without_deloads(a) if y.start < w.start), w]
     h = progresion.history(past, a.same_gear)
     usual = gym.typical_rpe(past)
     plan = upcoming.get(routine)
-    plan = plan if plan is not None and plan.last == day and h.workouts[routine][-1] is w else None
+    plan = plan if plan is not None and plan.last == day else None
     coming = {gym.plain(e.exercise) or e.exercise: e for e in plan.exercises} if plan else {}
-    earlier = [y for y in past if y is not w]
-    # la meta de una rutina sugerida sale del programa, no del historial de la rutina: de esas no se dice «tocaba»
-    light = insights.monday(day) in avance.deload_weeks(a.program, day)  # en una descarga tampoco: se hace menos a propósito
-    asked = None if light or programa.is_suggested(a, routine) else next(iter(progresion.plans(earlier, day, _readiness(a, day), only=routine, same=a.same_gear, loads=a.loads)), None)
+    suggested, light, ready = programa.is_suggested(a, routine), insights.monday(day) in avance.deload_weeks(a.program, day), _readiness(a, day)
+    # lo que Pulsar te pidió ese día: hacer eso nunca es hacer menos. En una rutina que arma él, se busca solo para lo que bajó
+    asked = None if light or suggested else avance.asked(a, w, ready)
     goals = {gym.plain(e.exercise) or e.exercise: e for e in asked.exercises} if asked else {}
+    ask = programa.asked(a, w, h.gyms.get(routine, ""), ready) if suggested and not light else lambda key, sets: None
     previous = h.workouts[routine][-2] if len(h.workouts[routine]) > 1 else None
+    every = [y for y in a.gym if y.start < w.start and progresion.routine_key(y.title) == routine]
 
     rows: list[Exercise] = []
     same: list[int] = []  # series idénticas a las de la vez anterior, por ejercicio
@@ -360,8 +381,12 @@ def _gym(a: Analysis, x: ActivityMetrics, w: gym.GymWorkout, *, upcoming: dict[s
             continue
         same.append(len(now.sets) if _same_sets(now, before) else 0)
         tag, change, gain = compare(now, before, kind, usual)
-        if tag == "menos" and goal and goal.action in ("baja", "retoma", "mas_ayuda") and extra["reached"]:
-            tag, change = "igual", "Más liviano, como tocaba"
+        if light and tag != "mejor" and (tag == "menos" or _lighter(kind, now, before)):
+            tag, change = "igual", "Más liviano, como tocaba" if _lighter(kind, now, before) else f"{change}: es tu semana de descarga"
+        elif tag == "menos" and molestia.minded(a, w, h.names[key], now.sets[0].muscle):
+            tag, change = "igual", "Más liviano, para cuidarte" if _lighter(kind, now, before) else f"{change}: te estabas cuidando"
+        elif (tag == "menos" or tag == "igual" and _lighter(kind, now, before)) and (due := goal or ask(key, len(now.sets))) and (said := _as_asked(kind, now, before, due, change)):
+            tag, change = "igual", said
         elif tag == "menos" and kind == "peso" and progresion.lights(sessions, usual)[-1] and min(_reps(now.sets) or [0]) >= median(_reps(before.sets) or [0]):
             tag, change = "igual", "Más liviano, y cumpliste las repeticiones"  # una baja para recuperar no es ir para atrás
         rows.append(Exercise(h.names[key], tag, change, done, gym.sets_text(before.sets), before.day, gain=gain,
@@ -370,9 +395,12 @@ def _gym(a: Analysis, x: ActivityMetrics, w: gym.GymWorkout, *, upcoming: dict[s
 
     count = {tag: sum(1 for r in rows if r.tag == tag) for tag in TAGS}
     compared = len(rows) - count["nuevo"]
-    gap = (day - date.fromisoformat(previous.date)).days if previous else 0
-    summary = x.gym or gym.summarize(w)
-    scale, headline, text = _gym_verdict(a, day, count, compared, gap, previous, today, h.gyms.get(routine, ""), sum(r.change.startswith("Más liviano") for r in rows))
+    gap = (day - date.fromisoformat(every[-1].date)).days if every else 0
+    summary, eased = x.gym or gym.summarize(w), sum(r.change.startswith("Más liviano") for r in rows)
+    old = gym.summarize(previous) if previous else None
+    scale, headline, text = _gym_verdict(a, day, count, compared, gap, previous, today, h.gyms.get(routine, ""), eased)
+    if light and compared and (eased or old and summary.working_sets < old.working_sets):  # si igual levantaste lo de siempre, se dice como cualquier día
+        scale, headline, text = 1, "Semana de descarga", "Menos series y menos peso, como tocaba: así sueltas el cansancio."
 
     # lo mejor: un récord o, si no, lo que más subió
     names = {r.name for r in rows}
@@ -388,7 +416,9 @@ def _gym(a: Analysis, x: ActivityMetrics, w: gym.GymWorkout, *, upcoming: dict[s
         best = ""
     copied = previous is not None and len(same) >= COPIED_EXERCISES and all(same) and sum(same) >= COPIED_SETS
     improve = ("Todas tus series quedaron idénticas a las de la vez anterior. Si Hevy las copió y no hiciste eso, corrígelas ahí: "
-               "con ellas calculo tu próxima meta." if copied else _gym_improve(w, summary, rows))
+               "con ellas calculo tu próxima meta." if copied else
+               _gym_improve(w, summary, rows, _short(pushed(a, w, light or gap >= LONG_GAP or ready is not None and ready.level == "baja"),
+                                                     lambda key, sets: goals.get(key) or ask(key, sets)), suggested, _logs(past[:-1])))
 
     # la próxima vez: solo mientras esta sea tu última sesión de la rutina
     steps: list[str] = []
@@ -402,7 +432,7 @@ def _gym(a: Analysis, x: ActivityMetrics, w: gym.GymWorkout, *, upcoming: dict[s
         changes = tuple(Move("sube" if e.action in ("sube", "mas_ayuda") else "baja", e.exercise,
                              f"{gym.kg(e.weight or 0)} kg{' de ayuda' if e in helps else ''}")
                         for action in ("sube", "baja", "menos_ayuda", "mas_ayuda") for e in active if e.action == action)
-        repeats = any(e.action == "repite" for e in active)
+        repeats = any(e.action in ("repite", "aguanta") for e in active)
         if rises:
             steps.append(f"Sube {rises}.")
         if lowers:
@@ -412,14 +442,17 @@ def _gym(a: Analysis, x: ActivityMetrics, w: gym.GymWorkout, *, upcoming: dict[s
         if steps and repeats:
             tail.append("En el resto, repite los pesos.")
             steps += tail
-        elif not steps and plan.exercises:
+        elif not steps and any(e.action == "descarga" for e in plan.exercises):
+            steps.append("Va en tu semana de descarga: menos series y menos peso.")
+        elif not steps and any(e.action in SAME_WEIGHT for e in plan.exercises):
             steps.append("Repite los pesos y busca llegar a tu meta de repeticiones.")
+    elif light and insights.monday(day) == insights.monday(today):
+        steps.append("La próxima semana vuelves a tus series y pesos de siempre.")
     sets = gym.group_sets([w], day, day)
     resting = _rest(a, sets, today) if newest else []
     steps += resting
 
     facts = [Fact("Duración", _minutes(x.duration_s), _usual_minutes(h.workouts[routine][:-1]))]
-    old = gym.summarize(previous) if previous else None
     facts.append(Fact("Series duras", str(summary.hard_sets), f"la última vez: {old.hard_sets}" if old else ""))
     if summary.effort is not None:
         facts.append(Fact("Esfuerzo medio", f"RPE {fmt(summary.effort)}",
@@ -434,7 +467,13 @@ def _gym(a: Analysis, x: ActivityMetrics, w: gym.GymWorkout, *, upcoming: dict[s
     elif summary.volume_kg:
         stats.append(Fact("Movidos", fmt(summary.volume_kg, 0), "kg"))
     done_keys = set(h.order[routine][-1])
-    skipped = tuple(h.names[k] for k, left in progresion._exercises_of(h.order[routine]) if left and k not in done_keys)
+    # si la rutina la arma Pulsar, solo lo que sigue en ella: lo que él cambió o puso en pausa no te lo saltaste tú
+    still = list(dict.fromkeys(gym.plain(e.exercise) or e.exercise for e in upcoming[routine].exercises if e.action != "pausa")) if suggested and routine in upcoming else []
+    left_out = [k for k, left in progresion._exercises_of(h.order[routine]) if left and k not in done_keys and (k in still or not suggested)]
+    due = [k for k in still if k not in done_keys and any(k in s for s in h.order[routine][-4:-1])] if suggested else left_out  # uno que entró recién al plan no te tocaba
+    swapped = _swapped(h, routine, due, still)  # el que hiciste en vez de uno que tocaba no deja a ese como faltante
+    rows = [replace(r, instead=h.names[swapped[k]]) if (k := gym.plain(r.name) or r.name) in swapped else r for r in rows]
+    skipped = tuple(h.names[k] for k in left_out if k not in swapped.values())
     end = datetime.fromisoformat(x.start) + timedelta(seconds=x.duration_s or 0) if x.start else w.start
     return Review(
         key=w.workout_id, kind="gimnasio", day=day, end=end, title=" ".join(w.title.split()) or "Gimnasio",
@@ -444,6 +483,46 @@ def _gym(a: Analysis, x: ActivityMetrics, w: gym.GymWorkout, *, upcoming: dict[s
         moves=changes, tail=" ".join(tail + resting),
         muscles=tuple(sorted(((k, v) for k, v in sets.items() if k != "otros"), key=lambda kv: -kv[1])),
         zones=None)
+
+
+def _lighter(kind: str, now: progresion.Session, before: progresion.Session) -> bool:
+    """¿Fue con menos peso (o más ayuda) que la vez anterior?"""
+    assisted = kind == "asistido"
+    w0, w1 = (progresion.main_weight(x.sets, assisted=assisted) for x in (before, now))
+    return bool(kind in ("peso", "asistido") and w0 and w1) and (w1 > w0 + NEW_WEIGHT if assisted else w1 < w0 - NEW_WEIGHT)
+
+
+def drained(a: Analysis, day: date) -> bool:
+    """¿Amaneciste mal ese día? Ahí Pulsar pide aflojar."""
+    return (ready := _readiness(a, day)) is not None and ready.level == "baja"
+
+
+def pushed(a: Analysis, w: gym.GymWorkout, easy: bool) -> list[gym.GymSet]:
+    """Las series en que tocaba acercarse al fallo. ``easy``: ese día no tocaba en ninguna (descarga, volver de una pausa, amanecer mal). Tampoco en lo que
+    cuidas ni en el ejercicio de tu foco de fuerza, que lleva su propio esfuerzo."""
+    focus = [x for x, first, last in fuerza.spans(a) if first <= w.date <= last]
+    return [] if easy else [s for s in w.sets if s.working and not s.cared and not any(f.of(s) for f in focus)]
+
+
+def _short(pushed: Sequence[gym.GymSet], due: Callable[[str, int], progresion.Advice | None]) -> list[gym.GymSet]:
+    """De esas, las que paraste antes de llegar a la meta. Donde llegaste, paraste porque se te pidió: si te sobraban repeticiones, el peso era poco y sube solo."""
+    told = [s.rpe for s in pushed if s.rpe is not None]
+    if not told or mean(told) >= RPE_FAR:
+        return list(pushed)
+    by: dict[str, list[gym.GymSet]] = {}
+    for s in pushed:
+        by.setdefault(gym.plain(s.exercise) or s.exercise, []).append(s)
+    left: list[gym.GymSet] = []
+    for key, sets in by.items():
+        goal = due(key, len(sets))
+        asked = [p for p in goal.series if p.kind == "normal"] if goal else []
+        for i, s in enumerate(sets):
+            p = asked[i] if i < len(asked) else None
+            there = p is not None and (p.reps is not None and (s.reps or 0) >= p.reps[1] > 0 or p.seconds is not None and (s.duration_s or 0) >= p.seconds)
+            same = p is None or p.weight is None or ((s.weight_kg or 0) <= p.weight + NEW_WEIGHT if goal and goal.kind == "asistido" else (s.weight_kg or 0) >= p.weight - NEW_WEIGHT)
+            if not (there and same):
+                left.append(s)
+    return left if len(left) * 2 >= len(pushed) else []
 
 
 def _moves(found: Sequence[progresion.Advice]) -> str:
@@ -485,7 +564,7 @@ def _gym_verdict(a: Analysis, day: date, count: dict[str, int], compared: int, g
         text = f"Hiciste menos en {down} de {_plural(compared, 'ejercicio', 'ejercicios')} {against}."
     else:
         text = f"Hiciste lo mismo {against}."
-    if down > up:
+    if down > up and down >= max(compared * COST_SHARE, 2 if compared > 2 else 1):
         why = reasons(a, day)
         if gap >= LONG_GAP:
             text += f" Habían pasado {gap // 7} semanas: es normal volver con menos."
@@ -501,10 +580,16 @@ def _gym_verdict(a: Analysis, day: date, count: dict[str, int], compared: int, g
     return 2, "Te mantuviste", text
 
 
-def _gym_improve(w: gym.GymWorkout, summary: gym.Summary, rows: Sequence[Exercise]) -> str:
-    """Una sola cosa, la que más ayudaría."""
+def _logs(before: Sequence[gym.GymWorkout]) -> bool:
+    """¿Sueles anotar el RPE? Recién partiendo todavía no se sabe: entonces también sirve decírtelo."""
+    return len(before) < 3 or sum(any(s.rpe is not None for s in y.sets) for y in before[-5:]) * 2 >= len(before[-5:])
+
+
+def _gym_improve(w: gym.GymWorkout, summary: gym.Summary, rows: Sequence[Exercise], pushed: Sequence[gym.GymSet], suggested: bool, logs: bool = True) -> str:
+    """Una sola cosa, la que más ayudaría. ``pushed``: las series en que tocaba acercarse al fallo. ``suggested``: la rutina la armó Pulsar, así que cuántas series
+    lleva y en qué orden van no es algo que mejorar tú. ``logs``: sueles anotar el RPE; al que no, no se le repite cada vez."""
     packed = musculos.heavy(gym.session_sets(w))
-    if packed:
+    if packed and not suggested:
         muscle, n = packed[0]
         return (f"Fueron {fmt(n, 1 if n % 1 else 0)} series de {gym.muscle_label(muscle)} en un día. Pasadas unas "
                 f"{fmt(musculos.SESSION_MAX, 0)}, las siguientes suman muy poco: deja algunas para otro día.")
@@ -513,17 +598,34 @@ def _gym_improve(w: gym.GymWorkout, summary: gym.Summary, rows: Sequence[Exercis
     if summary.failure >= FAILURE_MANY and summary.failure >= summary.working_sets * FAILURE_SHARE:
         return (f"Terminaste {summary.failure} de {summary.working_sets} series al fallo. Deja 1 o 2 repeticiones guardadas "
                 "en casi todas: creces parecido y te recuperas antes.")
-    if summary.effort is not None and summary.effort < RPE_FAR and len(logged) >= len(working) * RPE_LOGGED:
-        return (f"Te quedaron varias repeticiones guardadas (RPE medio {fmt(summary.effort)}). Acércate más al fallo: que te "
+    told = [s.rpe for s in pushed if s.rpe is not None]
+    if told and mean(told) < RPE_FAR and len(told) >= len(pushed) * RPE_LOGGED:
+        return (f"Te quedaron varias repeticiones guardadas (RPE medio {fmt(mean(told))}). Acércate más al fallo: que te "
                 "queden 1 o 2.")
-    down = [r for r in rows if r.tag == "menos"]
+    down = [r for r in rows if r.tag == "menos" and r.gain <= WORTH]
     if down:
         worst = min(down, key=lambda r: r.gain)
         return f"{worst.name}: {_lower(worst.change)}." + (" Si te importa ese ejercicio, hazlo antes en la sesión: la fuerza "
-                                                           "sube más en los que van primero." if rows.index(worst) >= 3 else "")
-    if len(logged) < len(working) * RPE_LOGGED:
+                                                           "sube más en los que van primero." if rows.index(worst) >= 3 and not suggested else "")
+    if logs and len(logged) < len(working) * RPE_LOGGED:
         return "Anota el RPE de tus series en Hevy: con él calculo mejor cuándo subir el peso."
     return ""
+
+
+def _swapped(h: progresion.History, routine: str, left: Sequence[str], still: Collection[str]) -> dict[str, str]:
+    """{el que hiciste: el que tocaba}, cuando uno que no es de la rutina ocupó el lugar de otro del mismo músculo (la máquina estaba ocupada, por
+    ejemplo). Uno que sueles hacer junto con el que faltó no lo reemplaza."""
+    def works(key: str) -> tuple[str, set[str]]:
+        muscle = next(x for per in h.exercises[key].values() for x in per).sets[0].muscle
+        return gym.group_of(muscle), set(partes.of(h.names[key], muscle))
+
+    found: dict[str, str] = {}
+    for key in h.order[routine][-1]:
+        group, zone = works(key)
+        fits = [k for k in left if k not in found.values() and works(k)[0] == group and not any(key in s and k in s for s in h.order[routine][:-1])]
+        if key not in still and group != "otros" and fits:
+            found[key] = max(fits, key=lambda k: bool(zone & works(k)[1]))  # si faltaron dos, el que trabaja lo mismo
+    return found
 
 
 def _rest(a: Analysis, sets: dict[str, float], today: date) -> list[str]:
@@ -592,6 +694,26 @@ def _ceiling(a: Analysis, zone: int) -> str:
     return f" (bajo {fmt(floors[zone], 0)} lpm)" if floors and len(floors) > zone else ""
 
 
+def soft_top(a: Analysis, x: ActivityMetrics, planned: ajustes.Followed | None = None) -> int:
+    """Hasta qué pulso esa salida era suave: lo que pedía tu plan, el techo de la zona que dice su nombre o, si no, el mismo límite que usa el plan de
+    carrera (sale de tu pulso de umbral; las zonas de Garmin cambian según cómo estén configuradas y las básicas lo dejan muy abajo). Es uno solo
+    para «Cómo te fue» y para «Por km»."""
+    zone, floors = target_zone(x.name), a.athlete.zone_floors
+    if planned is not None and (asked := ajustes.plan_ceiling(planned.session.steps)):
+        return asked
+    return round(floors[zone]) - 1 if zone and zone <= 2 and len(floors) > zone else carrera.easy_hr(a)[1]
+
+
+def _soft(a: Analysis, x: ActivityMetrics) -> float | None:
+    """Qué parte del tiempo fuiste con pulso suave: segundo a segundo si tus zonas de Garmin cambian en ese mismo límite; si no, kilómetro a kilómetro."""
+    top, floors = soft_top(a, x), a.athlete.zone_floors
+    if x.zones_s and (len(floors) < 3 or abs(floors[2] - top) <= 5 or not any(s.hr for s in x.splits)):
+        return _share(x.zones_s, 1, 2)
+    timed = [(s.hr, s.seconds - s.still) for s in x.splits if s.hr]
+    total = sum(t for _, t in timed)
+    return sum(t for hr, t in timed if hr <= top + ejecucion.EASY_BEATS) / total if total else None
+
+
 PLAN_HEAD = {"mejor": (0, "Mejor que lo que pedía tu plan"), "cumplida": (1, "Sesión del plan cumplida"), "costo": (3, "Te costó llegar a lo pedido"),
              "corta": (3, "La sesión quedó corta"), "fuerte": (3, "Más fuerte de lo que pedía tu plan")}  # si no salió, el titular lo pone leccion.py
 FAST_KINDS = ("umbral", "series", "ritmo", "cambios")
@@ -614,11 +736,10 @@ def _run(a: Analysis, x: ActivityMetrics, spikes: dict[int, insights.Spike], *, 
     speed = (x.distance_m or 0.0) / x.duration_s if x.duration_s else 0.0
     aim = "fuerte" if planned is not None and planned.session.kind in FAST_KINDS else intent(x.name)
     race = next((name for when, name, _ in a.races if when == x.date), None)
-    before = a.day(day - timedelta(days=1))
-    level = before.level if before else None
-    ef = (x.ef_adj / level - 1) * 100 if x.ef_adj and level else None
+    ease = insights.ease(a, x)
+    way = ease.way if ease else ""
     spike = spikes.get(x.activity_id)
-    easy = _share(x.zones_s, 1, 2) if x.zones_s else None
+    easy = _soft(a, x) if aim == "suave" else None
     hard_s = sum(x.zones_s[3:]) if x.zones_s else 0.0
     records = semana.running_records(_until_day(a, x), day, day)
 
@@ -629,21 +750,21 @@ def _run(a: Analysis, x: ActivityMetrics, spikes: dict[int, insights.Spike], *, 
         share = f"{fmt(easy * 100, 0)}%"
         if easy >= EASY_OK:
             scale, headline = 1, "Suave, como tocaba"
-            text = f"El {share} del tiempo fue en zonas 1 y 2: así sumas base sin cansarte de más."
+            text = f"El {share} del tiempo fue con pulso suave: así sumas base sin cansarte de más."
         else:
             almost = easy >= EASY_ALMOST
             scale, headline = (2, "Casi toda suave") if almost else (3, "Más fuerte de lo que tocaba")
-            text = f"Era una sesión suave y el {fmt((1 - easy) * 100, 0)}% del tiempo fue en zona 3 o más."
-            improve = f"Baja el ritmo hasta poder conversar sin cortarte{_ceiling(a, 2)}."
+            text = f"Era una sesión suave y el {fmt((1 - easy) * 100, 0)}% del tiempo fue sobre tu pulso suave."
+            improve = f"Baja el ritmo hasta poder conversar sin cortarte (bajo {soft_top(a, x)} pulsaciones)."
     elif aim == "fuerte":
         scale, headline = 1, "Trabajo fuerte hecho"
         text = (f"Estuviste {_minutes(hard_s)} en zonas 4 y 5." if hard_s >= 60 else
                 "Tu pulso casi no llegó a zona 4: en tramos cortos es normal, porque demora en subir. Guíate por el ritmo.")
-    elif ef is not None and ef >= EF_GOOD:
+    elif way == "mejor":
         scale, headline, text = 0, "Corriste mejor que lo habitual", ""
-    elif ef is not None and ef <= EF_BAD:
+    elif way == "peor":
         scale, headline, text = 3, "Te costó más que lo habitual", ""
-    elif ef is not None:
+    elif ease is not None:
         scale, headline, text = 1, "Una salida en tu nivel", ("Descontando el calor, corriste como sueles." if x.heat >= HEAT_SAID else
                                                               "Corriste al ritmo que sueles, con el pulso que sueles.")
     else:
@@ -654,6 +775,7 @@ def _run(a: Analysis, x: ActivityMetrics, spikes: dict[int, insights.Spike], *, 
     check = planned.check if planned is not None and race is None else None
     if check is not None:  # era una sesión de tu plan: se mide contra lo que pedía, no contra su nombre
         (scale, headline), text, improve = PLAN_HEAD[check.level], check.text, ""
+        headline = "Suave, como convenía" if check.story == ejecucion.CARED else headline
 
     air = x.weather
 
@@ -664,9 +786,9 @@ def _run(a: Analysis, x: ActivityMetrics, spikes: dict[int, insights.Spike], *, 
         best = ". ".join(records[:2]) + "."
         if not failed:  # si la sesión no salió, eso va primero; el récord se ve igual, más abajo
             scale, headline = min(scale, 0), "Nuevo récord" if len(records) == 1 else "Nuevos récords"
-    elif ef is not None and ef >= EF_GOOD and aim != "fuerte":
-        best = (f"Con el mismo pulso corriste un {fmt(ef, 0)}% más rápido que tu nivel de las últimas semanas{', descontando el calor' if x.heat >= HEAT_SAID else ''}."
-                + ((" Una parte puede ser el terreno." if air else " Una parte puede ser el terreno o el clima.") if ef >= EF_HUGE else ""))
+    elif ease is not None and way == "mejor" and aim != "fuerte":
+        best = (f"Con el mismo pulso corriste {ease.said}{', descontando el calor' if x.heat >= HEAT_SAID else ''}."
+                + ((" Una parte puede ser el terreno." if air else " Una parte puede ser el terreno o el clima.") if ease.pct >= EF_HUGE else ""))
     elif x.decoupling is not None and x.decoupling < DRIFT_HIGH:
         best = "Aguantaste bien el largo: tu pulso casi no se despegó del ritmo en la segunda mitad."
     elif spike is not None and spike.pct > 0 and spike.level is None:
@@ -677,18 +799,19 @@ def _run(a: Analysis, x: ActivityMetrics, spikes: dict[int, insights.Spike], *, 
     over = plan is not None and km >= plan * PLAN_EXTRA
     if spike is not None and spike.level is not None:
         extra = f"un {fmt(spike.pct, 0)}% más que tu salida más larga del mes"
+        wanted = planned is not None and not over  # era lo que pedía tu plan: no te pasaste tú
         improve = (f"La sesión era de {fmt(plan, 0 if plan == int(plan) else 1)} km e hiciste {fmt(km)}, {extra}." if over and plan else
-                   f"Fueron {fmt(km)} km, {extra}.") + " Pasarse de un 10% de una vez se asocia a más lesiones."
-        scale = max(scale, 2 if spike.level == "pequeño" else 3)
-        if not records and race is None and scale < 3:
+                   f"Fueron {fmt(km)} km, {extra}.") + (" Tómate suaves los próximos dos o tres días." if wanted else " Pasarse de un 10% de una vez se asocia a más lesiones.")
+        scale = max(scale, 2 if spike.level == "pequeño" or wanted else 3)
+        if not records and race is None and scale < 3 and not wanted:
             headline = f"{headline}, pero larga de más" if aim == "suave" and easy is not None else "Más larga de la cuenta"
     elif not improve and x.decoupling is not None and x.decoupling >= DRIFT_HIGH:
         improve = f"En la segunda mitad tu pulso subió un {fmt(x.decoupling, 0)}% respecto al ritmo. " + (
             "Parte más lento o toma agua antes: el calor también lo sube." if air is None else
             f"Hacía {air.said}, y el calor también lo sube: en un día así, parte más lento y toma agua antes." if air.warm else "Parte más lento o toma agua antes.")
-    elif not improve and ef is not None and ef <= EF_BAD and aim != "fuerte":
+    elif not improve and ease is not None and way == "peor" and aim != "fuerte":
         why = reasons(a, day)
-        improve = (f"Con el mismo pulso fuiste un {fmt(-ef, 0)}% más lento que tu nivel{', y eso ya sin contar el calor' if x.heat >= HEAT_SAID else ''}. Puede ser "
+        improve = (f"Con el mismo pulso fuiste {ease.said}{', y eso ya sin contar el calor' if x.heat >= HEAT_SAID else ''}. Puede ser "
                    + (f"porque {join_words(why[:2])}." if why else "por viento o cansancio." if air else "por calor, viento o cansancio.")
                    + " Si se repite en varias salidas, te falta descanso.")
     elif not improve and over and plan:
@@ -700,10 +823,12 @@ def _run(a: Analysis, x: ActivityMetrics, spikes: dict[int, insights.Spike], *, 
         limit = insights.run_limit(a)
         if coming is not None:
             following = f"Lo que sigue en tu plan: {coming.session.name}, {day_label(coming.session.date, today)}."
+        elif (rest := carrera.raced(a)) is not None and rest[0] == day:
+            following = f"Hasta el {fmt_short(rest[1], today)}, descanso o trotes suaves y cortos: nada rápido."
         elif (now := trote.current(a)) is not None:
             following = f"En tu próxima salida: {trote.told(s)[0]}." if (s := trote.suggested(a, now)) else ""
         elif limit is not None:
-            following = f"En tu próxima salida no pases de {fmt(limit.limit_km)} km: un 10% sobre tu más larga del mes."
+            following = f"En tu próxima salida no pases de {limit.said} km: {'un 10%' if limit.more == '+10%' else 'medio kilómetro'} sobre tu más larga del mes."
 
     lesson = None
     if failed and planned is not None:  # qué pasó, por qué pudo ser y qué hacer, como lo diría quien te entrena
@@ -729,8 +854,8 @@ def _run(a: Analysis, x: ActivityMetrics, spikes: dict[int, insights.Spike], *, 
             note = f"sin los cerros: {insights.pace(x.gap_speed)}"
         facts.append(Fact("Ritmo", insights.pace(ran), note))
     facts += _pulse_fact(x)
-    if ef is not None:
-        facts.append(Fact("Eficiencia", f"{fmt(ef, 1, signed=True)}%", "contra tu nivel de esas semanas"))
+    if ease is not None:
+        facts.append(Fact("Eficiencia", f"{fmt(ease.pct, 1, signed=True)}%", "contra tus salidas de un largo parecido" if ease.alike else "contra tu nivel de esas semanas"))
     if x.decoupling is not None:
         facts.append(Fact("Desacople", f"{fmt(x.decoupling)}%", "bajo 5% es bueno"))
     facts += _load_fact(a, x, insights.is_run)
@@ -746,7 +871,7 @@ def _run(a: Analysis, x: ActivityMetrics, spikes: dict[int, insights.Spike], *, 
     return Review(key=str(x.activity_id), kind="correr", day=day, end=_end(x), title=clean_name(x.name) or "Correr",
                   stats=tuple(stats), scale=scale, headline=headline, text=text, best=best, improve=improve,
                   next=following, facts=tuple(facts), zones=x.zones_s, splits=x.splits, lesson=lesson,
-                  air=calor.air(a, x, ran, check, compared=care is None and "tu nivel" not in f"{text} {best} {improve}"),  # ya dicho arriba: no se repite
+                  air=calor.air(a, x, ran, check, compared=care is None and "mismo pulso" not in f"{text} {best} {improve}"),  # ya dicho arriba: no se repite
                   asked=check if check is not None and check.reps else None,
                   asked_kind=planned.session.kind if planned is not None else "",
                   record=_record(*records[0].split(": ", 1), len(records) - 1) if records else None)  # type: ignore[arg-type]
@@ -887,7 +1012,7 @@ def reviews(a: Analysis, count: int = SHOWN) -> list[Review]:
     if not shown:
         return []
     by_id = {w.workout_id: w for w in a.gym}
-    upcoming = {p.key: molestia.care(a, p) for p in progresion.plans(a.gym, a.today.date, None, same=a.same_gear, loads=a.loads, keep=molestia.remember(a))} if any(x.gym for x in shown) else {}
+    upcoming = {p.key: p for p in avance.plans(a)} if any(x.gym for x in shown) else {}
     upcoming.update({x.plan.key: x.plan for x in programa.suggestions(a)} if upcoming else {})
     spikes = insights.spikes(a)
     last_gym = max((w.start for w in a.gym if w.working_sets), default=None)

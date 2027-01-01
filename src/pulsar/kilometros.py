@@ -20,14 +20,14 @@ from html import escape
 from statistics import mean, median
 from typing import Any
 
-from . import ajustes, calor, carrera, clima, entreno, huella, insights
+from . import calor, carrera, clima, ejecucion, entreno, huella, insights
 from .analysis import ActivityMetrics, Analysis, Halt, Split, Spot
 from .formats import fmt, fmt_short, join_words
 
 SHOWN = 14  # las mismas salidas que tienen su kilómetro a kilómetro (analysis.SPLIT_RUNS)
 MIN_LAST = 0.3  # un tramo final más corto que esto no se califica
 RECENT_DAYS = 10  # hasta cuándo tu última salida se anuncia en la primera ventana de Correr
-HARD_KINDS = ("umbral", "series", "ritmo", "cambios")  # sesiones del plan con tramos rápidos
+HARD_KINDS = ("umbral", "series", "ritmo", "cambios", "activacion")  # sesiones del plan con tramos rápidos
 RACE_KINDS = ("carrera", "preparacion")
 GRADES = {"top": "Excelente", "bien": "Bueno", "ojo": "Regular", "mal": "Malo"}
 MARKS = {"top": "★", "bien": "✓", "ojo": "!", "mal": "✕"}
@@ -46,6 +46,7 @@ FINDINGS = 6
 WALKED_KM_S = 30  # caminar más que esto en un kilómetro explica que haya salido más lento
 UNEVEN = 0.06  # kilómetros que varían más que esto (en promedio) ya no son un ritmo parejo
 REP_SHARE, KM_SHARE = 0.5, 0.35  # una serie es de ese kilómetro si cae ahí la mitad de ella, o si llena esta parte del kilómetro
+QUICK_KM = 0.2  # km: con esto de algo rápido, un kilómetro de una salida suave ya no se mira por su pulso
 UNHITCHED = 0.05  # avanzar esta parte menos por latido que al principio: el pulso se despegó del ritmo
 
 
@@ -69,6 +70,7 @@ class Km:
     contact: float | None = None
     bounce: float | None = None
     power: float | None = None
+    quick: str = ""  # lo que tu plan pedía ahí, dentro de una salida suave: «ritmo» o «rectas»
 
     @property
     def reach(self) -> float | None:
@@ -137,20 +139,21 @@ def _floors(a: Analysis) -> tuple[float, ...]:
     return a.athlete.zone_floors or tuple(a.athlete.hr_max * p for p in (0.5, 0.6, 0.7, 0.8, 0.9))
 
 
+def _cared(planned: Any) -> bool:
+    """¿La hiciste más suave porque ese día tu cuerpo lo pedía? Entonces se mira como una salida suave."""
+    return planned.check is not None and planned.check.story == ejecucion.CARED
+
+
 def _kind(a: Analysis, x: ActivityMetrics, planned: Any) -> tuple[str, int | None]:
-    """Qué tipo de salida era y, si era suave, hasta qué pulso: el de tu plan o el mismo límite suave que usa el plan de carrera (sale de
-    tu pulso de umbral; las zonas de Garmin cambian según cómo estén configuradas y las básicas lo dejan muy abajo)."""
+    """Qué tipo de salida era y, si era suave, hasta qué pulso (``entreno.soft_top``)."""
     session = planned.session if planned is not None else None
     if any(when == x.date for when, *_ in a.races) or (session is not None and session.kind in RACE_KINDS):
         return "carrera", None
     if session is not None:
-        kind = "fuerte" if session.kind in HARD_KINDS else "suave"
+        kind = "fuerte" if session.kind in HARD_KINDS and not _cared(planned) else "suave"
     else:
         kind = entreno.intent(x.name) or "libre"
-    if kind != "suave":
-        return kind, None
-    asked = ajustes.plan_ceiling(session.steps) if session is not None else None
-    return kind, asked or carrera.easy_hr(a)[1]
+    return kind, entreno.soft_top(a, x, planned) if kind == "suave" else None
 
 
 def moving_s(s: Split) -> float:
@@ -235,8 +238,30 @@ def _too_fast_early(kind: str, kms: Sequence[Km]) -> int:
 
 
 def _over(k: Km, ceiling: int | None) -> int:
-    """Cuántas pulsaciones pasaste tu pulso suave (con el número que se muestra, ya redondeado)."""
-    return round(k.hr) - ceiling if k.hr and ceiling else 0
+    """Cuántas pulsaciones pasaste tu pulso suave (con el número que se muestra, ya redondeado). Donde tu plan pedía ir rápido, ninguna."""
+    return round(k.hr) - ceiling if k.hr and ceiling and not k.quick else 0
+
+
+def _quick(planned: Any, kms: Sequence[Km], easy: float) -> list[str]:
+    """Qué kilómetros de una salida suave llevaban algo rápido en tu plan: el final a ritmo de una larga o las rectas de un rodaje. Sin eso, hacer lo pedido
+    se leía como «demasiado fuerte»."""
+    out = [""] * len(kms)
+    if planned is None or _cared(planned):
+        return out
+    steps, total = planned.session.steps, sum(k.length for k in kms)
+    at = next((i for i, p in enumerate(steps) if any("v" in q or q["k"] == "recta" for q in (p["pasos"] if "x" in p else [p]))), None)
+    if at is None:
+        return out
+    name = "rectas" if any(q["k"] == "recta" for p in steps[at:] for q in (p["pasos"] if "x" in p else [p])) else "ritmo"
+    done = [r.span for r in planned.check.reps if r.speed] if planned.check is not None else []
+    # medidos, donde cayeron; si no, donde tocaban: van al final
+    spans = [(a * total, b * total) for a, b in done] or [(total - carrera.measure(steps[at:], easy)[0], total)]
+    here = 0.0
+    for i, k in enumerate(kms):
+        if any(min(here + k.length, b) - max(here, a) >= min(QUICK_KM, k.length * KM_SHARE) for a, b in spans):
+            out[i] = name
+        here += k.length
+    return out
 
 
 def _judge(i: int, k: Km, x: _Around) -> tuple[str, str, str]:
@@ -268,6 +293,9 @@ def _judge(i: int, k: Km, x: _Around) -> tuple[str, str, str]:
         if change >= 0.03 and k.zone and k.zone >= 4 and i >= x.count * 2 / 3:
             return "ojo", "Aflojaste", f"Pulso alto y {gap} s por km más lento: las piernas ya pesaban."
         return "bien", "Trabajo firme", "Sostuviste el esfuerzo."
+    if k.quick:
+        return ("bien", "Con tus rectas", "Aquí iban unos tramos cortos y rápidos: que el pulso suba es parte de la sesión.") if k.quick == "rectas" else (
+            "bien", "A ritmo, como tocaba", "Aquí tu plan pedía ir más rápido.")
     over = _over(k, x.ceiling) if x.kind == "suave" else 0
     if over > 10:
         return "mal", "Demasiado fuerte", f"Era una salida suave y pasaste por mucho tu pulso suave (hasta {x.ceiling} pulsaciones)."
@@ -366,7 +394,7 @@ def _headline(kind: str, kms: Sequence[Km], ceiling: int | None, findings: Seque
 
 def _summary(kind: str, kms: Sequence[Km], ceiling: int | None) -> str:
     said = []
-    pulsed = [k for k in kms if k.hr]
+    pulsed = [k for k in kms if k.hr and not k.quick]
     if kind == "suave" and ceiling and pulsed:
         inside = sum(1 for k in pulsed if _over(k, ceiling) <= MARGIN)
         said.append(f"{inside} de {len(pulsed)} km con pulso suave (hasta unas {ceiling} pulsaciones).")
@@ -470,7 +498,7 @@ def _span(seconds: float) -> str:
 
 def _named(said: str, usual: str) -> str:
     """Un título que se entienda sin abrir el renglón, según de qué habla «Cómo te fue»."""
-    return next((title for start, title in (("La sesión era de", "Más larga que lo planeado"), ("Fueron ", "Mucho más larga que las otras"),
+    return next((title for start, title in (("La sesión era de", "Más larga que lo planeado"), ("Fueron ", "Más larga que las del último mes"),
                                             ("Con el mismo pulso fuiste", "Más lento con el mismo pulso"),
                                             ("Con el mismo pulso corriste", "Más rápido con el mismo pulso"),
                                             ("Tu salida más larga", "Tu salida más larga del mes"), ("Tus ", "Nuevo récord"), ("Tu ", "Nuevo récord"))
@@ -481,7 +509,7 @@ def _findings(a: Analysis, x: ActivityMetrics, kind: str, kms: Sequence[Km], cei
               review: entreno.Review | None, check: Any = None) -> tuple[Finding, ...]:
     """Lo que pasó en la salida, primero lo que conviene mirar."""
     out: list[Finding] = []
-    pulsed = [k for k in kms if k.hr]
+    pulsed = [k for k in kms if k.hr and not k.quick]
     if check is not None and check.reps and check.asked:
         series = review is not None and review.asked_kind == "series"
         each = " · ".join(f"{n}{'ª' if series else 'º'} {clock(1000 / r.speed) if r.speed else 'sin hacer'}" for n, r in enumerate(check.reps, 1))
@@ -552,6 +580,8 @@ def analyze(a: Analysis, x: ActivityMetrics, planned: Any = None, *, others: Seq
     if not parts:
         return None
     kind, ceiling = _kind(a, x, planned)
+    if kind == "suave":
+        parts = [replace(k, quick=q) for k, q in zip(parts, _quick(planned, parts, 1000 / median(k.flat for k in parts)))]
     full = _full(parts) or parts
     typical = median(k.flat for k in (full[1:] if len(full) >= 3 else full))
     if typical > SLOWEST:
@@ -564,16 +594,16 @@ def analyze(a: Analysis, x: ActivityMetrics, planned: Any = None, *, others: Seq
     # el mejor: donde más avanzaste por latido, sin contar el primero (el pulso todavía sube) ni pasarte de pulso. Si partiste
     # demasiado fuerte, no se premia: sería felicitar justo lo que conviene cambiar.
     good = [(g, i) for i, k in enumerate(parts) if i and k.length >= 0.95 and (g := _gain(k, rest, usual)) >= 0.05
-            and _over(k, ceiling) <= MARGIN]
+            and _over(k, ceiling) <= MARGIN and not k.quick]
     fast = _too_fast_early(kind, parts)
     around = _Around(kind, typical, ceiling, median(warm) if warm else None, 4 if long else 2, usual, rest, len(parts),
                      _fast_start(parts, typical), max(1, len(full) // 3) if fast else 0,
                      max(good)[1] if good and kind in ("suave", "libre") and not fast else -1, x.weather)
     check = planned.check if planned is not None else None
-    asked = _against_plan(parts, check, planned.session.kind) if kind == "fuerte" and check is not None and check.reps else None
+    asked = _against_plan(parts, check, planned.session.kind) if kind in ("fuerte", "suave") and check is not None and check.reps else None
     judged = []
     for i, k in enumerate(parts):
-        grade, title, why = asked[i] if asked else _judge(i, k, around)
+        grade, title, why = asked[i] if asked and (kind == "fuerte" or k.quick) else _judge(i, k, around)
         judged.append(replace(k, grade=grade, title=title, why=why, note=_terrain(k)))
     # el resultado es el mismo de «Cómo te fue»; si ahí todo salió normal, manda lo que se ve kilómetro a kilómetro
     notable = review is not None and (review.scale != 1 or kind == "carrera")

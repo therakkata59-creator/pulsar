@@ -2,7 +2,7 @@
 """Cardio para quien no corre seguido: cuántos minutos llevas en la semana, cuántos te faltan y cómo vienen tus semanas.
 
 La meta es la de la OMS: 150 minutos por semana de actividad moderada (Bull y cols., 2020). Se cuentan todas tus sesiones de cardio del reloj
-(bicicleta, escaladora, trote…), sin las de fuerza. Quien corre seguido ve en su lugar su plan, sus ritmos y sus kilómetros (carrera_vista.py).
+(bicicleta, escaladora, trote…), sin las de fuerza. Con un resfrío no se persigue: con fiebre se descansa y, si no, basta con algo corto (resfrio.py). Quien corre seguido ve en su lugar su plan, sus ritmos y sus kilómetros (carrera_vista.py).
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from statistics import median
 
-from . import insights, load
+from . import insights, load, resfrio
 from .analysis import ActivityMetrics, Analysis
 from .formats import LONG_MONTHS, MONTHS, duration, fmt, fmt_short
 
@@ -63,6 +63,10 @@ def usual(a: Analysis) -> int:
 def next_step(a: Analysis, now: Week) -> tuple[str, str]:
     """(lo primero que se lee, cómo llegar a la meta con los días que quedan)."""
     today, left = a.today.date, GOAL - now.minutes
+    if (cold := resfrio.current(a)) is not None:
+        step = cold.step(today)
+        return ("De a poco", f"{'Volviendo de' if cold.back(today) else 'Con'} un resfrío, algo suave de {resfrio.JOG[step]} min o menos: no persigas los minutos.") if step else (
+            "Descansa", "Con fiebre o malestar no se entrena. Vuelves después de un día entero sin eso.")
     if left <= 0:
         return "Meta cumplida", f"Llevas {now.minutes:.0f} min esta semana. Lo que sumes ahora es extra."
     trained = any(x.date == today.isoformat() for x in sessions(a))

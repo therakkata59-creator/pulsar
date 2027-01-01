@@ -3,6 +3,10 @@
 
 Semanas de lunes a domingo, ya cerradas (el domingo, también la que termina hoy). Cada una se compara con el promedio de
 tus 4 semanas anteriores, y solo se nombra lo que cambió lo suficiente para importar.
+
+Lo que hiciste se mira contra lo que Pulsar te pidió (``Asked``), y no solo contra tu promedio: si las rutinas las arma él, nunca te pide sumar series a
+mano; si seguiste tu plan de carrera, correr menos esa semana era lo que tocaba; y en una semana de descarga, con un resfrío o con una zona en
+reposo, hacer menos no es algo que faltó.
 """
 
 from __future__ import annotations
@@ -12,9 +16,9 @@ from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from statistics import mean
 
-from . import avance, gym, horarios, insights, progresion, senales
+from . import ajustes, avance, carrera, gym, horarios, insights, molestia, programa, progresion, resfrio, senales
 from .analysis import Analysis, Wellness
-from .formats import clock_words, duration, fmt, join_words
+from .formats import clock_words, duration, fmt, fmt_short, join_words
 
 WEEKS = 12  # cuántas se pueden revisar
 USUAL_WEEKS = 4
@@ -56,6 +60,43 @@ class Week:
     advice_key: str
     advice: str
     repeated: bool = False  # el mismo consejo de la semana anterior
+
+
+@dataclass(frozen=True)
+class Asked:
+    """Lo que Pulsar te pidió esa semana."""
+
+    pulsar: bool = False  # tus rutinas las arma Pulsar
+    routines: tuple[int, int, tuple[str, ...]] | None = None  # (las que hiciste, las de tu plan, las que quedaron sin hacer); None: tu plan partió después
+    runs: tuple[int, int] | None = None  # (las que hiciste, las de tu plan de carrera)
+    eased: bool = False  # era tu semana de descarga, estabas resfriado o una zona descansaba
+    cared: frozenset[str] = frozenset()  # los músculos que estabas cuidando
+    raced: date | None = None  # esa semana corriste la carrera de tu plan: hasta cuándo te recuperas de ella
+
+    @property
+    def plan(self) -> bool:
+        """¿Había un plan que decía cuánto hacer?"""
+        return self.pulsar or self.runs is not None
+
+    @property
+    def met(self) -> bool:
+        """¿Hiciste todo lo que traía?"""
+        found = [x[:2] for x in (self.routines, self.runs) if x]
+        return bool(found) and all(n >= of for n, of in found)
+
+
+def asked(a: Analysis, start: date, end: date, followed: Sequence[ajustes.Followed]) -> Asked:
+    plan, routines = programa.programs(a), None
+    if plan and plan[0].start <= start:
+        index = {key: i for p in plan for i, key in enumerate(p.keys)}
+        mine = [index[key] for w in a.gym if start.isoformat() <= w.date <= end.isoformat() and (key := progresion.routine_key(w.title)) in index]
+        routines = (len(mine), len(plan[0].names), tuple(n for i, n in enumerate(plan[0].names) if i not in mine)) if mine else None
+    runs = [f for f in followed if start <= f.session.date <= end and f.session.km and not f.excused]
+    aches = molestia.during(a, start, end)
+    eased = (start in avance.deload_weeks(a.program, a.today.date) or resfrio.between(a.ache, start, end)
+             or any(x.step_on(d) == 0 for x in aches for d in _days(max(start, x.start), min(end, x.end or end))))
+    return Asked(bool(plan), routines, (sum(f.done for f in runs), len(runs)) if runs else None, eased, frozenset(g for x in aches for g in x.info.groups),
+                 next((carrera.rested_on(f.session.date, f.session.km) for f in runs if f.done and f.session.kind == "carrera"), None))
 
 
 def _days(start: date, end: date) -> list[date]:
@@ -167,8 +208,9 @@ def running_records(a: Analysis, start: date, end: date) -> list[str]:
 # ------------------------------------------------------------------ la semana
 
 
-def _review(a: Analysis, h: progresion.History, start: date) -> Week:
+def _review(a: Analysis, h: progresion.History, start: date, followed: Sequence[ajustes.Followed] = ()) -> Week:
     end = start + timedelta(days=6)
+    plan = asked(a, start, end, followed)
     first = a.days[0].date
     weeks = [start - timedelta(weeks=k) for k in range(1, USUAL_WEEKS + 1) if start - timedelta(weeks=k) >= first]
     prior_start, prior_end = (min(weeks), start - timedelta(days=1)) if len(weeks) >= 2 else (None, None)
@@ -188,11 +230,15 @@ def _review(a: Analysis, h: progresion.History, start: date) -> Week:
     fact("Entrenamientos", str(sessions), sessions_usual, lambda v: fmt(v, 1 if v % 1 else 0))
     total, total_usual = _load(a, start, end), usual(lambda s, e: _load(a, s, e))
     if sessions_usual and sessions_usual >= 2:
-        if sessions <= sessions_usual * 0.6:
+        if sessions <= sessions_usual * 0.6 and not plan.eased and not plan.met:
             missing.append(f"Entrenaste {_plural(sessions, 'vez', 'veces')}; tu promedio es {_number(sessions_usual)}."
                            if sessions else f"No entrenaste; tu promedio es {_number(sessions_usual)} veces.")
         elif sessions >= sessions_usual + 1:
             better.append(f"Entrenaste {sessions} veces; tu promedio es {_number(sessions_usual)}.")
+    if plan.runs and plan.runs[0] >= plan.runs[1]:
+        better.append(f"Hiciste {_all(plan.runs[1], 'la salida', 'salidas')} de tu plan.")
+    elif plan.runs and not plan.eased:
+        missing.append(f"Hiciste {plan.runs[0]} de las {plan.runs[1]} salidas de tu plan.")
 
     # gimnasio
     groups: dict[str, float] = {}
@@ -204,19 +250,24 @@ def _review(a: Analysis, h: progresion.History, start: date) -> Week:
         groups = gym.group_sets(a.gym, start, end)
         before = ({k: v / len(weeks) for k, v in gym.group_sets(a.gym, prior_start, prior_end).items()}
                   if prior_start and prior_end else {})
-        trend = progresion.strength(a.gym, end, a.same_gear)
-        if trend is not None and trend.change >= progresion.STRENGTH_STEP:
+        trend = avance.strength(a, end)
+        if trend is not None and trend.way == progresion.UP:
             better.insert(0, f"Estás más fuerte: {fmt(trend.change, 1, signed=True)}% en 6 semanas.")
-        elif trend is not None and trend.change <= -progresion.STRENGTH_STEP:
+        elif trend is not None and trend.way == progresion.DOWN:
             missing.append(f"Tu fuerza bajó un {fmt(-trend.change, 1)}% en 6 semanas.")
+        if plan.routines and plan.routines[0] >= plan.routines[1]:
+            better.append(f"Hiciste {_all(plan.routines[1], 'la rutina', 'rutinas')} de tu plan.")
+        elif plan.routines and not plan.eased:
+            n, of, left = plan.routines
+            missing.append(f"Hiciste {n} de las {of} rutinas de tu plan" + (f": {'faltó' if len(left) == 1 else 'faltaron'} {join_words(list(left))}." if len(left) <= of - n else "."))
         goals = {k: goal for k, goal in avance.goals(a).items() if k in BIG and goal}  # los que no te interesan no cuentan
         reached = [k for k, goal in goals.items() if groups.get(k, 0) >= goal - 0.5 and before.get(k, 99) < goal - 0.5]
         if reached:
             better.append(f"{join_words([gym.GROUP_LABELS[reached[0]], *map(_muscle, reached[1:])])} "
                           f"{'llegó' if len(reached) == 1 and reached[0] not in gym.PLURAL else 'llegaron'} a "
                           "su meta de series.")
-        if hard or hard_usual:
-            short = sorted(((k, groups.get(k, 0.0)) for k, goal in goals.items() if groups.get(k, 0.0) < goal - 0.5),
+        if (hard or hard_usual) and not plan.pulsar and not plan.eased:  # con las rutinas de Pulsar, las series ya van en ellas: lo que cabe en tu tiempo
+            short = sorted(((k, groups.get(k, 0.0)) for k, goal in goals.items() if groups.get(k, 0.0) < goal - 0.5 and k not in plan.cared),
                            key=lambda p: p[1] / goals[p[0]])
         if short:
             names = [f"{_muscle(k)} ({_number(v)})" for k, v in short[:3]]
@@ -229,7 +280,7 @@ def _review(a: Analysis, h: progresion.History, start: date) -> Week:
         km, km_usual = _km(a, start, end), usual(lambda s, e: _km(a, s, e))
         fact("Corriendo", f"{_number(round(km, 1))} km", km_usual, lambda v: f"{_number(round(v, 1))} km")
         last = a.day(min(end, a.today.date))
-        if who.runner and last is not None and last.trend is not None and last.trend >= 0.1 and km >= 1:
+        if who.runner and last is not None and insights.running_change(a, last) > 0 and km >= 1:
             better.append("Corres más rápido con el mismo pulso que hace unas semanas.")
 
     # sueño y recuperación
@@ -266,9 +317,13 @@ def _review(a: Analysis, h: progresion.History, start: date) -> Week:
     records = [f"{r.exercise}{f' en {r.place}' if several and r.place else ''}: {r.sets}" for r in strength_records(h, start, end)]
     records = running_records(a, start, end) + records
     key, advice = _advice(a, start, end, short_of_sleep=short_of_sleep, worse_sleep=worse_sleep, total=total, total_usual=total_usual, sessions=sessions,
-                          sessions_usual=sessions_usual, short=short, trend=trend)
+                          sessions_usual=sessions_usual, short=short, trend=trend, plan=plan)
     return Week(start, end, end >= a.today.date, tuple(facts), tuple(better[:MAX_LINES]), tuple(missing[:MAX_LINES]),
                 tuple(records[:MAX_RECORDS]), max(len(records) - MAX_RECORDS, 0), key, advice)
+
+
+def _all(n: int, one: str, many: str) -> str:
+    return f"las {n} {many}" if n > 1 else one
 
 
 def _hours(h: float) -> str:
@@ -278,36 +333,44 @@ def _hours(h: float) -> str:
 
 def _advice(a: Analysis, start: date, end: date, *, short_of_sleep: bool, worse_sleep: bool, total: float,
             total_usual: float | None, sessions: int, sessions_usual: float | None, short: Sequence[tuple[str, float]],
-            trend: progresion.Strength | None) -> tuple[str, str]:
+            trend: progresion.Strength | None, plan: Asked) -> tuple[str, str]:
     """Una sola cosa, la que más te ayudaría: primero el cuerpo, después la carga, después los detalles."""
     last = a.day(min(end, a.today.date))
     if any((c := senales.check(a, end - timedelta(days=k))) is not None and c.alert for k in range(2)):
         return "cuerpo", ("Parte la semana suave: varias señales de tu cuerpo se salieron de lo tuyo a la vez. Vuelve a lo "
                           "normal cuando tu pulso en reposo y tu VFC vuelvan a su nivel.")
+    if plan.raced:
+        return "carrera", f"Corriste tu carrera: hasta el {fmt_short(plan.raced, end)}, solo descanso o trotes suaves y cortos, nada rápido."
     if (total_usual and total >= total_usual * LOAD_JUMP and last is not None and last.ramp is not None
             and last.ramp > RAMP_HIGH):
+        then = ("Parte la próxima con 2 o 3 días tranquilos y no subas más" if last.fatigue == "sobrecarga" and plan.runs is None else  # lo mismo que dice «Hoy»
+                f"La próxima {'haz solo lo que trae tu plan, sin sumar nada' if plan.plan else 'repite lo mismo, sin subir más'}")
         return "carga", (f"Esta semana hiciste un {fmt((total / total_usual - 1) * 100, 0)}% más de carga que tu promedio. "
-                         "La próxima repite lo mismo, sin subir más: el cuerpo necesita unos días para asimilarlo.")
+                         f"{then}: el cuerpo necesita unos días para asimilarlo.")
     regular = horarios.regularity(a, end)
     bed = f" Sueles dormirte cerca de {clock_words(regular.bed[1], 5)}." if regular else ""
     to_bed = "sueno", f"Acuéstate 30 minutos antes, todos los días de la semana.{bed} Es lo que más te ayudaría a recuperarte."
     if short_of_sleep and worse_sleep:
         return to_bed
-    if sessions_usual and sessions_usual >= 2 and sessions <= sessions_usual * 0.6:
+    if plan.runs and plan.runs[1] - plan.runs[0] >= 2 and not plan.eased:
+        return "plan", "No recuperes las salidas que faltaron: sigue con las que vienen en tu plan."
+    if sessions_usual and sessions_usual >= 2 and sessions <= sessions_usual * 0.6 and not plan.eased and not plan.met:
         return "constancia", (f"Vuelve a tus {fmt(sessions_usual, 0)} entrenamientos de siempre. Si fue una semana de "
                               "descanso a propósito, ignora este consejo.")
     if regular is not None and regular.irregular:
         return "horarios", horarios.advice(regular)
     if short:
         key, _ = short[0]
-        return "series", (f"Suma 2 series de {_muscle(key)} en la sesión en que ya los trabajas."
-                          if key in gym.PLURAL else f"Suma 2 series de {_muscle(key)} en la sesión en que ya entrenas esa zona.")
-    if trend is not None and trend.change < progresion.STRENGTH_STEP:
-        return "fuerza", ("Tu fuerza está estable: busca 1 repetición más por serie antes de subir el peso. «Tu próxima "
-                          "sesión» ya te lo calcula.")
+        return "series", (f"A tus {_muscle(key)} les" if key in gym.PLURAL else f"A tu {_muscle(key)} le") + " faltan series. Si tu próxima sesión ya trae de más, haz esas; si no, suma 2."
+    if plan.routines and plan.routines[1] - plan.routines[0] >= 2 and not plan.eased:
+        return "series", f"Haz {_all(plan.routines[1], 'la rutina', 'rutinas')} de tu plan: con eso cada músculo recibe sus series, sin sumar nada a mano."
+    if trend is not None and trend.way == progresion.DOWN and not plan.eased:
+        return "fuerza", "Tu fuerza viene bajando, y suele ser cansancio: esta semana no sumes series y duerme un poco más."
+    if trend is not None and trend.way == progresion.SAME and not plan.eased and not avance.resting(a):
+        return "fuerza", "Tu fuerza se mantiene: busca una repetición más por serie antes de subir el peso. Tu próxima sesión ya lo trae calculado."
     if short_of_sleep:  # dormir corto como siempre: vale la pena decirlo, pero después de todo lo demás
         return to_bed
-    return "seguir", "Vas bien: repite la próxima semana lo mismo que esta."
+    return "seguir", f"Vas bien: la próxima semana {'haz lo que trae tu plan' if plan.plan else 'repite lo mismo que esta'}."
 
 
 def last_data(a: Analysis) -> date:
@@ -330,8 +393,9 @@ def starts(a: Analysis) -> list[date]:
 
 def weeks(a: Analysis) -> list[Week]:
     """El resumen de tus últimas semanas, de la más nueva a la más antigua."""
-    h = progresion.history(a.gym, a.same_gear)
-    found = [_review(a, h, s) for s in starts(a)]
+    h, race = progresion.history(a.gym, a.same_gear), carrera.load(a)
+    followed = ajustes.follow(race, a) if race else []
+    found = [_review(a, h, s, followed) for s in starts(a)]
     return [replace(w, repeated=w.advice_key not in ("seguir", "cuerpo") and i + 1 < len(found)
                     and found[i + 1].end == w.start - timedelta(days=1) and found[i + 1].advice_key == w.advice_key)
             for i, w in enumerate(found)]

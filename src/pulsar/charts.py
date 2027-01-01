@@ -368,13 +368,15 @@ def _daily_load(a: Analysis, xs: list[str]) -> Chart:
 def _trend(a: Analysis, days: list[date]) -> Chart:
     layout = _layout(150, y={"range": [-1.05, 1.05], "tickvals": [-1, 0, 1], "zeroline": True,
                              "zerolinecolor": "@axis", "zerolinewidth": 1})
-    layout["shapes"] = _marks(a, warmup=True)
+    alone = insights.running_margin(a, a.today.date)
+    layout["shapes"] = [{"type": "rect", "xref": "paper", "yref": "y", "x0": 0, "x1": 1, "y0": -alone, "y1": alone, "fillcolor": "@tint", "line": {"width": 0}, "layer": "below"},
+                        *_marks(a, warmup=False)]
     return Chart(
         "c-fi", "Tendencia al correr", "Tu eficiencia de las últimas 2 semanas contra las últimas 6",
         "Sobre 0 (azul) avanzas más metros por latido que en las semanas anteriores: estás corriendo mejor. Bajo 0 "
         f"(rojo) te cuesta más de lo normal: cansancio acumulado, {'' if a.heat.runs else 'calor, '}mal sueño, una enfermedad o pérdida de forma. "
         f"{'El calor de cada salida ya está descontado. ' if a.heat.runs else ''}"
-        "Va de −1 a +1, y cerca de 0 es estable. Solo cuentan las carreras al aire libre con pulso: en la cinta el "
+        "Va de −1 a +1. La franja gris es lo que se mueve sola, porque ninguna salida sale igual a la anterior: solo fuera de ella hay un cambio claro. Solo cuentan las carreras al aire libre con pulso: en la cinta el "
         "ritmo del reloj no es confiable.",
         _signed(days, [d.trend for d in a.days]), layout, [item("Tendencia", "trend", "@pos", d=2, s=True, mark="area")],
         fixed=True,

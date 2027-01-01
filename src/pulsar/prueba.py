@@ -115,6 +115,12 @@ def mark(a: Analysis, advice: Sequence[progresion.Advice]) -> tuple[progresion.A
     return tuple(replace(x, notes=(said, *x.notes)) if _single(x) else x for x in advice)
 
 
+def to_failure(a: Analysis, day: date) -> bool:
+    """¿Ese día una prueba pedía llevar al fallo la primera serie?"""
+    every = [t for x in (a.trial.get("actual"), *(a.trial.get("hechas") or [])) if (t := _trial(x)) and t.key == "fallo"]
+    return any(0 <= t.week(day) < WEEKS and t.week(day) % 2 == 1 for t in every)
+
+
 # ------------------------------------------------------------------ qué ganó
 
 

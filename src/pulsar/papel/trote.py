@@ -51,7 +51,7 @@ def values() -> dict[str, str]:
     """Lo que el texto dice de Pulsar, con el nombre que lleva en trote.tex."""
     two, three = carrera.TAPER[2], carrera.TAPER[3]
     return {
-        "riegel": fmt(carrera.RIEGEL, 2), "semanas_tramos": str(carrera.EFFORT_DAYS // 7), "gana": pct(gained(False, 12), 1), "gana_mejor": pct(gained(True, 12), 1),
+        "riegel": fmt(carrera.RIEGEL, 2), "semanas_tramos": str(carrera.KEPT_DAYS // 7), "semanas_sin_pulso": str(carrera.EFFORT_DAYS // 7), "gana": pct(gained(False, 12), 1), "gana_mejor": pct(gained(True, 12), 1),
         "techo": pct(carrera.GAIN), "techo_mejor": pct(carrera.BEST_GAIN), "semanas_forma": fmt(carrera.GAIN_WEEKS, 0),
         "recargo_maraton": pct(carrera.penalty(carrera.MARATHON, 64)), "recargo_tope": pct(carrera.penalty(carrera.MARATHON, 10)),
         "sube": "10", "sube_poco": "15", "suave_cada": {4: "cuatro"}[carrera.CALM_EVERY], "suave_baja": pct(1 - carrera.CALM), "salto": pct(carrera.WEEK_JUMP - 1),
@@ -63,6 +63,8 @@ def values() -> dict[str, str]:
         "baja_1": pct(1 - two[0]), "baja_2": pct(1 - two[1]), "baja_m1": pct(1 - three[0]), "baja_m2": pct(1 - three[1]), "baja_m3": pct(1 - three[2]),
         "dias_calma": str(carrera.CALM_DAYS), "hecho": pct(ejecucion.REP_OK, 1), "bastan": pct(ejecucion.ENOUGH),
         "pausa_dias": str(ajustes.PAUSE_DAYS), "pausa_sesiones": str(ajustes.PAUSE_MISSED), "poco": pct(ajustes.FEW), "carga_dias": str(ajustes.HEAVY_DAYS), "carga_baja": pct(1 - ajustes.LIGHTER),
+        "paciencia": str(ajustes.PATIENCE), "paciencia_dias": str(ajustes.PATIENCE_DAYS), "larga_sobra": fmt(ajustes.LONG_LESS, 0), "piso": pct(ajustes.MOST_BELOW),
+        "tras_5": str(carrera.RECOVER_DAYS[0][1]), "tras_10": str(carrera.RECOVER_DAYS[1][1]), "tras_media": str(carrera.RECOVER_DAYS[2][1]), "tras_maraton": str(carrera.RECOVER_DAYS[3][1]),
         "mover_dias": str(ajustes.MOVE_DAYS), "record": pct(ajustes.RECORD), "vuelta_1": pct(ajustes.BACK[0][1]), "vuelta_2": pct(ajustes.BACK[1][1]), "exige": pct(ajustes.HARD_ASK), "corrige": pct(ajustes.DAMP),
         "gel_desde": str(futuro.GEL_FROM // 60), "gel_cada": str(futuro.GEL_EVERY), "gel_gramos": str(futuro.GEL_GRAMS), "gel_hora": fmt(futuro.GEL_GRAMS * 60 / futuro.GEL_EVERY, 0),
         "gel_seguido": str(futuro.GEL_LONG_EVERY), "gel_hora_largo": fmt(futuro.GEL_GRAMS * 60 / futuro.GEL_LONG_EVERY, 0), "gel_ultimo": str(futuro.GEL_LAST),
@@ -326,7 +328,7 @@ def fig_decide(v: Mapping[str, str]) -> str:
   go/.style={->,line width=1pt,color=tinta},side/.style={->,line width=0.9pt,color=azul}]
 \node[ask] (a) {¿Toca algo exigente y el cuerpo amaneció mal?};
 \node[ask,right=0.54cm of a] (b) {¿""" + v["pausa_dias"] + r""" días o más sin correr?};
-\node[ask,right=0.54cm of b] (c) {¿""" + v["carga_dias"] + r""" días con la fatiga muy alta?};
+\node[ask,right=0.54cm of b] (c) {¿""" + v["carga_dias"] + r""" días con la fatiga muy alta y otra señal?};
 \node[ask,right=0.54cm of c] (d) {¿Se saltó la larga o una rápida?};
 \node[ask,right=0.54cm of d] (e) {¿No se llegó al ritmo?};
 \node[act,right=0.54cm of e,draw=naranjo,fill=naranjoclaro,minimum height=1.62cm] (f) {\textbf{Sigue el plan}\\ y, si sobra, sube un poco};

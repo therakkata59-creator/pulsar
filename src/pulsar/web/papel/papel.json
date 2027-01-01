@@ -1,20 +1,21 @@
 {
  "hipertrofia": {
-  "paginas": 9,
-  "reglas": "1b3a7d621d0e",
-  "fecha": "2026-12-29",
-  "version": "1.4",
+  "paginas": 10,
+  "reglas": "1a1a6e7100da",
+  "fecha": "2027-01-01",
+  "version": "1.5",
   "huellas": {
-   "hipertrofia-01.png": "c9d7262cb2",
-   "hipertrofia-02.png": "0b7c2e6097",
-   "hipertrofia-03.png": "770811eae7",
-   "hipertrofia-04.png": "66c00b2f3d",
-   "hipertrofia-05.png": "a46c044e93",
-   "hipertrofia-06.png": "f48da18969",
-   "hipertrofia-07.png": "3b12a84bb3",
-   "hipertrofia-08.png": "fb513900c5",
-   "hipertrofia-09.png": "8dd63e2c58",
-   "hipertrofia.pdf": "2bae55ac7c"
+   "hipertrofia-01.png": "c0565867f3",
+   "hipertrofia-02.png": "66470479af",
+   "hipertrofia-03.png": "eb4e034fa1",
+   "hipertrofia-04.png": "10eb6518d9",
+   "hipertrofia-05.png": "d75b8ba1f2",
+   "hipertrofia-06.png": "5fdeadb7b2",
+   "hipertrofia-07.png": "55bca67e8d",
+   "hipertrofia-08.png": "6648d87b8e",
+   "hipertrofia-09.png": "64e5f7146e",
+   "hipertrofia-10.png": "2c84c43374",
+   "hipertrofia.pdf": "ad5f33a703"
   }
  },
  "lesiones": {
@@ -35,20 +36,20 @@
  },
  "trote": {
   "paginas": 9,
-  "reglas": "e88f84d2aab9",
-  "fecha": "2026-12-28",
-  "version": "1.3",
+  "reglas": "5a36cfc4aa77",
+  "fecha": "2027-01-01",
+  "version": "1.4",
   "huellas": {
-   "trote-01.png": "0aefacf8ce",
-   "trote-02.png": "b4a58333c2",
-   "trote-03.png": "dcbbcc9211",
-   "trote-04.png": "2d7b513e30",
-   "trote-05.png": "d9917e90e2",
-   "trote-06.png": "ec1d3bc773",
-   "trote-07.png": "bee308cb29",
-   "trote-08.png": "4d6e490519",
-   "trote-09.png": "e791e68849",
-   "trote.pdf": "e51ad3604f"
+   "trote-01.png": "735b099de8",
+   "trote-02.png": "cd9f4a720f",
+   "trote-03.png": "09e02e05e4",
+   "trote-04.png": "3e0de1080b",
+   "trote-05.png": "24497d1f96",
+   "trote-06.png": "fe284f4082",
+   "trote-07.png": "ea92e64b1c",
+   "trote-08.png": "ea697aa6df",
+   "trote-09.png": "1bc88f5244",
+   "trote.pdf": "3b4970354e"
   }
  }
 }

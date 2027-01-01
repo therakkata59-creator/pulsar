@@ -117,7 +117,7 @@ VO\textsubscript{2}max & Cuánto oxígeno logra usar el cuerpo como máximo. \\
 
 \section{Cómo se hizo}
 No es una revisión sistemática. En diciembre de 2026 se revisaron uno por uno <<revisados>> estudios sobre correr: que existieran, que no se hubieran retirado y que dijeran lo que Pulsar les atribuía. Esa revisión corrigió varios textos,
-una cita que apuntaba a otro estudio y cuatro reglas. Después se sumó el calor (sección~\ref{sec:calor}), con seis estudios leídos completos. Las cuatro reglas son:
+una cita que apuntaba a otro estudio y cuatro reglas. Después se sumó el calor (sección~\ref{sec:calor}), con seis estudios leídos completos. A fin de mes, unas 30 personas inventadas siguieron el plan por meses y se corrigió cada mensaje que les reprochaba haber hecho lo que pedía (sección~\ref{sec:cambios}). Las cuatro reglas son:
 \begin{itemize}
 \item Ninguna semana sube más de un <<salto>>\% sobre la anterior; antes, la que seguía a la semana suave subía cerca de la mitad (sección~\ref{sec:kilometros}).
 \item En media maratón, la salida larga puede llegar a <<tope_media>>~km; antes, a 19 (sección~\ref{sec:larga}).
@@ -146,6 +146,10 @@ dos caminos: uno corto, que mira si cada sesión salió al ritmo pedido, y uno l
 \subsection{En cuánto se correrían 10 km}
 Pulsar resume la forma en un número: el tiempo que se haría hoy en 10~km. Lo calcula por hasta tres caminos y se queda con el del medio: los mejores tramos de las últimas <<semanas_tramos>> semanas, el ritmo que se llevaría a pulso de umbral y la
 predicción del reloj. Nunca queda más lento que lo que ya se corrió.
+
+Un tramo viejo se pone al día con el pulso: si hoy se va igual de rápido con los mismos latidos, vale lo mismo. Pasadas <<semanas_sin_pulso>> semanas cuenta solo si el pulso puede decirlo. Así, entrenar suave, como pide el plan, no se confunde con perder forma.
+
+La forma también se mueve sola, porque ninguna salida sale igual a otra. Pulsar solo dice que alguien mejora o baja si el cambio pasa del doble de eso.
 
 \subsection{De 10 km a otra distancia}
 Para pasar a otra distancia se usa una fórmula de 1981~\cite{riegel81}, con un recargo para lo largo:
@@ -189,7 +193,7 @@ Son asociaciones: quien tiene más facilidad para correr también corre más. Pe
 
 \subsection{Cómo suben}
 El plan parte de lo que ya se corre y sube hasta un <<sube>>\% por semana, o un <<sube_poco>>\% con menos de 25~km. Una de cada cuatro semanas es más suave, con un <<suave_baja>>\% menos (Figura~\ref{fig:semanas}). Y ninguna sube más de un <<salto>>\% sobre la anterior, tampoco la que sigue a la suave. La subida se detiene en una cifra que depende de la distancia y de los días: con
-suficientes días, cerca de <<meta_10>>~km para 10~km, <<meta_media>> para media y <<meta_maraton>> para maratón. Además, en 12 semanas no pasa de más o menos el doble de lo que se corría al empezar.
+suficientes días, cerca de <<meta_10>>~km para 10~km, <<meta_media>> para media y <<meta_maraton>> para maratón. Además, en 12 semanas no pasa de cerca del doble de lo que se corría al empezar.
 
 El famoso 10\% es una costumbre, no un hallazgo. Una revisión de 36 estudios no encontró una relación consistente entre los cambios del entrenamiento y las lesiones~\cite{fredette22}. En principiantes, un plan más gradual, de 13 semanas, no dio menos lesiones que uno de 8~\cite{buist08}. Y en 735 que preparaban una maratón, pasarse del 10\% no se asoció a más lesiones~\cite{toresdahl23}. Pulsar lo usa como prudencia.
 
@@ -216,7 +220,7 @@ La larga de cada semana es la menor de tres cifras:
 \text{el tope de la distancia}
 \end{array}\right).
 \end{equation}
-Con cuatro días por semana, su parte es un <<parte_larga>>\%.
+Con cuatro días por semana, su parte es un <<parte_larga>>\%. Las largas van de a medio kilómetro, y eso es lo menos que suben. Las sesiones con ritmo tampoco pasan de ahí.
 
 \subsection{Hasta dónde llega}
 El tope es de <<tope_media>>~km en media y <<tope_maraton>> en maratón, siempre que quepan en <<tiempo_media>> o en <<tiempo_maraton>>. Los estudios dan pistas sobre cuánto conviene. Entre 997 corredores, preparar una maratón sin pasar de 25~km fue de la mano con llegar unos 13 minutos después. En media, haber pasado
@@ -327,6 +331,9 @@ En esfuerzos de una hora a dos y media, la guía deportiva de 2016 pide de 30 a 
 \end{itemize}
 Sobre 60 gramos por hora hace falta un gel que mezcle glucosa y fructosa, porque con una sola no se absorbe más~\cite{jeukendrup14}. Pasar de 90 no ha mostrado servirle a un aficionado~\cite{plews26}. El estómago también se entrena, así que conviene probarlos en las salidas largas~\cite{jeukendrup17}.
 
+\subsection{Después}
+Pulsar pide solo descanso o trotes suaves y cortos: <<tras_5>> días después de 5~km, <<tras_10>> después de 10, <<tras_media>> después de una media y <<tras_maraton>> después de una maratón. Es una costumbre de quienes entrenan corredores; ningún estudio de esta revisión lo midió.
+
 \section{El calor}\label{sec:calor}
 Con calor, el mismo trote cuesta más: el cuerpo manda sangre a la piel para enfriarse y el corazón tiene que latir más rápido. Si no se cuenta, el verano parece una pérdida de forma.
 
@@ -352,7 +359,7 @@ No a todos les afecta igual. Con <<calor_salidas>> salidas o más, y al menos <<
 \item Si no se llegó al ritmo en un día más caluroso que los de esas semanas, esa sesión no cuenta para bajarlos.
 \end{itemize}
 
-La temperatura es la del aire, hora por hora, en una zona de unos 10~km. No cuenta el sol, la sombra ni el viento: es una estimación.
+La temperatura es la del aire, hora por hora, en una zona de unos 10~km. Es una estimación: no cuenta el sol ni el viento.
 
 \section{Cuando algo no sale}\label{sec:cambios}
 \begin{figure*}[t]
@@ -363,21 +370,29 @@ La temperatura es la del aire, hora por hora, en una zona de unos 10~km. No cuen
 
 Casi nadie cumple un plan completo. La Figura~\ref{fig:decide} muestra qué revisa Pulsar y en qué orden.
 
+\subsection{Primero, lo que ya se pidió}
+Un plan para una carrera cansa a propósito. Por eso la carga de estos días se lee contra lo que el plan pedía: venir cargado no es motivo para saltarse una sesión, y que la forma física baje en la semana suave, en la puesta a punto o después de la carrera es justo lo que tocaba.
+
 \subsection{El cuerpo amaneció mal}
 Si toca algo exigente y la VFC está bajo su rango normal, o varias señales cambiaron a la vez, propone correr suave y pasar lo exigente a otro día. Guiarse así no es magia: al juntar 8 estudios y 199 personas, rindió apenas más que un plan fijo, y pudo ser casualidad~\cite{manresa21}. En cambio, en 30
-aficionados, ajustar la carga con la VFC, el pulso y cómo se sentían dio el doble de mejora~\cite{nuuttila22}. En ese estudio, solo 1 de cada 10 decisiones fue bajar. Por eso Pulsar propone poco.
+aficionados, ajustar la carga con la VFC, el pulso y cómo se sentían dio el doble de mejora~\cite{nuuttila22}. En ese estudio, solo 1 de cada 10 decisiones fue bajar. Por eso Pulsar propone poco: si solo es la VFC y sigue baja, no lo repite más de <<paciencia>> veces en <<paciencia_dias>> días.
+
+Hacer caso es cumplir. Si ese día se corrió suave, la sesión cuenta como hecha; si se descansó, no cuenta como saltada.
 
 \subsection{Una pausa}
 Con <<pausa_dias>> días o más sin correr y al menos <<pausa_sesiones>> sesiones perdidas, el plan se rehace desde lo que se corre hoy. También si en dos semanas se hizo menos del <<poco>>\% de lo planeado. No se «recupera» lo perdido. En 292.323 corredores, una pausa de 7 a 13 días antes de una maratón costó un 4\% del tiempo, y una de tres a cuatro
 semanas, cerca de un 8\% en hombres y un 4\% en mujeres~\cite{feely23}. En pausas de menos de un mes, el VO\textsubscript{2}max bajó cerca de un 4\%~\cite{zheng22}: se pierde, pero no todo.
 
 \subsection{Mucha carga}
-Si la fatiga lleva <<carga_dias>> días muy por encima de lo habitual, propone una semana suave, con un <<carga_baja>>\% menos. Es prudencia: en corredores, comparar la carga reciente con la habitual no anuncia bien las lesiones. En dos estudios, pasarse fue de la mano con \emph{menos} lesiones~\cite{nakaoka21,frandsen25}, y en
+Si la fatiga lleva <<carga_dias>> días muy por encima de lo habitual y además hay otra señal, propone una semana suave, con un <<carga_baja>>\% menos. La señal puede ser la VFC, el pulso en reposo, una sesión rápida que costó o más kilómetros que los pedidos. Es prudencia: en corredores, comparar la carga reciente con la habitual no anuncia bien las lesiones. En dos estudios, pasarse fue de la mano con \emph{menos} lesiones~\cite{nakaoka21,frandsen25}, y en
 otro, con un poco más: un 6\% más de posibilidades por cada día en que la carga reciente llegó a una vez y media la habitual~\cite{toresdahl23}.
+
+\subsection{Una larga que quedó grande}
+Quien se salta un par de largas se encuentra después con un salto. Si la próxima pasa por al menos <<larga_sobra>>~km ese <<larga_mas>>\% sobre la más larga del mes, Pulsar propone acortarla, y las que siguen crecen desde ahí.
 
 \subsection{No se llegó al ritmo}
 Un tramo cuenta como hecho si llega al <<hecho>>\% del ritmo pedido, y la sesión, si lo hace al menos un <<bastan>>\% de los tramos. Si no, Pulsar dice qué pasó y busca el motivo en los datos: poco sueño, mucha carga, un resfrío, calor o un ritmo que pedía de más. Si no lo encuentra, también lo dice: pudo ser el viento o un mal día. Los ritmos bajan si en dos de las últimas tres sesiones no se llegó, o en una sola si además pedía un
-<<exige>>\% más que la forma de hoy. Suben si dos seguidas quedaron cortas, o al correr algo un <<record>>\% mejor que lo previsto. Todo esto es regla de Pulsar.
+<<exige>>\% más que la forma de hoy. Nunca quedan más de un <<piso>>\% más lentos que esa forma: más lento, una sesión rápida ya no entrena lo suyo. Suben si dos seguidas quedaron cortas, o al correr algo un <<record>>\% mejor que lo previsto. También cambian si la forma se aleja de la prevista más del doble de lo que se mueve sola. Todo esto es regla de Pulsar.
 
 \subsection{Una molestia o un resfrío}
 Con una molestia se vuelve por pasos (Tabla~\ref{tab:vuelta}): primero trote y caminata, después todo suave y al final lo rápido. Partir así, y recuperar los minutos antes que la velocidad, es lo que recomiendan quienes tratan lesiones de la tibia~\cite{warden21,george24}, casi siempre por experiencia clínica y no por
@@ -447,7 +462,7 @@ El trabajo de la aplicación es otro: partir de la forma real de cada persona, n
 
 {\small
 \begin{thebibliography}{99}
-\setlength{\itemsep}{1.5pt}\setlength{\parskip}{0pt}\raggedright
+\setlength{\itemsep}{1.2pt}\setlength{\parskip}{0pt}\raggedright
 <<referencias>>
 \end{thebibliography}}
 \end{document}

@@ -56,7 +56,7 @@ BIG_STEP = 0.06  # con un salto mayor a esto, se espera a que sobren 3, o más s
 TIGHT = 0.5  # lo mínimo que debe sobrar al dar un salto grande
 FROM_LONG = 0.95  # con series largas, la fuerza se calcula de más: se parte un poco más abajo
 LONG = 8
-TRAINED = 4.0  # series por semana de ese músculo: con esto, llevar tiempo sin el ejercicio no es haber perdido la fuerza
+TRAINED = 4.0  # series por semana de ese músculo, con las ½: con esto, llevar tiempo sin el ejercicio no es haber perdido la fuerza (progresion.KEPT_SETS cuenta solo las directas)
 FREE_DAYS = 3  # sin el ejercicio, antes de la prueba
 NOISE = 4.0  # % que puede ser solo un buen día
 RISE, SLOW = 0.01, 0.005  # lo que se espera subir por semana; más lento si ya hiciste un foco de ese ejercicio o desde la semana 9
@@ -390,6 +390,12 @@ def every(a: Analysis) -> list[Now]:
 
 
 @once()
+def spans(a: Analysis) -> tuple[tuple[Focus, str, str], ...]:
+    """Cada foco con su primer y su último día: en ese tiempo, su ejercicio llevó su propio esfuerzo, casi siempre fácil a propósito."""
+    return tuple((x.focus, x.done[0].day.isoformat(), x.done[-1].day.isoformat()) for x in every(a) if x.done)
+
+
+@once()
 def without_light(a: Analysis) -> tuple[gym.GymWorkout, ...]:
     """Tus entrenamientos, con las semanas suaves de un foco señaladas: ahí levantaste menos a propósito (progresion.history las salta)."""
     marks: dict[str, list[Focus]] = {}
@@ -492,10 +498,10 @@ WHY = {
 FAR = 5  # si harían falta más de estas, no se dice cuántas
 
 
-def advise(x: Now, e: progresion.Advice, kind: str, home: str, last: progresion.Session, *, equipment: str, usual: float, today: date, trained: float = 0.0, tired: bool = False,
+def advise(x: Now, e: progresion.Advice, kind: str, home: str, last: progresion.Session, *, equipment: str, usual: float, today: date, trained: float = 0.0, tired: str = "",
            deload: bool = False, rest: str = "", elsewhere: bool = False) -> progresion.Advice:
     """Lo que toca hoy en el ejercicio del foco. ``e``: lo que tocaría sin foco: de ahí salen tus saltos de peso y tu historial. ``home``: el gimnasio (Done.home).
-    ``last``: tu última sesión de ese ejercicio. ``trained``: series por semana de ese músculo. ``elsewhere``: todavía no lo haces en este gimnasio."""
+    ``last``: tu última sesión de ese ejercicio. ``trained``: series por semana de ese músculo. ``tired``: por qué hoy conviene menos («dormiste 5 h»); vacío si amaneciste bien. ``elsewhere``: todavía no lo haces en este gimnasio."""
     f, stage, step = x.focus, LIGHT if deload and x.stage not in (TEST, WAIT) else x.stage, e.step
     used = (e.weight or 0) / e.scale if e.scale else e.weight or 0  # lo que pesó la última vez
     calm = replace(e, force=kind, action="fuerza", status=None, stuck=False, free=False, skipped=False, learned=False, sides=e.sides, rest=REST.get(rest, 240), notes=(_thing(equipment),))
@@ -525,14 +531,16 @@ def advise(x: Now, e: progresion.Advice, kind: str, home: str, last: progresion.
         why = f"La prueba: {reps} repeticiones con {gym.kg(top)} kg. Si la barra se frena, para ahí." if equipment in ("barbell", "smith") else f"La prueba: {reps} repeticiones con {gym.kg(top)} kg."
         kind = TEST
         if tired:
-            notes.insert(0, "Amaneciste con poca energía: si puedes, déjala para otro día.")
+            notes.insert(0, f"Hoy {tired}: si puedes, déjala para otro día.")
     elif stage == LIGHT:
         light = progresion.snap(base * BACK, base, step, "down")
         series, effort = (progresion.SetPlan("normal", light, (reps if kind == HEAVY else MEDIUM_REPS,) * 2),) * (SETS - 1), "RPE 5–6, fácil a propósito"
         why, kind = "Semana suave: menos series y menos peso, para seguir subiendo después.", LIGHT
     elif kind == HEAVY:
         if tired and heavy and top > heavy.weight:
-            top, why = heavy.weight, "Amaneciste con poca energía: hoy repite el peso y haz una serie menos."
+            top, why = heavy.weight, f"Hoy {tired}: repite el peso y haz una serie menos."
+        elif tired and stage != NEAR:
+            notes.insert(0, f"Hoy {tired}: una serie menos.")
         back = progresion.snap(top * BACK, top, step)
         series = (progresion.SetPlan("normal", top, (reps, reps)), *(progresion.SetPlan("normal", back, (reps, reps)),) * (n - 1))
         effort = "RPE 8 la primera, las otras RPE 6 o menos"
@@ -544,7 +552,7 @@ def advise(x: Now, e: progresion.Advice, kind: str, home: str, last: progresion.
             power = min(power, tried.e1rm)
         weight = progresion.snap(progresion.weight_for(power, MEDIUM_REPS, MEDIUM_LEFT), top, step)
         series, effort = (progresion.SetPlan("normal", weight, (MEDIUM_REPS, MEDIUM_REPS)),) * n, "RPE 6, te sobran 4"
-        why = "Más liviano a propósito: sumas práctica sin cansarte para el día pesado." + (" Una serie menos: así llegas con fuerzas a la prueba." if stage == NEAR else "")
+        why = "Más liviano a propósito: sumas práctica sin cansarte para el día pesado." + (" Una serie menos: así llegas con fuerzas a la prueba." if stage == NEAR else f" Hoy {tired}: una serie menos." if tired else "")
     first = series[0]
     return replace(calm, force=kind, series=series, sets=len(series), weight=first.weight, reps=first.reps, plan=_plan(series), effort=effort, why=why, notes=tuple(notes),
                    scale=(first.weight or used) / used if used else 1.0)
@@ -596,7 +604,7 @@ def own(a: Analysis, found: list[progresion.RoutinePlan], ready: progresion.Read
         kind, e = where.get(p.key), next((e for e in p.exercises if (gym.plain(e.exercise) or e.exercise) == f.key and e.kind == "peso"), None)
         if kind and e and (last := h.sessions(f.key, p.key)):
             made = advise(x, e, kind, home_of(a, f, h.gyms.get(p.key, ""), p.key), last[-1], equipment=f.equipment, usual=rpe, today=a.today.date,
-                          trained=gym.weekly_group_sets(a.gym, a.today.date).get(e.group, 0.0), tired=ready is not None and ready.level == "baja", deload=deload)
+                          trained=gym.weekly_group_sets(a.gym, a.today.date).get(e.group, 0.0), tired=progresion.worn(ready), deload=deload)
             p = replace(p, exercises=(made, *(y for y in p.exercises if y is not e)))
         out.append(p)
     return out

@@ -126,7 +126,7 @@ def _care(a: Analysis, lowered: set[str]) -> str:
     return "".join(out)
 
 
-CALM = {said for said, _, _ in coach.TODAY.values()} | {"Buen día para entrenar"}  # titulares que no advierten nada más
+CALM = {coach.TODAY[k][0] for k in ("muy_fresco", "fresco", "neutral")} | {coach.CALMER}  # titulares que no advierten nada
 
 
 def _status(care: str, r: coach.Reading) -> str:

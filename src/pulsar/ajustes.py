@@ -37,13 +37,16 @@ EARLY = 0.7
 PAUSE_DAYS, PAUSE_MISSED = 7, 2
 CHECK_DAYS, FEW = 14, 0.55  # en dos semanas hiciste menos que esta parte de lo planeado
 HEAVY_DAYS, LIGHTER = 3, 0.75
+EXTRA_DAYS, EXTRA, KEPT = 14, 1.15, 0.85  # en dos semanas: desde aquí corriste más de lo que pedía tu plan, y desde aquí lo cumpliste
 PACE_DAYS, PACE_RUNS, FASTER, SLOWER = 14, 4, 0.025, 0.03
 QUICK_DAYS, RECORD = 2, 0.02  # un tramo o una carrera mejor que lo previsto se aprovecha al tiro
 SESSION_DAYS, DAMP, MOST_STEP = 7, 0.7, 0.06  # dos sesiones seguidas mejores (o dos de tres peores) mueven los ritmos, sin pasarse
 HARD_ASK, UNFINISHED = 0.02, 0.97  # desde cuánto pedir más que lo tuyo ya es exigente, y cuánto vale, a lo más, una sesión sin terminar
+MOST_BELOW = 0.06  # y tampoco bajan de esto bajo lo que hoy corres: más lento que eso, una sesión rápida ya no entrena lo suyo
 SNAP_S = 5  # los ritmos de un plan que trajiste quedan en segundos redondos, como los originales
 PLENTY, MORE = 1.1, 1.08
 PATIENCE_DAYS, PATIENCE = 10, 2  # si tu VFC lleva semanas baja, no se repite en cada sesión
+LONG_AHEAD, LONG_LESS = 6, 1.0  # con cuántos días se avisa que la próxima larga quedó grande, y desde cuántos km vale la pena cambiarla
 WAIT_DAYS = 21  # con el plan recién rehecho y sin salidas nuevas, no se insiste
 MISSED_DAYS, MOVE_DAYS = 2, 4  # una sesión clave saltada hace hasta 2 días se pasa a un día suave de los 4 siguientes
 LAST_DAYS = 10  # ya no se rehace nada: en la recta final solo cuenta llegar descansado
@@ -56,10 +59,19 @@ class Followed:
     state: str  # hecha | otro-dia | hoy | pendiente | sin-hacer
     run: ActivityMetrics | None = None
     check: ejecucion.Check | None = None  # cómo te salió
+    excused: bool = False  # no la hiciste, y ese día Pulsar pedía bajar: hacer caso no es saltársela
 
     @property
     def done(self) -> bool:
         return self.run is not None
+
+    @property
+    def owed(self) -> float:
+        """Los kilómetros que pedía de verdad ese día."""
+        if self.excused:
+            return 0.0
+        eased = self.run is not None and self.check is not None and self.check.story == ejecucion.CARED
+        return min(self.session.km, km_of(self.run)) if eased and self.run is not None else self.session.km
 
 
 def km_of(run: ActivityMetrics) -> float:
@@ -106,8 +118,16 @@ def follow(plan: Plan, a: Analysis) -> list[Followed]:
             state = "hecha" if run.date == s.date.isoformat() else "otro-dia"
         else:
             state = "hoy" if s.date == today else "pendiente" if s.date > today else "sin-hacer"
-        out.append(Followed(s, state, run, _check(s, run, a) if run else None))
+        out.append(Followed(s, state, run, _check(s, run, a) if run else None, state == "sin-hacer" and s.kind != "descanso" and said_easy(a, s, s.date)))
     return out
+
+
+def said_easy(a: Analysis, s: Session, day: date) -> bool:
+    """¿Ese día Pulsar pedía bajar esa sesión? Lo mismo que mira ``_body``: varias señales a la vez, para cualquiera; tu cuerpo sin recuperarse, para las exigentes."""
+    if any((found := senales.check(a, day - timedelta(days=k))) is not None and found.alert for k in range(senales.RECENT_DAYS)):
+        return True
+    rec = insights.recovery_on(a, day) if s.hard else None
+    return rec is not None and rec.level == "baja"
 
 
 def plan_ceiling(steps: Any) -> int | None:
@@ -137,16 +157,18 @@ def _odd_heat(run: ActivityMetrics, a: Analysis) -> float:
 def _check(s: Session, run: ActivityMetrics, a: Analysis) -> ejecucion.Check | None:
     if s.kind in ("carrera", "descanso"):
         return None
-    before = a.day(date.fromisoformat(run.date) - timedelta(days=1))
-    level, top, beat = before.level if before else None, plan_ceiling(s.steps) or carrera.easy_hr(a)[1], carrera.threshold_hr(a)
+    ease, top, beat = insights.ease(a, run), plan_ceiling(s.steps) or carrera.easy_hr(a)[1], carrera.threshold_hr(a)
     track = a.tracks.get(run.activity_id, ())
     heat = _odd_heat(run, a)
-    key = (run.activity_id, run.date, run.distance_m, run.ef_adj, run.weather, heat, len(track), round(sum((x[2] or 0) + (x[1] or 0) for x in track), 1), s.id, s.km, json.dumps(s.steps), level, top, beat)
+    key = (run.activity_id, run.date, run.distance_m, run.ef_adj, run.weather, heat, len(track), round(sum((x[2] or 0) + (x[1] or 0) for x in track), 1), s.id, s.km, json.dumps(s.steps), ease, top, beat)
     if key not in _seen:
         if len(_seen) > 600:
             _seen.clear()
-        _seen[key] = replace(ejecucion.check(s.kind, s.km, s.steps, run, track, easy_top=top, threshold=beat, level=level), heat=heat)
-    return _seen[key]
+        _seen[key] = replace(ejecucion.check(s.kind, s.km, s.steps, run, track, easy_top=top, threshold=beat, ease=ease), heat=heat)
+    found = _seen[key]
+    if found.level in ("corta", "costo") and found.story != "apuro" and said_easy(a, s, date.fromisoformat(run.date)):
+        return ejecucion.cared()
+    return found
 
 
 # ------------------------------------------------------------------ propuestas
@@ -162,7 +184,7 @@ class Change:
 @dataclass(frozen=True)
 class Proposal:
     id: str
-    kind: str  # cuerpo | pausa | saltada | carga | ritmos | mas
+    kind: str  # cuerpo | pausa | saltada | carga | larga | ritmos | mas
     title: str
     reason: str
     changes: tuple[Change, ...]
@@ -230,7 +252,7 @@ def _body(plan: Plan, a: Analysis, seen: Sequence[Followed]) -> Proposal | None:
     later = _place(now, [s for s in sessions if s.id not in done], plan) if now.hard else None
     moved = None
     if later is not None:
-        moved = replace(now, id=f"{later.date.isoformat()}-{now.kind}", date=later.date, note="Viene de otro día: ese día tu cuerpo pedía ir suave.")
+        moved = replace(now, id=f"{later.date.isoformat()}-{now.kind}", date=later.date, week=later.week, note="Viene de otro día: ese día tu cuerpo pedía ir suave.")
         changes.append(Change(later.date, later.name, moved.name))
         reason += " La dejo para un día en que la puedas aprovechar."
     elif now.hard:
@@ -238,6 +260,14 @@ def _body(plan: Plan, a: Analysis, seen: Sequence[Followed]) -> Proposal | None:
     fresh = [new if s is now else moved if moved is not None and s is later else s for s in sessions]
     title = "Hoy conviene descansar" if new.kind == "descanso" else "Hoy conviene ir suave"
     return Proposal(f"cuerpo-{today.isoformat()}", "cuerpo", title, reason, tuple(changes), carry(plan, fresh, today))
+
+
+def goes_on(plan: Plan, a: Analysis, seen: Sequence[Followed]) -> bool:
+    """Tu VFC sigue baja, pero ya van varias veces en pocos días y no hay otra señal: el plan sigue, y el consejo del día no puede decir lo contrario."""
+    today, rec = a.today.date, insights.recovery(a)
+    now = next((f.session for f in seen if f.state == "hoy"), None)
+    return (now is not None and now.hard and rec is not None and rec.level == "baja" and rec.day == today and len(rec.flags) == 1
+            and _told(plan, today) >= PATIENCE and f"cuerpo-{today.isoformat()}" not in plan.answers and senales.alert(a) is None)
 
 
 def _told(plan: Plan, today: date) -> int:
@@ -297,7 +327,7 @@ def _pause(plan: Plan, a: Analysis, seen: Sequence[Followed]) -> Proposal | None
     gap = (today - last).days
     missed = [f for f in seen if f.state == "sin-hacer" and f.session.date > last and f.session.kind != "descanso"]
     since = today - timedelta(days=CHECK_DAYS)
-    asked = sum(f.session.km for f in seen if since <= f.session.date < today)
+    asked = sum(f.owed for f in seen if since <= f.session.date < today)
     made = sum(km_of(r) for r in runs if since <= date.fromisoformat(r.date))
     if gap >= PAUSE_DAYS and len(missed) >= PAUSE_MISSED:
         title = "Retomemos de a poco"
@@ -368,9 +398,9 @@ def _ease_back(plan: Plan, a: Analysis, fit: carrera.Fitness, start: date, title
 def _missed(plan: Plan, a: Analysis, seen: Sequence[Followed]) -> Proposal | None:
     """Ayer o anteayer no hiciste una sesión clave: se propone hacerla en un día suave de los próximos."""
     today, start = a.today.date, _start(a)
-    lost = [f.session for f in seen if f.state == "sin-hacer" and f.session.hard and f.session.kind != "carrera"
-            and 1 <= (today - f.session.date).days <= MISSED_DAYS]
-    if not lost or (plan.goal.date - today).days <= LAST_DAYS or _heavy(plan, a) is not None:
+    gone = [f for f in seen if f.state == "sin-hacer" and f.session.hard and f.session.kind != "carrera" and 1 <= (today - f.session.date).days <= MISSED_DAYS]
+    lost = [f.session for f in gone]
+    if not lost or (plan.goal.date - today).days <= LAST_DAYS or _heavy(plan, a, seen) is not None:
         return None
     s = lost[-1]  # la más reciente: si hubo dos, la otra ya quedó atrás
     done = {f.session.id for f in seen if f.done}
@@ -380,19 +410,56 @@ def _missed(plan: Plan, a: Analysis, seen: Sequence[Followed]) -> Proposal | Non
                  and x.date < plan.goal.date - timedelta(days=6) and all(abs((x.date - d).days) >= 2 for d in hard)), None)
     if spot is None:
         return None
-    moved = replace(s, id=f"{spot.date.isoformat()}-{s.kind}", date=spot.date, garmin=None,
+    moved = replace(s, id=f"{spot.date.isoformat()}-{s.kind}", date=spot.date, week=spot.week, garmin=None,
                     note=f"Viene del {fmt_short(s.date, today)}: ese día no alcanzaste a hacerla.")
     fresh = [moved if x is spot else x for x in coming]
-    reason = (f"El {fmt_short(s.date, today)} tocaba {s.name.lower()} y no la hiciste. Es de las sesiones que más te preparan, así que te propongo "
+    why = "y ese día tu cuerpo pedía bajar" if gone[-1].excused else "y no la hiciste"
+    reason = (f"El {fmt_short(s.date, today)} tocaba {s.name.lower()} {why}. Es de las sesiones que más te preparan, así que te propongo "
               f"hacerla el {fmt_short(spot.date, today)} en vez del rodaje suave.")
     return Proposal(f"saltada-{s.id}", "saltada", f"Recupera tu {carrera.NAMES[s.kind].lower()}", reason,
                     (Change(spot.date, spot.name, moved.name),), carry(plan, fresh, today))
 
 
-def _heavy(plan: Plan, a: Analysis) -> Proposal | None:
-    """Días seguidos con la fatiga muy por encima de tu forma: una semana más liviana."""
+def _fortnight_km(plan: Plan, a: Analysis, seen: Sequence[Followed]) -> tuple[float, float, int]:
+    """(kilómetros que corriste, los que pedía tu plan, en cuántos días) de las últimas dos semanas. La salida de hoy cuenta recién cuando la corres."""
     today = a.today.date
-    if (plan.goal.date - today).days <= LAST_DAYS or any(d.fatigue != "sobrecarga" for d in a.days[-HEAVY_DAYS:]):
+    first = max(today - timedelta(days=EXTRA_DAYS - 1), plan.start)
+    ran = sum(km_of(r) for r in insights.runs(a) if first.isoformat() <= r.date <= today.isoformat())
+    asked = sum(f.owed for f in seen if first <= f.session.date <= today and (f.done or f.session.date < today))
+    return ran, asked, (today - first).days + 1
+
+
+def over(plan: Plan, a: Analysis, seen: Sequence[Followed]) -> str:
+    """«corriste 49 km en dos semanas y tu plan pedía 41», si hiciste de más; "" si no."""
+    ran, asked, days = _fortnight_km(plan, a, seen)
+    if not asked or ran < asked * EXTRA:
+        return ""
+    return f"corriste {fmt(ran, 0)} km {'en dos semanas' if days > 10 else 'estos días'} y tu plan pedía {fmt(asked, 0)}"
+
+
+def kept(plan: Plan, a: Analysis, seen: Sequence[Followed]) -> bool | None:
+    """¿Corriste, más o menos, lo que pedía tu plan estas dos semanas? None si recién parte y todavía no pide nada."""
+    ran, asked, _ = _fortnight_km(plan, a, seen)
+    return ran >= asked * KEPT if asked else None
+
+
+def _strain(plan: Plan, a: Analysis, seen: Sequence[Followed]) -> str:
+    """Por qué la carga de estos días es demasiada para ti. "" si es la que pide tu plan y la llevas bien: esa ya estaba contemplada."""
+    if said := over(plan, a, seen):
+        return said
+    rec = insights.recovery(a)
+    if body := [f for f in (rec.flags if rec else ()) if "VFC" in f or "pulso" in f]:
+        return join_words(body)
+    last = next(iter(_measured(plan, seen)[-1:]), None)
+    if last is not None and last.run is not None and _missed_it(last) and (a.today.date - date.fromisoformat(last.run.date)).days <= SESSION_DAYS:
+        return "tu última sesión rápida te costó"
+    return ""
+
+
+def _heavy(plan: Plan, a: Analysis, seen: Sequence[Followed]) -> Proposal | None:
+    """Días seguidos con la fatiga muy por encima de tu forma, y no solo por hacer lo que pide el plan: una semana más liviana."""
+    today = a.today.date
+    if (plan.goal.date - today).days <= LAST_DAYS or any(d.fatigue != "sobrecarga" for d in a.days[-HEAVY_DAYS:]) or not (strain := _strain(plan, a, seen)):
         return None
     start = _start(a)
     end = start + timedelta(days=7)
@@ -404,10 +471,40 @@ def _heavy(plan: Plan, a: Analysis) -> Proposal | None:
     note = "Venías con mucha carga acumulada."
     fresh = [_easy(s, a, s.km * LIGHTER, note, "largo" if s.kind == "largo" else "suave") if s in ahead and s.kind not in ("descanso", "caminata") else s
              for s in coming]
-    reason = (f"Llevas {HEAVY_DAYS} días con la fatiga muy por encima de tu forma. Una semana con un 25% menos, y sin sesiones rápidas, te deja "
+    reason = (f"Llevas {HEAVY_DAYS} días con la fatiga muy por encima de tu forma, y {strain}. Una semana con un 25% menos, y sin sesiones rápidas, te deja "
               "asimilar lo entrenado: es ahí cuando mejoras.")
     return Proposal(f"carga-{_fortnight(today)}", "carga", "Esta semana conviene aflojar", reason,
                     _changed(ahead, [s for s in fresh if start <= s.date < end]), carry(plan, fresh, today))
+
+
+def _shorter(plan: Plan, a: Analysis, seen: Sequence[Followed]) -> Proposal | None:
+    """La próxima larga quedó grande para lo que alcanzaste a correr este mes (te saltaste alguna, o la hiciste más corta): se acorta, y las que siguen crecen
+    desde ahí. Sin esto, el plan pide un salto y después Pulsar avisa que te pasaste."""
+    today, limit, fit = a.today.date, insights.run_limit(a), carrera.fitness(a)
+    s = next((f.session for f in seen if f.state in ("hoy", "pendiente") and f.session.kind == "largo"), None)
+    if s is None or limit is None or fit is None or not today <= s.date <= today + timedelta(days=LONG_AHEAD) or (s.date == today and carrera.ran_today(a)):
+        return None
+    most = carrera.half_down(limit.limit_km)
+    if s.km - most < LONG_LESS:
+        return None
+    if plan.origin == "garmin" and not any(f.session.kind == "largo" and 0 < (today - f.session.date).days <= insights.SPIKE_WINDOW
+                                           and (f.run is None or km_of(f.run) < f.session.km * KEPT) for f in seen):
+        return None  # así subía el plan que trajiste: eso ya está dicho en «Cómo veo este plan»
+    coming, done, fresh = [x for x in plan.sessions if x.date >= today], [limit.longest_km], []
+    for x in coming:
+        if x.kind == "largo":
+            km = min(x.km, carrera.half_down(insights.next_long(max(done[-4:]))))
+            x = _resized(x, a, km) if x.km - km >= 0.5 else x
+            done.append(x.km)
+        fresh.append(x)
+    new = next(x for x in fresh if x.date == s.date)
+    reason = (f"El {fmt_short(s.date, today)} tocan {_km(s.km)} y tu salida más larga de este último mes fue de {_km(round(limit.longest_km, 1))} ({fmt_short(date.fromisoformat(limit.longest_date), today)}). "
+              f"Para subir de a poco te propongo {_km(new.km)}; las largas que siguen crecen desde ahí.")
+    return Proposal(f"larga-{s.date.isoformat()}", "larga", "Acortemos tu próxima larga", reason, _changed(coming, fresh, 3), carry(plan, fresh, today))
+
+
+def _km(value: float) -> str:
+    return f"{fmt(value, 0 if value % 1 == 0 else 1)} km"
 
 
 def _scale(steps: Sequence[dict[str, Any]], factor: float) -> tuple[dict[str, Any], ...]:
@@ -489,6 +586,7 @@ class Demand:
     mine: float  # m/s: tu ritmo para tramos así
     factor: float  # por cuánto conviene multiplicar lo pedido; 1 si no pedía de más
     eased: tuple[float, float]  # m/s: el rango pedido, ya más suave
+    below: float = 0.0  # cuánto más lento que lo tuyo iba lo pedido (0,03: un 3%)
 
     @property
     def high(self) -> bool:
@@ -513,7 +611,7 @@ def demand(a: Analysis, f: Followed) -> Demand | None:
     low, high = c.reps[0].asked
     gap = 1 - mine / ((low + high) / 2)
     factor = 1 - min(gap, MOST_STEP) * DAMP if gap >= HARD_ASK else 1.0
-    return Demand(mine, factor, (snap(low * factor), snap(high * factor)))
+    return Demand(mine, factor, (snap(low * factor), snap(high * factor)), max(-gap, 0.0))
 
 
 def snap(v: float) -> float:
@@ -532,6 +630,22 @@ def _alone(plan: Plan, a: Analysis, seen: Sequence[Followed]) -> tuple[Followed,
     return (f, found) if found is not None and found.high else None
 
 
+def _drift(plan: Plan, a: Analysis, seen: Sequence[Followed], fit: carrera.Fitness, expected: float) -> float:
+    """Cuánto se alejó tu forma de la que contaba el plan (0,03: un 3% más lenta). Cuenta lo que cambió entre las dos fechas, medido igual en ambas, y nunca
+    más que la distancia con lo que hoy se te muestra. Y si tu última sesión rápida salió como pedía, los ritmos no son mucho: eso pesa más que la cuenta."""
+    today = a.today.date
+    then, now = carrera.form(a, plan.paced), carrera.form(a, today)
+    if not then or not now:
+        return 0.0
+    moved, said = now / then * plan.ten_start / expected - 1, fit.ten_s / expected - 1
+    if moved * said <= 0:
+        return 0.0
+    last = next(iter(_measured(plan, seen)[-1:]), None)
+    if said > 0 and last is not None and last.run is not None and not _missed_it(last) and (today - date.fromisoformat(last.run.date)).days <= WAIT_DAYS:
+        return 0.0
+    return min(moved, said, key=abs)
+
+
 def _paces(plan: Plan, a: Analysis, seen: Sequence[Followed]) -> Proposal | None:
     """Corres mejor o peor que lo que suponía el plan: por un tramo o una carrera, por cómo te salen las sesiones o por tu forma."""
     today, days = a.today.date, (a.today.date - plan.paced).days
@@ -548,7 +662,7 @@ def _paces(plan: Plan, a: Analysis, seen: Sequence[Followed]) -> Proposal | None
     if alone is not None:
         return _one_slower(plan, a, *alone, since)
     runs = sum(1 for r in _runs(plan, a) if r.date >= plan.paced.isoformat())
-    shape = fit.ten_s / expected - 1 if days >= PACE_DAYS and runs >= PACE_RUNS and fit.solid else 0.0
+    shape = _drift(plan, a, seen, fit, expected) if days >= PACE_DAYS and runs >= PACE_RUNS and fit.solid else 0.0
     if record is not None:
         ten, because = record[0], record[1] if "10 km en" in record[1] else f"{record[1]}: equivale a 10 km en {insights.clock(record[0])}"
     elif sessions is not None and abs(1 - sessions[0]) >= 0.01:
@@ -558,11 +672,20 @@ def _paces(plan: Plan, a: Analysis, seen: Sequence[Followed]) -> Proposal | None
             for f in _measured(plan, seen)[-3:]:  # y donde además pedía de más, lo que haga falta
                 if _fell_short(f) and (own := demand(a, f)) is not None:
                     factors[f.session.kind] = min(factors[f.session.kind], own.factor)
+                    if own.below >= MOST_BELOW:  # ya van bastante más lentas que lo tuyo: el ritmo no era el problema
+                        del factors[f.session.kind]
+                        break
+            if not factors:
+                return None
             return _slower_kinds(plan, today, since, factors, f"ritmos-{plan.paced.isoformat()}-{days // SESSION_DAYS}", because)
-    elif shape <= -FASTER or shape >= SLOWER:
-        ten, because = fit.ten_s, f"por tu ritmo y tu pulso de estas semanas, hoy correrías 10 km en {insights.clock(fit.ten_s)}"
+    elif (shape <= -FASTER or shape >= SLOWER) and abs(shape) > carrera.RATE_SURE * carrera.form_noise(a, plan.paced, today):  # lo que se mueve sola no es motivo
+        ten, because = fit.ten_s, f"por tu ritmo y tu pulso de estas semanas, hoy correrías 10 km en {fit.said}"
     else:
         return None
+    if ten > expected and fit.solid:
+        ten = min(ten, fit.ten_s * (1 + MOST_BELOW))
+        if ten < expected * 1.01:
+            return None
     better = ten < expected
     rec = insights.recovery(a)
     if better and (a.today.fatigue == "sobrecarga" or (rec is not None and rec.level == "baja")):
@@ -765,7 +888,7 @@ def _more(plan: Plan, a: Analysis, seen: Sequence[Followed]) -> Proposal | None:
         km = s.km * MORE
         if s.kind == "largo":
             longest = max(done[-4:])
-            km = min(km, longest * insights.SPIKE_SAFE, carrera.long_cap(plan.goal.km, fit.easy_speed))
+            km = carrera.half_down(min(km, insights.next_long(longest), carrera.long_cap(plan.goal.km, fit.easy_speed)))
             done.append(max(km, s.km))
         fresh.append(_longer(s, max(km, s.km), fit.easy_speed))
     changes = _changed(coming, fresh, 3)
@@ -778,13 +901,28 @@ def _more(plan: Plan, a: Analysis, seen: Sequence[Followed]) -> Proposal | None:
 
 def _longer(s: Session, km: float, speed: float) -> Session:
     """La misma salida, con más kilómetros suaves."""
+    return s if _size(km)[0] <= s.km else _stretched(s, km, speed)
+
+
+def _stretched(s: Session, km: float, speed: float) -> Session:
+    """La misma salida, de ese largo: cambia la parte suave del principio, no lo que va a ritmo."""
     size, text = _size(km)
     extra = round((size - s.km) * 1000)
-    if extra <= 0:
-        return s
     steps = ({**s.steps[0], "m": s.steps[0]["m"] + extra}, *s.steps[1:])
     tail = s.name.split(" km", 1)[1] if " km" in s.name else ""
     return replace(s, km=size, steps=steps, seconds=s.seconds + round(extra / speed / 60) * 60, name=f"{carrera.NAMES[s.kind]} {text}{tail}")
+
+
+SHORTER_NOTE = "Más corta: tu salida más larga del mes quedó por debajo de lo que suponía el plan."
+WARM_M = 3000  # metros suaves que tienen que quedar antes de un final a ritmo; si no caben, la larga va toda suave
+
+
+def _resized(s: Session, a: Analysis, km: float) -> Session:
+    """Una larga más corta. Conserva su final a ritmo si todavía queda antes un buen trozo suave."""
+    first, fit = (s.steps[0] if s.steps else {}), carrera.fitness(a)
+    if "v" in first or "m" not in first or first["m"] - (s.km - km) * 1000 < WARM_M:
+        return _easy(s, a, km, SHORTER_NOTE, "largo")
+    return replace(_stretched(s, km, fit.easy_speed if fit else 2.2), note=SHORTER_NOTE)
 
 
 CARED_DAYS = 21  # tras cuidar una zona al correr (trote.py), cuánto se espera antes de proponer más kilómetros
@@ -803,7 +941,7 @@ def proposal(plan: Plan | None, a: Analysis) -> Proposal | None:
     if plan is None or a.today.date >= plan.goal.date or calming(plan, a.today.date) or _cared(a):
         return None
     seen = follow(plan, a)
-    for look in (lambda: _body(plan, a, seen), lambda: _pause(plan, a, seen), lambda: _heavy(plan, a), lambda: _missed(plan, a, seen), lambda: _paces(plan, a, seen),
+    for look in (lambda: _body(plan, a, seen), lambda: _pause(plan, a, seen), lambda: _heavy(plan, a, seen), lambda: _missed(plan, a, seen), lambda: _shorter(plan, a, seen), lambda: _paces(plan, a, seen),
                  lambda: _more(plan, a, seen) if _cared(a) is False else None):
         found = look()
         if found is not None and found.id not in plan.answers:

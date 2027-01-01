@@ -625,10 +625,9 @@ def analyze(conn: sqlite3.Connection, today: date | None = None, now: datetime |
         )
     race_plan = _race_plan(conn)
     since = str((race_plan or {}).get("inicio") or "9999")
-    from . import rendir  # usa este módulo: arriba se importarían en círculo
+    from . import avance, rendir  # usan este módulo: arriba se importarían en círculo
     wellness, same = _wellness(conn), same_answers(conn)
-    study = rendir.study(workouts, wellness, out[-1].date, same) if out else None
-    return Analysis(
+    found = Analysis(
         athlete=athlete,
         model=model,
         days=out,
@@ -639,8 +638,7 @@ def analyze(conn: sqlite3.Connection, today: date | None = None, now: datetime |
         warmup_until=start + timedelta(days=load.CTL_DAYS - 1),
         wellness=wellness,
         elapsed=elapsed,
-        gym=rendir.fair(workouts, study),
-        study=study,
+        gym=rendir.fair(workouts, None),
         pilot=saved_json(conn, PILOT_KEY),
         trial=saved_json(conn, TRIAL_KEY),
         focus=saved_json(conn, FOCUS_KEY),
@@ -664,6 +662,8 @@ def analyze(conn: sqlite3.Connection, today: date | None = None, now: datetime |
         tracks={r["activity_id"]: samples[r["activity_id"]] for r in rows
                 if r["date"] >= since and "running" in (r["type_key"] or "") and r["activity_id"] in samples},
     )
+    study = rendir.study(avance.without_deloads(found), wellness, out[-1].date, same) if out else None  # sin las semanas en que levantaste menos a propósito
+    return replace(found, gym=rendir.fair(found.gym, study), study=study) if study else found
 
 
 def saved_json(conn: sqlite3.Connection, key: str) -> dict[str, Any]:

@@ -41,9 +41,10 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
+from statistics import median
 from typing import Any
 
 from . import avance, catalogo, db, dosis, fuerza, gym, insights, molestia, musculos, partes, progresion, prueba
@@ -82,6 +83,7 @@ CARE: dict[str, tuple[str, tuple[str, ...]]] = {
 }
 
 PREFIX = "Pulsar"  # así parten los nombres de sus rutinas: no se confunden con las tuyas
+MADE = progresion.MADE
 COMPOUND, SINGLE = "c", "i"
 REPS = {"musculo": {COMPOUND: (8, 12), SINGLE: (12, 15)}, "fuerza": {COMPOUND: (4, 6), SINGLE: (10, 12)},
         "grasa": {COMPOUND: (8, 12), SINGLE: (12, 15)}, "correr": {COMPOUND: (4, 6), SINGLE: (8, 12)}}
@@ -89,6 +91,7 @@ REPS = {"musculo": {COMPOUND: (8, 12), SINGLE: (12, 15)}, "fuerza": {COMPOUND: (
 RUNNER = {"pantorrillas": 1.25, "pecho": 0.6, "espalda": 0.6, "hombros": 0.6, "biceps": 0.6, "triceps": 0.6}
 STRAIGHT = ("fuerza", "correr")  # las metas que usan siempre su rango de repeticiones, no el tuyo
 OWN_RANGE = (6, 20)  # para ganar músculo, tu rango de siempre vale si cae aquí (Lopez y cols., 2021)
+SETTLED = progresion.SETTLED  # desde aquí la meta de cada ejercicio no se mueve sola; en un plan de antes, sigue la que ya te había dado
 SLOTS = {40: 4, 60: 6, 70: 7, 80: 8}
 MIN_SETS, MAX_SETS = 2, 4
 BLOCK_WEEKS = 6
@@ -338,7 +341,10 @@ def _allowed(x: Option, s: Settings, refused: frozenset[str] = frozenset()) -> b
 
 def _yours(workouts: Sequence[gym.GymWorkout], place: str, today: date) -> list[Option]:
     """Los ejercicios que ya haces en ese gimnasio, del que más al que menos."""
-    ctx = progresion.context(workouts, today)
+    return _done_at(progresion.context(workouts, today), place)
+
+
+def _done_at(ctx: progresion.Context, place: str) -> list[Option]:
     h, found = ctx.history, []
     for key in progresion.known_at(ctx, place):
         done = [x for r, sessions in h.exercises[key].items() if gym.plain(h.gyms.get(r, "")) == gym.plain(place) for x in sessions]
@@ -390,24 +396,25 @@ def every_exercise(rows: Iterable[Mapping[str, Any]], workouts: Sequence[gym.Gym
     return list(found.values())
 
 
-def _new(catalogue: Sequence[Option], muscle: str, kind: str) -> list[Option]:
-    """Los de la lista que sirven para ese hueco: los conocidos, en su orden, y después cualquier otro del mismo tipo."""
-    alike = [x for x in catalogue if x.muscle == muscle and x.category == kind]
+def _new(catalogue: Sequence[Option], muscle: str, kind: str, whole: Sequence[Option] = ()) -> list[Option]:
+    """Los de la lista que sirven para ese hueco: los conocidos, en su orden, o, si no hay ninguno, cualquier otro del mismo tipo. ``whole``: la lista
+    completa, para saber cuál es cada uno de los conocidos: si vetaste las dominadas, no va en su lugar una variante de ellas."""
+    alike = [x for x in catalogue if x.muscle == muscle and x.category == kind and not catalogo.odd(x.name)]
     own = [x for x in alike if x.template.startswith(catalogo.OWN)]
     if own:
         return own  # la lista de Pulsar ya viene en orden
-    found = []
+    found, can = [], {x.key for x in catalogue}
     for words in KNOWN_GOOD.get((muscle, kind), ()):
-        fits = [x for x in catalogue if set(words.split()) <= set(x.key.split())]
-        if fits:
-            found.append(min(fits, key=lambda x: (len(x.key.split()), x.key)))
+        fits = [x for x in whole or catalogue if set(words.split()) <= set(x.key.split())]
+        if fits and (best := min(fits, key=lambda x: (len(x.key.split()), x.key))).key in can:
+            found.append(best)
     return list(dict.fromkeys(found)) or sorted(alike, key=lambda x: (len(x.key.split()), x.key))
 
 
-def _fresh(catalogue: Sequence[Option], muscle: str, kind: str, s: Settings) -> list[Option]:
+def _fresh(catalogue: Sequence[Option], muscle: str, kind: str, s: Settings, whole: Sequence[Option] = ()) -> list[Option]:
     """Los nuevos de un hueco. Si la meta no es fuerza, van antes los que rindieron más en los estudios y al final los que más cansan; al
     principio, además, los que no son con barra: se aprenden más rápido."""
-    found = _new(catalogue, muscle, kind)
+    found = _new(catalogue, muscle, kind, whole)
     if s.goal != "fuerza":
         found.sort(key=lambda x: (not catalogo.proven(x.name, x.muscle), x.fatigue == catalogo.HIGH))
     if s.level == "principiante":
@@ -424,7 +431,7 @@ def _options(muscle: str, kind: str, yours: Sequence[Option], catalogue: Sequenc
     fresh = [x for x in catalogue if x.template not in had and x.key not in had and _allowed(x, s, refused)]
     for muscles, kinds in (((muscle,), (kind,)), ((muscle,), (COMPOUND, SINGLE)), (NEAR.get(muscle, ()), (kind,))):
         old = [x for x in mine if x.muscle in muscles and x.category in kinds]
-        new = [x for m in muscles for k in kinds for x in _fresh(fresh, m, k, s)]
+        new = [x for m in muscles for k in kinds for x in _fresh(fresh, m, k, s, catalogue)]
         if not old and not new:
             continue
         if s.news == "faltan":
@@ -525,39 +532,42 @@ def _sign(raw: Mapping[str, Any]) -> str:
     return json.dumps([raw.get("ajustes"), raw.get("musculos"), sorted((x["nombre"], sorted(x["equipo"])) for x in raw["gimnasios"])], sort_keys=True, ensure_ascii=False)
 
 
-def _memory(now: Mapping[str, Any], before: Sequence[Program]) -> dict[str, Any]:
-    """El plan que dejas, resumido: en cada hueco, el ejercicio que tenía. Si vuelves a esas respuestas, vuelven los mismos."""
+def _memory(now: Mapping[str, Any], before: Sequence[Program], today: date) -> dict[str, Any]:
+    """El plan que dejas, resumido: en cada hueco, el ejercicio que tenía, y en qué semana ibas. Si vuelves a esas respuestas, sigue tal como estaba."""
     gyms = []
     for entry, p in zip(now["gimnasios"], before):
         chosen = {x.key: _as_json(x.chosen) for r in p.routines for x in r}
         gyms.append({"nombre": entry["nombre"], "cambios": {k: v for k, v in entry["cambios"].items() if chosen.get(k, {}).get("k") == v}, "rutinas": [
             {"nombre": day["nombre"], "huecos": [{"musculo": x["musculo"], "tipo": x["tipo"], "opciones": [chosen[k]] if (k := f"{d}-{n}") in chosen else []}
                                                  for n, x in enumerate(day["huecos"])]} for d, day in enumerate(entry["rutinas"])]})
-    return {"firma": _sign(now), "gimnasios": gyms, "dentro": now.get("dentro") or {}}
+    return {"firma": _sign(now), "gimnasios": gyms, "dentro": now.get("dentro") or {}, "inicio": now["inicio"], "pausa": _paused(now, today), "dejado": today.isoformat()}
 
 
 def rebuild(conn: sqlite3.Connection, now: Mapping[str, Any], every: Sequence[Settings], today: date, *, restart: bool, same: bool = False) -> dict[str, Any]:
     """Arma el plan de nuevo sin perder lo tuyo: los vetados, el orden y, en cada hueco del mismo músculo, el ejercicio que tenía, si todavía
     calza con tus respuestas. Si vuelves a unas que ya usaste, lo que falte sale de ese plan. ``restart``: las semanas parten de cero, salvo que
-    solo cambies tus minutos o descansos. ``same``: no cambiaste nada tú, así que cada ejercicio de hoy sigue."""
+    solo cambies tus minutos o descansos, o que vuelvas a un plan de antes: sigue en la semana donde lo dejaste. ``same``: no cambiaste nada tú,
+    así que cada ejercicio de hoy sigue."""
     fresh = create(conn, every, today, _as_bans(now))
     fresh["rev"] = int(now.get("rev") or 0) + 1
     fresh["descargas"] = [x.isoformat() for x in sorted(avance.deload_weeks(now, today))]
     before = _programs(now, today)
+    past = [x for x in now.get("antes") or [] if isinstance(x, Mapping)] if before else []
+    back = next((x for x in past if x.get("firma") == _sign(fresh)), None)
     if before and list(before[0].names) == [d["nombre"] for d in fresh["gimnasios"][0]["rutinas"]]:
         fresh.update({k: now[k] for k in ("orden", "sigue") if k in now})
     if not restart:
         fresh.update({k: now[k] for k in ("inicio", "pausa", "detenido", "modo") if k in now})
     elif before and all(now["ajustes"].get(k) == v for k, v in fresh["ajustes"].items() if k not in LIGHT):
         fresh.update(inicio=now["inicio"], pausa=_paused(now, today))
+    elif back and back.get("inicio") and back.get("dejado"):
+        fresh.update(inicio=back["inicio"], pausa=_paused({"pausa": back.get("pausa"), "detenido": back["dejado"]}, today))
     old = {gym.plain(x["nombre"]): x for x in now.get("gimnasios") or []} if before else {}
     picks = {gym.plain(p.place): {x.key: x.chosen.key for r in p.routines for x in r} for p in before}
     turns = dict(zip((COMPOUND, SINGLE), _turns(every[0].change, _weeks_in(fresh, today))))
     legacy = int(now.get("v") or 1) < 2  # antes de la 2, cada gimnasio tenía sus propios ejercicios
     apart = every[0].same == "si" and (now.get("ajustes") or {}).get("iguales") == "no"  # eran distintos y ahora los quieres iguales
     first = next(iter(old), None) if every[0].same == "si" else None  # un gimnasio nuevo parte con los del primero
-    past = [x for x in now.get("antes") or [] if isinstance(x, Mapping)] if before else []
-    back = next((x for x in past if x.get("firma") == _sign(fresh)), None)
     again = {gym.plain(x["nombre"]): x for x in back["gimnasios"]} if back else {}
     kept: dict[str, dict[str, Any]] = {}  # hueco -> el ejercicio que elegiste a mano, en cualquiera de tus gimnasios
     moved: dict[int, dict[int, int]] = {}  # rutina -> dónde quedó cada hueco, para no perder el orden que les diste
@@ -578,10 +588,12 @@ def rebuild(conn: sqlite3.Connection, now: Mapping[str, Any], every: Sequence[Se
         was, had = old.get(first if new else place), again.get(place)
         at_first = first if new else place
         for d, day in enumerate(entry["rutinas"]):
+            seen: set[int] = set()  # los huecos que ya tienen su par en el plan de antes: aunque uno sea tuyo y el de al lado no, cada uno sigue en su lugar
             taken: set[int] = set()
             used: set[str] = set()
             for n, hole in enumerate(was["rutinas"][d]["huecos"] if was and d < len(was["rutinas"]) and was["rutinas"][d]["nombre"] == day["nombre"] else ()):
-                at = next((i for i, x in enumerate(day["huecos"]) if i not in taken and (x["musculo"], x["tipo"]) == (hole["musculo"], hole["tipo"])), None)
+                at = next((i for i, x in enumerate(day["huecos"]) if i not in seen and (x["musculo"], x["tipo"]) == (hole["musculo"], hole["tipo"])), None)
+                seen.update([] if at is None else [at])
                 mine = None if new else was["cambios"].get(f"{d}-{n}")
                 key = mine or ("" if legacy or apart else picks.get(at_first, {}).get(f"{d}-{n}", ""))
                 option = next((x for x in hole["opciones"] if x["k"] == key), None)
@@ -589,7 +601,7 @@ def rebuild(conn: sqlite3.Connection, now: Mapping[str, Any], every: Sequence[Se
                     continue
                 if not mine and not same and not _allowed(_from_json(option), g, no):
                     continue
-                taken.add(at)  # aunque el de antes sea tuyo y el de al lado no, cada uno sigue en su lugar
+                taken.add(at)
                 used.add(key)
                 moved.setdefault(d, {}).setdefault(n, at)
                 keep(entry, f"{d}-{at}", option, bool(mine))
@@ -607,7 +619,7 @@ def rebuild(conn: sqlite3.Connection, now: Mapping[str, Any], every: Sequence[Se
         fresh["dentro"] = inside
     if before:
         try:
-            left = _memory(now, before)
+            left = _memory(now, before, today)
             fresh["antes"] = [left, *(x for x in past if x.get("firma") not in (left["firma"], _sign(fresh)))][:REMEMBER] if left["firma"] != _sign(fresh) else past
         except (KeyError, TypeError, AttributeError):
             pass  # un plan antiguo sin todas sus partes: no hay nada que recordar
@@ -961,7 +973,7 @@ def is_on(a: Analysis) -> bool:
 
 def is_suggested(a: Analysis, routine: str) -> bool:
     """¿Esa rutina la armó Pulsar? (aunque sea de un programa anterior)."""
-    return is_on(a) and routine.startswith(progresion.routine_key(PREFIX) + " ")
+    return is_on(a) and routine.startswith(MADE)
 
 
 def _turns(change: str, week: int) -> tuple[int, int]:
@@ -986,10 +998,16 @@ def _weeks_in(raw: Mapping[str, Any], today: date) -> int:
     return max((insights.monday(today) - insights.monday(start)).days // 7 - _paused(raw, today), 0)
 
 
+def _choices(entry: Mapping[str, Any], slot: str) -> list[Option]:
+    """Los ejercicios posibles de un hueco, tal como se guardaron. Los raros (catalogo.odd) solo si ya los haces o los elegiste tú."""
+    hole, mine = _hole(entry, slot), str(entry["cambios"].get(slot) or "")
+    return [x for x in map(_from_json, hole["opciones"]) if x.sessions or x.key == mine or not catalogo.odd(x.name)] if hole else []
+
+
 def _cover(found: list[dict[str, tuple[Option, bool]]], entries: Sequence[Mapping[str, Any]], fixed: set[tuple[int, str]], same: bool, limit: int) -> None:
     """Si una parte de un músculo se quedó sin ejercicio en la semana, cambia uno que repite por otro que la trabaje. No toca los que
     elegiste tú ni los que ya venían de antes (``fixed``), y nunca deja sin ejercicio a otra parte."""
-    options = [{slot: [_from_json(x) for x in _hole(e, slot)["opciones"]] for slot in now} for e, now in zip(entries, found)]
+    options = [{slot: _choices(e, slot) for slot in now} for e, now in zip(entries, found)]
 
     def gain(g: int, slot: str, x: Option) -> float:
         """Lo que mejora ese gimnasio con el cambio. 0: le da lo mismo. -1: ahí no se puede (lo elegiste tú, quedaría repetido...)."""
@@ -1073,8 +1091,7 @@ def _picks(raw: Mapping[str, Any], every: Sequence[Settings], turns: Mapping[str
         for n in range(max((len(e["rutinas"][d]["huecos"]) for e in entries if d < len(e["rutinas"])), default=0)):
             slot, waiting, taken = f"{d}-{n}", [], set().union(*used)
             for g, e in enumerate(entries):
-                hole = _hole(e, slot)
-                options = [_from_json(x) for x in hole["opciones"]] if hole else []
+                hole, options = _hole(e, slot), _choices(e, slot)
                 if not options:
                     continue  # vetaste todos los que había, o aquí no hay con qué
                 kind, by_key = str(hole["tipo"]), {x.key: x for x in options}
@@ -1142,7 +1159,7 @@ def _programs(raw: Any, today: date) -> list[Program]:
         for s, entry, found in zip(every, entries, picks):
             routines = []
             for d, day in enumerate(entry["rutinas"]):
-                slots = [Slot(k, str(hole["musculo"]), str(hole["tipo"]), found[k][0], tuple(_from_json(x) for x in hole["opciones"]), found[k][1])
+                slots = [Slot(k, str(hole["musculo"]), str(hole["tipo"]), found[k][0], tuple(_choices(entry, k)), found[k][1])
                          for n, hole in enumerate(day["huecos"]) if (k := f"{d}-{n}") in found]
                 routines.append(_ordered(slots, inside.get(str(d))))
             names, titles = zip(*((str(day["nombre"]), str(day["titulo"])) for day in entry["rutinas"]))
@@ -1391,6 +1408,12 @@ def weekly(p: Program, counts: Sequence[Sequence[int]]) -> dict[str, float]:
     return found
 
 
+def given(found: Sequence[Program]) -> dict[str, float]:
+    """Las series de cada músculo que trae una semana completa de tu plan. Con varios gimnasios, el promedio."""
+    every = [weekly(p, allocate(p)) for p in found]
+    return {k: sum(x.get(k, 0.0) for x in every) / len(every) for k in dict.fromkeys(k for x in every for k in x)}
+
+
 def allocate(p: Program) -> list[list[int]]:
     """Las series de cada ejercicio, rutina por rutina (_allocated)."""
     added = [next((i for i, x in enumerate(day) if x.muscle == "traps" and not x.sets), None) if "trapecios" not in p.settings.focus else None for day in p.routines]
@@ -1495,14 +1518,53 @@ def _allocated(p: Program) -> list[list[int]]:
     return counts
 
 
-def _reps(x: Slot, s: Settings, sessions: Sequence[progresion.Session], kept: tuple[int, int] | None = None) -> tuple[int, int]:
-    """El rango de tu meta. Si buscas músculo y ya tienes el tuyo, el tuyo: crecer, se crece con casi cualquiera. ``kept``: el de antes de un foco de fuerza."""
-    aim = REPS[s.goal][x.work]
-    if s.goal not in STRAIGHT and len(sessions) >= 3:
-        low, high = kept or progresion.rep_range(sessions, x.chosen.kind)[:2]
-        if OWN_RANGE[0] <= low and high <= OWN_RANGE[1]:
-            return low, high
-    return aim
+def _reps(work: str, kind: str, p: Program, h: progresion.History, key: str, source: str, kept: tuple[int, int] | None = None,
+          usual_rpe: float = 10 - progresion.TARGET_RIR, up: Callable[[], Callable[[float], float]] | None = None) -> tuple[int, int]:
+    """El rango de tu meta. Si buscas músculo y ya tienes el tuyo, el tuyo: crecer, se crece con casi cualquiera. El tuyo es el que hacías ahí por tu cuenta: de las
+    rutinas de Pulsar no se aprende, porque esas repeticiones las pidió él y la meta se movería sola. Después solo cambia si llevas varias sesiones lejos de ella,
+    y las que se te pidieron (pocas al subir de peso, muchas antes de un salto grande) no cuentan como estar lejos.
+    ``kept``: el de antes de un foco de fuerza. ``up``: cómo saber qué peso sigue a otro en esa máquina."""
+    plain = REPS[p.settings.goal][work]
+    if p.settings.goal in STRAIGHT:
+        return plain
+    if kept and OWN_RANGE[0] <= kept[0] and kept[1] <= OWN_RANGE[1]:
+        return kept
+    here, alike = gym.plain(p.settings.place), set(h.shared(key, source))
+    done = sorted(((x, r) for r, found in h.exercises[key].items() if r in alike or gym.plain(h.gyms.get(r, "")) == here for x in found), key=lambda y: y[0].order)
+
+
+    def around(sessions: Sequence[progresion.Session]) -> tuple[int, int]:
+        """El tuyo: lo que sueles hacer ± 2. Si calza con el de tu meta, ese; y también si cae donde ya no se crece igual."""
+        reps = [r for x in sessions[-6:] for r in progresion._main_reps(x, kind)]
+        if len(sessions) < progresion.STALL or not reps or plain[0] < (usual := median(reps)) <= plain[1]:
+            return plain
+        low = round(usual - (2 if usual <= 12 else 3))
+        high = low + (4 if usual <= 12 else 6)
+        return (low, high) if OWN_RANGE[0] <= low and high <= OWN_RANGE[1] else plain
+
+    if p.start < SETTLED and done and done[0][0].day < SETTLED:
+        since = next((i for i, (x, _) in enumerate(done) if x.day >= SETTLED), len(done))
+        low, high = around([x for x in h.sessions(key, done[since - 1][1]) if x.day < SETTLED])
+    else:
+        since = next((i for i, (_, r) in enumerate(done) if r.startswith(MADE)), len(done))
+        low, high = around([x for x, _ in done[:since]])
+    everything = [x for x, _ in done]
+
+    def roof(x: progresion.Session) -> int:
+        """Con cuántas repeticiones se le pedía subir."""
+        w = progresion.main_weight(x.sets) if up and kind == "peso" else None
+        return progresion.chase(w, up()(w), low, high) if up and w else high
+
+    later = [(i, x) for i, x in enumerate(everything) if i >= since and progresion._main_reps(x, kind)]
+    for i in range(progresion.STALL, len(later) + 1):
+        near = later[i - progresion.STALL:i]
+        three, kilos = [progresion._main_reps(x, kind) for _, x in near], [progresion.main_weight(x.sets) or 0.0 for _, x in near]
+        above = kilos == sorted(kilos, reverse=True) and all(progresion.far_above(r, high) for r in three)
+        below = kilos == sorted(kilos) and all(progresion.missed(r, low - 2) for r in three)  # si bajaste de peso porque tocaba, no te quedaste ahí
+        if above and all(progresion.far_above(r, roof(x)) for r, (_, x) in zip(three, near)) or below and progresion.strayed(
+                three, low, [min(low - 2, progresion.least(everything, n, low, usual_rpe) if kind == "peso" else low) for n, _ in near]):
+            low, high = around([x for _, x in near])
+    return low, high
 
 
 def _first_time(x: Slot, reps: tuple[int, int], sets: int, today: date) -> progresion.Advice:
@@ -1555,46 +1617,55 @@ def suggestions(a: Analysis, ready: progresion.Readiness | None = None) -> list[
     found = programs(a)
     if not found:
         return []
-    ctx = progresion.context(avance.without_deloads(a), a.today.date, ready, a.same_gear, a.loads, avance.goals(a))
+    ctx = avance.context(a, ready)
     return [x for p in found for x in _suggest(a, p, ctx)]
 
 
 def _suggest(a: Analysis, p: Program, ctx: progresion.Context) -> list[Suggested]:
     today, s = ctx.today, p.settings
     there, names, counts = progresion.known_at(ctx, s.place, days=10_000), _aliases(a.gym), allocate(p)
-    tired = ctx.ready is not None and ctx.ready.level == "baja"
+    tired = progresion.worn(ctx.ready)
     pictures, kept = gym.pictures(a.gym), fuerza.usual(a)
-    out = []
+    out, mates = [], _done_at(ctx, s.place)
+    no = refused(a, p.place)
+
+    def due(x: Slot, n: int, routine: str = "") -> progresion.Advice:
+        """Lo que toca hoy en un ejercicio, con ``n`` series."""
+        mine = names.get(x.chosen.template, x.chosen.key)
+        source, found = there.get(mine), None
+        if source:
+            reps = _reps(x.work, x.chosen.kind, p, ctx.history, mine, source, kept.get(mine), ctx.usual_rpe,
+                         lambda: progresion.heavier(ctx, mine, source, s.place))
+            found = progresion._advise(mine, source, ctx, sets=n, aim=reps, place=s.place)
+            if found and source != routine and not found.shared:
+                found = replace(found, shared=f"«{ctx.history.titles.get(source, source)}»")  # de dónde sale su historial
+        found = found or _first_time(x, REPS[s.goal][x.work], n, today)
+        found = replace(found, rest=rest_for(x.chosen, found.reps or REPS[s.goal][x.work], s), stuck=False)
+        return progresion.lighten(found) if p.deload else found
+
     for at, (title, key, day, sets) in enumerate(zip(p.titles, p.keys, p.routines, counts)):
         advice, warm, ids, seen = [], {}, {}, {}
-        ready = warmups(day)
+        ready, planned = warmups(day), {}
         for i, (x, n) in enumerate(zip(day, sets)):
-            mine = names.get(x.chosen.template, x.chosen.key)
-            source = there.get(mine)
             n = max(n - 1, MIN_SETS) if tired else n  # amaneciste mal: una serie menos
-            found = None
             if x.force:
-                advice.append(it := _forced(a, p, ctx, x, mine, source, key, tired))
+                mine = names.get(x.chosen.template, x.chosen.key)
+                advice.append(it := _forced(a, p, ctx, x, mine, there.get(mine), key, tired))
                 name = gym.plain(it.exercise) or it.exercise
                 warm[name], ids[name] = ready[i] + (it.force in (fuerza.HEAVY, fuerza.TEST)), x.chosen.template
                 if image := pictures.get(name) or gym.safe_image(x.chosen.image):
                     seen[name] = image
                 continue
-            if source:
-                reps = _reps(x, s, ctx.history.sessions(mine, source), kept.get(mine))
-                found = progresion._advise(mine, source, ctx, sets=n, aim=reps, place=s.place)
-                if found and source != key and not found.shared:
-                    found = replace(found, shared=f"«{ctx.history.titles.get(source, source)}»")  # de dónde sale su historial
-            found = found or _first_time(x, REPS[s.goal][x.work], n, today)
-            found = replace(found, rest=rest_for(x.chosen, found.reps or REPS[s.goal][x.work], s), stuck=False)
-            found = progresion.lighten(found) if p.deload else found
+            found = due(x, n, key)
             name = gym.plain(found.exercise) or found.exercise
+            planned[name] = (x, n)
             warm[name], ids[name] = ready[i], x.chosen.template
             if image := pictures.get(name) or gym.safe_image(x.chosen.image):
                 seen[name] = image
             advice.append(found)
         advice = list(molestia.adapt(a, prueba.mark(a, advice)))
         _warm_next(advice, warm)
+        advice = _with_spares(a, p, advice, planned, day, [x for x in mates if _allowed(x, s, no)], no, due, pictures)
         mine = [x for x in advice if not x.added]  # los de tus lugares, sin lo que suma el plan de tendón
         trained, by_muscle = dosis.totals([progresion.item(x) for x in mine])
         done = ctx.history.workouts.get(key, [])
@@ -1605,6 +1676,75 @@ def _suggest(a: Analysis, p: Program, ctx: progresion.Context) -> list[Suggested
             minutes=_seconds(day, [x.sets for x in mine], s) / 60, exercises=tuple(advice), muscles=muscles,
             load=tuple(sorted(by_muscle.items(), key=lambda m: -m[1]))), p.place, at, p.names[at], day, warm, ids, seen, len(done), last))
     return out
+
+
+TAKEN = ("machine", "cable", "barbell", "smith")  # lo que puede estar ocupado: mancuernas casi siempre quedan
+_PULLEY = re.compile(r"\b(cables?|poleas?|pushdowns?|pressdowns?|pulldowns?|jalon|cuerda|rope|crossovers?|cruzados|face pulls?|tiron a la cara)\b")  # Hevy llama «máquina» a varias
+
+
+def _gear(x: Option) -> str:
+    return "cable" if x.equipment in ("machine", "cable") and _PULLEY.search(x.key) else x.equipment
+
+
+def _mates(x: Option, mates: Sequence[Option], options: Sequence[Option]) -> list[Option]:
+    """Por cuáles cambiar un ejercicio sin que cambie lo que trabaja, del mejor al peor: la misma parte del músculo y el mismo tipo, con otro
+    equipo u otra máquina. Van antes los que ya haces ahí, que tienen tu peso, y entre ellos los que trabajan justo lo mismo y los que no son otra máquina."""
+    group, zone, known = gym.group_of(x.muscle), set(partes.of(x.name, x.muscle)), {y.key for y in mates}
+
+    def fits(y: Option) -> bool:
+        alike = bool(zone & set(partes.of(y.name, y.muscle))) if group in partes.PARTS else y.muscle == x.muscle
+        return (alike and y.key != x.key and gym.group_of(y.muscle) == group and y.category == x.category and (_gear(y) != _gear(x) or _gear(x) == "machine")
+                and (y.fatigue < catalogo.HIGH or x.fatigue == catalogo.HIGH) and (y.key in known or y.kind == "peso" and y.equipment != "other") and not catalogo.odd(y.name))
+
+    found = {y.key: y for y in [*options, *mates] if fits(y)}
+    return sorted(found.values(), key=lambda y: (y.key not in known, zone != set(partes.of(y.name, y.muscle)), _gear(y) == _gear(x), y.equipment in TAKEN, y.fatigue))
+
+
+def _with_spares(a: Analysis, p: Program, advice: Sequence[progresion.Advice], planned: Mapping[str, tuple[Slot, int]], day: Sequence[Slot], mates: Sequence[Option],
+                 no: frozenset[str], due: Callable[[Slot, int], progresion.Advice], pictures: Mapping[str, str]) -> list[progresion.Advice]:
+    """Cada ejercicio de máquina, polea o barra, con otro para cuando esté ocupada. Ninguno se repite en la sesión, y de lo que estás cuidando no se
+    propone nada: para cada zona ya se dice qué hacer."""
+    out, used, homes = [], {x.chosen.key for x in day}, {x.chosen.key: x for r in p.routines for x in r}
+    last = max((i for i, e in enumerate(advice) if e.action != "pausa"), default=-1)
+    for i, e in enumerate(advice):
+        x, n = planned.get(gym.plain(e.exercise) or e.exercise, (None, 0))
+        if x is None or e.care or e.action == "pausa" or x.chosen.equipment not in TAKEN:
+            out.append(e)
+            continue
+        for y in _mates(x.chosen, mates, [o for o in x.options if not {o.key, o.template} & no]):
+            if y.key in used:
+                continue
+            home = homes.get(y.key)
+            found = due(replace(home or x, chosen=y, yours=home.yours if home else True, force=""), n)
+            if any(z.care or z.action == "pausa" for z in molestia.adapt(a, [found])):
+                continue
+            used.add(y.key)
+            image = pictures.get(gym.plain(found.exercise) or found.exercise) or gym.safe_image(y.image)
+            e = replace(e, spare=progresion.Spare(found.exercise, found.plan, found.each, image, bool(found.sessions), i == last))
+            break
+        out.append(e)
+    return out
+
+
+def asked(a: Analysis, w: gym.GymWorkout, place: str, ready: progresion.Readiness | None = None) -> Callable[[str, int], progresion.Advice | None]:
+    """Lo que tocaba en una rutina que armó Pulsar, con tu historial de antes de esa sesión: (ejercicio, cuántas series hiciste) -> lo que salía."""
+    p = next((p for p in programs(a) if gym.plain(p.settings.place) == gym.plain(place)), None)
+    if p is None:
+        return lambda key, sets: None
+    day, s, kept, names = date.fromisoformat(w.date), p.settings, fuerza.usual(a), _aliases(a.gym)
+    ctx = progresion.context([x for x in avance.without_deloads(a) if x.start < w.start], day, ready, a.same_gear, a.loads, avance.goals(a), avance.deload_weeks(a.program, day),
+                             [x for x in fuerza.without_light(a) if x.start < w.start], molestia.remember(a, day))
+    there, slots = progresion.known_at(ctx, s.place, days=10_000), {names.get(x.chosen.template, x.chosen.key): x for r in p.routines for x in r}
+
+    def one(key: str, sets: int) -> progresion.Advice | None:
+        if (source := there.get(key)) is None:
+            return None
+        last, x = ctx.history.sessions(key, source)[-1].sets, slots.get(key)
+        work = x.work if x else COMPOUND if progresion.compound(ctx.history.names[key], last[0].muscle) else SINGLE  # ese ejercicio ya no está en tu plan
+        reps = _reps(work, progresion._kind(last, ctx.history.names[key]) or "peso", p, ctx.history, key, source, kept.get(key), ctx.usual_rpe,
+                     lambda: progresion.heavier(ctx, key, source, s.place))
+        return progresion._advise(key, source, ctx, sets=sets, aim=reps, place=s.place)
+    return one
 
 
 def _warm_next(advice: Sequence[progresion.Advice], warm: dict[str, int]) -> None:
@@ -1624,7 +1764,7 @@ def pairs(x: Suggested) -> list[tuple[Slot | None, progresion.Advice]]:
     return [(None if e.added else next(slots), e) for e in x.plan.exercises]
 
 
-def _forced(a: Analysis, p: Program, ctx: progresion.Context, x: Slot, mine: str, source: str | None, routine: str, tired: bool) -> progresion.Advice:
+def _forced(a: Analysis, p: Program, ctx: progresion.Context, x: Slot, mine: str, source: str | None, routine: str, tired: str) -> progresion.Advice:
     """El ejercicio del foco de fuerza, con lo que toca hoy en ese gimnasio."""
     f, h, reps = fuerza.now(a), ctx.history, REPS["fuerza"][COMPOUND]
     away = source is None and x.chosen.equipment in fuerza.FREE_WEIGHT  # una barra pesa lo mismo en todas partes: sirve para partir

@@ -30,6 +30,7 @@ PARTS: dict[str, tuple[tuple[str, str], ...]] = {
     "abdomen": (("recto", "recto abdominal"), ("oblicuos", "oblicuos")),
 }
 WEIGHT = {("abdomen", "recto"): 1.5}  # si solo cabe un ejercicio, primero este
+APART = frozenset({"espalda", "hombros", "isquios"})  # aquí cada parte hace otro trabajo: un press no entrena el hombro de atrás, ni un curl de pierna la cadera
 
 # grupo -> (palabras del nombre, partes), gana la primera que calza. Nombres en español e inglés, sin tildes ni signos.
 _RULES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
@@ -69,6 +70,14 @@ def of(name: str, muscle: str) -> tuple[str, ...]:
         return ("dorsal", "media") if _BOTH.search(gym.plain(name)) else _BACK[muscle]
     key = gym.plain(name)
     return next((parts for words, parts in _RULES.get(gym.group_of(muscle), ()) if re.search(rf"\b(?:{words})", key + " ")), ())
+
+
+def areas(name: str, muscle: str) -> tuple[str, ...]:
+    """Lo que hay que seguir entrenando para no perder lo ganado en ese ejercicio: su músculo y, donde cada parte hace otro trabajo, esa parte. Vacío: no se sabe."""
+    group = gym.group_of(muscle)
+    if group == "otros":
+        return ()
+    return tuple(f"{group} {p}" for p in (of(name, muscle) if group in APART else ())) or (muscle,)
 
 
 def names(group: str, parts: Iterable[str]) -> list[str]:

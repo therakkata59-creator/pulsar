@@ -215,6 +215,17 @@ _PROVEN: tuple[tuple[str, str, str], ...] = (
 )
 
 
+# Con impulso, a saltos o de equilibrio: la carga que le llega al músculo no se controla, así que no sirven para ir subiendo de a poco.
+_ODD = re.compile(r"\b(kipping|renegad\w+|clap|jump\w*|saltos?|salto al|plyo\w*|pliometric\w*|push press|handstand|pino|pistol|one arm push ups?|flexion(es)? a una mano|"
+                  r"shoulder taps?|halo|muscle ups?|scapular|escapulares|around the world|ring|anillas)\b")
+
+
+@lru_cache(maxsize=4096)
+def odd(name: str) -> bool:
+    """¿Es de los que Pulsar no propone? Siguen en la lista completa: si lo eliges tú, va."""
+    return bool(_ODD.search(_plain(name)))
+
+
 def proven(name: str, muscle: str) -> str:
     key = _plain(name)
     return next((said for words, m, said in _PROVEN if m == muscle and re.search(words, key)), "")

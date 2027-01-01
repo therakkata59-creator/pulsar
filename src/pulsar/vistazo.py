@@ -19,7 +19,7 @@ import math
 from collections.abc import Sequence
 from datetime import timedelta
 
-from . import charts, insights, progresion
+from . import avance, charts, progresion
 from .analysis import Analysis
 from .formats import fmt
 
@@ -79,32 +79,37 @@ def _svg(inside: str) -> str:
     return f"<svg viewBox='0 0 100 100' preserveAspectRatio='none' width='100%' height='90' fill='none' aria-hidden='true'>{inside}</svg>"
 
 
-def sides(values: Sequence[float | None], up: str, down: str, *, least: float, name: str, digits: int = 0, unit: str = "") -> str:
+def sides(values: Sequence[float | None], up: str, down: str, *, least: float, name: str, digits: int = 0, unit: str = "", calm: float = 0.0) -> str:
     """Arriba del cero, un color; abajo, otro. ``up`` y ``down``: qué quiere decir cada lado, en una palabra. ``least``: lo menos que
-    abarca cada lado, para que casi nada se vea como casi nada."""
+    abarca cada lado, para que casi nada se vea como casi nada. ``calm``: hasta dónde se mueve solo; ahí va en gris, porque no es un cambio."""
     points = [(i, v) for i, v in enumerate(values) if v is not None]
     if len(points) < 3:
         return ""
+    least = max(least, calm * 1.25)
     top, bottom = max(max(v for _, v in points), least), min(min(v for _, v in points), -least)
-    last = len(values) - 1
+    last, now = len(values) - 1, points[-1][1]
 
     def xy(i: float, v: float) -> tuple[float, float]:
         return i / last * 100, 17 + (top - v) / (top - bottom) * 66
 
-    line, zero = [xy(i, v) for i, v in points], xy(0, 0)[1]
+    line, zero, high, low = [xy(i, v) for i, v in points], xy(0, 0)[1], xy(0, calm)[1], xy(0, -calm)[1]
     path = _line(line)
     good, bad = charts.resolve("@pos", "dark"), charts.resolve("@neg", "dark")
     sheet = f"{path} L{line[-1][0]:.1f},{zero:.1f} L{line[0][0]:.1f},{zero:.1f} Z"
     parts = "".join(
         f"<clipPath id='gl-{name}-{side}'><rect x='0' y='{y:.1f}' width='100' height='{height:.1f}'/></clipPath><g clip-path='url(#gl-{name}-{side})'>"
         f"<path class='gl-fill {side}' fill='{colour}' opacity='.26' d='{sheet}'/><path class='gl-line {side}' stroke='{colour}' stroke-width='2.5' d='{path}'/></g>"
-        for side, colour, y, height in (("gl-good", good, 0.0, zero), ("gl-bad", bad, zero, 100 - zero)))
+        for side, colour, y, height in (("gl-good", good, 0.0, high), ("gl-bad", bad, low, 100 - low)))
+    if calm:
+        parts += (f"<clipPath id='gl-{name}-gl-calm'><rect x='0' y='{high:.1f}' width='100' height='{low - high:.1f}'/></clipPath>"
+                  f"<rect class='gl-still' x='0' y='{high:.1f}' width='100' height='{low - high:.1f}' fill='#777' opacity='.2'/>"
+                  f"<g clip-path='url(#gl-{name}-gl-calm)'><path class='gl-line gl-calm' stroke='#999' stroke-width='2.5' d='{path}'/></g>")
     return (_svg(parts + f"<line class='gl-zero' x1='0' x2='100' y1='{zero:.1f}' y2='{zero:.1f}' stroke='#777' stroke-width='1'/>")
-            + _dot(line[-1], " gl-good" if points[-1][1] >= 0 else " gl-bad")
+            + _dot(line[-1], " gl-calm" if abs(now) <= calm and calm else " gl-good" if now >= 0 else " gl-bad")
             + f"<u class='gl-word gl-top'>{up}</u><u class='gl-word gl-low'>{down}</u>"
             + "".join(f"<u class='gl-tick' style='top:{xy(0, v)[1]:.1f}%'>{fmt(v, digits, signed=True)}{unit}</u>"
                       for v in (max(v for _, v in points), min(v for _, v in points)) if abs(xy(0, v)[1] - zero) > 14)
-            + f"<u class='gl-tick' style='top:{zero:.1f}%'>0</u>")
+            + f"<u class='gl-tick' style='top:{zero:.1f}%'>{'igual' if calm else '0'}</u>")
 
 
 def area(values: Sequence[float | None], token: str, *, least: float) -> str:
@@ -182,24 +187,16 @@ def recent(a: Analysis, attr: str) -> list[float | None]:
     return [getattr(d, attr) for d in a.days[-DAYS:]]
 
 
-def strength_sessions(a: Analysis) -> list[int]:
-    """Sesiones de fuerza de cada una de las últimas 6 semanas, según el reloj."""
-    today = a.today.date
-    return [sum(1 for x in a.activities if insights.is_strength(x)
-                and (today - timedelta(days=7 * k + 6)).isoformat() <= x.date <= (today - timedelta(days=7 * k)).isoformat())
-            for k in range(WEEKS - 1, -1, -1)]
-
-
 def strength_steps(a: Analysis) -> list[float]:
     """Cuánto has sumado de fuerza, en %, semana a semana: se acumula el mismo cambio que muestra «Fuerza», visto cada 7 días."""
     total, out = 0.0, []
     for back in range((WEEKS - 1) * 7, -1, -7):
         day = a.today.date - timedelta(days=back)
-        found = progresion.strength([w for w in a.gym if w.date <= day.isoformat()], day, a.same_gear)
+        found = avance.strength(a, day)
         if found is None:
             if out:
                 return []
             continue
-        total += found.change / WEEKS  # el cambio es de 6 semanas
+        total += found.rate / WEEKS  # el cambio es de 6 semanas
         out.append(total)
     return out

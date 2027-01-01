@@ -128,7 +128,8 @@ def note(x: progresion.Advice, today: date, rest: tuple[int, bool] | None = None
     seconds, own = rest or (x.rest, False)
     rest = f" Descansa {_time(seconds)} entre series{f', {OWN_REST}' if own else ''}." if seconds else ""
     lines = [f"{SIGN} · {x.plan}", f"Son {x.each}." if x.each else "", x.why, *x.notes, f"Esfuerzo: {x.effort.replace(' · ', ', ')}.{rest}",
-             f"Última vez ({fmt_short(x.last_day, today)}): {x.last}" if x.sessions else ""]
+             f"Última vez ({fmt_short(x.last_day, today)}): {x.last}" if x.sessions else "",
+             f"¿Ocupada? {x.spare.lead} {x.spare.exercise}: {x.spare.what}." if x.spare else ""]
     return "\n".join(line for line in lines if line)
 
 
@@ -322,7 +323,7 @@ def send(api: hevy.HevyApi, a: Analysis, key: str, add: Sequence[str] = ()) -> S
     plan = suggested.plan if suggested else next((p for p in avance.plans(a, ready) if p.key == key), None)
     if plan is None:
         raise HevyGone(GONE)
-    more = sugerencias.chosen(plan, progresion.context(a.gym, a.today.date, ready, a.same_gear, a.loads, avance.goals(a)), a, musculos.advice(a), add) if add and not suggested else []
+    more = sugerencias.chosen(plan, avance.context(a, ready), a, musculos.advice(a), add) if add and not suggested else []
     folders = {str(f.get("title") or "").strip().lower(): f["id"] for f in reversed(list(api.folders())) if f.get("id") is not None}
     folder, today = folders.get(FOLDER.lower()), folders.get(TODAY.lower())
     ours: dict[str, Any] | None = None

@@ -52,7 +52,8 @@ de fuerza o más; 4 salidas a correr o más):
   sobre **tu franja**, lo que tu cuerpo ya aguanta según tu Fitness: es la idea de la carga aguda de Garmin, pero contando el gimnasio.
   Al tocarla ves dónde quedarías con cada sesión de las que sueles hacer.
 - **Te conviene entrenar.** Los grupos musculares que más lo necesitan. La rutina la eliges tú.
-- **Fuerza.** Cómo cambia tu 1RM estimado en 6 semanas, con Hevy. Si entrenas en varios gimnasios, los kilos de uno nunca se comparan con los
+- **Fuerza.** Cómo cambia tu 1RM estimado en 6 semanas, con Hevy. Solo dice que sube o baja si el cambio es más grande que lo que tus sesiones varían de un
+  día a otro. Si entrenas en varios gimnasios, los kilos de uno nunca se comparan con los
   de otro: termina el nombre de cada rutina con el gimnasio, como «Tirón (Centro)», y Pulsar lo reconoce. Sin Hevy, tus sesiones por semana
   según el reloj. La página no te recuerda que falta: si algún día quieres usarlo, está en el menú **⋯**.
 - **Fitness** y **Fase.** Tu forma física y hacia dónde va: si estás construyéndola, manteniéndola o perdiéndola. Cada tarjeta se abre al tocarla y muestra su gráfico completo, con el período que elijas.
@@ -72,9 +73,11 @@ Otras cosas que conviene conocer:
   real cuando corres suave y los días en que haces pierna en el gimnasio. El plan lo muestra con números y con un gráfico de tu camino a la meta.
 - **Cómo te salió cada sesión.** Después de correr, compara cada tramo rápido con lo que pedía el plan y cada salida suave con tu pulso. Si algo no salió,
   lo dice en Hoy: qué pasó (también las series que faltaron), por qué pudo ser según tus datos y qué hacer ahora. Si el ritmo pedía más de lo que hoy
-  puedes, ofrece bajarlo con un botón y se puede deshacer. Al día siguiente la explicación sigue abierta, debajo de lo que toca.
-- **Cambios en tu plan.** Solo cuando hace falta: amaneciste sin recuperarte y hoy toca algo exigente, llevas días sin correr o acumulas mucha carga. También
-  si te saltaste una sesión clave hace uno o dos días, la propone en un día suave de los próximos;
+  puedes, ofrece bajarlo con un botón y se puede deshacer. Si ese día Pulsar te pedía ir suave y le hiciste caso, la sesión cuenta como cumplida. Al día
+  siguiente la explicación sigue abierta, debajo de lo que toca.
+- **Cambios en tu plan.** Solo cuando hace falta: amaneciste sin recuperarte y hoy toca algo exigente, llevas días sin correr o acumulas mucha carga y además
+  hay otra señal de cansancio (si es solo la que trae tu plan, sigue). También si te saltaste una sesión clave hace uno o dos días, la propone en un día
+  suave de los próximos, y si por eso tu próxima larga quedó grande, la acorta;
   si mejoras: una carrera o un tramo mejor que lo previsto, o dos sesiones rápidas que te quedaron cortas, suben los ritmos; si te cuestan, bajan. Te
   explica por qué y tú decides; si la sesión ya estaba en el reloj, se actualiza la misma. Después de una pausa eliges: rehacer el plan desde
   hoy, volver con dos semanas más suaves y seguir el plan, o dejarlo como está.
@@ -110,7 +113,8 @@ Otras cosas que conviene conocer:
 - **Prueba de 4 semanas** (Gimnasio → Progreso). Una semana de una forma y la siguiente de la otra, para saber si te conviene partir al fallo o acostarte antes. Al final dice qué ganó,
   o si dio lo mismo (`prueba.py`).
 - **Calentamiento**: dos series en el primer ejercicio con peso de cada músculo. No cuentan en la duración de la sesión.
-- **Correr sin un plan.** Tu semana (kilómetros, cómo repartir lo que falta y tus mejores tiempos) y tu avance (ritmos y salidas más largas), en una sola pantalla.
+- **Correr sin un plan.** Tu semana (kilómetros, cómo repartir lo que falta y tus mejores tiempos) y tu avance (ritmos y salidas más largas), en una sola pantalla. La meta es lo que tú ya corres. Si vuelves de
+  dos semanas o más sin correr, parte en el 60% y sube como mucho un 30% por semana; después de una carrera, con un resfrío o con una molestia, no hay meta.
 - **Correr, en ventanas.** Arriba, tu carrera y los días que faltan; debajo, *Semana* (cuánto llevas y cada salida en una línea, con la de hoy destacada:
   cabe en una pantalla), *Por km* (tus últimas 14 salidas a fondo: un anillo con cada kilómetro calificado; la curva de tu ritmo, tu pulso y el terreno con lo que pasó escrito encima o, si eran series de tu plan, la huella de cada tramo contra lo que pedía; qué pasó y qué hacer la próxima vez; el ritmo, el pulso, la cadencia, la zancada, el contacto con el suelo, el rebote y el desnivel de cada kilómetro, y cómo partiste contra cómo terminaste. Las pausas no cuentan como ir lento, y los estudios de cada regla están en «Cómo se calcula»; no aparece si lo tuyo es el cardio de gimnasio),
   *Avance* (tu meta, cómo llegas a la carrera, el día de la carrera, tu mejor tiempo en esa distancia, tus ritmos, tus salidas largas y, guardado, lo más técnico), *Datos* (cuánto y qué tan fuerte entrenas) y *Ajustes* (reloj, «No me siento bien», cambiar o quitar el plan).
@@ -186,7 +190,12 @@ Otras cosas que conviene conocer:
   mira el día siguiente. Aquí nunca te dice qué rutina hacer: cuando eliges una, muestra cómo calza con eso.
 - **Tu próxima sesión** (en Gimnasio, con Hevy). Eliges la rutina y Pulsar la ajusta por dentro: peso, repeticiones, cuántas series
   lleva cada ejercicio según lo que le falta a cada músculo en la semana, cuánto descansar y en cuáles puedes llegar al fallo. Los
-  estudios detrás de cada regla están solo en «Cómo se calcula» (en Más), por tema: los números abren cada estudio.
+  estudios detrás de cada regla están solo en «Cómo se calcula» (en Más), por tema: los números abren cada estudio. Hacer lo que te pide (bajar de peso,
+  una descarga, cuidar una zona) nunca se cuenta como ir para atrás (`progresion.py`, `entreno.py`, `semana.py`).
+- **Si la máquina está ocupada** (dentro de cada ejercicio, y en su nota de Hevy). Haz el que sigue y vuelve, o cámbiala por el que se muestra: la misma parte del músculo, otro equipo y el peso que
+  te toca a ti en ese gimnasio. Si lo cambias, «Cómo te fue» dice «En vez de» y no que te lo saltaste (`programa.py`, `entreno.py`).
+- **¿Qué tan cerca del fallo llegas?** (en Gimnasio → Progreso → Series y esfuerzo). Con cuántas repeticiones guardadas terminaron tus series de 4 semanas, en verde lo que pide Pulsar, y en qué
+  ejercicios llegas al fallo sin que te lo pida (`fallo.py`).
 - **¿Quieres sumarle algo?** (dentro de «Tu próxima sesión»). Como mucho dos ejercicios opcionales, de los que ya haces en ese gimnasio,
   cuando un músculo lleva muy pocas series. Van a Hevy solo si los marcas.
 - **Gimnasio en tres partes** (con Hevy). «Entrenar» es solo lo de hoy: dónde estás y qué rutina toca. Al tocar una se abre en su propia
@@ -200,8 +209,8 @@ Otras cosas que conviene conocer:
 - **Las partes de cada músculo** (`partes.py`). Entre los ejercicios de la semana se busca que cada parte tenga el suyo (cabezas del bíceps y del tríceps, los tres
   hombros…). «Series por músculo en una semana» se abre y dice a dónde va cada serie; los ejercicios se cambian y se buscan por parte.
 - **Qué músculos quiero trabajar.** Un cuerpo se pinta con lo que eliges. «Más» va primero y lleva más series; «No» queda sin meta ni recomendaciones. También están los chicos: trapecios (subir los hombros), antebrazos, abductores (abrir las
-  piernas) y aductores (cerrarlas). Además, cada lunes las series de
-  cada músculo suben o bajan según cómo va su fuerza (`avance.py`).
+  piernas) y aductores (cerrarlas). Además, cada 6 semanas las series de
+  cada músculo suben o bajan según cómo va su fuerza; entre medio no se mueven (`avance.py`).
 - **Semana de descarga.** La mitad de las series y menos peso: cuando la pides, cada 4, 6 u 8 semanas, o sugerida si bajan varios músculos a la vez.
 - **Entrenar en Pulsar** (no necesita Hevy). Cada serie con su peso, repeticiones, RPE y tipo; descanso con aviso, temporizador, cronómetro, superseries,
   calentamiento, calculadora de discos y récords. Funciona sin internet y se sube solo al terminar. Con la llave de Hevy puedes mandar allá uno o todos
@@ -371,7 +380,7 @@ grande: ahí puedes acercar con dos dedos y elegir el período.
 | **Frescura** | Fitness − Fatiga. Arriba: descansado de entrenar. Abajo: cargado. No incluye el sueño. Se mueve durante el día: sube de a poco mientras descansas, también de noche, y baja cuando entrenas. |
 | **Fase y Fatiga, día a día** | Hacia dónde va tu Fitness (construcción, mantenimiento, descarga) y cómo amaneciste. |
 | **Carga de cada día** | El esfuerzo de cada día (TRIMP): minutos ponderados por la intensidad del pulso. |
-| **Tendencia al correr** | ¿Corres mejor o peor que hace unas semanas? Tu eficiencia de 2 semanas contra la de 6. |
+| **Tendencia al correr** | ¿Corres mejor o peor que hace unas semanas? Tu eficiencia de 2 semanas contra la de 6. Dentro de la franja gris es lo que varías de una salida a otra, no un cambio. |
 | **Nivel de corredor** | Metros que avanzas por cada latido sobre tu pulso de reposo. Más alto = más en forma. |
 | **Variabilidad del pulso (VFC)** | Tu VFC de cada noche y tu rango normal. Si el promedio de 7 días cae bajo la franja, tu cuerpo pide calma. |
 | **Pulso en reposo** | Cada mañana. Varios latidos sobre lo normal suelen ser cansancio, estrés o un resfrío que viene. |
@@ -487,6 +496,7 @@ Código en `src/pulsar/`:
 | `insights.py`, `horarios.py`, `senales.py` | Recuperación, sueño que falta, regularidad de tus horarios y el aviso de «algo cambió en tu cuerpo». |
 | `gym.py`, `progresion.py`, `cuerpo.py` | El gimnasio: series, próxima sesión y mapa de los músculos. |
 | `dosis.py` | Cuántas series lleva hoy cada ejercicio y qué músculo conviene adelantar. |
+| `fallo.py` | Qué tan cerca del fallo terminan tus series, contra lo que se pidió. |
 | `sugerencias.py` | Los ejercicios opcionales que se le podrían sumar a una rutina. |
 | `iguales.py` | Qué ejercicios son iguales en tus gimnasios. |
 | `programa.py`, `avance.py`, `catalogo.py` | Las rutinas que sugiere Pulsar, la meta de cada músculo según su fuerza y la lista propia de ejercicios. |

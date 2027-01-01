@@ -25,7 +25,7 @@ def fig_map() -> str:
 \node[you,right=0.6cm of today] (done) {\textbf{Lo que se hace}\\[2pt] se anotan kilos, repeticiones y RPE};
 \foreach \a/\b in {say/week,week/ex,ex/sets,sets/today,today/done}\draw[go] (\a) -- (\b);
 \draw[back] (done.south) -- ++(0,-0.5) -| node[pos=0.25,below=1pt,color=tinta,align=center] {\textbf{Cada sesión:} ¿sube el peso?} (today.south);
-\draw[back] ([xshift=9pt]done.south) -- ++(0,-1.15) -| node[pos=0.25,below=1pt,color=tinta] {\textbf{Cada lunes:} ¿las series de cada músculo alcanzan?} (sets.south);
+\draw[back] ([xshift=9pt]done.south) -- ++(0,-1.15) -| node[pos=0.25,below=1pt,color=tinta] {\textbf{Cada 6 semanas:} ¿las series de cada músculo alcanzan?} (sets.south);
 \end{tikzpicture}"""
 
 

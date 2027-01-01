@@ -5,7 +5,8 @@
   duración que pedía el plan, sin que se pisen, y se compara su ritmo (sin los cerros) con el pedido. No importa si apretaste el botón
   de vuelta ni si los hiciste con el entrenamiento cargado en el reloj. Un pedazo del calentamiento no cuenta como tramo: si paraste antes,
   se dice cuántos faltaron (``reps``) y qué falló (``story``). Qué hacer con eso lo dice leccion.py.
-* Suaves y largas: cuánto tiempo pasaste sobre tu pulso suave y si, con el mismo pulso, fuiste más rápido o más lento que tu nivel.
+* Suaves y largas: cuánto tiempo pasaste sobre tu pulso suave y si, con el mismo pulso, fuiste más rápido o más lento que en tus salidas parecidas
+  (insights.ease): hacer lo que pedía tu plan nunca «costó» solo porque una larga siempre termina con el pulso más alto.
 
 El resultado es una palabra (mejor, cumplida, costo, corta o fuerte) y lo que vale para el plan: ajustes.py junta las últimas sesiones
 para decidir si conviene mover los ritmos. En la cinta el ritmo del reloj no es confiable: la sesión cuenta, pero no se juzga.
@@ -31,12 +32,12 @@ NEAR_LATER, NEAR_WARM = 0.4, 0.75  # 0: tu trote de ese día; 1: lo pedido. Desd
 WALK_SPEED = 1.9  # m/s: más lento que esto es caminar
 LONG_PART_S = 480  # un tramo de 8 minutos o más se mira también por tercios: así se ve si se te fue al final
 EASY_OVER, EASY_BEATS = 0.30, 3  # parte del tiempo sobre tu pulso suave, con unos latidos de margen
-EF_BETTER, EF_WORSE = 1.03, 0.96
 THRESHOLD_BEATS = 5  # si para ir más rápido tu pulso se fue de largo, no es que estés mejor
 STEP_S = 2.0
 MIN_COVER = 0.8
 
 WORDS = {"mejor": "Mejor", "cumplida": "Hecha", "costo": "Costó", "corta": "Corta", "fuerte": "Muy fuerte"}
+CARED = "cuidado"  # la historia de una sesión que hiciste más suave porque ese día tu cuerpo lo pedía
 
 
 @dataclass(frozen=True)
@@ -98,7 +99,12 @@ class Check:
 
     @property
     def word(self) -> str:
-        return "Incompleta" if self.missing else WORDS[self.level]
+        return "Más suave" if self.story == CARED else "Incompleta" if self.missing else WORDS[self.level]
+
+
+def cared() -> Check:
+    """Esa mañana Pulsar pedía bajar y bajaste: se cumplió, aunque no sea lo que decía el plan."""
+    return Check("cumplida", "Ese día tu cuerpo pedía bajar y le hiciste caso: era lo que tocaba.", story=CARED)
 
 
 Track = Sequence[tuple[float | None, float | None, float | None, float | None]]  # (segundo, pulso, velocidad, velocidad sin cerros)
@@ -301,8 +307,8 @@ def _pace(v: float) -> str:
 
 
 def check(kind: str, km: float, steps: Sequence[Mapping[str, Any]], run: ActivityMetrics, track: Track, *, easy_top: float, threshold: float,
-          level: float | None) -> Check:
-    """Cómo salió una sesión. ``level``: tu eficiencia del día anterior, para saber si corriste mejor o peor que tu nivel."""
+          ease: insights.Ease | None = None) -> Check:
+    """Cómo salió una sesión. ``ease``: si te costó más o menos que tus salidas parecidas."""
     done = (run.distance_m or 0.0) / 1000
     short = kind != "caminata" and done < km * ENOUGH
     outdoor = run.type_key in efficiency.EFFICIENCY_TYPES
@@ -312,7 +318,7 @@ def check(kind: str, km: float, steps: Sequence[Mapping[str, Any]], run: Activit
         return Check("corta", f"Corriste {fmt(done)} de los {fmt(km, 0 if km % 1 == 0 else 1)} km.")
     if kind in ("umbral", "series", "ritmo", "cambios"):
         return Check("cumplida", "La hiciste. En la cinta el ritmo del reloj no es exacto, así que no lo comparo." if not outdoor else "La hiciste.")
-    return _easy(run, track, easy_top, level)
+    return _easy(run, track, easy_top, ease)
 
 
 def story(found: Sequence[Rep]) -> str:
@@ -370,7 +376,7 @@ def _fast(kind: str, found: tuple[Rep, ...], beats: Sequence[float], threshold: 
     return level("cumplida", f"Fuiste a {mine} por km{', justo lo pedido' if low <= speed <= high else ', apenas más rápido' if speed > high else ', apenas más lento'}: {said}.")
 
 
-def _easy(run: ActivityMetrics, track: Track, top: float, level: float | None) -> Check:
+def _easy(run: ActivityMetrics, track: Track, top: float, ease: insights.Ease | None) -> Check:
     over = timed = 0.0
     for (t0, hr, v, _), (t1, *_rest) in zip(track, track[1:]):
         if t0 is None or t1 is None or not hr or t1 - t0 > efficiency.MAX_GAP_S:
@@ -379,11 +385,10 @@ def _easy(run: ActivityMetrics, track: Track, top: float, level: float | None) -
         over += t1 - t0 if hr > top + EASY_BEATS else 0.0
     if timed > 300 and over / timed > EASY_OVER:
         return Check("fuerte", f"El {fmt(over / timed * 100, 0)}% del tiempo fue sobre tu pulso suave ({fmt(top, 0)}). Más lento te sirve más: llegas con piernas a la próxima.")
-    change = run.ef_adj / level if run.ef_adj and level else None
-    if change is not None and change >= EF_BETTER:
-        return Check("mejor", f"Con el mismo pulso fuiste un {fmt((change - 1) * 100, 0)}% más rápido que tu nivel{', descontando el calor' if run.heat >= 0.01 else ''}.")
-    if change is not None and change <= EF_WORSE:
-        return Check("costo", f"Con el mismo pulso fuiste un {fmt((1 - change) * 100, 0)}% más lento que tu nivel"
+    if ease is not None and ease.way == "mejor":
+        return Check("mejor", f"Con el mismo pulso fuiste {ease.said}{', descontando el calor' if run.heat >= 0.01 else ''}.")
+    if ease is not None and ease.way == "peor":
+        return Check("costo", f"Con el mismo pulso fuiste {ease.said}"
                      + (", y eso ya sin contar el calor. Pueden ser los cerros o cansancio." if run.heat >= 0.01 else ". Pueden ser los cerros o cansancio." if run.weather else
                         ". Puede ser el calor, los cerros o cansancio."))
     return Check("cumplida", "Suave, como tocaba.")

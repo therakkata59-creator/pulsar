@@ -28,7 +28,7 @@ import json
 import re
 import unicodedata
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from functools import lru_cache
@@ -620,17 +620,20 @@ def usual_session_sets(workouts: Iterable[GymWorkout], start: date, end: date) -
     return {muscle: float(median(values)) for muscle, values in seen.items()}
 
 
-def _weeks(workouts: Sequence[GymWorkout], today: date, days: int) -> tuple[date, float]:
-    """(desde, semanas) para promediar por semana: las últimas ``days`` o, si usas Hevy hace menos, desde entonces."""
+def _weeks(workouts: Sequence[GymWorkout], today: date, days: int, out: Collection[date] = ()) -> tuple[date, float]:
+    """(desde, semanas) para promediar por semana: las últimas ``days`` o, si usas Hevy hace menos, desde entonces. ``out``: los lunes de las semanas que se
+    dejaron fuera a propósito (las de descarga), para no contarlas como semanas en cero."""
     start = today - timedelta(days=days - 1)
     first = min((date.fromisoformat(w.date) for w in workouts), default=start)
-    span = (today - max(start, first)).days + 1
+    since = max(start, first)
+    span = (today - since).days + 1
+    span -= sum(1 for k in range(span) if (day := since + timedelta(days=k)) - timedelta(days=day.weekday()) in out) if out else 0
     return start, min(max(span / 7, 1.0), days / 7)
 
 
-def weekly_group_sets(workouts: Sequence[GymWorkout], today: date, days: int = 28) -> dict[str, float]:
+def weekly_group_sets(workouts: Sequence[GymWorkout], today: date, days: int = 28, *, out: Collection[date] = ()) -> dict[str, float]:
     """Series duras por semana de cada grupo muscular: el promedio de las últimas 4 semanas."""
-    start, weeks = _weeks(workouts, today, days)
+    start, weeks = _weeks(workouts, today, days, out)
     return {key: value / weeks for key, value in group_sets(workouts, start, today).items()}
 
 
@@ -645,9 +648,9 @@ def group_frequency(workouts: Sequence[GymWorkout], today: date, days: int = 28)
     return {key: len(dates) / weeks for key, dates in trained.items()}
 
 
-def often(workouts: Sequence[GymWorkout], today: date, days: int = 28) -> dict[str, float]:
+def often(workouts: Sequence[GymWorkout], today: date, days: int = 28, *, out: Collection[date] = ()) -> dict[str, float]:
     """Cuántos días por semana trabajas de verdad cada grupo: con DIRECT series directas o PARTIAL sumando las ½."""
-    start, weeks = _weeks(workouts, today, days)
+    start, weeks = _weeks(workouts, today, days, out)
     trained: dict[str, set[str]] = defaultdict(set)
     for w in _between(workouts, start, today):
         total = group_sets([w], start, today)

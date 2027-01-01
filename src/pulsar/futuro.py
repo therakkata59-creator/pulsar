@@ -68,7 +68,7 @@ def _said(a: Analysis, racing: bool) -> list[dict[str, Any]]:
     ``racing``: preparas una carrera, así que importa la resistencia aunque hagas más fuerza."""
     month = HOLDS_WEEKS * 7
     if insights.focus(a).strength_first and not racing:
-        back = f" Desde {progresion.BREAK_DAYS // 7} semanas sin un ejercicio, Pulsar te baja un poco el peso al volver." if a.gym else ""
+        back = f" Desde {progresion.BREAK_DAYS // 7} semanas sin entrenar, Pulsar te baja un poco el peso al volver." if a.gym else ""
         return [
             {"hasta": 7, "t": "Descansa sin miedo", "x": "El número baja porque cuenta cuánto entrenas. Tu fuerza no se va en una semana."},
             {"hasta": progresion.BREAK_DAYS - 1, "t": "Tu fuerza aguanta", "x": f"Se mantiene hasta unas {HOLDS_WEEKS} semanas. Lo que baja antes es la resistencia: por eso al volver te puedes cansar más rápido."},

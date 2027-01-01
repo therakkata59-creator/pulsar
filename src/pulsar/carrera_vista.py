@@ -425,7 +425,7 @@ def _week(v: View, number: int, here: int, in_app: bool) -> str:
     for f in rows:
         s = f.session
         old = f.state in ("hoy", "pendiente") and reloj.state(plan, s) == "viejo"
-        mark = (f.check.word if f.check else "") or STATES[f.state] or ("Cambió" if old else "")
+        mark = (f.check.word if f.check else "") or ("Tu cuerpo pedía bajar" if f.excused else STATES[f.state]) or ("Cambió" if old else "")
         size = (("La sacaste tú" if s.note.startswith("La sacaste") else s.note.split(": ", 1)[0] if s.note.startswith("Cuidando ") else "Tu cuerpo lo necesitaba") if s.kind == "descanso" else _size(s))
         if f.run is not None and f.run.distance_m and f.run.duration_s:  # ya corrida: lo que hiciste, no lo que tocaba
             ran = round(ajustes.km_of(f.run), 1)
@@ -488,7 +488,7 @@ def _road(v: View, a: Analysis) -> str:
             f"<p class='rc-ends'><span>{fmt_short(first, today)}</span><span>{fmt_short(goal.date, today)}</span></p>"
             f"<p class='rc-key'><span><i class='on'></i>Tú</span><span><i class='rc-dash'></i>Hasta {word}</span></p>"
             + (f"<p class='sub muted'>Tu mejor momento de estos meses fue cerca del {fmt_short(best[0], today)}: {insights.clock(round(best[1] / 30) * 30)}.</p>"
-               if best[0] < today and best[1] < now * 0.99 else "") + "</div>")
+               if best[0] < today and best[1] < now * (1 - max(0.01, carrera.RATE_SURE * carrera.form_noise(a, best[0], today))) else "") + "</div>")
 
 
 def _basis(v: View, a: Analysis) -> str:
@@ -496,15 +496,14 @@ def _basis(v: View, a: Analysis) -> str:
     fit, today = carrera.fitness(a), v.today
     if fit is None:
         return ""
-    runs, lines, brought = insights.runs(a), [], v.plan.origin == "garmin"
-    hard = next(iter(carrera.efforts(runs, today, fit.weekly_km)), None)
-    if hard:
-        _, run, metres, seconds = hard
+    lines, brought = [], v.plan.origin == "garmin"
+    if hard := carrera.best_effort(a):
+        run, metres, seconds = hard
         km = metres / 1000
-        lines.append(("Tu mejor tramo reciente", f"{fmt(km, 0 if km % 1 == 0 else 1)} km en {insights.clock(seconds)}, el {fmt_short(date.fromisoformat(run.date), today)}"))
-    if fit.rate is not None:
-        pace = (f"mejoras un {fmt(fit.rate)}% por semana" if fit.rate >= 0.15 else f"bajaste un {fmt(-fit.rate)}% por semana ({'sin contar el calor' if a.heat.runs else 'el calor también lo baja'})" if fit.rate <= -0.15
-                else "te mantienes parejo")
+        lines.append(("El tramo que dice tu forma", f"{fmt(km, 0 if km % 1 == 0 else 1)} km en {insights.clock(seconds)}, el {fmt_short(date.fromisoformat(run.date), today)}"))
+    if (moving := fit.moving) is not None:
+        pace = (f"mejoras un {fmt(moving)}% por semana" if moving >= 0.15 else f"bajaste un {fmt(-moving)}% por semana ({'sin contar el calor' if a.heat.runs else 'el calor también lo baja'})" if moving <= -0.15
+                else "te mantienes, sin un cambio claro")
         lines.append(("Cómo vienes, en dos meses", pace[:1].upper() + pace[1:]))
     lines.append(("Lo que corres por semana", f"{fmt(fit.weekly_km, 0)} km" + (f"; tu mejor mes del año, {fmt(fit.peak_week[0], 0)} km" if fit.peak_week and fit.peak_week[0] > fit.weekly_km * 1.1 else "")))
     if fit.best_year_km:
@@ -626,7 +625,7 @@ def _verdict(v: View, a: Analysis) -> tuple[str, str]:
     if not goal.race:  # mantenerte o volver a correr: cuánto, cuántas veces y tu forma de hoy
         ahead = [f.session for f in v.seen if f.session.week == min(max(plan.week_of(v.today), 1), plan.weeks) and f.session.kind != "descanso"]
         facts = (f"<dl class='wk-facts rc-facts'><div><dt>Esta semana</dt><dd>{fmt(sum(s.km for s in ahead), 0)} km<small>{len(ahead)} {'salida' if len(ahead) == 1 else 'salidas'}</small></dd></div>"
-                 f"<div><dt>Hoy harías</dt><dd>{insights.clock(round(fit.ten_s / 30) * 30)}<small>en 10 km</small></dd></div>"
+                 f"<div><dt>Hoy harías</dt><dd>{fit.said}<small>en 10 km</small></dd></div>"
                  f"<div><dt>Termina</dt><dd>{fmt_short(goal.date, v.today)}<small>{plan.weeks} semanas</small></dd></div></dl>")
         said = ("Partes con trote y caminata y subes de a poco: sin ritmos, solo constancia." if goal.mode == "volver"
                 else "Los mismos kilómetros cada semana, con una más suave cada cuatro: para no perder lo que ganaste.")
@@ -731,17 +730,14 @@ def _when(goal: carrera.Goal, km: str) -> str:
     return f"{fmt_long(goal.date)} · {km} km{tune}"
 
 
-RECOVER_DAYS = ((5.0, 3), (10.0, 5), (carrera.HALF, 10), (carrera.MARATHON, 21))  # días solo suaves después de una carrera: regla práctica
-
-
 def recovery(goal: carrera.Goal, today: date) -> str:
     """Después de la carrera: cuántos días ir solo suave antes de volver a lo rápido."""
     if not goal.race:
         return ""
-    days = round(carrera.between(goal.km, RECOVER_DAYS))
-    end = goal.date + timedelta(days=days)
+    end = carrera.rested_on(goal.date, goal.km)
     if today > end:
         return ""
+    days = (end - goal.date).days
     return (f"<div class='rc-recover'><b>Recupérate hasta el {fmt_short(end, today)}</b><p>Los {days} días después de una carrera de {fmt(goal.km, 0 if goal.km % 1 == 0 else 1)} km: "
             "descansa los primeros y después solo trotes suaves y cortos, nada rápido. Si algo duele al trotar, espera un poco más. Después arma tu próximo plan.</p></div>")
 

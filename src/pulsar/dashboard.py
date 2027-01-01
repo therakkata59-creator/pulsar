@@ -53,6 +53,7 @@ from . import (
     ejecucion,
     entrenar,
     entreno,
+    fallo,
     fases,
     franja,
     fuerza,
@@ -289,19 +290,21 @@ def _body_card(a: Analysis, x: coach.Answer, tabs: dict[str, str]) -> str:
         sub = f"Pulso en reposo<br>lo habitual: {fmt(rec.rhr_usual, 0)}"
     else:
         return ""
-    return _card("arco", "@body", x.label, _esc(x.short), drawing, inside=_told(x, tabs), sub=sub, note=x.note, wide=True, ends=None)
+    _, _, rest = x.cause.strip().partition(". ")  # lo primero de la causa ya se lee arriba, en la nota
+    inside = _told(replace(x, text=x.text.replace(x.cause, f" {rest}" if rest else "")) if x.note and x.cause else x, tabs)
+    return _card("arco", "@body", x.label, _esc(x.short), drawing, inside=inside, sub=sub, note=x.note, wide=True, ends=None)
 
 
 def _strength_card(a: Analysis, x: coach.Answer, tabs: dict[str, str]) -> str:
     if a.gym:
-        trend = progresion.strength(a.gym, a.today.date, a.same_gear)
+        trend = avance.strength(a)
         drawing = vistazo.columns(vistazo.strength_steps(a), least=2) if trend else ""
-        return _card("columnas", "@strength", "Fuerza", f"{fmt(trend.change, 1, signed=True)}%", drawing, inside=_told(x, tabs, gym.shown(a.gym)), help_text="en 6 semanas",
-                     sub=f"{trend.up} de {len(trend.lifts)} suben") if trend and drawing else ""
-    weeks = vistazo.strength_sessions(a)
+        return _card("columnas", "@strength", "Fuerza", "Igual" if trend.way == progresion.SAME else f"{fmt(trend.change, 1, signed=True)}%", drawing, inside=_told(x, tabs, gym.shown(a.gym)),
+                     help_text="en 6 semanas", sub=f"{trend.up} de {trend.known} suben" if trend.known else "") if trend and drawing else ""
+    weeks = insights.strength_weeks(a, coach.SESSION_WEEKS + 1)
     drawing = vistazo.columns(weeks, least=3, labels=[str(n) for n in weeks])
-    return _card("columnas", "@strength", "Fuerza", f"{fmt(mean(weeks))}", drawing, inside=_told(x, tabs), help_text="sesiones por semana",
-                 sub=f"{weeks[-1]} en los últimos 7 días") if drawing else ""
+    return _card("columnas", "@strength", "Fuerza", f"{fmt(mean(weeks[:-1]))}", drawing, inside=_told(x, tabs), help_text="sesiones por semana",
+                 sub=f"{weeks[-1]} esta semana") if drawing else ""
 
 
 def _sync_note(a: Analysis) -> str:
@@ -329,7 +332,7 @@ def _freshness_story(a: Analysis) -> str:
 FITNESS_ASKS = "¿Y si paras?"  # la pregunta que se responde al abrir la tarjeta
 BAND_WORDS = {"dentro": "En tu franja", "sobre": "Sobre tu franja", "bajo": "Bajo tu franja"}
 BAND_SAID = {
-    "alto": "Hoy estás en la <b>parte alta de tu franja</b>: llevas algo más que de costumbre y tu cuerpo todavía lo aguanta. Por eso conviene algo suave.",
+    "alto": "Hoy estás en la <b>parte alta de tu franja</b>: llevas algo más que de costumbre y tu cuerpo lo aguanta. Es lo normal en un bloque de entrenamiento.",
     "dentro": "Hoy estás <b>dentro de tu franja</b>: lo que entrenas calza con lo que ya aguantas.",
     "sobre": "Hoy estás <b>sobre tu franja</b>: llevas bastante más que de costumbre.",
     "bajo": "Hoy estás <b>bajo tu franja</b>: llevas menos que de costumbre. Sirve para descansar o para llegar bien a una carrera; varias semanas así hacen perder forma.",
@@ -341,9 +344,11 @@ def _band_story(a: Analysis) -> str:
     now, (low, high) = franja.place(a.today.atl, a.today.ctl), franja.limits(a.today.ctl)
     said = BAND_SAID["alto" if a.today.fatigue == "cargado" else now]
     if now == "sobre":
-        days = franja.streak(a.days)
+        days, ask = franja.streak(a.days), coach.asked(a)
         said += (" Uno o dos días así son normales; si sigue, toca bajar el ritmo." if days <= 2
-                 else f" Van {days} días seguidos: toca bajar el ritmo.")
+                 else f" Van {days} días seguidos: toca bajar el ritmo." if not ask.race
+                 else f" Van {days} días seguidos: {ask.extra}. Quédate con lo que trae tu plan." if ask.extra
+                 else f" Van {days} días seguidos, y es lo que pide tu plan en estas semanas: no le sumes nada.")
     text = f"<p>{said} La franja va de {fmt(low, 0)} a {fmt(high, 0)} y sale de tu Fitness: se mueve contigo.</p>"
     if (next_ := franja.ahead(a)) is None:
         return text
@@ -389,7 +394,7 @@ def _number_cards(a: Analysis, found: dict[str, coach.Answer], tabs: dict[str, s
         out["entrenamiento"] = _card("lados", "@ctl", "Fase", f"{fmt(d.ramp, 1, signed=True)}%", drawing, inside=_told(found["entrenamiento"], tabs),
                                      help_text="tu Fitness en 7 días", sub=_chip(d.phase, states.PHASES), charts_in=full("entrenamiento"))
     if "correr" in found and coach.stale_runs(a) is None and d.level is not None and d.trend is not None and (
-            drawing := vistazo.sides(vistazo.recent(a, "trend"), "mejor que antes", "peor que antes", least=0.25, name="correr", digits=1)):
+            drawing := vistazo.sides(vistazo.recent(a, "trend"), "mejor que antes", "peor que antes", least=0.25, name="correr", digits=1, calm=insights.running_margin(a, d.date))):
         before = a.day(d.date - timedelta(days=vistazo.DAYS))
         out["correr"] = _card("lados", "@aerobic", "Al correr", f"{fmt(d.level, 2)} <em>m</em>", drawing, inside=_told(found["correr"], tabs),
                               help_text="avance por latido",
@@ -570,11 +575,12 @@ def _ex_tile(e: entreno.Exercise, name: str, key: str, today: date, pictures: di
         where = f" en {_esc(e.before_at)}" if e.before_at else f", en {_esc(e.before_in)}" if e.before_in else ""
         before = f"<h5>Antes <small>{fmt_short(e.before_day, today)}{where}</small></h5><p class='tx-sets'>{sets(e.before)}</p>"
     goal = f"<p>Tocaba {_esc(e.goal)}{' <b class=tr-ok>✓ Lo lograste</b>' if e.reached else ''}</p>" if e.goal else ""
+    instead = (f"<h5>En vez de</h5><ul class='ex-named'><li>{_face(gym.safe_image(pictures.get(gym.plain(e.instead) or e.instead)))}<span>{_esc(e.instead)}</span></li></ul>" if e.instead else "")
     ahead = f"<p class='tx-next'>La próxima vez <b>{_esc(_tight(e.next))}</b></p>" if e.next else ""
     return (f"<button type='button' class='tx-tile t-{EX_TONES[e.tag]}' data-ex-open aria-expanded='false' aria-controls='{key}'>"
             f"{_face(gym.safe_image(pictures.get(gym.plain(e.name) or e.name)))}<em>{_esc(_tight(columnas.short_change(e)))}</em><b>{_esc(name)}</b></button>"
             f"<div class='tx-open t-{EX_TONES[e.tag]}' id='{key}' hidden><h4>{_esc(e.name)}</h4><p class='tx-change'>{_esc(e.change)}</p>"
-            f"<h5>Esta vez</h5><p class='tx-sets'>{sets(e.done)}</p>{before}{goal}{ahead}</div>")
+            f"<h5>Esta vez</h5><p class='tx-sets'>{sets(e.done)}</p>{before}{instead}{goal}{ahead}</div>")
 
 
 def _ex_tiles(r: entreno.Review, index: int, today: date, pictures: dict[str, str]) -> str:
@@ -799,7 +805,7 @@ def _howto(in_app: bool, who: insights.Focus, with_gym: bool) -> str:
 pulso, que en las pesas sube poco. Te dice qué músculos conviene entrenar hoy; la rutina la eliges tú.</li>""" if with_gym else ""
     long_run = (f"""
 <li><b>Antes de una salida larga.</b> Mira «{coach.LABELS['distancia']}»: no corras de una vez más de un 10% por sobre tu
-salida más larga del último mes.</li>""" if who.runner else "")
+salida más larga del último mes, o más de medio kilómetro si es de menos de 5.</li>""" if who.runner else "")
     return f"""
 <section class="card howto" id="como-usar">
 <h2>Cómo sacarle provecho</h2>
@@ -1312,18 +1318,19 @@ def _intensity_bar(split: tuple[float, float, float]) -> str:
     return f"<div class='splitbar' aria-hidden='true'>{parts}</div>"
 
 
+def _week_hours(a: Analysis, found: Sequence[Any]) -> tuple[list[float], list[float]]:
+    """(lo que dura cada sesión de esta semana, las de las 4 anteriores), en horas. Las semanas van de lunes a domingo."""
+    now, before = insights.monday(a.today.date), insights.weeks_back(a, 5)[0]
+    hours = [(x.date, (x.duration_s or 0) / 3600) for x in found]
+    return [h for day, h in hours if day >= now.isoformat()], [h for day, h in hours if before.isoformat() <= day < now.isoformat()]
+
+
 def _cardio_tile(a: Analysis) -> str:
     """Para quien casi no corre: cuánto cardio hiciste, sea cual sea."""
-    today = a.today.date
-    cardio = [x for x in a.activities if not insights.is_strength(x)]
-
-    def hours(start: int, days: int) -> float:
-        first, last = today - timedelta(days=start + days - 1), today - timedelta(days=start)
-        return sum(x.duration_s or 0 for x in cardio if first.isoformat() <= x.date <= last.isoformat()) / 3600
-
-    return _tile("Cardio · 7 días", _hours(hours(0, 7)),
-                 f"<p class='sub'>promedio de las 4 semanas anteriores: {_hours(hours(7, 28) / 4)}</p>",
-                 help_text="todo lo que no es fuerza")
+    now, before = _week_hours(a, [x for x in a.activities if not insights.is_strength(x)])
+    return _tile("Cardio · esta semana", _hours(sum(now)),
+                 f"<p class='sub'>promedio de las 4 anteriores: {_hours(sum(before) / 4)}</p>",
+                 help_text="todo lo que no es fuerza, desde el lunes")
 
 
 def _training(a: Analysis, cards: dict[str, str]) -> str:
@@ -1341,7 +1348,7 @@ def _training(a: Analysis, cards: dict[str, str]) -> str:
                            help_text="corriendo, desde el lunes"))
     if limit is not None:
         tiles.append(_tile("Salida más larga · 30 días", f"{fmt(limit.longest_km)} <small>km</small>",
-                           f"<p class='sub'>tu próxima: hasta <b>{fmt(limit.limit_km)} km</b> (+10%)</p>",
+                           f"<p class='sub'>tu próxima: hasta <b>{limit.said} km</b> ({limit.more})</p>",
                            help_text=f"el {fmt_short(date.fromisoformat(limit.longest_date), a.today.date)}"))
     if split is not None:
         tiles.append(_tile("Intensidad · 4 semanas", f"{fmt(split[0], 0)}% <small>suave</small>",
@@ -1426,11 +1433,11 @@ def _report(a: Analysis, *, in_app: bool) -> str:
         aim = aims[x.key]
         count[x.state] = count.get(x.state, 0) + 1
         arrow = "▲" if x.state == avance.MORE else "▼" if x.state == avance.LESS else "="
-        big = f"{arrow} {fmt(abs(x.change), 0)}%" if x.change is not None else "—"
+        big = "—" if x.change is None else "= igual" if x.state == avance.FLAT else f"{arrow} {fmt(abs(x.change), 0)}%"
         turn = " ▲" if aim.delta > 0 else " ▼" if aim.delta < 0 else ""
         chip = (f"<i class='rp-chip {'add' if aim.delta > 0 else 'cut' if aim.delta else ''}'>meta {round(goals[x.key])}{turn}</i>" if aim.sets
                 else "<i class='rp-chip off'>no te interesa</i>")
-        why = aim.why or ("Sigue igual." if x.change is not None else "Faltan sesiones para ver su fuerza.")
+        why = aim.why or ("Le alcanza con lo que haces." if x.change is not None else "Faltan sesiones para ver su fuerza.")
         if aim.delta:
             why = f"{'Le subí' if aim.delta > 0 else 'Le bajé'} la meta en {_sets_said(abs(aim.delta))} por semana. {why}"
         rows.append(f"<li><details class='rp-mt rp-{STATE_CSS[x.state] or 'new'}'><summary><span class='rp-name'>{gym.GROUP_LABELS[x.key]}</span>"
@@ -1440,13 +1447,19 @@ def _report(a: Analysis, *, in_app: bool) -> str:
         (count[avance.MORE], "▲", "suben" if count[avance.MORE] != 1 else "sube", "up"), (count[avance.FLAT], "=", "iguales" if count[avance.FLAT] != 1 else "igual", "flat"),
         (count[avance.LESS], "▼", "bajan" if count[avance.LESS] != 1 else "baja", "down")) if n)
     lifts = sorted(progresion.lift_trends(avance.without_deloads(a), today, a.same_gear), key=lambda x: -(x.change or 0))
-    up, down = [x for x in lifts if x.change >= progresion.STRENGTH_STEP], [x for x in lifts if x.change <= -progresion.STRENGTH_STEP]
-    flat = [x for x in lifts if x not in up and x not in down]
-    top, images = max([abs(x.change) for x in lifts] + [1.0]), gym.pictures(a.gym)
+    up, down = [x for x in lifts if x.way == progresion.UP], [x for x in lifts if x.way == progresion.DOWN]
+    flat, few = [x for x in lifts if x.known and x.way == progresion.SAME], [x for x in lifts if not x.known]
+    top, images = max([abs(x.change or 0) for x in (*up, *down)] + [1.0]), gym.pictures(a.gym)
+
+    def moved(x: progresion.LiftTrend, css: str) -> str:
+        if css == "few":
+            return f"<small>{x.sessions} {'sesión' if x.sessions == 1 else 'sesiones'}</small>"
+        width, said = (4, "igual") if css == "flat" else (max(abs(x.change or 0) / top * 100, 4), f"{fmt(x.change or 0, 0, signed=True)}%")
+        return f"<i class='rp-bar {css}'><em style='width:{width:.0f}%'></em></i><b class='{css}'>{said}</b>"
+
     each = "".join(f"<h5>{title} ({len(found)})</h5><ul class='rp-lifts'>" + "".join(
-        f"<li>{_face(gym.safe_image(images.get(gym.plain(x.exercise) or x.exercise)))}<span>{_esc(x.exercise)}</span><i class='rp-bar {css}'><em style='width:{max(abs(x.change) / top * 100, 4):.0f}%'></em></i>"
-        f"<b class='{css}'>{fmt(x.change, 0, signed=True)}%</b></li>" for x in found) + "</ul>"
-        for title, found, css in (("Subiendo", up, "up"), ("Estables", flat, "flat"), ("Bajando", down, "down")) if found)
+        f"<li>{_face(gym.safe_image(images.get(gym.plain(x.exercise) or x.exercise)))}<span>{_esc(x.exercise)}</span>{moved(x, css)}</li>" for x in found) + "</ul>"
+        for title, found, css in (("Subiendo", up, "up"), ("Estables", flat, "flat"), ("Bajando", down, "down"), ("Faltan sesiones para saber", few, "few")) if found)
     resting = avance.resting(a)
     rest = ""
     if in_app and resting:
@@ -1483,15 +1496,15 @@ def _gym(a: Analysis, cards: dict[str, str], train: str = "", more: str = "", se
     if not a.gym:
         return _gy_shell({"entrenar": train, "ajustes": settings}, bar) if train or settings else ""
     today = a.today.date
-    start = today - timedelta(days=6)
+    start = insights.monday(today)
     hard = gym.hard_sets(a.gym, start, today)
-    before = [gym.hard_sets(a.gym, start - timedelta(days=7 * k), today - timedelta(days=7 * k)) for k in range(1, 5)]
+    before = [gym.hard_sets(a.gym, start - timedelta(days=7 * k), start - timedelta(days=7 * k - 6)) for k in range(1, 5)]
     recent = [w for w in a.gym if start.isoformat() <= w.date <= today.isoformat()]
-    rpe, failure = gym.effort_stats(a.gym, today - timedelta(days=27), today)
+    (rpe, failure), near = gym.effort_stats(a.gym, today - timedelta(days=27), today), fallo.near(a)
     last = date.fromisoformat(a.gym[-1].date)
     if rpe is not None:
         effort = _tile("Esfuerzo · 4 semanas", f"RPE {fmt(rpe, 1)}",
-                       f"<p class='sub'>al fallo: {gym.share(failure)} de tus series efectivas</p>",
+                       "" if near else f"<p class='sub'>al fallo: {gym.share(failure)} de tus series efectivas</p>",
                        help_text="promedio del RPE que anotas")
     else:
         effort = _tile("Esfuerzo · 4 semanas", gym.share(failure) if failure else "—",
@@ -1499,10 +1512,10 @@ def _gym(a: Analysis, cards: dict[str, str], train: str = "", more: str = "", se
                        + "Anota el RPE de tus series en Hevy para medir mejor tu esfuerzo.</p>",
                        help_text="RPE: 10 = al fallo, 8 = te quedaban 2")
     tiles = [
-        _tile("Series duras · 7 días", fmt(hard, 0),
-              f"<p class='sub'>promedio de las 4 semanas anteriores: {fmt(mean(before), 0)}</p>",
+        _tile("Series duras · esta semana", fmt(hard, 0),
+              f"<p class='sub'>la semana pasada: {fmt(before[0], 0)} · promedio de 4 semanas: {fmt(mean(before), 0)}</p>",
               help_text="RPE 7 o más, sin calentamiento"),
-        _tile("Sesiones · 7 días", fmt(len(recent), 0),
+        _tile("Sesiones · esta semana", fmt(len(recent), 0),
               f"<p class='sub'>{_hours(sum(w.minutes for w in recent) / 60) + ' en total · ' if recent else ''}"
               f"la última el {fmt_short(last, today)}</p>", help_text="anotadas serie por serie"),
         effort,
@@ -1518,7 +1531,7 @@ def _gym(a: Analysis, cards: dict[str, str], train: str = "", more: str = "", se
     learned = _gy_fold("Lo que te hace rendir", rendir.card(a.study), said=rendir.headline(a.study) if a.study else "", opened=True)
     trial, trial_said = prueba.card(a) if settings else ("", "")
     progress = (f"{strong}{learned}{_gy_fold('Prueba de 4 semanas', trial, said=trial_said)}{_report(a, in_app=bool(settings))}{_muscles(a)}{_gy_fold('Tus levantamientos', _lifts(a))}"
-                f"{_gy_fold('Series y esfuerzo', f'<div class=\'kpis three\'>{''.join(tiles)}</div>' + (_periods(a) if chart else '') + chart)}"
+                f"{_gy_fold('Series y esfuerzo', f'<div class=\'kpis three\'>{''.join(tiles)}</div>' + fallo.card(near, _face, gym.pictures(a.gym)) + (_periods(a) if chart else '') + chart)}"
                 f"{_mine(a) if settings else ''}{more}<p class='fine'>{_esc(sub)}</p>")
     return _gy_shell({"entrenar": train, "progreso": progress, "ajustes": settings}, bar, waiting)
 
@@ -1562,12 +1575,12 @@ def _number(value: float) -> str:
     return fmt(value, 1 if value % 1 else 0)
 
 
-def _need_row(m: musculos.Muscle, today: date) -> str:
+def _need_row(m: musculos.Muscle, today: date, span: str) -> str:
     when = "sin entrenarlo hace tiempo" if m.last is None else f"la última vez, {_ago(m.last, today)}"
     share = min(m.week / m.target, 1.0) * 100
     return (f"<li><div class='need-top'><b>{_esc(m.label)}</b><span>{'Le' if m.key not in gym.PLURAL else 'Les'} "
             f"{'falta' if m.missing == 1 else 'faltan'} {m.missing}</span></div><div class='need-bar' aria-hidden='true'>"
-            f"<i style='width:{share:.0f}%'></i></div><p>{_number(m.week)} de {m.target} series en 7 días · "
+            f"<i style='width:{share:.0f}%'></i></div><p>{_number(m.week)} de {m.target} series {span} · "
             f"{_esc(when)}</p></li>")
 
 
@@ -1598,7 +1611,7 @@ def _muscle_card(a: Analysis) -> str:
     if ready and ready.level == "baja" and not found.tomorrow:
         parts.append(f"<p class='plan-ready'>{_swatch(READY_SCALE['baja'])}{_esc(musculos.EASY)}</p>")
     if found.now:
-        parts.append(f"<ol class='need-list'>{''.join(_need_row(m, today) for m in found.now[:NEED_ROWS])}</ol>")
+        parts.append(f"<ol class='need-list'>{''.join(_need_row(m, today, found.span) for m in found.now[:NEED_ROWS])}</ol>")
     else:
         parts.append("<p class='need-line'>Ninguno con apuro: los que no llegan a su meta todavía se recuperan.</p>"
                      if any(m.missing for m in found.waiting) else
@@ -1624,22 +1637,22 @@ def _dose_table(a: Analysis) -> str:
     if not found:
         return ""
 
-    def trend(change: float | None) -> str:
-        if change is None:
+    def trend(d: musculos.Dose) -> str:
+        if d.change is None:
             return "<span class='muted'>—</span>"
-        way = "up" if change >= progresion.STRENGTH_STEP else "down" if change <= -progresion.STRENGTH_STEP else "same"
-        return f"<span class='dose-{way}'>{fmt(change, 0, signed=True) if round(change) else '0'}%</span>"
+        way = {avance.MORE: "up", avance.LESS: "down"}.get(d.state, "same")
+        return f"<span class='dose-{way}'>{'igual' if way == 'same' else f'{fmt(d.change, 0, signed=True)}%'}</span>"
 
     rows = "".join(f"<li><b>{_esc(gym.GROUP_LABELS[d.key])}</b><span class='dose-n'>{_number(round(d.usual, 1))}<small> de "
-                   f"{d.target}</small></span>{trend(d.change)}<p><strong>{_esc(d.next[0])}.</strong> "
+                   f"{d.target}</small></span>{trend(d)}<p><strong>{_esc(d.next[0])}.</strong> "
                    f"{_esc(d.next[1])}</p></li>" for d in found)
     return (
         "<details class='need-why'><summary>¿Cuántas series necesita cada músculo?</summary>"
         "<p class='dose-lead'>Se parte de una meta común y se mira si mejoras con lo que haces. Así vas tú:</p>"
-        "<p class='dose-head' aria-hidden='true'><span>Músculo</span><span>Series por semana</span><span>Tu fuerza, 4 "
+        f"<p class='dose-head' aria-hidden='true'><span>Músculo</span><span>Series por semana</span><span>Tu fuerza, {progresion.TREND_WEEKS} "
         f"semanas</span></p><ul class='dose-list'>{rows}</ul>"
         "<p class='fine'>Tu fuerza es una pista, no una medida del músculo. Es el cambio de tu 1RM estimado en los ejercicios "
-        "de cada uno, comparando cada gimnasio solo consigo mismo.</p></details>")
+        "de cada uno, comparando cada gimnasio solo consigo mismo. «Igual»: cambió menos de lo que tus sesiones varían de un día a otro.</p></details>")
 
 
 def _fit_line(p: progresion.RoutinePlan, found: musculos.Advice | None) -> str:
@@ -1721,21 +1734,15 @@ def _gym_by_watch(a: Analysis, *, below: bool = False) -> str:
     sessions = [x for x in a.activities if insights.is_strength(x)]
     if not insights.focus(a).lifter:
         return ""
-    today = a.today.date
-
-    def span(start: int, days: int) -> list[float]:
-        first, last = today - timedelta(days=start + days - 1), today - timedelta(days=start)
-        return [(x.duration_s or 0) / 3600 for x in sessions if first.isoformat() <= x.date <= last.isoformat()]
-
-    week, month = span(0, 7), span(7, 28)
+    week, month = _week_hours(a, sessions)
     last = date.fromisoformat(sessions[-1].date)
     tiles = [
-        _tile("Sesiones · 7 días", fmt(len(week), 0),
-              f"<p class='sub'>promedio de las 4 semanas anteriores: {fmt(len(month) / 4)}</p>",
+        _tile("Sesiones · esta semana", fmt(len(week), 0),
+              f"<p class='sub'>promedio de las 4 anteriores: {fmt(len(month) / 4)}</p>",
               help_text="de fuerza, en tu reloj"),
-        _tile("Tiempo · 7 días", _hours(sum(week)),
+        _tile("Tiempo · esta semana", _hours(sum(week)),
               f"<p class='sub'>promedio: {_hours(sum(month) / 4)} por semana</p>",
-              help_text=f"la última, {_ago(last, today)}"),
+              help_text=f"la última, {_ago(last, a.today.date)}"),
     ]
     return _group("Según tu reloj" if below else "Gimnasio", "Tus sesiones de fuerza." if below else "Tus sesiones de fuerza, según tu reloj.",
                   f"<div class='kpis'>{''.join(tiles)}</div>", group_id="fuerza")
@@ -2210,7 +2217,7 @@ def _history_chart(x: progresion.Advice, today: date) -> str:
     top = max(i for i, v in enumerate(values) if v == high)
     trend, word = "", ""
     if x.change is not None:
-        trend = "up" if x.change >= progresion.STRENGTH_STEP else "down" if x.change <= -progresion.STRENGTH_STEP else "flat"
+        trend = {progresion.UP: "up", progresion.DOWN: "down"}.get(x.way, "flat")
         word = {"up": f"▲ Subes {fmt(x.change, 0)}% en 6 semanas", "down": f"▼ Bajas {fmt(-x.change, 0)}% en 6 semanas",
                 "flat": "= Estable en 6 semanas"}[trend]
     marks = "".join(f"<i class='hx-dot{' hx-top' if i == top else ''}{' hx-now' if i == len(dots) - 1 else ''}' "
@@ -2268,10 +2275,13 @@ def _exercise_row(x: progresion.Advice, today: date, pictures: dict[str, str], *
     last = (f"<p class='ex-last'>Última vez, {_ago(x.last_day, today)}{f' en {_esc(x.last_at)}' if x.last_at else ''}: {_esc(x.last)}</p>"
             if x.sessions else "")
     notes = "".join(f"<p class='ex-note'>{_esc(n)}</p>" for n in x.notes)
+    if x.spare:
+        notes += (f"<div class='ex-busy'>{_face(x.spare.image)}<p>¿Ocupada? {_esc(x.spare.lead)}<b>{_esc(x.spare.exercise)}</b>"
+                  f"<span>{_esc(_tight(x.spare.what))}</span></p></div>")
     hist = f"<p class='ex-hist'>{_esc(' · '.join(facts))}</p>" if facts else ""
     image = gym.safe_image(pictures.get(gym.plain(x.exercise) or x.exercise))
     trend = ""
-    if x.change is not None and abs(x.change) >= progresion.STRENGTH_STEP:
+    if x.change is not None and x.way in (progresion.UP, progresion.DOWN) and not (x.status == "bajando" and x.way == progresion.UP):  # no las dos cosas a la vez
         trend = f"<span class='ex-trend {'up' if x.change > 0 else 'down'}'>{'▲' if x.change > 0 else '▼'} {fmt(abs(x.change), 0)}%</span>"
     if x.force:  # el del foco de fuerza: sus series se ven sin abrir nada
         inside = "" if x.force == fuerza.WAIT else (f"<div class='ex-in'>{_sets_table(x, warm)}<p class='ex-effort'>{_esc(x.effort)}</p><p class='ex-why'>{_esc(x.why)}</p>{cost}"
@@ -2346,7 +2356,7 @@ def _plan_card(a: Analysis, *, in_app: bool = False, suggested: Sequence[program
     if not routines and not suggested:
         return ""
     found = musculos.advice(a)
-    ctx = progresion.context(a.gym, today, ready, a.same_gear, a.loads, avance.goals(a))
+    ctx = avance.context(a, ready)
     every = programa.programs(a)
     labels = {p.place: p.settings.place for p in every}
     known = programa.places_of(a.gym)
@@ -2530,16 +2540,16 @@ def _muscles(a: Analysis) -> str:
 def _lifts(a: Analysis) -> str:
     """Tus ejercicios con peso más frecuentes, en cada gimnasio por separado: la misma máquina pesa distinto en otro."""
     today = a.today.date
-    main = sorted((x for x in progresion.lifts(a.gym, today, a.same_gear) if x.sessions >= 2), key=lambda x: (-x.sessions, x.exercise))[:5]
+    main = sorted((x for x in progresion.lifts(avance.without_deloads(a), today, a.same_gear) if x.sessions >= 2), key=lambda x: (-x.sessions, x.exercise))[:5]
     if not main:
         return ""
     rows, pictures = [], gym.pictures(a.gym)
     for x in main:
         lines = []
         for at in x.places:
-            if at.change is not None:
-                css = "up-good" if at.change >= progresion.STRENGTH_STEP else "down-bad" if at.change <= -progresion.STRENGTH_STEP else ""
-                tag = f"<b class='{css}'>{fmt(at.change, 0, signed=True)}%</b>"
+            if at.drift is not None and at.drift.error <= progresion.MAX_ERROR_LIFT:
+                css = {progresion.UP: "up-good", progresion.DOWN: "down-bad"}.get(at.drift.way, "")
+                tag = f"<b class='{css}'>{f'{fmt(at.drift.change, 0, signed=True)}%' if css else 'igual'}</b>"
             else:
                 away = (today - at.last).days
                 tag = f"<small>{f'hace {away // 7} sem.' if away > progresion.STRENGTH_RECENT else 'faltan sesiones'}</small>"
@@ -2551,7 +2561,7 @@ def _lifts(a: Analysis) -> str:
             f"<ul class='lifts'>{''.join(rows)}</ul>"
             "<p class='fine'>La misma máquina puede pesar distinto en otro gimnasio: los kilos de uno no se comparan con los de "
             "otro, salvo en los ejercicios que marcaste como iguales. Pulsar reconoce el gimnasio por el final del nombre de tus rutinas, como «Tirón (Centro)». El cambio es el de "
-            "tu 1RM estimado, en %.</p></section>")
+            "tu 1RM estimado, en %. «Igual»: cambió menos de lo que tus sesiones varían de un día a otro.</p></section>")
 
 
 SPIKE_WORDS = {"pequeño": ("Pico pequeño", 3), "moderado": ("Pico moderado", 3), "grande": ("Pico grande", 4)}
@@ -2564,8 +2574,8 @@ def _spike_list(a: Analysis) -> str:
     if not found:
         if not insights.runs(a):
             return ""
-        body = ("<p class='muted'>Ninguna salida de los últimos 3 meses superó en más de 10% a tu salida más larga del "
-                "mes anterior. Así se progresa con menos riesgo.</p>")
+        body = ("<p class='muted'>Ninguna salida de los últimos 3 meses fue mucho más larga que la mayor de los 30 días anteriores. "
+                "Así se progresa con menos riesgo.</p>")
     else:
         rows = "".join(
             f"<li>{_swatch(SPIKE_WORDS[s.level][1])}<span class='when'>{fmt_short(date.fromisoformat(s.date), a.today.date)}"
@@ -2574,7 +2584,7 @@ def _spike_list(a: Analysis) -> str:
             for s in found)
         body = f"<ul class='rows'>{rows}</ul>"
     return (f"<section class='card list-card'><h3>Picos de distancia · últimos 3 meses</h3>{body}"
-            "<p class='fine'>Cada salida comparada con la más larga de los 30 días anteriores. Conviene no pasarla en más de un 10%.</p>"
+            "<p class='fine'>Cada salida comparada con la más larga de los 30 días anteriores. Conviene no pasarla en más de un 10%, o de medio kilómetro si corres menos de 5.</p>"
             "</section>")
 
 
@@ -2780,6 +2790,12 @@ GYM_REFS: dict[str, tuple[str, str]] = {
     "grgic18f": (
         "Grgic y cols. (2018). Cuántos días por semana para ganar fuerza: un metaanálisis. Sports Med 48:1207–1220.",
         "https://doi.org/10.1007/s40279-018-0872-x"),
+    "halperin22": (
+        "Halperin y cols. (2022). Qué tan bien calculamos las repeticiones que nos quedan: revisión y metaanálisis. Sports Med 52:377–390.",
+        "https://doi.org/10.1007/s40279-021-01559-x"),
+    "reynolds06": (
+        "Reynolds y cols. (2006). Calcular la fuerza máxima desde 5, 10 o 20 repeticiones. J Strength Cond Res 20:584–592.",
+        "https://doi.org/10.1519/R-15304.1"),
     "grgic20": (
         "Grgic y cols. (2020). Cuánto varía una prueba de fuerza máxima al repetirla. Sports Med Open 6:31.",
         "https://pmc.ncbi.nlm.nih.gov/articles/PMC7367986/"),
@@ -2936,6 +2952,7 @@ GYM_REFS: dict[str, tuple[str, str]] = {
     "refalo24": (
         "Refalo y cols. (2024). Hipertrofia similar llegando al fallo o quedándose a 1–2 repeticiones. J Sports Sci 42:85–101.",
         "https://pubmed.ncbi.nlm.nih.gov/38393985/"),
+    "bickel11": futuro.REFS["bickel11"],
     "bosquet13": (
         "Bosquet y cols. (2013). Qué pasa con la fuerza al dejar de entrenar: un metaanálisis. Scand J Med Sci Sports 23:e140–e149.",
         "https://pubmed.ncbi.nlm.nih.gov/23347054/"),
@@ -3256,7 +3273,8 @@ en metros por latido, sin los primeros 5 minutos. Se corrige por intensidad con 
 FC ({fmt(a.intensity_slope * 10, 3, signed=True)} m/latido por cada 10 lpm, llevada a {fmt(a.hr_ref, 0)} lpm).</p>
 <p><b>Nivel</b> = promedio con peso e^(−días/{efficiency.LEVEL_DAYS:.0f}). <b>Tendencia</b> = tanh((nivel de
 {efficiency.TREND_DAYS:.0f} días / nivel de {efficiency.LEVEL_DAYS:.0f} días − 1) / {efficiency.TREND_SCALE:.0%}),
-atenuada si hay pocas carreras recientes. {'El calor de cada salida ya está descontado (ver «El calor»).' if a.heat.runs else 'Ojo: no está corregida por calor, que sube la FC.'}</p></section>
+atenuada si hay pocas carreras recientes. Tu eficiencia cambia cerca de un {efficiency.spread([x.ef_adj for x in a.activities if x.ef_adj]) * 100:.0f}% de una salida a otra, así que la tendencia también se mueve sola:
+solo se dice que corres mejor o peor cuando pasa del doble de eso. {'El calor de cada salida ya está descontado (ver «El calor»).' if a.heat.runs else 'Ojo: no está corregida por calor, que sube la FC.'}</p></section>
 <section><h3>Fase y Fatiga</h3>
 <p><b>Fase</b>, según el cambio del Fitness en 7 días: ≥ +10% construcción fuerte, +4 a +10% construcción,
 −4 a +4% mantenimiento, −10 a −4% descarga, &lt; −10% desentrenamiento.</p>
@@ -3277,7 +3295,7 @@ El <b>pulso en reposo</b> es tu promedio de 4 semanas: más bajo suele ir con me
 se recomiendan 7 horas o más en adultos (Watson y cols., 2015). En la <b>actividad</b>, la OMS recomienda de {salud.WHO_LOW} a {salud.WHO_HIGH} minutos por semana de
 actividad moderada (o la mitad, si es intensa) y fuerza al menos {salud.WHO_STRENGTH} días (Bull y cols., 2020). Aquí se suman todos tus minutos de ejercicio
 sin separar la intensidad, así que es una referencia. Son asociaciones entre muchas personas, no un pronóstico tuyo. Si casi no corres, la pestaña Cardio usa esa misma
-meta de {cardio.GOAL} minutos: lo que falta se reparte en sesiones como las que sueles hacer y en los días que quedan.</p></section>
+meta de {cardio.GOAL} minutos: lo que falta se reparte en sesiones como las que sueles hacer y en los días que quedan. Con un resfrío, esa meta espera.</p></section>
 <section><h3>Tu año</h3>
 <p>Cuenta tus entrenamientos desde el 1 de enero; las toneladas son los kilos por las repeticiones de tus series efectivas. «Lo que más creció» compara la mejor serie de tus
 {anual.FIRST} primeras sesiones del año con la de las {anual.LAST} últimas, siempre en el mismo gimnasio, y muestra series que hiciste, no un máximo estimado. Pide {anual.SESSIONS} sesiones o más,
@@ -3363,9 +3381,10 @@ propósito: un aviso que suena siempre se ignora.</p>
 <p>Lo que ves cambia con lo que hiciste. En el gimnasio, la imagen de cada ejercicio con cuánto cambió desde la vez anterior: verde si subió, ámbar si bajó y azul si es nuevo. Al tocarlo se abren sus series. Al correr, el mismo dibujo
 de «Por km»: la curva de tu salida o, con series, su huella. En el resto hay columnas. En el cardio con una zona en el nombre, qué parte del tiempo estuviste en ella, con tus sesiones anteriores a la izquierda. Si no hay con qué comparar, los
 minutos en cada zona de pulso.</p>
-{lifts}<p>Al correr, tu eficiencia se compara con tu nivel del día anterior: desde +{fmt(entreno.EF_GOOD, 0)}% fue mejor que lo habitual y
-desde {fmt(entreno.EF_BAD, 0)}%, peor. Si el nombre de la sesión dice que era suave (rodaje, largo, zona 2…), se espera al menos
-{fmt(entreno.EASY_OK * 100, 0)}% del tiempo en zonas 1 y 2; si dice «zona 2», al menos {fmt(entreno.ZONE_IN * 100, 0)}% en ella. Poder conversar
+{lifts}<p>Al correr, tu eficiencia se compara con la de tus salidas de un largo parecido (en las largas el pulso siempre termina más alto) o, si tienes menos de {insights.EASE_ALIKE}, con tu nivel del día
+anterior. Solo se dice que fue mejor o que te costó cuando se sale de lo que varías de un día a otro: {fmt(insights.EASE_SURE, 0)} veces esa variación, y nunca menos de un {fmt(insights.EASE_BETTER, 0)}%
+para mejor ni de un {fmt(insights.EASE_WORSE, 0)}% para peor. Si el nombre de la sesión dice que era suave (rodaje, largo, zona 2…), se espera al menos
+{fmt(entreno.EASY_OK * 100, 0)}% del tiempo con tu pulso suave: hasta {carrera.easy_hr(a)[1]} pulsaciones, el mismo límite de tu plan de carrera (o el techo de la zona, si el nombre la dice). En otro cardio, si dice «zona 2», al menos {fmt(entreno.ZONE_IN * 100, 0)}% en ella. Poder conversar
 sin cortarte es una forma probada de saber que vas suave (Bok y cols., 2022); los porcentajes son una regla mía. Las zonas son las que tienes en Garmin: si
 están mal puestas, esto también se equivoca.</p></section>
 <section><h3>Tus salidas, a fondo</h3>
@@ -3401,7 +3420,8 @@ solo, por orden: tu cuerpo, la carga, el sueño (si dormiste menos que de costum
 <p>Depende de lo que entrenaste las últimas 12 semanas. Con {insights.MIN_STRENGTH} sesiones de fuerza o más aparece
 «{coach.LABELS['fuerza']}»; con {insights.MIN_RUNS} salidas a correr o más, los de correr. El día que ya entrenaste, arriba va cómo te fue y después, qué viene mañana.</p></section>
 <section><h3>Picos de distancia y monotonía</h3>
-<p>Cada salida se compara con la más larga de los {insights.SPIKE_WINDOW} días anteriores: hasta +10% sin pico,
+<p>Cada salida se compara con la más larga de los {insights.SPIKE_WINDOW} días anteriores: hasta +10% sin pico (o medio kilómetro más, si corres menos de 5, y con un {fmt((insights.GPS - 1) * 100, 0)}% de margen, que es
+lo que puede errar el reloj; es el mismo tope con que se arma tu plan),
 +10 a +30% pequeño, +30 a +100% moderado y más del doble grande. En más de 5.000 corredores con reloj, que una sola salida pasara en más de un 10% a la más larga del mes se asoció a más
 lesiones, y más aún sobre el doble; el cambio del total de la semana no mostró esa relación (Frandsen y cols., 2025), aunque en estudios más chicos los saltos grandes sí (abajo, en «Los kilómetros»). <b>Monotonía</b> = carga media de 7 días ÷ su
 desviación estándar; <b>tensión</b> = carga de la semana × monotonía.</p></section>
@@ -3409,16 +3429,29 @@ desviación estándar; <b>tensión</b> = carga de la semana × monotonía.</p></
 <p>Desde 5 semanas antes de tu próxima carrera, Pulsar proyecta tu Frescura del día de la carrera si sigues igual y
 si haces {insights.TAPER_DAYS} días de puesta a punto: la penúltima semana a ~65% y la última a ~35% de tu carga
 habitual (en promedio, bajar el volumen 41–60% sin tocar la intensidad).</p></section>
+{_explain_week(a)}
 {_explain_race(a)}
 <section><h3>Velocidad crítica y durabilidad</h3>
 <p>Con tus mejores tiempos de 2 a 40 minutos de las últimas 16 semanas (1 km, milla, 5 km...) se ajusta la recta
 <code>distancia = VC × tiempo + D′</code>. En maratón, los corredores sostienen en promedio ~85% de su VC (los más
 rápidos ~93%, los más lentos ~79%). El <b>desacople</b> compara latidos por metro entre la primera y la segunda mitad
-de cada fondo de 1 hora o más, sin los primeros 10 minutos. En maratón, comparando los kilómetros 35 a 40 con los 5 a 10, los corredores que lo mantuvieron bajo rindieron mejor (Smyth y cols., 2022).</p></section>
+de cada fondo de 1 hora o más, sin los primeros 10 minutos, y solo si fuiste parejo: con series o con un final a ritmo, el pulso cambia porque cambió el ritmo. En maratón, comparando los kilómetros 35 a 40 con los 5 a 10, los corredores que lo mantuvieron bajo rindieron mejor (Smyth y cols., 2022).</p></section>
 <section><h3>Carreras</h3>
 <p>Las líneas punteadas marcan carreras: las que marcaste como «Carrera» en Garmin y {races_hint}.</p></section>
 {_studies()}
 </div>"""
+
+
+def _explain_week(a: Analysis) -> str:
+    """De dónde sale la meta de la semana de quien corre sin un plan."""
+    if not insights.focus(a).runner:
+        return ""
+    return f"""<section><h3>Tu semana corriendo, sin un plan</h3>
+<p>La meta es lo que tú ya corres: el promedio de tus últimas 4 semanas o, si hubo flojas, el 80% de tus dos mejores de las últimas 6. La salida larga se lleva la mitad y nunca pasa del 10% sobre la más larga del
+último mes (o medio kilómetro, si corres distancias cortas). Con {corredor.AWAY} semanas seguidas sin correr, la vuelta parte en el {fmt(ajustes.BACK[0][1] * 100, 0)}% de lo tuyo y desde ahí sube como mucho un
+{fmt((carrera.WEEK_JUMP - 1) * 100, 0)}% por semana, igual que con un plan. Con {corredor.LOST} o más, partes de nuevo, con trote y caminata. Después de una carrera no hay meta hasta que te recuperes, y con un resfrío o
+una molestia tampoco: ahí manda cómo te sientes. El {fmt(ajustes.BACK[0][1] * 100, 0)}% es una regla de Pulsar. El {fmt((carrera.WEEK_JUMP - 1) * 100, 0)}% sale de 873 personas que empezaban a correr: con subidas
+mayores hubo más lesiones de las que vienen de sumar kilómetros (Nielsen y cols., 2014).</p></section>"""
 
 
 def _explain_race(a: Analysis) -> str:
@@ -3426,19 +3459,20 @@ def _explain_race(a: Analysis) -> str:
     fit = carrera.fitness(a)
     if fit is None:
         return ""
-    names = {"tramos": "tus mejores tramos de las últimas 16 semanas", "pulso": "el ritmo que llevarías a tu pulso de umbral, según tu eficiencia",
+    names = {"tramos": f"tus mejores tramos de las últimas {carrera.KEPT_DAYS // 7} semanas", "pulso": "el ritmo que llevarías a tu pulso de umbral, según tu eficiencia",
              "garmin": "la predicción de Garmin"}
     low, high = carrera.easy_hr(a)
     weeks = 12
     gains = [(1 - math.exp(-weeks / carrera.GAIN_WEEKS)) * g * 100 for g in (carrera.GAIN, carrera.BEST_GAIN)]
     return f"""<section><h3>Tu plan de carrera</h3>
-<p><b>Tu forma de hoy.</b> Se resume en cuánto tardarías en 10 km: {insights.clock(fit.ten_s)}. Sale de {join_words([names[s] for s in fit.sources])}; se usa el valor del
-medio y nunca uno más lento que lo que ya corriste. Para otras distancias se usa la fórmula de Riegel, <code>tiempo × (distancia ÷ 10)^{fmt(carrera.RIEGEL, 2)}</code>.
+<p><b>Tu forma de hoy.</b> Se resume en cuánto tardarías en 10 km: {fit.said}. Sale de {join_words([names[s] for s in fit.sources])}; se usa el valor del
+medio y nunca uno más lento que lo que ya corriste. Un tramo de hace más de {carrera.KEPT_FROM} días se pone al día con tu pulso: si hoy vas igual de rápido con los mismos latidos, vale lo mismo. Pasadas {carrera.EFFORT_DAYS // 7} semanas
+cuenta solo si tu pulso puede decirlo. Cuánto cambias se mide siempre igual en las dos fechas, para que entrenar suave no parezca perder forma. Para otras distancias se usa la fórmula de Riegel, <code>tiempo × (distancia ÷ 10)^{fmt(carrera.RIEGEL, 2)}</code>.
 Calza bien hasta la media, pero en maratón le da al menos 10 minutos de menos a la mitad de los corredores (Vickers y Vertosick, 2016): por eso se suma un recargo, mayor mientras
 menos kilómetros corres por semana. Ese recargo es un ajuste propio de Pulsar.</p>
 <p><b>De dónde vienes.</b> Tu forma se calcula también para cada semana de los últimos meses (con {carrera.POINT_RUNS} salidas en 6 semanas, o una exigente). De ahí sale cuánto mejoras por semana en dos
 meses: si vas más rápido que el {fmt(carrera.USUAL_RATE, 2)}% habitual, el tiempo razonable sube con un tope, que es mayor si estás recuperando una forma que ya tuviste este año. Si vienes bajando, pesa poco: puede ser
-{'algo pasajero' if a.heat.runs else 'el calor'}. También cuentan los kilómetros de tu mejor mes, tu ritmo real cuando corres suave y los días en que haces pierna. Cuánto pesa cada cosa es un ajuste propio de Pulsar.</p>
+{'algo pasajero' if a.heat.runs else 'el calor'}. Como ninguna salida sale igual a la anterior, esa cifra también se mueve sola: solo se dice que mejoras o bajas si pasa del doble de lo que se movería sin cambiar nada{f" (en ti, {fmt(2 * fit.noise)}% por semana)" if fit.noise else ""}, y mientras más se mueve sola, menos pesa. También cuentan los kilómetros de tu mejor mes, tu ritmo real cuando corres suave y los días en que haces pierna. Cuánto pesa cada cosa es un ajuste propio de Pulsar.</p>
 <p><b>Cómo te salió cada sesión.</b> En la grabación del reloj se buscan tus mejores tramos de la duración que pedía el plan, sin los cerros, y su ritmo se compara con el pedido. Cada uno cuenta como hecho solo si
 se acerca más a ese ritmo que a tu trote de ese día (dentro del calentamiento se pide más); los que faltan, se dice que faltaron. «A ritmo» es dentro de lo pedido, con un 1% de margen por el GPS; «muy cerca», desde el
 {fmt(ejecucion.REP_OK * 100, 0)}% de ese ritmo; menos que eso es «más lenta». La sesión queda hecha si al menos el {fmt(ejecucion.ENOUGH * 100, 0)}% de los tramos llegó. En las suaves se mira cuánto tiempo pasaste sobre tu pulso suave y si, con el mismo pulso, fuiste más rápido que tu nivel. En la cinta no se juzga: ahí el ritmo del reloj no es exacto.</p>
@@ -3451,7 +3485,7 @@ un 6,2% con uno que se ajustaba a su recuperación (Nuuttila y cols., 2022). De 
 Cambian con los días que corres, con las semanas que quedan y si vienes de correr poco. Más allá de lo ambicioso, la app te lo dice, pero la decisión es tuya.</p>
 <p><b>Los kilómetros.</b> Parten de los que corres hoy y suben hasta un 10% por semana (15% si corres menos de 25 km), con una semana un {fmt((1 - carrera.CALM) * 100, 0)}% más corta cada cuatro. Es una regla prudente, no una ley: una revisión de 36 estudios
 no encontró respaldo para ese 10% (Fredette y cols., 2022). Los saltos grandes son otra cosa. En 873 principiantes, subir más de un 30% de una semana a la otra fue de la mano con más lesiones de las que vienen por sumar distancia, como el dolor de rodilla, aunque pudo ser casualidad (Nielsen y cols., 2014).
-En 261 que preparaban una media, subir de 20 a 60% se asoció a más lesiones a las tres semanas; más adelante la diferencia ya no fue clara (Damsted y cols., 2019). Por eso ninguna semana sube más de un {fmt((carrera.WEEK_JUMP - 1) * 100, 0)}% sobre la anterior, tampoco después de la corta. En 5.200 corredores el total de la semana no pesó; lo que sí pesó fue una sola salida que pasaba en más de un 10% a la más larga del mes: por eso ninguna se pasa de ahí (Frandsen y cols., 2025). Al final, dos semanas de puesta a punto, o tres en maratón: baja el volumen y
+En 261 que preparaban una media, subir de 20 a 60% se asoció a más lesiones a las tres semanas; más adelante la diferencia ya no fue clara (Damsted y cols., 2019). Por eso ninguna semana sube más de un {fmt((carrera.WEEK_JUMP - 1) * 100, 0)}% sobre la anterior, tampoco después de la corta. En 5.200 corredores el total de la semana no pesó; lo que sí pesó fue una sola salida que pasaba en más de un 10% a la más larga del mes: por eso ninguna se pasa de ahí, tampoco las que llevan ritmo (Frandsen y cols., 2025). Las largas van de a medio kilómetro, y eso es lo menos que suben. Al final, dos semanas de puesta a punto, o tres en maratón: baja el volumen y
 se mantiene el ritmo (Bosquet y cols., 2007; Wang y cols., 2023; Smyth y Lawlor, 2021). En 997 corredores (Fokkema y cols., 2020), preparar una maratón sin pasar de 25 km de una vez fue de la mano con llegar unos 13 minutos después; de ahí sale la salida larga que conviene haber hecho. En media maratón, haber pasado de 21 km fue de la mano con llegar unos 4 minutos antes; los 15 que pido como mínimo son una regla mía.
 En media, haber pasado de 21 km fue de la mano con llegar unos 4 minutos antes: el plan puede llegar a {carrera.long_cap(carrera.HALF, 9):.0f}, si te caben en 2 horas y media y en los kilómetros de tu semana. Los 15 km que conviene haber hecho antes de una media son una regla mía.</p>
 <p><b>Las sesiones.</b> La mayoría son suaves, con tu pulso entre {low} y {high} (de 72 a 89% de tu pulso de umbral, una regla mía: si puedes conversar, vas bien), y una o dos por semana llevan ritmo. Lo que va a ritmo no pasa de cerca de un {fmt(carrera.FAST_SHARE * 100, 0)}% del tiempo de la semana, otra regla mía: los mejores fondistas corren suave el 80% de sus
@@ -3460,14 +3494,19 @@ kilómetros o más (Haugen y cols., 2022) y 92 planes de maratón, entre un 76 y
 subieron algo más a personas muy entrenadas, y los tiempos fueron iguales (Silva Oliveira y cols., 2024). Las rápidas quedan lejos de la larga y, si planificas tu semana de gimnasio, no
 al día siguiente de hacer pierna.</p>
 <p><b>Cuándo propone un cambio.</b> Hoy toca algo exigente y tu VFC de 7 días está bajo tu rango, o varias señales cambiaron a la vez: se corre suave y lo exigente pasa a otro día, si cabe.
+Si solo es la VFC y sigue baja, no lo repite más de {ajustes.PATIENCE} veces en {ajustes.PATIENCE_DAYS} días: tu plan sigue, y el resumen te lo dice. Si un día te pide ir suave y le haces caso, esa sesión cuenta como cumplida; si descansas, no cuenta como saltada.
 Guiarse así por la VFC rindió apenas mejor que un plan fijo, y puede ser casualidad (Manresa-Rocamora y cols., 2021): por eso es una propuesta y no una orden. Llevas
 {ajustes.PAUSE_DAYS} días sin correr, o hiciste menos del {fmt(ajustes.FEW * 100, 0)}% de los kilómetros de dos semanas: se rehace desde lo que corres hoy; en maratón, una pausa de 7 a 13 días costó cerca de un 4%, y una de 3 a 4 semanas, cerca de un 8% en hombres y un 4% en mujeres (Feely y cols., 2023). Llevas
-{ajustes.HEAVY_DAYS} días con sobrecarga: la semana baja un 25%. Si hace uno o dos días no hiciste una sesión clave (larga o con ritmo), pasa a un día suave de los
+{ajustes.HEAVY_DAYS} días con sobrecarga y además hay otra señal (tu VFC, tu pulso en reposo, una sesión rápida que costó o más kilómetros que los pedidos): la semana baja un 25%. Si es solo la carga que trae tu plan, sigue: ya contaba con eso.
+Tu próxima larga, a {ajustes.LONG_AHEAD} días o menos, quedó al menos {fmt(ajustes.LONG_LESS, 0)} km sobre ese 10% porque te saltaste otras: se acorta, y las que siguen crecen desde ahí. Si hace uno o dos días no hiciste una sesión clave (larga o con ritmo), pasa a un día suave de los
 {ajustes.MOVE_DAYS} siguientes, siempre que no quede pegada a otra exigente ni en la última semana; si no cabe, se deja. Después de una pausa puedes elegir
 también volver con dos semanas al {fmt(ajustes.BACK[0][1] * 100, 0)}% y al {fmt(ajustes.BACK[1][1] * 100, 0)}%, todo suave, y seguir el plan como estaba. Tú puedes mover una sesión hasta
 {ajustes.MOVE_REACH} días antes o después, a un día sin otra salida; las exigentes no van en los últimos {carrera.CALM_DAYS} días antes de la carrera. Los ritmos suben apenas corres una carrera o un tramo un {fmt(ajustes.RECORD * 100, 0)}% mejor que lo previsto, o si dos sesiones rápidas seguidas te quedan cortas; bajan si en dos de
-tres no llegas, y también se corrigen si en dos semanas tu forma se aleja de lo previsto. Si en dos semanas hiciste todo, corriste un {fmt((ajustes.PLENTY - 1) * 100, 0)}% más que lo pedido y tu cuerpo está bien, los kilómetros suaves suben un {fmt((ajustes.MORE - 1) * 100, 0)}%. En el estudio de Nuuttila,
+tres no llegas, y también se corrigen si en dos semanas tu forma se aleja de lo previsto más del doble de lo que se mueve sola, salvo que tu última rápida haya salido como pedía. Nunca quedan más de un {fmt(ajustes.MOST_BELOW * 100, 0)}% más lentos que tu forma de hoy: más lento que eso, ya no entrenan lo suyo. Si en dos semanas hiciste todo, corriste un {fmt((ajustes.PLENTY - 1) * 100, 0)}% más que lo pedido y tu cuerpo está bien, los kilómetros suaves suben un {fmt((ajustes.MORE - 1) * 100, 0)}%. En el estudio de Nuuttila,
 solo 1 de cada 10 decisiones fue bajar la carga: por eso Pulsar propone poco y tú decides.</p>
+<p><b>Tu carga, con un plan.</b> Venir cargado es parte de entrenar para una carrera: mientras hagas lo que trae tu plan, «Hoy» no te manda a descansar solo por eso, ni te dice que aproveches cuando toca una semana suave. Si tu forma física baja en tu semana suave, en la puesta a punto o
+después de la carrera, es porque tocaba.</p>
+<p><b>Después de la carrera.</b> Solo descanso o trotes suaves y cortos: {carrera.RECOVER_DAYS[0][1]} días tras 5 km, {carrera.RECOVER_DAYS[1][1]} tras 10, {carrera.RECOVER_DAYS[2][1]} tras una media y {carrera.RECOVER_DAYS[3][1]} tras una maratón. Es una costumbre de quienes entrenan corredores, no el resultado de un estudio.</p>
 <p><b>Tus ritmos.</b> Se miran tus últimas {ajustes.PACE_SHOWN} sesiones rápidas medidas: si en promedio fuiste un 2% o más rápido que lo pedido, o la mayoría te quedó
 corta, «vas por delante»; un 2% o más lento, o la mayoría te costó, «te están costando»; si unas van muy rápido y otras muy lento, «variable». Es solo para mirar: el cambio
 lo propone Pulsar con las reglas de arriba, o lo haces tú, de a 20 segundos en tus 10 km de referencia (hasta {ajustes.NUDGE_MOST} de una vez). Cada cambio queda anotado y
@@ -3542,9 +3581,10 @@ no anotaste usan tu carga típica por minuto en Hevy.</p>
 <p><b>Series duras</b>: series efectivas con RPE 7 o más (hasta 3 repeticiones en reserva) o sin RPE anotado.
 <b>1RM estimado</b> = peso × (1 + repeticiones / 30), con 1 a 12 repeticiones.</p>
 <p><b>«{coach.LABELS['fuerza']}»</b>: la tendencia de tu 1RM estimado en cada ejercicio con peso (una recta robusta sobre sus
-sesiones de 12 semanas) y, de todas, la del medio. Cada sesión se compara solo con otras de la misma rutina: si entrenas en
-varios gimnasios se juntan los cambios en %, nunca los kilos. Desde +{fmt(progresion.STRENGTH_STEP)}% en
-6 semanas cuenta como subida.</p>""")
+sesiones de 12 semanas) y, de todas, la del medio. Cada sesión se compara solo con otras del mismo gimnasio: si entrenas en
+varios se juntan los cambios en %, nunca los kilos. <b>Solo digo que algo sube o baja si el cambio es de {fmt(progresion.STRENGTH_STEP)}% o más en 6 semanas y, además, más
+grande que lo que tus sesiones varían de un día a otro.</b> Para decir que baja pido el doble de seguridad: es una regla mía. Un día nunca es igual a otro: hasta la prueba de fuerza
+máxima, repetida en las mismas personas, cambia cerca de un 4% [[grgic20]]. Si paraste {progresion.BREAK_DAYS // 7} semanas o más, se mide desde que volviste.</p>""")
     who = _topic("Quién arma tus rutinas", f"""
 <p>Lo decides tú en «¿Quién arma tus rutinas?», y puedes cambiarlo cuando quieras. <b>Si las armas tú</b>, Pulsar solo ajusta por dentro
 la que elijas. <b>Si las sugiere Pulsar</b>, propone rutinas y ejercicios con las mismas reglas de peso, esfuerzo y descanso.</p>
@@ -3555,7 +3595,8 @@ sigue todavía se recuperan, pasa antes a otra del programa.</p>
 compuestos y de una articulación: en principiantes, la extensión de pierna hizo crecer una parte del muslo que la prensa casi no cambió, y la prensa hizo
 crecer los glúteos [[kinoshita26]]. Ese estudio los probó por separado: juntarlos en el día es una regla mía. En fuerza, en gente entrenada, los dos tipos subieron parecido la sentadilla, pero el press de banca subió más con los de varias articulaciones [[brigatto20]]. Para la espalda se combinan jalón y
 remo, porque en el remo la parte media trabajó más, aunque se midió cuánto se activa y no cuánto crece [[lehman04]]. Puedes cambiar cualquiera por el que quieras, o desmarcarlo en la tabla de ejercicios:
-en un gimnasio, porque no está, o en todos, porque no te gusta. Uno desmarcado no vuelve a aparecer hasta que lo marques.</p>
+en un gimnasio, porque no está, o en todos, porque no te gusta. Uno desmarcado no vuelve a aparecer hasta que lo marques. Los que se hacen con impulso, con saltos o haciendo equilibrio no los
+propongo, porque ahí cuesta terminar cerca del fallo con buena técnica: es una regla mía. Están en la lista y, si eliges uno, va.</p>
 <p><b>Las partes de cada músculo.</b> Si en la semana una parte se queda sin ejercicio, cambio uno que se repite por otro que la trabaje: por ejemplo, un curl martillo
 para el braquial si ya hay varios curls normales. Los que elegiste tú no se tocan. En cuádriceps, bíceps y tríceps, el músculo no crece parejo [[zabaleta20]]: al variar los ejercicios crecieron las 12 zonas
 medidas y, con los mismos siempre, 10, aunque la diferencia entre los dos grupos no fue clara [[costa21]]. El curl inclinado hizo crecer más la parte alta del brazo y el predicador, la baja [[curls25]]. Es una guía: ningún
@@ -3569,7 +3610,9 @@ por semana si recién empiezas, {gym.TARGET_SETS} con 1 a 3 años (12 en pantorr
 lo que más rinde son las primeras 5 a 10 [[pelland26]] y, en gente entrenada, una revisión de 7 estudios donde casi todo se hacía al fallo recomienda de 12 a 20 [[baz22]].
 Mantener de 12 a 14 en promedio, cerca del fallo, también hizo crecer [[barsuhn25]].</p>
 <p><b>Las repeticiones.</b> Para fuerza, 4–6 en los compuestos y 10–12 en los demás; para músculo o perder grasa, 8–12 y 12–15. Si buscas músculo y
-ya tienes tu propio rango entre {programa.OWN_RANGE[0]} y {programa.OWN_RANGE[1]}, se respeta: se crece parecido con pesos altos o livianos si las series llegan al fallo o muy cerca [[lopez21 sch21]]. Esos dos límites son una regla mía.</p>
+ya tienes tu propio rango entre {programa.OWN_RANGE[0]} y {programa.OWN_RANGE[1]}, se respeta: se crece parecido con pesos altos o livianos si las series llegan al fallo o muy cerca [[lopez21 sch21]]. Esos dos límites son una regla mía. El
+tuyo es el que hacías por tu cuenta antes de que Pulsar armara tus rutinas: lo que haces porque él te lo pide no cuenta, así que tu meta no se mueve sola. Solo cambia si en {progresion.STALL} sesiones seguidas te
+alejas de ella.</p>
 <p><b>Correr mejor.</b> Piernas con pesos altos: 4–6 repeticiones en los compuestos y 8–12 en los demás. En corredores, la fuerza con más del 80% de lo
 máximo que levantas mejoró un poco cuánta energía gastan a la misma velocidad, quizá más en los más rápidos [[llanos24]]. Las pantorrillas llevan un
 {fmt((programa.RUNNER['pantorrillas'] - 1) * 100, 0)}% más de series y el torso un {fmt((1 - programa.RUNNER['pecho']) * 100, 0)}% menos, para mantenerlo sin cansarte para correr: esos
@@ -3591,7 +3634,7 @@ para soltar cansancio [[bell23]], pero no hace crecer más: con una semana enter
 en principiantes, entrenar la mitad de los días y con menos series dos semanas de ocho no mostró diferencia [[pancar26]]. Por eso parte apagada: la pides tú, la programas cada cierto tiempo o te la sugiero si bajan varios
 músculos a la vez. Lo que levantas esa semana no cuenta para tu progreso.</p>""")
     which = _topic("Qué músculos te conviene entrenar", f"""
-<p>De cada músculo se suman sus series duras de los últimos 7 días y su promedio de 4 semanas. La prioridad es lo que le
+<p>De cada músculo se suman sus series duras de esta semana, de lunes a domingo, y su promedio de 4 semanas. La prioridad es lo que le
 falta para su meta, la misma que usan tu plan y tu progreso, en las dos cuentas:
 así pesa más el que siempre queda corto. Un músculo espera 2 días desde la
 última vez que hiciste {musculos.DIRECT} series directas o más ({fmt(musculos.PARTIAL, 0)} contando las ½), o 3 días si al
@@ -3603,29 +3646,34 @@ una rutina, te dice qué músculos de esa rutina lo necesitan y cuáles todavía
 <p><b>Tu semana de gimnasio.</b> La rutina de cada día la eliges tú. Una rutina del plan cuenta como hecha si la hiciste
 cualquier día de la semana (lunes a domingo). Las series por músculo suman las que ya hiciste y, por cada rutina que
 queda de hoy en adelante, las series duras de la última vez que la hiciste.</p>""")
-    weight = _topic("Cuándo subir de peso", """
-<p>Cada rutina (el nombre del entrenamiento en Hevy) se sigue por separado, porque en otro gimnasio las máquinas pesan
-distinto. La excepción la pones tú: si en «¿Es el mismo en tus gimnasios?» dices que un ejercicio es igual, sus sesiones en esos
-gimnasios (que salen del final del nombre de la rutina) cuentan como un solo historial, en cualquier rutina. De cada ejercicio se usa todo lo que has hecho en esa rutina: tu <b>rango de repeticiones</b> (las que
-hacías justo antes de cada subida de peso marcan el tope y las de justo después, la base; si todavía no subes, las que
-sueles hacer ± 2), tus <b>saltos de peso</b> en esa máquina o barra y tu <b>1RM estimado</b> de cada sesión con el RPE
-que anotas: <code>peso × (1 + (repeticiones + en reserva) / 30)</code>, con <code>en reserva = 10 − RPE</code> [[helms16]].</p>
+    weight = _topic("Cuándo subir de peso", f"""
+<p>Cada una de tus rutinas (el nombre del entrenamiento en Hevy) se sigue por separado, porque en otro gimnasio las máquinas pesan
+distinto. Las que arma Pulsar llevan una sola cuenta por ejercicio en cada gimnasio: si no, el mismo subiría en una rutina y bajaría en la otra. Y si en «¿Es el mismo en tus gimnasios?» dices que un ejercicio es igual, sus sesiones en esos
+gimnasios (que salen del final del nombre de la rutina) cuentan como un solo historial, en cualquier rutina. De cada ejercicio se usa todo lo que has hecho ahí: tu <b>rango de repeticiones</b> (las que
+hacías justo antes de cada subida de peso marcan el tope y las de justo después, la base, sin contar la que recién hiciste ni las que tuviste que deshacer; si todavía no subes, las que
+sueles hacer ± 2). Mientras sigues con el mismo peso ese rango no se mueve, y bajar de peso tampoco lo baja: solo cambia si haces {progresion.STALL} sesiones seguidas lejos de él. También se usan tus <b>saltos de peso</b> en esa máquina o barra y tu <b>1RM estimado</b> de cada sesión con el RPE
+que anotas: <code>peso × (1 + (repeticiones + en reserva) / 30)</code>, con <code>en reserva = 10 − RPE</code> [[helms16]]. Mientras más repeticiones, menos exacta es esa cuenta: con 5 el error fue cerca de la mitad que con 10 o más [[reynolds06]].
+Por eso sirve para comparar tus series parecidas entre sí, no para saber cuánto levantarías una sola vez.</p>
 <p>La regla es la doble progresión, la misma de Hevy. Si llegaste al tope de tu rango en todas las series (o te
 sobraron 4 repeticiones o más), toca subir: el peso nuevo es el que te dejaría hacer la base de tu rango + 1 con 2 en
-reserva, redondeado a tus saltos, entre un salto y un 10% más. Ese tope viene de la guía de 2009 del Colegio Americano de Medicina del Deporte, que pedía subir de 2 a 10%, y menos en los músculos chicos
-[[acsm09]]; la de 2026, que la actualiza, no da un porcentaje [[acsm26]]. Dentro del rango: mismo peso y la
+reserva, redondeado a tus saltos, entre un salto y un 10% más. Con el peso nuevo harás menos repeticiones, y te digo cuántas: si haces esas, o una menos, vas bien. Ese 10% viene de la guía de 2009 del Colegio Americano de Medicina del Deporte, que pedía subir de 2 a 10%, y menos en los músculos chicos
+[[acsm09]]; la de 2026, que la actualiza, no da un porcentaje [[acsm26]]. La de 2009 espera a pasarse 1 o 2 repeticiones en dos sesiones seguidas; yo pido una sola sesión, pero con el tope en todas las series: es una regla mía. Dentro del rango: mismo peso y la
 meta es el tope de tu rango en todas las series. Si la última vez quedaste lejos en alguna, esa serie va como rango
 («9–12»): al menos una repetición más que esa vez, o las mismas si es un ejercicio grande y habías llegado al fallo. A Hevy se mandan esas mismas metas, y
 tu calentamiento cambia en la misma proporción que el peso. Progresar así importa: en 55
 mujeres jóvenes que recién empezaban, el tríceps del brazo que subía el peso al llegar al tope creció casi el doble que el del brazo que repitió siempre lo mismo [[kassiano26]]. Dos sesiones
-seguidas bajo el rango (o 3 repeticiones menos de una vez): baja. Si el salto es
-mayor a un 12% (mancuernas livianas), primero se suman hasta 4 repeticiones: en 8 semanas, progresar en repeticiones hizo crecer
-parecido que progresar en peso [[plotkin22]]. El 12% y las 4 son reglas mías. Por lo mismo, los ejercicios sin peso siguen la misma regla: al llegar al tope en todas las series, el rango sube 2.</p>
-<p>Además: si llevas 3 semanas o más sin hacer el ejercicio en ninguna rutina, se retoma un 5 a 15% más liviano. Al juntar 103 estudios, la fuerza empezó a bajar
-de forma clara entre la tercera y la cuarta semana, y más mientras más larga fue la pausa; las repeticiones cayeron algo más que el peso máximo [[bosquet13]]. Los porcentajes son una regla mía. Si desde la última vez en esa rutina mejoraste o empeoraste el mismo ejercicio en otra, el
-peso se ajusta con ese cambio. Si llevas 3 sesiones sin mejorar tu 1RM estimado (o tus repeticiones, si es sin peso), se propone una salida: una serie más
+seguidas bajo el rango (o 3 repeticiones menos de una vez): baja. Después de bajar, la cuenta parte de nuevo: lo de antes ya tuvo su respuesta, y cumplir con el peso nuevo nunca es venir bajando. Un peso que hace poco no te
+resultó se vuelve a intentar cuando hagas 2 repeticiones más que el tope, o cuando de verdad te sobren. Si el salto es
+mayor a un 12% (mancuernas livianas) y al darlo quedarías bajo tu rango, tu meta es más larga desde el primer día: {progresion.EXTRA_REPS} repeticiones más que el tope o, si el salto es enorme, las que falten para hacer unas 7 con el peso nuevo. En 8 semanas, progresar en repeticiones hizo crecer
+parecido que progresar en peso [[plotkin22]]. El 12%, las 2 y las 4 son reglas mías. Por lo mismo, los ejercicios sin peso siguen la misma regla: la meta se queda quieta hasta que llegas al tope en todas las series, y ahí sube 2. Los que van por tiempo
+suben 5 segundos por serie, hasta 1:30; desde ahí conviene una variante más difícil.</p>
+<p>Además: si llevas 3 semanas o más sin hacer el ejercicio en ninguna rutina, se retoma un 5 a 15% más liviano. Al juntar 103 estudios de gente que dejó de entrenar, la fuerza empezó a bajar
+de forma clara entre la tercera y la cuarta semana, y más mientras más larga fue la pausa; las repeticiones cayeron algo más que el peso máximo [[bosquet13]]. Los porcentajes son una regla mía. Pero cambiar de ejercicio no es
+parar: si mientras tanto hiciste {progresion.KEPT_SETS} series por semana o más de ese músculo (en hombros, espalda e isquios, de esa misma parte), sigues con tu peso y el primer día basta con igualar lo de la última vez. Con esa cantidad, toda
+el mismo día, la fuerza se mantuvo 32 semanas en gente que llevaba 4 meses entrenando [[bickel11]]. Después de una molestia se parte más liviano igual. Si desde la última vez ahí mejoraste con claridad el mismo ejercicio en otro gimnasio, el
+peso sube con ese cambio; si empeoraste un 5% o más, hoy no se sube. Si llevas 3 sesiones sin mejorar, se propone una salida. Una repetición más con el mismo peso, en cualquier serie, ya es mejorar. La salida es una serie más
 si ese músculo no llega a su meta semanal, acercarte más al fallo, quitar una serie si vienes cargado o
-cambiar de rango; si bajó más de un 5%, y no solo quedó atrás un día muy bueno, una sesión más liviana, nunca dos seguidas. Si la cumples, la próxima vuelves al peso de
+cambiar de rango. Si bajó más de un 5%, de forma clara y no solo porque quedó atrás un día muy bueno, una sesión más liviana, nunca dos seguidas. Si la cumples, la próxima vuelves al peso de
 antes: directo si te sobraron 2 repeticiones o más, a mitad de camino si te costó. Una sesión con al menos un {fmt((1 - progresion.LIGHTER) * 100, 0)}% menos de peso y lejos del fallo no cuenta para medir tu fuerza,
 y tampoco se comparan series que difieren en más de {progresion.LIKE_REPS} repeticiones: con las muy largas la estimación se pasa de optimista. Son reglas mías. Y si tu reloj dice que amaneciste mal (VFC
 baja, pulso en reposo alto, poco sueño o mucha carga acumulada), hoy no se sube.</p>""")
@@ -3649,17 +3697,20 @@ hombres entrenados, hacer un 30 o un 60% más de series no mostró en 8 semanas 
 [[barsuhn25]]. En otro estudio, sumar 4 o 6 series cada dos semanas dio más fuerza en sentadilla, sin una diferencia clara en músculo [[enes24]]. Lo que sí ayudó, en el muslo de 16 personas, fue partir de lo que cada una ya hacía, con un
 20% más, en vez de darles a todas 22 [[scarpelli22]]. Si amaneciste mal, no se suma nada. Mantenerse no es fallar: 1.896 personas que compiten
 levantando pesos mejoraron entre 9 y 14% desde su primera competencia hasta la mejor, compitiendo 1,7 años en promedio [[latella22]]. A ese ritmo, en 6 semanas casi no se nota.</p>
-<p><b>Según tu fuerza.</b> Cada lunes miro cómo cambió la fuerza de cada músculo en 6 semanas (la mediana de sus ejercicios). Si sigue igual o baja y todavía no
+<p><b>Según tu fuerza.</b> Cada {avance.REVIEW_WEEKS} semanas reviso cómo cambió la fuerza de cada músculo (la mediana de sus ejercicios). Entre una revisión y otra la meta no se mueve, para que no persigas un número que cambia. Si sigue igual o baja y todavía no
 hace las series de su meta, la meta no cambia: primero hay que llegar a ella. Si ya las hacía y sigue igual, se prueba con {fmt(avance.STEP, 0)} más. Si va subiendo y otro se quedó atrás, le cede {fmt(avance.STEP, 0)}. Si baja con
-hartas series, o bajan varios a la vez, no sumo: suele ser cansancio. Nunca paso de {dosis.WEEK_MAX:.0f} por semana: ese tope es mío, porque los estudios no muestran un punto exacto desde el que otra serie deje de servir.</p>
+hartas series, o bajan varios a la vez, no sumo: suele ser cansancio, y eso no espera a la revisión. Nunca paso de {dosis.WEEK_MAX:.0f} por semana: ese tope es mío, porque los estudios no muestran un punto exacto desde el que otra serie deje de servir.</p>
 <p><b>Lo que eliges tú.</b> Un músculo marcado «Más» lleva un {(avance.FOCUS_MORE - 1):.0%} más de series y va primero. Uno marcado «No» queda sin meta: no le busco
 series, no te lo recomiendo y su tiempo pasa a los demás. Igual trabaja de paso en los ejercicios grandes. Ese {(avance.FOCUS_MORE - 1):.0%} es una regla mía: en 8 semanas, un 30% más de series no mostró más
 músculo [[barsuhn25]].</p>""")
     effort = _topic("Cuántas repeticiones y qué tan cerca del fallo", f"""
 <p>Las series terminan a 1–2 repeticiones del fallo (RPE 8–9): acercarse al fallo hace crecer más [[robinson24]], pero, medido en el muslo, llegar a él rindió parecido a
-quedarse a 1–2 [[refalo24]] y cansa por más tiempo [[moran17]]. Para la fuerza eso importa mucho menos: pesa más cuánto levantas [[robinson24 acsm26]]. Por eso el
+quedarse a 1–2 [[refalo24]] y cansa por más tiempo [[moran17]]. Para la fuerza eso importa mucho menos: pesa más cuánto levantas [[robinson24 acsm26]]. Al calcular cuántas te quedaban, lo común es creer que queda una menos de las que de verdad hay, y se acierta más cerca del fallo y con menos de 12 repeticiones [[halperin22]]. Por eso el
 fallo queda solo para la última serie de los ejercicios de una articulación [[helms15]]. En los grandes, si la última vez llegaste al
 fallo en una serie, hoy basta con repetir esas repeticiones sin llegar.</p>
+<p><b>¿Qué tan cerca llegas?</b> En Progreso, «Series y esfuerzo» cuenta con cuántas guardadas terminaron tus series de las últimas 4 semanas, según el RPE que anotas: al fallo es 9,5 o más.
+En verde va lo que te pido, también lo fácil a propósito: una descarga, una mañana mala, volver de una pausa, cuidar una zona o tu foco de fuerza. Solo te digo algo si al menos {fallo.SOME:.0%} llegó al fallo sin que
+te lo pida, o si en {fallo.SPARE:.0%} te sobraban 3 o más. Esos límites son míos.</p>
 <p>Para crecer sirve casi cualquier peso, desde cerca del 30% de lo máximo que levantas, si llevas las series al fallo o muy cerca [[lopez21 sch21]]. Los pesos medianos son los más prácticos: los muy
 livianos toman más tiempo y molestan más, y con los muy pesados hacen falta más series [[sch21]]. Para la fuerza máxima sirve más el peso alto [[swinton24]], el que permite 8 repeticiones o
 menos [[lopez21]]. Por eso se respeta tu rango, salvo en los ejercicios de una articulación
@@ -3678,7 +3729,10 @@ crecer no se le ha visto importancia [[nunes21]]. Solo se adelanta un músculo q
 que ya la cumple. El abdomen no, porque cansarlo primero quita apoyo en los ejercicios grandes.</p>
 <p><b>En las que sugiere Pulsar</b>, primero van los músculos que quieres potenciar y después los compuestos. Al principio estás fresco: el mismo ejercicio sale con
 menos repeticiones si lo dejas para el final, y la diferencia crece en la última serie [[simao05]]. Lo que no está demostrado es que el orden, por sí solo, haga crecer más: en los 7 estudios que lo midieron, el
-músculo creció parecido en cualquier orden [[nunes21]]. Sirve porque así lo que más te importa recibe tus mejores series. Puedes mover los ejercicios como quieras.</p>""")
+músculo creció parecido en cualquier orden [[nunes21]]. Sirve porque así lo que más te importa recibe tus mejores series. Puedes mover los ejercicios como quieras.</p>
+<p><b>Si está ocupada.</b> Lo más fácil es hacer el ejercicio que sigue y volver: para crecer, el orden casi no importa [[nunes21]]. O lo cambias por el que te muestro: trabaja
+la misma parte del músculo con otro equipo, y va con el peso que te toca en ese gimnasio. Paso antes los que ya haces ahí; si es nuevo, no invento un peso. En «Cómo te fue» sale «En vez de»: no cuenta como saltarte
+nada. Si cuidas una zona o es tu foco de fuerza no propongo otro, porque ahí importa que sea ese ejercicio. Cómo elijo el reemplazo es una regla mía.</p>""")
     learn = _topic("Lo que te hace rendir, el piloto y las pruebas", f"""
 <p><b>Lo que te hace rendir.</b> Cada ejercicio se compara consigo mismo: tu 1RM estimado de ese día contra tu propia tendencia de las {rendir.NEAR // 7} semanas de alrededor, en el
 mismo gimnasio. Después separo los días por hora, sueño, descanso y carga. Solo muestro una diferencia si su intervalo del 95% deja fuera el cero (99% en lo que miro de paso).
@@ -3686,7 +3740,7 @@ Lo de partir al fallo compara las dos series siguientes con el mismo ejercicio, 
 no cuál causa cuál.</p>
 <p><b>Lo de la noche.</b> Si rindes menos desde las {rendir.NIGHT} h, esa diferencia se suma a tus sesiones de noche al ver tu tendencia y cómo te fue. Los pesos que te tocan no cambian.</p>
 <p><b>Piloto automático.</b> En cada actualización mira qué rutina sigue. Si algo cambió, la deja en Hevy: en la carpeta «Pulsar», con todas, y en «Hoy», donde está solo la que sigue. Las tuyas no se tocan. Propone cambiar un ejercicio
-cuando su fuerza de las últimas {piloto.RECENT // 7} semanas no supera en {fmt(piloto.GREW, 0)}% la de hace {piloto.OLD[0] // 7} a {piloto.OLD[1] // 7} semanas, por otro de la misma parte del músculo. Si lo dejas, no
+cuando su fuerza de las últimas {piloto.RECENT // 7} semanas no supera en {fmt(piloto.GREW, 0)}% la de hace {piloto.OLD[0] // 7} a {piloto.OLD[1] // 7} semanas, por otro de la misma parte del músculo. Pide al menos {piloto.ENOUGH} sesiones de cada lado, y solo dice que bajó si es más que lo que varía un día. Si lo dejas, no
 vuelvo a preguntar en {piloto.LEAVE // 7} semanas.</p>
 <p><b>Pruebas de {prueba.WEEKS} semanas.</b> Se alterna una semana de cada forma, decidido desde antes: así un día malo no confunde. Solo cuentan las series y las noches en que hiciste lo que tocaba,
 y si la diferencia puede ser casualidad, digo que dio lo mismo.</p>""")
@@ -3747,7 +3801,7 @@ más, o si amaneces peor. No encontré un estudio que diga cuánto subir cada se
 <p><b>Menos peso, más repeticiones.</b> Con cargas livianas también se crece si se llega al fallo [[lopez21]]. Aquí te quedas lejos del fallo: la idea es seguir moviendo la zona, no que crezca.</p>
 <p><b>Si es la rodilla.</b> Lo que cambia depende del punto donde duele, y si es un tendón hace meses los pasos son otros: están en los dos temas que siguen.</p>
 <p><b>El lado sano.</b> Entrenar solo la pierna sana, además de la rehabilitación, ayudó a la fuerza de la operada en personas con cirugía del ligamento cruzado [[cuyul22]]. En otras zonas está menos claro, por eso parte apagado.</p>
-<p><b>Tu progreso no se ensucia.</b> Lo que haces más liviano por cuidarte no cuenta para tu fuerza, y al volver se parte de tu peso de antes. Qué ejercicios cargan cada zona se decide
+<p><b>Tu progreso no se ensucia.</b> Lo que haces más liviano por cuidarte no cuenta para tu fuerza, y al volver se parte de tu peso de antes. Si un ejercicio lo partiste mientras te cuidabas, no hay un peso de antes: sube desde lo que hiciste, de a un {(molestia.JUMP - 1):.0%} como mucho y sin pasar lo que esas series dicen que puedes. Qué ejercicios cargan cada zona se decide
 por su músculo principal y su nombre: es una guía, y tú puedes cambiarlo en cada uno.</p>
 <p><b>No es un diagnóstico.</b> No entrenes esa zona y consulta si {molestia.SIGNS}.</p>
 <p><b>Con un resfrío.</b> A 34 personas les contagiaron un resfrío a propósito y las hicieron entrenar 40 minutos día por medio, a intensidad moderada: no les duró más ni les pegó más fuerte

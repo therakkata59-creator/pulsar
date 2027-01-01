@@ -26,12 +26,14 @@ Son asociaciones y promedios de grupos: sirven de guía, no son diagnósticos.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from statistics import mean, median, pstdev, quantiles
 
-from . import gym, load, states
-from .analysis import ActivityMetrics, Analysis, Wellness
+from . import efficiency, gym, load, states
+from .analysis import ActivityMetrics, Analysis, Day, Wellness
+from .formats import fmt
+from .memoria import once
 
 RUN_TYPES = frozenset({"running", "track_running", "trail_running", "treadmill_running", "street_running",
                        "indoor_running", "virtual_run", "ultra_run", "obstacle_run"})
@@ -40,6 +42,8 @@ RUN_TYPES = frozenset({"running", "track_running", "trail_running", "treadmill_r
 SPIKE_WINDOW = 30
 SPIKE_SAFE = 1.10  # hasta +10% sobre la más larga del mes: el grupo de referencia del estudio
 SPIKE_LEVELS = ((SPIKE_SAFE, None), (1.30, "pequeño"), (2.00, "moderado"), (math.inf, "grande"))
+STEP_KM = 0.5  # en salidas de menos de 5 km, un 10% es casi nada: ahí se sube de a medio kilómetro
+GPS = 1.02  # la misma vuelta puede medir un 2% más o menos: por eso solo, una salida no es «más larga de la cuenta»
 MIN_RUN_M = 1000.0
 
 
@@ -50,6 +54,77 @@ def is_run(activity: ActivityMetrics) -> bool:
 def runs(a: Analysis) -> list[ActivityMetrics]:
     """Las salidas a correr con distancia, en orden."""
     return [x for x in a.activities if is_run(x) and (x.distance_m or 0) >= MIN_RUN_M]
+
+
+@once(keep=6)
+def running_margin(a: Analysis, day: date) -> float:
+    """Desde qué tendencia al correr se puede decir que algo cambió ese día, con lo que varías de una salida a otra."""
+    return efficiency.margin(sorted((date.fromisoformat(x.date), x.ef_adj) for x in a.activities if x.ef_adj), day)
+
+
+def running_change(a: Analysis, d: Day) -> int:
+    """¿Corres mejor (1) o peor (−1) que hace unas semanas? 0: nada que se distinga de lo que varías de una salida a otra."""
+    return 0 if d.trend is None or abs(d.trend) <= running_margin(a, d.date) else 1 if d.trend > 0 else -1
+
+
+# ------------------------------------------------------------ cuánto te costó una salida, contra lo tuyo
+EASE_DAYS, EASE_LEAST = 182, 8  # cuánto se mira hacia atrás y cuántas salidas hacen falta para saber cuánto varías
+EASE_ALIKE, EASE_NEAR = 5, 0.75  # con 5 de un largo parecido (de tres cuartos a un tercio más), se compara con esas
+EASE_SURE, EASE_USUAL = 2.0, 4.0  # cuántas veces tu variación de un día a otro es noticia, y esa variación (en %) mientras no se conoce
+EASE_BETTER, EASE_WORSE = 3.0, 4.0  # en %: con menos que esto nunca es noticia
+
+
+@dataclass(frozen=True)
+class Ease:
+    """Cuánto avanzaste por latido en una salida, contra lo que sueles."""
+
+    pct: float  # en %, contra tus salidas de un largo parecido (o contra tu nivel, si no hay bastantes)
+    way: str  # «mejor», «peor» o "": dentro de lo que cambias de una salida a otra
+    alike: bool  # se comparó con salidas de un largo parecido
+
+    @property
+    def said(self) -> str:
+        """«un 9% más lento que en tus salidas de un largo parecido»."""
+        return f"un {fmt(abs(self.pct), 0)}% más {'rápido' if self.pct > 0 else 'lento'} que {'en tus salidas de un largo parecido' if self.alike else 'tu nivel'}"
+
+
+@once()
+def _eases(a: Analysis) -> dict[int, Ease]:
+    """La de cada salida, mirando solo lo que ya había pasado ese día: lo que se dijo de una sesión no cambia con las que vienen después.
+
+    Tu nivel no basta como vara: en las largas el pulso siempre sube al final, así que todas saldrían «más lentas»; y un 4% es mucho para quien
+    corre siempre igual, pero poco para quien varía un 7% de un día a otro."""
+    seen: list[tuple[date, float, float, float | None]] = []  # (día, minutos, % contra tu nivel, cuánto se alejó de lo que tocaba)
+    out: dict[int, Ease] = {}
+    for x in runs(a):
+        day = date.fromisoformat(x.date)
+        before = a.day(day - timedelta(days=1))
+        if not x.ef_adj or before is None or not before.level or not x.duration_s:
+            continue
+        minutes, mine = x.duration_s / 60, (x.ef_adj / before.level - 1) * 100
+        past = [p for p in seen if (day - p[0]).days <= EASE_DAYS]
+        near = [p[2] for p in past if EASE_NEAR <= p[1] / minutes <= 1 / EASE_NEAR]
+        alike = len(near) >= EASE_ALIKE
+        usual = median(near) if alike else median(p[2] for p in past) if len(past) >= EASE_LEAST else 0.0
+        apart = [abs(p[3]) for p in past if p[3] is not None]
+        varies = 1.4826 * median(apart) if len(apart) >= EASE_LEAST else EASE_USUAL  # tu desvío de un día a otro, sin que pesen los días raros
+        diff = mine - usual
+        way = "mejor" if diff >= max(EASE_BETTER, EASE_SURE * varies) else "peor" if diff <= -max(EASE_WORSE, EASE_SURE * varies) else ""
+        if way == "peor" and not alike and past and minutes > median(p[1] for p in past) / EASE_NEAR:
+            way = ""  # más larga que todas las tuyas: que el pulso suba al final es lo esperable, y no hay con cuál compararla
+        out[x.activity_id] = Ease(diff, way, alike)
+        seen.append((day, minutes, mine, diff if alike or len(past) >= EASE_LEAST else None))
+    return out
+
+
+def ease(a: Analysis, x: ActivityMetrics) -> Ease | None:
+    """Si esa salida te costó más o menos que lo tuyo. None si no hay cómo saberlo (en cinta, sin pulso o recién partiendo)."""
+    return _eases(a).get(x.activity_id)
+
+
+def next_long(longest_km: float) -> float:
+    """Hasta dónde puede llegar tu próxima salida, según la más larga del último mes. La misma cuenta arma tu plan, dice cuánto puedes correr y avisa si te pasaste."""
+    return max(longest_km * SPIKE_SAFE, longest_km + STEP_KM)
 
 
 @dataclass(frozen=True)
@@ -73,10 +148,15 @@ def spikes(a: Analysis) -> dict[int, Spike]:
             continue
         longest = max(previous)
         ratio = run.distance_m / longest
-        level = next(name for limit, name in SPIKE_LEVELS if ratio <= limit)
+        level = None if run.distance_m / 1000 <= next_long(longest / 1000) * GPS else next(name for limit, name in SPIKE_LEVELS[1:] if ratio <= limit)
         out[run.activity_id] = Spike(run.activity_id, run.date, run.distance_m / 1000, longest / 1000,
                                      (ratio - 1) * 100, level)
     return out
+
+
+def half_down(km: float) -> float:
+    """Al medio kilómetro de abajo: para los topes."""
+    return math.floor(km * 2 + 1e-6) / 2
 
 
 @dataclass(frozen=True)
@@ -84,6 +164,16 @@ class RunLimit:
     longest_km: float
     longest_date: str
     limit_km: float  # tu próxima salida, hasta acá sin pasar el +10%
+
+    @property
+    def said(self) -> str:
+        """El mismo número en todas partes: al medio kilómetro de abajo."""
+        km = half_down(self.limit_km)
+        return fmt(km, 1 if km % 1 else 0)
+
+    @property
+    def more(self) -> str:
+        return "+10%" if self.limit_km > self.longest_km + STEP_KM else "+medio km"
 
 
 def run_limit(a: Analysis) -> RunLimit | None:
@@ -94,7 +184,7 @@ def run_limit(a: Analysis) -> RunLimit | None:
         return None
     best = max(recent, key=lambda r: r.distance_m or 0.0)
     km = (best.distance_m or 0.0) / 1000
-    return RunLimit(km, best.date, km * SPIKE_SAFE)
+    return RunLimit(km, best.date, next_long(km))
 
 
 # ------------------------------------------------------------ semana: monotonía y tensión
@@ -226,6 +316,14 @@ def recovery(a: Analysis) -> Recovery | None:
     )
 
 
+@once()
+def recovery_on(a: Analysis, day: date) -> Recovery | None:
+    """Cómo amaneciste ese día, con lo que se sabía entonces."""
+    known = [d for d in a.days if d.date <= day]
+    found = recovery(replace(a, days=known)) if a.wellness and known else None
+    return found if found is not None and found.day == day else None
+
+
 SYNC_NIGHTS, SYNC_AFTER_H, SYNC_UNTIL_H = 3, 1.0, 15.0
 
 
@@ -338,6 +436,11 @@ def monday(day: date) -> date:
 def weeks_back(a: Analysis, count: int) -> list[date]:
     last = monday(a.today.date)
     return [last - timedelta(weeks=k) for k in range(count - 1, -1, -1)]
+
+
+def strength_weeks(a: Analysis, count: int) -> list[int]:
+    """Sesiones de fuerza de cada una de tus últimas semanas, de lunes a domingo, según el reloj. La última es la de ahora."""
+    return [sum(1 for x in a.activities if is_strength(x) and start.isoformat() <= x.date <= (start + timedelta(days=6)).isoformat()) for start in weeks_back(a, count)]
 
 
 def zone_weeks(a: Analysis, count: int = 16) -> list[tuple[date, list[float]]]:

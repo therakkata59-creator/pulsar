@@ -3,25 +3,28 @@
 
 Son reglas generales del entrenamiento de resistencia y de estudios publicados (ver insights.py),
 no consejo médico. Todo sale del análisis: no consulta nada nuevo.
+
+Tu carga se lee contra lo que Pulsar te pidió (``asked``): con un plan de carrera o tus rutinas en marcha, venir cargado es parte del plan y nunca un
+motivo para no hacerlo; y si tu forma baja en tu semana suave o en la puesta a punto, es porque tocaba.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
+from statistics import mean
 
-from . import causas, gym, insights, musculos, progresion, senales, states
+from . import ajustes, avance, carrera, causas, gym, insights, musculos, progresion, resfrio, senales, states
 from .analysis import Analysis, Day
 from .formats import clock_words as _bedtime
 from .formats import duration as shortage
 from .formats import fmt, fmt_short
 from .formats import join_words as _join
+from .memoria import once
 
 HIGH_LOAD = frozenset({"cargado", "sobrecarga"})
 FRESH = frozenset({"fresco", "muy_fresco"})
 LONG_HIGH_LOAD_DAYS = 10  # días seguidos con carga alta que ya merecen un aviso
-LOOKBACK_DAYS = 21  # ventana para ver si la eficiencia viene repuntando o cayendo
-TURN = 0.15  # cambio de la tendencia fI que cuenta como "viene repuntando"
 STALE_RUN_DAYS = 21  # sin carreras medibles en este plazo, la tendencia fI ya no dice nada
 
 # Posición en la escala divergente de los gráficos: 0 = azul intenso ... 4 = rojo intenso.
@@ -36,6 +39,7 @@ Q_RECOVERY = "¿Dormí y me recuperé bien?"
 Q_SLEEP = "¿Cuánto sueño me falta?"
 Q_STRENGTH = "¿Estoy más fuerte?"
 Q_SESSIONS = "¿Cuánta fuerza estoy haciendo?"  # sin Hevy: lo que sí sabe el reloj
+SESSION_WEEKS = 5  # las semanas completas de ese promedio: con la de ahora son las 6 que se dibujan
 Q_DISTANCE = "¿Cuánto puedo correr?"
 Q_MUSCLES = "¿Qué músculos me conviene entrenar {when}?"
 RECOVERY_SCALE = {"bien": 1, "atencion": 2, "baja": 3}
@@ -67,18 +71,20 @@ TODAY = {
     ),
     "sobrecarga": (
         "Hoy, descanso", "Demasiado",
-        "Tu cansancio está muy por encima de tu forma física. Descansa o haz algo muy suave, como caminar. Seguir así "
-        "varios días aumenta el riesgo de lesionarte o de enfermarte.",
+        "Tu cansancio está muy por encima de tu forma física. Descansa o haz algo muy suave, como caminar. Uno o dos días así son "
+        "normales; si sigue, el cansancio tapa lo que vas ganando.",
     ),
 }
+READY = "Puedes entrenar, con algo de cansancio"  # vienes cargado, pero sigues tu plan o tus rutinas
+CALMER = "Buen día para entrenar"  # estás fresco, pero no es el día de exigirte más
+NO_MORE = "Sigue tu plan, sin sumar nada"  # muy cansado, por la carga que pide tu plan de carrera
 
 # Lo mismo para quien sobre todo hace fuerza: cambia solo la explicación.
 TODAY_LIFTER = {
     "fresco": "Ya asimilaste lo que entrenaste estos días: puedes buscar una repetición o un poco más de peso. Esto mira "
               "solo lo que entrenas, no cómo dormiste.",
     "cargado": "Vienes de días de mucho entrenamiento: tu cansancio supera a tu forma física. Es normal en un bloque de "
-               "entrenamiento, pero hoy no es día de llegar al fallo ni de buscar marcas. Mejor descanso o una sesión "
-               "corta, con menos series.",
+               "entrenamiento, pero hoy no es día de buscar marcas. Mejor descanso o una sesión corta, con menos series.",
 }
 
 
@@ -101,6 +107,7 @@ class Answer:
     scale: int | None  # color en la escala divergente de los gráficos; None = sin color
     tab: str = ""  # la pestaña con el detalle (dashboard.TABS); "" si no tiene
     note: str = ""  # una línea que va siempre a la vista: la posible causa, si algo anda mal
+    cause: str = ""  # la frase completa de esa causa, tal como va en ``text``
 
     @property
     def label(self) -> str:
@@ -123,6 +130,62 @@ class Reading:
     scale: int  # color del titular, en la misma escala que las respuestas
     odd: senales.Check | None = None  # varias señales de tu cuerpo fuera de lo tuyo a la vez
     why: causas.Why | None = None  # a qué se puede deber lo que se salió de lo tuyo
+
+
+@dataclass(frozen=True)
+class Asked:
+    """Lo que Pulsar te pide en estos días: contra eso se lee tu carga."""
+
+    race: bool = False  # tienes un plan de carrera en marcha
+    big_day: bool = False  # hoy es la carrera
+    gym: bool = False  # tienes rutinas, y Pulsar te dice cuánto hacer en cada una
+    extra: str = ""  # «corriste 49 km en dos semanas y tu plan pedía 41», si hiciste de más
+    calm: date | None = None  # cuándo parte la próxima semana suave de tu plan de carrera
+    lighter: str = ""  # por qué tocaba bajar en los últimos 7 días; "" si no tocaba
+    deload: bool = False  # es tu semana de descarga en el gimnasio
+    behind: bool | None = None  # corriste menos de lo que pedía tu plan en estas dos semanas; None: tu plan recién parte
+    goes_on: bool = False  # tu VFC sigue baja, pero el plan ya no la toma como motivo para aflojar hoy
+    raced: tuple[date, date] | None = None  # (el día de tu última carrera, hasta cuándo te recuperas de ella)
+
+    @property
+    def plan(self) -> bool:
+        return self.race or self.gym
+
+
+AS_PLANNED = "Es lo que trae tu plan en estas semanas."
+LIGHT = {"suave": "tu semana suave: ahí tu cuerpo asimila lo entrenado.", "puesta": "la puesta a punto: así llegas con las piernas descansadas.",
+         "carrera": "la puesta a punto: así llegas con las piernas descansadas.", "descarga": "tu semana de descarga: ahí tu cuerpo asimila lo entrenado."}
+SICK = "Te estabas recuperando: eso era lo primero."
+AFTER = "Recupérate de tu carrera"
+
+
+@once()
+def asked(a: Analysis) -> Asked:
+    """Lo que te piden tu plan de carrera y tus rutinas hoy y en los últimos 7 días."""
+    today, week = a.today.date, [a.today.date - timedelta(days=k) for k in range(7)]
+    deloads, plan = avance.deload_weeks(a.program, today), carrera.load(a)
+    if plan is not None and not plan.start <= today <= plan.goal.date:
+        plan = None
+    raced = carrera.raced(a) if plan is None or today == plan.goal.date else None  # con un plan en marcha, esos días ya vienen suaves
+
+    def light(day: date) -> str:
+        """Por qué esa semana iba más liviana a propósito."""
+        n = plan.week_of(day) if plan else 0
+        phase = plan.phases[n - 1] if plan and 1 <= n <= plan.weeks else ""
+        return phase if phase in LIGHT else "descarga" if insights.monday(day) in deloads else ""
+
+    sick = resfrio.between(a.ache, week[-1], today) or bool(
+        plan and plan.unwell and plan.unwell["desde"] <= today.isoformat() and week[-1].isoformat() <= plan.unwell["hasta"])
+    seen = ajustes.follow(plan, a) if plan else []
+    kept = ajustes.kept(plan, a, seen) if plan else None
+    found = next(((d, x) for d in week if (x := light(d))), None)
+    lighter = (SICK if sick else f"{'Es' if insights.monday(found[0]) == insights.monday(today) else 'Vienes de'} {LIGHT[found[1]]}" if found else
+               AS_PLANNED if kept else "Vienes de tu carrera: bajar estos días es parte de recuperarte." if raced else "")
+    ahead = (insights.monday(today) + timedelta(weeks=k) for k in range(1, plan.weeks if plan else 1))
+    return Asked(race=plan is not None, big_day=plan is not None and today == plan.goal.date, gym=bool(a.gym) and insights.focus(a).lifter,
+                 extra=ajustes.over(plan, a, seen) if plan else "", calm=next((d for d in ahead if light(d)), None), lighter=lighter,
+                 deload=insights.monday(today) in deloads, behind=None if kept is None else not kept,
+                 goes_on=plan is not None and ajustes.goes_on(plan, a, seen), raced=raced)
 
 
 def last_measured_run(a: Analysis) -> date | None:
@@ -149,9 +212,19 @@ def high_load_streak(a: Analysis) -> int:
     return streak
 
 
-def _hold_back(d: Day, rec: insights.Recovery | None) -> bool:
+def _can(d: Day, ask: Asked) -> bool:
+    """¿Tu carga te deja entrenar normal? Venir cargado es lo esperable en un bloque de entrenamiento: si sigues un plan, no es motivo para saltárselo."""
+    return d.fatigue not in HIGH_LOAD or ask.race or (d.fatigue == "cargado" and ask.gym)
+
+
+def _pushes(d: Day, ask: Asked) -> bool:
+    """¿Estás descansado y además puedes elegir cuánto exigirte? Con un plan de carrera, o en tu semana de descarga, eso ya está decidido."""
+    return d.fatigue in FRESH and not ask.deload and (not ask.race or ask.big_day)
+
+
+def _hold_back(d: Day, rec: insights.Recovery | None, ask: Asked = Asked()) -> bool:
     """Tu carga dice que puedes exigirte, pero tu cuerpo amaneció sin recuperarse."""
-    return rec is not None and rec.level == "baja" and d.fatigue not in HIGH_LOAD
+    return rec is not None and rec.level == "baja" and _can(d, ask) and not ask.goes_on
 
 
 def _last_night(d: Day, rec: insights.Recovery | None) -> bool:
@@ -170,53 +243,95 @@ def _usual_short_night(d: Day, rec: insights.Recovery | None) -> bool:
             and (rec.sleep_h or 0) < insights.SHORT_SLEEP_H)
 
 
-def _careful(d: Day, rec: insights.Recovery | None) -> bool:
+def _careful(d: Day, rec: insights.Recovery | None, ask: Asked = Asked()) -> bool:
     """Tu carga dice que puedes exigirte, pero anoche hubo una señal (casi siempre, poco sueño)."""
-    return rec is not None and rec.day == d.date and rec.level == "atencion" and d.fatigue not in HIGH_LOAD
+    return rec is not None and rec.day == d.date and (rec.level == "atencion" or (rec.level == "baja" and ask.goes_on)) and _can(d, ask)
 
 
-def _headline(d: Day, rec: insights.Recovery | None) -> tuple[str, int]:
+def _headline(d: Day, rec: insights.Recovery | None, ask: Asked = Asked()) -> tuple[str, int]:
     """Qué hacer hoy, juntando lo que entrenaste con cómo dormiste anoche, y su color."""
-    if _hold_back(d, rec):
+    if _hold_back(d, rec, ask):
         return "Hoy, mejor suave", RECOVERY_SCALE["baja"]
-    if _careful(d, rec):
+    if ask.raced:
+        return AFTER, RECOVERY_SCALE["atencion"]
+    if d.fatigue == "sobrecarga" and ask.race:
+        return NO_MORE, FATIGUE_SCALE["cargado"]
+    if _careful(d, rec, ask):
         bad = _bad_night(d, rec)
         return f"Puedes entrenar, pero dormiste {bad}" if bad else "Puedes entrenar, con calma", RECOVERY_SCALE["atencion"]
-    if d.fatigue in FRESH and _usual_short_night(d, rec):
-        return "Buen día para entrenar", FATIGUE_SCALE["fresco"]
+    if d.fatigue == "cargado" and ask.plan:
+        return READY, RECOVERY_SCALE["atencion"]
+    if d.fatigue in FRESH and (not _pushes(d, ask) or _usual_short_night(d, rec)):
+        return CALMER, FATIGUE_SCALE["fresco"]
     return TODAY[d.fatigue][0], FATIGUE_SCALE[d.fatigue]
 
 
-def _today(a: Analysis, d: Day, rec: insights.Recovery | None, who: insights.Focus) -> Answer:
+FIRST_SET = "Si la primera serie se siente pesada, quédate con el peso de la última vez."
+
+
+def _loaded(d: Day, ask: Asked, streak: int) -> str:
+    """Vienes cargado y sigues un plan o tus rutinas: qué significa, sin contradecir lo que te toca."""
+    if d.fatigue == "cargado":
+        text = "Vienes de días de mucho entrenamiento: tu cansancio supera a tu forma física. Es lo normal en un bloque de entrenamiento, y sigues dentro de tu franja. "
+        text += ("Tu plan ya cuenta con eso: haz lo que toca. Si al calentar las piernas no responden, cámbialo por un trote suave."
+                 + (f" En el gimnasio, {FIRST_SET[:1].lower()}{FIRST_SET[1:]}" if ask.gym else "") if ask.race else f"Haz tu rutina. {FIRST_SET}")
+    elif ask.race:
+        text = "Tu cansancio está muy por encima de tu forma física" + (
+            f": {ask.extra}. Quédate con lo que trae tu plan, sin sumar nada." if ask.extra else
+            ". Es la carga que pide tu plan en estas semanas: haz lo que toca, sin sumar nada. Si tu VFC o tu pulso en reposo empeoran, Pulsar te propone aflojar.")
+        text += " En el gimnasio, repite los pesos de la última vez." if ask.gym else ""
+    else:
+        text = ("Tu cansancio está muy por encima de tu forma física. Descansa hoy; si entrenas, repite los pesos de la última vez, sin buscar más. Uno o dos días así "
+                "son normales; si sigue, el cansancio tapa lo que vas ganando.")
+    if streak < LONG_HIGH_LOAD_DAYS:
+        return text
+    if ask.race:
+        return f"{text} Ya llevas {streak} días seguidos así{f'; tu próxima semana suave parte el {fmt_short(ask.calm, d.date)}' if ask.calm else ''}."
+    return f"{text} Ya llevas {streak} días seguidos así: planifica 2 o 3 días tranquilos pronto."
+
+
+def _today(a: Analysis, d: Day, rec: insights.Recovery | None, who: insights.Focus, ask: Asked = Asked()) -> Answer:
     _, verdict, text = TODAY[d.fatigue]
     if who.strength_first:
         text = TODAY_LIFTER.get(d.fatigue, text)
     streak = high_load_streak(a)
-    if streak >= LONG_HIGH_LOAD_DAYS:
+    if ask.raced:
+        text = (f"Esto mira solo lo que entrenas: aunque {'sea lo normal después de competir' if d.fatigue in HIGH_LOAD else 'el entrenamiento ya no te pese'}, "
+                f"tus piernas todavía se recuperan de la carrera del {fmt_short(ask.raced[0], d.date)}.")
+    elif d.fatigue in HIGH_LOAD and ask.plan:
+        text = _loaded(d, ask, streak)
+    elif streak >= LONG_HIGH_LOAD_DAYS:
         text += f" Ya llevas {streak} días seguidos así: planifica 2 o 3 días tranquilos pronto."
-    if d.fatigue in FRESH and _careful(d, rec):
+    elif d.fatigue in FRESH and ask.deload:
+        text = "Entrenaste menos a propósito, así que el entrenamiento casi no te pesa. Es tu semana de descarga: aunque te sientas con ganas, haz la rutina tal como viene."
+    elif d.fatigue in FRESH and ask.race and not ask.big_day:
+        text = "Ya asimilaste lo que entrenaste estos días. Haz lo que trae tu plan, sin sumar nada. Esto mira solo lo que entrenas, no cómo dormiste."
+    if d.fatigue in FRESH and _careful(d, rec, ask) and not ask.raced:
         text = ("Estos días entrenaste menos que lo habitual, así que lo entrenado no te pesa. Eso no es lo mismo que tener "
                 "energía: cómo dormiste está en «Cuerpo».")
-    if _hold_back(d, rec):
-        text = (f"Por tu carga podrías exigirte, pero {_join(rec.flags)}: hoy mejor algo suave. Entrenar fuerte solo "
+    if _hold_back(d, rec, ask):
+        text = (f"{'Vienes con carga y además' if d.fatigue in HIGH_LOAD else 'Por tu carga podrías exigirte, pero'} {_join(rec.flags)}: hoy mejor algo suave. Entrenar fuerte solo "
                 "los días en que tu VFC está en su rango normal da mejores resultados.")
     figures = (f"Frescura {fmt(d.tsb, signed=True)} ({fmt(d.form, 0, signed=True)}% de tu Fitness) · "
                f"Fitness {fmt(d.ctl)} · Fatiga {fmt(d.atl)}")
     return Answer("hoy", Q_TODAY, verdict, text, figures, FATIGUE_SCALE[d.fatigue])
 
 
-def _training(a: Analysis, d: Day) -> Answer:
+def _training(a: Analysis, d: Day, who: insights.Focus, ask: Asked = Asked()) -> Answer:
     if d.phase is None or d.ramp is None:
         return Answer("entrenamiento", Q_TRAINING, "Faltan datos",
                       "Hace falta al menos una semana de datos para ver hacia dónde va tu forma física.", "", None)
     change = fmt(abs(d.ramp), 1, suffix="%")
     texts = {
         "construccion_fuerte": ("Subiendo rápido",
-                                f"Tu forma física subió {change} en una semana. Más de un 10% por semana es mucho: si "
-                                "se repite, sube el riesgo de lesión. Alterna con semanas más tranquilas."),
+                                f"Tu forma física subió {change} en una semana. "
+                                + (f"Es bastante: {ask.extra}. Quédate con lo que trae tu plan, sin sumar nada." if ask.race and ask.extra else
+                                   "Es bastante, pero es lo que pide tu plan en estas semanas: haz lo que trae, sin sumar nada." if ask.race else
+                                   "Es subir rápido: si se repite varias semanas, cuesta recuperarse. Alterna con semanas más tranquilas.")),
         "construccion": ("Construyendo",
-                         f"Tu forma física subió {change} en una semana: buen ritmo. Cada 3 o 4 semanas conviene una "
-                         "semana más suave para asimilar."),
+                         f"Tu forma física subió {change} en una semana: buen ritmo. "
+                         + ("Las semanas suaves para asimilar ya vienen en tu plan." if ask.race else
+                            "Cada 3 o 4 semanas conviene una semana más suave para asimilar.")),
         "mantenimiento": ("Estable",
                           f"Tu forma física se mantiene ({fmt(d.ramp, 1, signed=True, suffix='%')} en una semana)."),
         "descarga": ("Bajando la carga",
@@ -227,31 +342,22 @@ def _training(a: Analysis, d: Day) -> Answer:
                              "sigue empiezas a perder lo ganado."),
     }
     verdict, text = texts[d.phase]
-    if d.phase == "construccion" and d.fatigue in HIGH_LOAD:
+    if d.phase in ("descarga", "desentrenamiento") and ask.lighter:  # bajó porque tocaba: no es perder forma
+        verdict, text = "Bajando la carga", f"Tu forma física bajó {change} en una semana. {ask.lighter}"
+    elif d.phase in ("descarga", "desentrenamiento") and ask.race:
+        text = f"Tu forma física bajó {change} en una semana" + (
+            ": corriste menos de lo que pedía tu plan. No hace falta recuperar lo que te saltaste, sigue con lo que toca." if ask.behind else
+            ". Tu plan parte desde lo que corres hoy y la vuelve a subir de a poco.")
+    elif d.phase == "construccion" and d.fatigue in HIGH_LOAD:
         text += " El cansancio de estos días es parte de construir: respeta los días suaves."
-    elif d.phase == "mantenimiento" and d.fatigue not in HIGH_LOAD:
-        text += " Si quieres mejorar, sube la carga de a poco: hasta un 10% por semana."
+    elif d.phase == "mantenimiento" and d.fatigue not in HIGH_LOAD and not (ask.race or ask.lighter or who.strength_first):
+        text += " Si quieres mejorar, sube la carga de a poco, sin saltos grandes de una semana a otra."
     week = a.day(d.date - timedelta(days=7))
     figures = f"Fitness {fmt(d.ctl)} hoy · {fmt(week.ctl)} hace 7 días" if week else ""
-    return Answer("entrenamiento", Q_TRAINING, verdict, text, figures, PHASE_SCALE[d.phase])
+    return Answer("entrenamiento", Q_TRAINING, verdict, text, figures, PHASE_SCALE["descarga" if verdict == "Bajando la carga" else d.phase])
 
 
-def _turn(a: Analysis, d: Day) -> str:
-    """Si la eficiencia viene saliendo de un pozo, o cayendo desde un pico, en las últimas semanas."""
-    if d.trend is None:
-        return ""
-    recent = [(x.trend, x.date) for x in a.days[-LOOKBACK_DAYS:] if x.trend is not None and x.date < d.date]
-    if not recent:
-        return ""
-    low, high = min(recent), max(recent)
-    if low[0] <= -0.2 and d.trend - low[0] >= TURN:
-        return f"Lo bueno: tu eficiencia viene repuntando desde el {fmt_short(low[1], d.date)}."
-    if high[0] >= 0.2 and high[0] - d.trend >= TURN:
-        return f"Ojo: tu eficiencia viene bajando desde el {fmt_short(high[1], d.date)}."
-    return ""
-
-
-def _running(a: Analysis, d: Day) -> Answer:
+def _running(a: Analysis, d: Day, ask: Asked = Asked()) -> Answer:
     if d.trend is None:
         return Answer("correr", Q_RUNNING, "Faltan carreras",
                       "Para medir tu eficiencia hacen falta al menos 3 carreras al aire libre con pulso en las últimas "
@@ -263,28 +369,26 @@ def _running(a: Analysis, d: Day) -> Answer:
                       f"Tu última carrera al aire libre con pulso fue el {fmt_short(stale, d.date)}, hace "
                       f"{(d.date - stale).days} días, así que no hay datos recientes para medirlo. Las carreras en "
                       "cinta y los otros deportes no cuentan para esto.", figures, None)
-    t = d.trend
-    if t >= 0.3:
+    t, sure = d.trend, insights.running_change(a, d)
+    if sure > 0 and t >= 0.3:
         verdict, scale, text = "Sí, mejorando", 0, (
             "Estas semanas corres más rápido con el mismo pulso que antes: tu entrenamiento está funcionando.")
-    elif t >= 0.1:
+    elif sure > 0:
         verdict, scale, text = "Mejorando un poco", 1, (
             "Estas semanas corres un poco más eficiente que antes: vas por buen camino.")
-    elif t > -0.1:
-        verdict, scale, text = "Estable", 2, (
-            "Tu eficiencia al correr se mantiene: ni mejor ni peor que en las semanas anteriores.")
+    elif not sure:  # sin esto, de alguien que corre siempre igual se diría «mejorando» o «peor» seis de cada diez días
+        verdict, scale, text = "Estable", 2, "Tu eficiencia al correr se mantiene: " + (
+            "ni mejor ni peor que en las semanas anteriores." if abs(t) < 0.1 else "lo que se movió estas semanas es lo normal de una salida a otra.")
     elif t > -0.3:
         verdict, scale, text = "Un poco por debajo", 3, (
             "Estas semanas necesitas algo más de pulso para el mismo ritmo. Suele pasar con cansancio acumulado, "
             f"{'' if a.heat.runs else 'calor, '}mal sueño o un resfrío; si dura poco, no es pérdida de forma.")
     else:
         verdict, scale, text = "Por debajo de lo normal", 4, (
-            "Estas semanas te cuesta bastante más que antes correr al mismo ritmo. Si además vienes con carga alta, "
-            "es una señal clara para descansar unos días.")
-    turn = _turn(a, d)
-    if turn:
-        text += " " + turn
-    figures = f"Tendencia {fmt(t, 2, signed=True)} (va de −1 a +1)"
+            "Estas semanas te cuesta bastante más que antes correr al mismo ritmo. " + (
+                "Si además te sientes sin fuerzas, dilo en tu plan, en «No me siento bien»: bajas unos días y vuelves de a poco." if ask.race else
+                "Si además vienes con carga alta, es una señal clara para descansar unos días."))
+    figures = f"Tendencia {fmt(t, 2, signed=True)} (va de −1 a +1; en ti, un cambio claro es desde {fmt(insights.running_margin(a, d.date), 2)})"
     if d.level is not None:
         figures += f" · avanzas {fmt(d.level, 2)} m por latido"
         before = a.day(d.date - timedelta(days=42))
@@ -318,7 +422,7 @@ def _strength(a: Analysis, d: Day, who: insights.Focus) -> Answer:
     """Con Hevy, si tus ejercicios van subiendo; solo con el reloj, cada cuánto entrenas fuerza."""
     if not a.gym:
         return _strength_by_watch(a, d)
-    trend = progresion.strength(a.gym, d.date, a.same_gear)
+    trend = avance.strength(a, d.date)
     last = date.fromisoformat(a.gym[-1].date)
     if trend is None:
         if (d.date - last).days > progresion.STRENGTH_RECENT:
@@ -328,28 +432,25 @@ def _strength(a: Analysis, d: Day, who: insights.Focus) -> Answer:
         return Answer("fuerza", Q_STRENGTH, "Falta historial",
                       "Para saberlo hacen falta al menos 3 ejercicios repetidos 3 veces o más en la misma rutina, "
                       "durante un par de semanas. Sigue anotando tus series en Hevy.", "", None)
-    change = trend.change
-    step = progresion.STRENGTH_STEP
-    if change >= step:
+    change, step = trend.change, progresion.STRENGTH_STEP
+    if trend.way == progresion.UP:
         verdict, scale = ("Sí, más fuerte", 0) if change >= 2 * step else ("Sí, un poco más", 1)
         text = "Estas semanas mueves más que antes: tu entrenamiento está funcionando."
-    elif change > -step:
+    elif trend.way == progresion.SAME:
         verdict, scale = "Estable", 2
-        text = ("Tus pesos se mantienen. Para volver a subir, suma una repetición por serie o una serie más en los "
-                "músculos que hacen menos de 10 por semana.")
+        text = "Tus pesos se mantienen: lo que cambió es menos de lo que tus sesiones varían de un día a otro. Cuándo sumar una repetición o subir el peso ya va en tu próxima sesión."
     else:
         verdict, scale = ("Un poco menos", 3) if change > -3 * step else ("Menos que antes", 4)
         text = ("Estas semanas mueves menos que antes. Suele pasar con cansancio acumulado, poco sueño, comer poco o "
                 "después de una pausa.")
-    total = len(trend.lifts)
-    text += f" De tus {total} ejercicios con historial, {trend.up} {'sube' if trend.up == 1 else 'suben'}"
-    text += f" y {trend.down} {'baja' if trend.down == 1 else 'bajan'}." if trend.down else "."
+    text += f" De tus {trend.known} ejercicios con sesiones suficientes, {trend.up} {'sube' if trend.up == 1 else 'suben'}" if trend.known else ""
+    text += (f" y {trend.down} {'baja' if trend.down == 1 else 'bajan'}." if trend.down else ".") if trend.known else ""
     figures = f"Fuerza estimada {fmt(change, 1, signed=True)}% en 6 semanas"
-    top, low = (trend.solid[0], trend.solid[-1]) if trend.solid else (("", 0.0), ("", 0.0))
-    if top[1] >= progresion.STRENGTH_STEP:
-        figures += f" · el que más sube: {top[0]} ({fmt(top[1], 0, signed=True)}%)"
-    if low[1] <= -progresion.STRENGTH_STEP:
-        figures += f" · el que más baja: {low[0]} ({fmt(low[1], 0, signed=True)}%)"
+    top, low = next((x for x in trend.lifts if x.way == progresion.UP), None), next((x for x in reversed(trend.lifts) if x.way == progresion.DOWN), None)
+    if top:
+        figures += f" · el que más sube: {top.exercise} ({fmt(top.change or 0, 0, signed=True)}%)"
+    if low:
+        figures += f" · el que más baja: {low.exercise} ({fmt(low.change or 0, 0, signed=True)}%)"
     return Answer("fuerza", Q_STRENGTH, verdict, text, figures, scale, tab="gimnasio")
 
 
@@ -369,30 +470,28 @@ def _muscles(a: Analysis, *, easy: bool = False) -> Answer | None:
                        "semana. ") + "Es buen momento para descansar o hacer algo suave.", "", 2, tab="gimnasio")
     short = [m for m in top if round(m.usual) < m.target]
     one = len(top) == 1
-    text = (f"{'Es el que' if one else 'Son los que'} más series {'necesita' if one else 'necesitan'} esta semana y ya "
+    text = (f"{'Es el que' if one else 'Son los que'} más series {'necesita' if one else 'necesitan'} {found.span} y ya "
             f"{'descansó' if one else 'descansaron'}."
             + (f" {musculos.names(m.label for m in short)} suele{'n' if len(short) > 1 or short[0].key in gym.PLURAL else ''} "
                "quedar bajo la meta." if short and len(short) < len(top) else "")
             + (f" {musculos.EASY}" if easy and not found.tomorrow else " La rutina la eliges tú."))
-    figures = "Series en 7 días: " + " · ".join(f"{m.label.lower()} {fmt(m.week, 0)} de {m.target}" for m in top)
+    figures = f"Series {found.span}: " + " · ".join(f"{m.label.lower()} {fmt(m.week, 0)} de {m.target}" for m in top)
     return Answer("musculos", question, musculos.names(m.label for m in top), text,
                   figures, 2 if easy and not found.tomorrow else 1, tab="gimnasio")
 
 
 def _strength_by_watch(a: Analysis, d: Day) -> Answer:
-    def per_week(start: int, days: int) -> float:
-        first, last = d.date - timedelta(days=start + days - 1), d.date - timedelta(days=start)
-        return sum(1 for x in a.activities
-                   if insights.is_strength(x) and first.isoformat() <= x.date <= last.isoformat()) / (days / 7)
-
     def number(value: float) -> str:
         return fmt(value, 0 if round(value, 1) == round(value) else 1)
 
-    now, before = per_week(0, 42), per_week(42, 56)
+    *past, current = insights.strength_weeks(a, SESSION_WEEKS + 9)  # de lunes a domingo; la de ahora no ha terminado y no entra en el promedio
+    now, before = mean(past[-SESSION_WEEKS:]), mean(past[:-SESSION_WEEKS])
     if not now:
-        return Answer("fuerza", Q_SESSIONS, "Ninguna sesión en 6 semanas",
-                      f"Las 8 semanas anteriores hacías {number(before)} por semana.", "", None, tab="gimnasio")
-    text = "Es tu promedio de las últimas 6 semanas"
+        back = f"Vuelves después de {SESSION_WEEKS} semanas sin hacer fuerza. " if current else ""
+        return Answer("fuerza", Q_SESSIONS, f"{current} esta semana" if current else f"Ninguna sesión en {SESSION_WEEKS} semanas",
+                      f"{back}Las 8 semanas anteriores hacías {number(before)} por semana." if before else "Estás empezando: en unas semanas verás aquí tu promedio.",
+                      "", None, tab="gimnasio")
+    text = f"Es tu promedio de las últimas {SESSION_WEEKS} semanas completas"
     if before:
         change = now - before
         text += (f", {'más' if change > 0 else 'menos'} que antes: " if abs(change) >= 0.5 else ", parecido a lo de antes: ")
@@ -401,9 +500,11 @@ def _strength_by_watch(a: Analysis, d: Day) -> Answer:
                   tab="gimnasio")
 
 
-def _body(d: Day, night: dict[str, senales.Signal], usual_short: bool) -> str:
+def _body(d: Day, night: dict[str, senales.Signal], usual_short: bool, ask: Asked = Asked()) -> str:
     """Cómo amaneció tu cuerpo cuando no hay nada que avisar. Una VFC de anoche atípica se nombra, hacia el lado que sea."""
-    ready = "puedes entrenar como siempre." if usual_short else "tu cuerpo está listo para entrenar."
+    ready = ("por ese lado estás bien; tus piernas todavía se recuperan de la carrera." if ask.raced else
+             "por ese lado estás bien; lo que pide calma es todo lo que has entrenado." if not _can(d, ask) else  # si no, diría lo contrario del titular
+             "puedes entrenar como siempre." if usual_short else "tu cuerpo está listo para entrenar.")
     hrv, rhr = night.get("hrv"), night.get("resting_hr")
     if hrv is None or not hrv.beyond:
         return f"Tu VFC y tu pulso en reposo están dentro de lo normal para ti: {ready}"
@@ -419,7 +520,7 @@ def _body(d: Day, night: dict[str, senales.Signal], usual_short: bool) -> str:
 
 
 def _recovery(rec: insights.Recovery, d: Day, night: dict[str, senales.Signal] | None = None,
-              why: causas.Why | None = None) -> Answer:
+              why: causas.Why | None = None, ask: Asked = Asked()) -> Answer:
     night = night or {}
     cause = f" Una posible causa: {why.seen[0]}." if why and why.seen else ""
     note = f"{why.seen[0].split('. ')[0][:1].upper()}{why.seen[0].split('. ')[0][1:]}." if why and why.seen else ""
@@ -451,31 +552,37 @@ def _recovery(rec: insights.Recovery, d: Day, night: dict[str, senales.Signal] |
                      if rec.good_night and rec.sleep_score is not None else ", parecido a lo tuyo" if usual_short else "")
             slept = f"Dormiste {_hours(rec.sleep_h or 0)}{score}. "
         return Answer("recuperacion", Q_RECOVERY, "Sí, lo normal en ti" if usual_short else "Sí, bien recuperado",
-                      slept + _body(d, night, usual_short), figures, RECOVERY_SCALE["bien"])
+                      slept + _body(d, night, usual_short, ask), figures, RECOVERY_SCALE["bien"])
     if rec.level == "atencion":
         return Answer("recuperacion", Q_RECOVERY, "A medias",
                       f"Ojo: {_join(rec.flags)}.{cause} Puedes entrenar, pero escucha a tu cuerpo y no fuerces si te cuesta.",
-                      figures, RECOVERY_SCALE["atencion"], note=note)
+                      figures, RECOVERY_SCALE["atencion"], note=note, cause=cause)
+    if ask.goes_on:
+        return Answer("recuperacion", Q_RECOVERY, "A medias",
+                      f"{_join(rec.flags)[:1].upper()}{_join(rec.flags)[1:]}, y ya van varios días.{cause} Tu plan no puede aflojar siempre: haz lo que toca y, si te cuesta más de "
+                      "la cuenta, cámbialo por un trote suave.", figures, RECOVERY_SCALE["atencion"], note=note, cause=cause)
     return Answer("recuperacion", Q_RECOVERY, "Poco recuperado",
                   f"{_join(rec.flags)[:1].upper()}{_join(rec.flags)[1:]}.{cause} Tu cuerpo todavía está asimilando: hoy descanso o algo muy suave. "
-                  "Si te sientes enfermo o dura varios días, para.", figures, RECOVERY_SCALE["baja"], note=note)
+                  "Si te sientes enfermo o dura varios días, para.", figures, RECOVERY_SCALE["baja"], note=note, cause=cause)
 
 
-def _distance(a: Analysis, d: Day) -> Answer | None:
+def _distance(a: Analysis, d: Day, ask: Asked = Asked()) -> Answer | None:
     limit = insights.run_limit(a)
     if limit is None:
         return None
     last_spike = next((s for s in sorted(insights.spikes(a).values(), key=lambda s: s.date, reverse=True)
                        if s.level and (d.date - date.fromisoformat(s.date)).days <= 3), None)
     text = (f"Tu salida más larga del último mes fue de {fmt(limit.longest_km)} km "
-            f"({fmt_short(date.fromisoformat(limit.longest_date), d.date)}). Pasarla en más de un 10% de una sola "
+            f"({fmt_short(date.fromisoformat(limit.longest_date), d.date)}). Pasarla en más de {'un 10%' if limit.more == '+10%' else 'medio kilómetro'} de una sola "
             "vez se asocia a más lesiones. Para ir más lejos, súbelo de a poco, semana a semana.")
-    if last_spike:
+    if ask.raced:
+        text = "Eso es para cuando te hayas recuperado de tu carrera: estos días, trotes cortos. " + text
+    elif last_spike:
         text = (f"Tu salida del {fmt_short(date.fromisoformat(last_spike.date), d.date)} fue un "
                 f"{fmt(last_spike.pct, 0)}% más larga que tu máximo del mes anterior: date unos días suaves para "
                 "asimilarla. ") + text
-    return Answer("distancia", Q_DISTANCE, f"Hasta {fmt(limit.limit_km)} km", text,
-                  f"Máximo de los últimos 30 días: {fmt(limit.longest_km)} km · +10% = {fmt(limit.limit_km)} km", None)
+    return Answer("distancia", Q_DISTANCE, f"Hasta {limit.said} km", text,
+                  f"Máximo de los últimos 30 días: {fmt(limit.longest_km)} km · {limit.more} = {fmt(limit.limit_km)} km", None)
 
 
 def _race(a: Analysis, d: Day, races_hint: str) -> Answer:
@@ -517,35 +624,51 @@ def _race(a: Analysis, d: Day, races_hint: str) -> Answer:
     return Answer("carrera", Q_RACE, verdict, text, f"{name} · {fmt_short(when, d.date)}", None, tab="correr")
 
 
-def _summary(d: Day, trend: float | None, warming_up: bool, rec: insights.Recovery | None = None) -> str:
-    """Una frase que junta el cansancio de hoy con cómo dormiste y cómo vienes corriendo (``trend`` None = sin datos)."""
+def _summary(d: Day, moved: int | None, warming_up: bool, rec: insights.Recovery | None = None, ask: Asked = Asked()) -> str:
+    """Una frase que junta el cansancio de hoy con cómo dormiste y cómo vienes corriendo (``moved``: 1 mejor, −1 peor, 0 igual; None = sin datos)."""
     flags = _join(rec.flags) if rec is not None and rec.flags else ""
     slept = " y anoche dormiste bien" if rec is not None and _last_night(d, rec) and rec.good_night else ""
-    if _hold_back(d, rec):
-        text = "Tu carga está bien, pero tu cuerpo amaneció sin recuperarse: hoy prioriza descansar y dormir bien."
+    if _hold_back(d, rec, ask):
+        text = ("Vienes con carga y tu cuerpo amaneció sin recuperarse: hoy prioriza descansar y dormir bien." if d.fatigue in HIGH_LOAD else
+                "Tu carga está bien, pero tu cuerpo amaneció sin recuperarse: hoy prioriza descansar y dormir bien.")
+    elif ask.raced:
+        text = (f"Hasta el {fmt_short(ask.raced[1], d.date)}: descansa los primeros días y después solo trotes suaves y cortos, nada rápido."
+                + (f" Anoche {flags}." if flags.startswith("dormiste") else ""))
+    elif d.fatigue == "cargado" and _careful(d, rec, ask):
+        text = f"Vienes con algo de carga y {flags}: entrena normal y, si te cuesta más de la cuenta, baja la intensidad."
+    elif d.fatigue == "sobrecarga" and ask.race:
+        text = (f"Llevas bastante más que de costumbre: {ask.extra}." if ask.extra else "Llevas bastante más que de costumbre, y es la carga de tu plan en estas semanas.") + (
+            f" Hoy {flags}: si te cuesta más de la cuenta, baja la intensidad." if flags else "")
+    elif d.fatigue == "cargado" and ask.plan:
+        text = f"Llevas algo más que de costumbre, y es lo normal en un bloque de entrenamiento. {FIRST_SET if ask.gym else 'Haz lo que trae tu plan.'}"
+    elif d.fatigue in FRESH and ask.deload:
+        text = "Es tu semana de descarga: aunque te sientas con ganas, haz la rutina tal como viene."
+    elif d.fatigue in FRESH and not _pushes(d, ask) and not _careful(d, rec):
+        text = f"El entrenamiento no te pesa{slept}: haz lo que trae tu plan, sin sumar nada."
     elif _bad_night(d, rec) and _careful(d, rec):
         text = (f"Por lo que has entrenado podrías exigirte, pero {flags}. Entrena normal y, si te cuesta "
                 "más de la cuenta, baja la intensidad: después de una mala noche se rinde menos.")
     elif _careful(d, rec):
         text = (f"Por lo que has entrenado podrías exigirte, pero {flags}: entrena normal y no fuerces si "
                 "te cuesta.")
-    elif d.fatigue in HIGH_LOAD and rec is not None and rec.level == "baja":
-        text = "Carga alta y poca recuperación: descansa hoy y retoma cuando tu VFC vuelva a su rango."
-    elif d.fatigue in HIGH_LOAD and trend is not None and trend <= -0.1:
+    elif d.fatigue in HIGH_LOAD and rec is not None and rec.level == "baja" and not ask.goes_on:
+        text = (f"Carga alta y poca recuperación: {'descansa hoy' if d.fatigue == 'sobrecarga' else 'hoy descansa o haz algo suave'} y retoma "
+                f"{'cuando tu VFC vuelva a su rango' if any('VFC' in f for f in rec.flags) else 'cuando amanezcas como siempre'}.")
+    elif d.fatigue in HIGH_LOAD and moved is not None and moved < 0:
         text = "Tu cuerpo acumula cansancio y se nota al correr: prioriza descansar y dormir bien unos días."
-    elif d.fatigue in HIGH_LOAD and trend is not None:
+    elif d.fatigue in HIGH_LOAD and moved is not None:
         text = "Vienes con carga alta, pero tu eficiencia aguanta: estás asimilando bien el entrenamiento."
     elif d.fatigue in HIGH_LOAD:
         text = "Vienes con carga alta: equilibra con días suaves."
     elif d.fatigue in FRESH and _usual_short_night(d, rec):
         text = "El entrenamiento no te pesa y amaneciste como siempre: haz tu sesión normal."
-    elif d.fatigue in FRESH and trend is not None and trend >= 0.1:
+    elif d.fatigue in FRESH and moved is not None and moved > 0:
         text = "El entrenamiento no te pesa y estás corriendo mejor: buen momento para exigirte o competir."
     elif d.fatigue in FRESH:
         text = f"El entrenamiento no te pesa{slept}: aprovecha para una sesión de calidad."
     else:
         text = f"Tu entrenamiento está en equilibrio{slept}: sigue con tu plan."
-    if d.fatigue in FRESH and not _last_night(d, rec) and not _hold_back(d, rec):
+    if _pushes(d, ask) and not _last_night(d, rec) and not _hold_back(d, rec) and not ask.raced:
         text += " Falta el dato de tu sueño de anoche: si dormiste poco, tómatelo con más calma."
     if warming_up:
         text += " Pulsar todavía te está conociendo: con menos de 6 semanas de datos, estos números son aproximados."
@@ -554,8 +677,8 @@ def _summary(d: Day, trend: float | None, warming_up: bool, rec: insights.Recove
 
 def _odd_answer(x: Answer, d: Day, rec: insights.Recovery | None) -> Answer:
     """Con varias señales fuera de lo tuyo, ninguna respuesta puede decir que estás listo para exigirte."""
-    if x.key == "hoy" and d.fatigue not in HIGH_LOAD:
-        return replace(x, text="Por tu carga podrías exigirte, pero varias señales de tu cuerpo cambiaron a la vez: hoy mejor "
+    if x.key == "hoy" and d.fatigue != "sobrecarga":
+        return replace(x, text=f"{'Vienes con carga y además' if d.fatigue in HIGH_LOAD else 'Por tu carga podrías exigirte, pero'} varias señales de tu cuerpo cambiaron a la vez: hoy mejor "
                                "algo suave.")
     if x.key == "recuperacion" and rec is not None and rec.level != "baja":
         return replace(x, verdict="No del todo", scale=RECOVERY_SCALE["baja"],
@@ -568,28 +691,28 @@ def read(a: Analysis, *, races_hint: str = "con el botón «Carreras»") -> Read
     d = a.today
     warming_up = d.date < a.warmup_until
     rec = insights.recovery(a)
-    who = insights.focus(a)
-    answers = [_today(a, d, rec, who)]
+    who, ask = insights.focus(a), asked(a)
+    answers = [_today(a, d, rec, who, ask)]
     why = causas.why(a, rec)
     if rec is not None:
-        answers.append(replace(_recovery(rec, d, senales.night(a, rec.day), why), tab="recuperacion"))
+        answers.append(replace(_recovery(rec, d, senales.night(a, rec.day), why, ask), tab="recuperacion"))
     odd = senales.alert(a)
-    easy = odd is not None or d.fatigue in HIGH_LOAD or (rec is not None and rec.level == "baja")
+    easy = odd is not None or d.fatigue == "sobrecarga" or not _can(d, ask) or (rec is not None and rec.level == "baja" and not ask.goes_on)
     if who.lifter and a.gym and (muscles := _muscles(a, easy=easy)) is not None:
         answers.append(muscles)
-    answers.append(_training(a, d))
+    answers.append(_training(a, d, who, ask))
     strength = [_strength(a, d, who)] if who.lifter else []
     running = []
     if who.runner:
-        running = [replace(x, tab="correr") for x in (_running(a, d), _distance(a, d)) if x is not None]
+        running = [replace(x, tab="correr") for x in (_running(a, d, ask), _distance(a, d, ask)) if x is not None]
     answers += strength + running if who.strength_first else running + strength
     if who.runner or any(date.fromisoformat(day) >= d.date for day, _, _ in a.races):
         answers.append(_race(a, d, races_hint))
-    headline, scale = _headline(d, rec)
-    summary = _summary(d, None if stale_runs(a) or not who.runner else d.trend, warming_up, rec)
+    headline, scale = _headline(d, rec, ask)
+    summary = _summary(d, None if stale_runs(a) or not who.runner or d.trend is None else insights.running_change(a, d), warming_up, rec, ask)
     if odd is not None:
         answers = [_odd_answer(x, d, rec) for x in answers]
-        if d.fatigue not in HIGH_LOAD:  # con carga alta el titular ya pide suave o descanso
+        if headline != TODAY["sobrecarga"][0]:  # ahí el titular ya pide descanso
             headline, scale = "Hoy, mejor suave", RECOVERY_SCALE["baja"]
             summary = "Varias señales de tu cuerpo cambiaron a la vez: hoy prioriza descansar y dormir bien."
     return Reading(

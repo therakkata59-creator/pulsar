@@ -110,6 +110,7 @@ html, body { margin: 0; }
 .gl-line.gl-good { stroke: var(--up); } .gl-line.gl-bad { stroke: var(--down); }
 .gl-fill.gl-good { fill: var(--up); } .gl-fill.gl-bad { fill: var(--down); }
 .gl-dot.gl-good { background: var(--up); } .gl-dot.gl-bad { background: var(--down); }
+.gl-line.gl-calm { stroke: var(--ink2); } .gl-dot.gl-calm { background: var(--ink2); } .gl-still { fill: var(--ink3); }
 .gl-plot .gl-word { left: 15px; font-weight: 600; }
 .gl-word.gl-top { top: 0; color: var(--up); } .gl-word.gl-low { bottom: 0; color: var(--down); }
 /* un área con su máximo y su mínimo */
@@ -424,6 +425,14 @@ details.group > summary p { color: var(--ink2); margin: 0 0 12px; }
   max-width: 620px; }
 .tr-panel, .tx-strip { --t-igual: var(--ink3); }
 .tx-strip { --t-bien: var(--km-good); --t-ojo: var(--km-warn); --t-hoy: var(--accent); }
+/* qué tan cerca del fallo terminan tus series (fallo.py) */
+.ef-near { --t-bien: var(--km-good); --t-ojo: var(--km-warn); --t-igual: var(--ink3); max-width: 620px; margin: 4px 0 20px; }
+.viz-root .ef-near h4 { margin: 0; font-size: 16px; font-weight: 700; } .ef-near .sub { margin: 2px 0 0; }
+.ef-near .tc-cols { column-gap: 14px; } .ef-near .tc-cols i + i { margin-top: 2px; border-radius: 3px; } .ef-near .tc-cols span { white-space: normal; }
+.viz-root .ef-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 12px 0 0; padding: 0; list-style: none; color: var(--ink2); font-size: 13px; }
+.ef-key li { display: flex; align-items: center; gap: 6px; margin: 0; } .ef-key li::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--t); }
+.viz-root .ef-say { margin: 12px 0 0; font-size: 14.5px; line-height: 1.45; }
+.viz-root .ef-near h5 { margin: 14px 0 0; font-size: 13.5px; font-weight: 650; } .ef-near .ex-named small { display: block; color: var(--ink2); font-size: 12.5px; }
 .tc-tabs { display: flex; flex-wrap: wrap; gap: 7px; margin: 0 0 12px; }
 .viz-root .tc-tabs button { min-height: 40px; padding: 8px 15px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); box-shadow: none; color: var(--ink2);
   font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; }
@@ -1712,6 +1721,10 @@ dialog.finder::backdrop { background: rgba(0, 0, 0, .5); }
 .gy-go b { display: block; font-size: 14.5px; font-weight: 600; }
 .gy-go small { display: block; margin: 1px 0 0; color: var(--ink2); font-size: 12.5px; }
 .gy-go::after { content: ""; flex: none; width: 7px; height: 7px; margin: 0 2px; border: solid var(--ink3); border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+.ex-busy { display: flex; align-items: center; gap: 11px; margin: 11px 0 0; padding: 9px 11px; border-radius: 14px; background: var(--surface2); }
+.ex-busy .ex-face { width: 36px; height: 36px; border-radius: 10px; }
+.viz-root .ex-busy p { margin: 0; color: var(--ink2); font-size: 13px; line-height: 1.35; }
+.ex-busy :is(b, span) { display: block; } .ex-busy p b { margin: 1px 0; color: var(--ink); font-size: 13.5px; font-weight: 650; } .ex-busy p span { font-variant-numeric: tabular-nums; }
 .ex-zone { margin: 8px 0 0; color: var(--ink2); font-size: 13px; }
 .ex-zone b { color: var(--ink); font-weight: 600; }
 .ex-cost { margin: 8px 0 0; color: var(--ink2); font-size: 13px; }

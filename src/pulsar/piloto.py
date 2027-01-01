@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import html
 import json
+import math
 import re
 import sqlite3
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -29,7 +30,7 @@ from .formats import fmt, join_words
 
 BAD = "No se entendió el cambio. Recarga la página."
 RECENT, OLD = 28, (56, 120)  # días: las sesiones de ahora y aquellas contra las que se comparan
-ENOUGH = 2  # sesiones en cada lado
+ENOUGH = 3  # sesiones en cada lado
 GREW = 1.0  # % de fuerza: con menos, no subió
 LEAVE = 42  # días que se deja tranquilo un ejercicio que decidiste mantener
 SHOWN = 3  # ejercicios a la vista; los demás, con un toque
@@ -97,7 +98,8 @@ class Next:
     @property
     def print(self) -> str:
         """La huella de lo que se manda: si es la misma, no hay nada que hacer."""
-        parts = [(x.exercise, x.plan, x.rest, x.why, x.notes, [(s.kind, s.weight, s.reps, s.seconds) for s in x.series]) for x in self.plan.exercises]
+        parts = [(x.exercise, x.plan, x.rest, x.why, x.notes, [(s.kind, s.weight, s.reps, s.seconds) for s in x.series],
+                  (x.spare.exercise, x.spare.what, x.spare.last) if x.spare else ()) for x in self.plan.exercises]
         return hashlib.sha256(repr(parts).encode()).hexdigest()[:16]
 
 
@@ -166,6 +168,7 @@ class Stall:
     better: programa.Option
     part: str
     routine: str = ""
+    less: bool = False  # bajó con claridad: más que lo que varía de un día a otro
 
 
 def stalled(a: Analysis, suggested: Iterable[programa.Suggested], every: Sequence[programa.Program], first: int | None = None) -> dict[str, Stall]:
@@ -182,16 +185,17 @@ def stalled(a: Analysis, suggested: Iterable[programa.Suggested], every: Sequenc
             advice = next((e for e in x.plan.exercises if (gym.plain(e.exercise) or e.exercise) in (slot.chosen.key, x_name(x, slot))), None)
             if advice is None or advice.kind != "peso" or advice.action not in CALM or _days(left.get(f"{x.place}|{slot.chosen.key}"), today) < LEAVE:
                 continue
-            new = [v for d, v, _ in advice.spark if (today - d).days <= RECENT]
-            old = [(d, v) for d, v, _ in advice.spark if OLD[0] <= (today - d).days <= OLD[1]]
+            new = [v for d, v in advice.measured if (today - d).days <= RECENT]
+            old = [(d, v) for d, v in advice.measured if OLD[0] <= (today - d).days <= OLD[1]]
             if min(len(new), len(old)) < ENOUGH or (change := (median(new) / median(v for _, v in old) - 1) * 100) >= GREW:
                 continue
             part = partes.label(slot.chosen.name, slot.chosen.muscle)
             options = [o for o in slot.options if o.key not in used and o.kind == slot.chosen.kind and o.muscle == slot.chosen.muscle and partes.label(o.name, o.muscle) == part]
             if options:
                 weeks = round(median((today - d).days for d, _ in old) / 7)
+                less = -change >= progresion.SURE_DOWN * progresion.NOISE * math.sqrt(1 / len(new) + 1 / len(old))  # «menos» solo si es más que lo que varía un día
                 like = slot.chosen.key.split()[0]  # si hay, uno que ya hiciste o el mismo movimiento con otro agarre o máquina: seguro está en tu gimnasio
-                found.append((x.index == first, Stall(x.place, advice.exercise, slot.chosen.key, slot.key, weeks, change, max(options, key=lambda o: (o.sessions > 0, o.key.split()[0] == like, -o.fatigue, o.sessions)), part, x.name)))
+                found.append((x.index == first, Stall(x.place, advice.exercise, slot.chosen.key, slot.key, weeks, change, max(options, key=lambda o: (o.sessions > 0, o.key.split()[0] == like, -o.fatigue, o.sessions)), part, x.name, less)))
     return {place: max((f for f in found if f[1].place == place), key=lambda f: (f[0], -f[1].change))[1] for place in dict.fromkeys(f[1].place for f in found)}
 
 
@@ -231,7 +235,8 @@ def _why(x: progresion.Advice) -> tuple[str, str]:
     if x.action == "nuevo":
         return "Primera vez: elige el peso" if x.kind in ("peso", "asistido") else "Primera vez: sin peso", ""
     if x.action == "sube":
-        return (f"Pasas a {low}–{high} repeticiones" if x.why.startswith("Venías") else f"Llegaste a {high}" if x.why.startswith("Llegaste") else "Te sobraron repeticiones"), before
+        reached = re.match(r"Llegaste a \d+", x.why)
+        return (f"Pasas a {low}–{high} repeticiones" if x.why.startswith("Venías") else reached[0] if reached else "Te sobraron repeticiones"), before
     if x.action in ("baja", "retoma", "descarga"):
         return {"baja": f"Para llegar a {low}–{high}", "retoma": "Vuelves de a poco", "descarga": "Semana de descarga"}[x.action], before
     if x.reps:
@@ -298,6 +303,6 @@ def _ask(s: Stall, face: Face, pictures: Mapping[str, str], hidden: bool) -> str
     said = f"Misma parte: {s.part[:1].lower()}{s.part[1:]}" if s.part else "Mismo músculo"
     leave = _set({"piloto": {"dejar": f"{s.place}|{s.key}"}})
     change = _set({"editar": {"cambios": {s.place: {s.slot: s.better.key}}}})
-    return (f"<section class='pl pl-ask' data-note data-gym='{html.escape(s.place, quote=True)}'{' hidden' if hidden else ''}><h3>Esto lo decides tú</h3><p class='sub muted'>{html.escape(s.exercise)}{f', en {html.escape(s.routine)}' if s.routine else ''}: {f'{fmt(-s.change)}% menos en' if s.change <= -2 else 'igual hace'} {s.weeks} semanas</p>"
+    return (f"<section class='pl pl-ask' data-note data-gym='{html.escape(s.place, quote=True)}'{' hidden' if hidden else ''}><h3>Esto lo decides tú</h3><p class='sub muted'>{html.escape(s.exercise)}{f', en {html.escape(s.routine)}' if s.routine else ''}: {f'{fmt(-s.change)}% menos en' if s.less else 'igual hace'} {s.weeks} semanas</p>"
             f"<div class='pl-swap'>{face(_image(s.exercise, pictures))}<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M5 12h14m-6-6 6 6-6 6'/></svg>{face(s.better.image)}<div><b>{html.escape(s.better.name)}</b>"
             f"<small>{html.escape(said)}</small></div></div><div class='pl-btns'><button type='button' {leave}>Dejarlo</button><button type='button' class='is-main' {change}>Cambiarlo</button></div></section>")

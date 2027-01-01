@@ -11,7 +11,7 @@ quitarle el calor, contra tu nivel de esas semanas; así lo que mejoraste en el 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date
 from html import escape
 from statistics import mean, median
 
@@ -28,7 +28,6 @@ LITTLE, MUCH = 0.3, 0.75  # % por °C: bajo y sobre lo que se ve en los estudios
 ZONES = ((0, 5, "frio", "frío"), (5, 15, "ideal", "ideal"), (15, 20, "templado", "templado"), (20, 35, "calor", "calor"))  # °C: la regla que se dibuja
 FELT_S = 4  # segundos por km: menos que esto no se nota
 ODD, ODD_RUNS = 4.0, 3  # °C sobre o bajo lo que sueles tener, y cuántas corridas hacen falta para saber qué es lo tuyo
-SAME = 3.0  # % de tu nivel: más cerca que esto es lo de siempre
 
 
 @dataclass(frozen=True)
@@ -80,11 +79,8 @@ def air(a: Analysis, x: ActivityMetrics, speed: float, check: Check | None = Non
     else:
         title, worth = _cost(a, x, speed, check)
         lines.append(worth)
-        before = a.day(day - timedelta(days=1))
-        if compared and not (check is not None and check.paces) and x.ef_adj and before is not None and before.level:
-            change = (x.ef_adj / before.level - 1) * 100
-            lines.append("Descontando el calor, corriste en tu nivel." if abs(change) < SAME else
-                         f"Descontando el calor, corriste un {fmt(abs(change), 0)}% {'mejor' if change > 0 else 'más lento'} que tu nivel.")
+        if compared and not (check is not None and check.paces) and (ease := insights.ease(a, x)) is not None:
+            lines.append(f"Descontando el calor, corriste {ease.said}." if ease.way else "Descontando el calor, corriste como sueles.")
     if w.first is not None and w.last is not None and abs(w.last - w.first) >= clima.MOVED:
         lines.append(f"{'Subió' if w.last > w.first else 'Bajó'} de {fmt(w.first, 0)} a {fmt(w.last, 0)} °C mientras corrías.")
     others = [r.weather.temp for r in insights.runs(a) if r.weather and r.activity_id != x.activity_id and 0 <= (day - date.fromisoformat(r.date)).days <= carrera.PULSE_DAYS]

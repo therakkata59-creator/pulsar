@@ -26,7 +26,7 @@ from garminconnect import (
     GarminConnectTooManyRequestsError,
 )
 
-from . import __version__, analysis, dashboard, db, garmin, hevy, lock, progresion, rutinas
+from . import __version__, analysis, avance, dashboard, db, garmin, hevy, lock, progresion, rutinas
 from .profiles import PLACEHOLDER_NAME, Profile, ProfileStore, masked_email, now_iso
 from .sync import SyncReport, rebuild, run_sync
 
@@ -519,7 +519,7 @@ def _hevy_import(conn: sqlite3.Connection, args: argparse.Namespace) -> int:
 def _hevy_send(conn: sqlite3.Connection, store: ProfileStore, profile: Profile, wanted: str | None) -> int:
     """Tu próxima sesión, como rutina en Hevy. Sin nombre, muestra las rutinas para elegir."""
     a = analysis.analyze(conn)
-    routines = progresion.plans(a.gym, a.today.date, same=a.same_gear, loads=a.loads) if a else []
+    routines = avance.plans(a) if a else []
     if not routines:
         _out("Todavía no hay entrenamientos de Hevy para armar tu próxima sesión.")
         return 1

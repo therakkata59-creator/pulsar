@@ -31,10 +31,12 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from functools import lru_cache
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 from . import db, gym, progresion, resfrio, rodilla, tendon
 from .formats import WEEKDAYS, fmt_short
+from .memoria import once
 
 if TYPE_CHECKING:
     from .analysis import Analysis
@@ -48,6 +50,7 @@ GOOD = 2  # sesiones buenas seguidas para subir un paso
 ASK_DAYS, MORNING_DAYS = 4, 2  # hasta cuántos días después se pregunta por la sesión y por la mañana
 LIGHT = 0.95  # bajo esta parte de lo que levantabas, la sesión fue más liviana
 JUMP = 1.25  # si nunca lo hiciste sin cuidarte, no se sube más que esto de una vez
+CALM_RPE = 7.0  # el esfuerzo que se pide al cuidar una zona: con él se leen esas series si no anotaste el RPE
 SLOW_DAYS = 14  # sin avanzar en este tiempo, conviene consultar
 KEEP, ENTRIES = 10, 150
 BACK_DAYS = 28  # lo que se siguen recordando los ejercicios que pausaste
@@ -295,6 +298,11 @@ def _every(saved: Mapping[str, Any]) -> list[Ache]:
     return [x for v in (*(past if isinstance(past, list) else []), saved.get("actual")) if v and (x := read(v))]
 
 
+def during(a: Analysis, start: date, end: date) -> list[Ache]:
+    """Las zonas que cuidabas en esos días."""
+    return [x for x in _every(a.ache) if x.start <= end and (x.end is None or x.end >= start)]
+
+
 def groups(a: Analysis) -> frozenset[str]:
     """Los músculos a los que no se les piden más series mientras los cuidas."""
     x = current(a)
@@ -529,10 +537,18 @@ def _slow_ones(x: Ache, step: int, found: Iterable[tuple[str, str, str, str]]) -
     return tendon.pick([(k, muscle, kind) for k, name, muscle, kind in found if x.how_is(name, muscle) == CARE and muscle != "calves"], tendon.RUNGS[step], x.changes) if step else frozenset()
 
 
-def remember(a: Analysis) -> frozenset[str]:
-    """Los ejercicios que siguen siendo de tu rutina aunque lleves semanas sin hacerlos: los que cargan la zona que cuidas o que cuidaste hace poco."""
-    found = [x for x in _every(a.ache) if x.end is None or (a.today.date - x.end).days <= BACK_DAYS]
+def remember(a: Analysis, day: date | None = None) -> frozenset[str]:
+    """Los ejercicios que siguen siendo de tu rutina aunque lleves semanas sin hacerlos: los que cargan la zona que cuidas o que cuidaste hace poco (hoy, o ese día)."""
+    day = day or a.today.date
+    found = [x for x in _every(a.ache) if x.start <= day + timedelta(days=1) and (x.end is None or (day - x.end).days <= BACK_DAYS)]
     return frozenset(_key(s.exercise) for x in found for w in a.gym if w.start.isoformat() <= x.since for s in w.sets if s.working and x.how_is(s.exercise, s.muscle) in (CARE, OFF))
+
+
+def minded(a: Analysis, w: gym.GymWorkout, exercise: str, muscle: str) -> bool:
+    """¿Estabas cuidando ese ejercicio ese día, por una molestia o un resfrío? Aunque el peso ya fuera casi el tuyo."""
+    day, start = date.fromisoformat(w.date), w.start.isoformat()
+    return (any(x.during(start, day) for x in resfrio.every(a.ache)) or
+            any(start > x.since and (x.end is None or start <= x.until) and x.how_is(exercise, muscle) in (CARE, OFF) for x in during(a, day, day)))
 
 
 def why_light(a: Analysis, w: gym.GymWorkout) -> str:
@@ -559,10 +575,35 @@ def _less(weight: float, base: float, step: float) -> float:
     return min(found if found > 0 else round(weight * 2) / 2 or weight, base)
 
 
+def _grown(done: float, best: float, then: float, part: float, reps: int, step: float) -> float:
+    """El peso de un ejercicio que solo has hecho cuidándote: no se sabe cuánto levantas ahí, así que sale de lo que hiciste (``done``). Sigue el paso en que
+    vas, sin subir más de un 25% de una vez y sin pasar nunca de lo que esas series dicen que puedes (``best``: tu 1RM estimado ahí)."""
+    can = progresion.weight_for(best, reps + 1, 3.0 if part <= 0.7 else progresion.TARGET_RIR)
+    weight = min(done * part / then, done * JUMP, can)
+    found = progresion.snap(weight, done, step, "down")
+    return found if found > 0 else round(weight * 2) / 2 or weight
+
+
 def _one_side(x: progresion.Advice) -> bool:
     """¿Se puede hacer con un solo lado? Los de una articulación, en máquina, polea o mancuerna."""
     return (x.kind == "peso" and bool(x.weight) and bool(x.reps) and not progresion.compound(x.exercise, x.muscle)
             and progresion.equipment(x.exercise) in ("machine", "cable", "dumbbell") and x.muscle not in ("abdominals", "lower_back", "neck"))
+
+
+@once()
+def _past(workouts: Sequence[gym.GymWorkout]) -> tuple[Mapping[tuple[str, str], str], Mapping[tuple[str, str], float], Mapping[tuple[str, str], float]]:
+    """De cada ejercicio: (en qué gimnasio lo hiciste cuidándote, por día; tu peso de siempre en cada gimnasio; el 1RM estimado más alto de lo que
+    hiciste cuidándote en cada uno)."""
+    places, light, usual = _places(workouts), {}, {}
+    shown: dict[tuple[str, str], float] = {}
+    for w in workouts:
+        for key, sets in _by_exercise(w).items():
+            if sets[0].cared:
+                light[key, w.date] = places[w.title]
+                shown[key, places[w.title]] = max(shown.get((key, places[w.title]), 0.0), progresion.session_best(sets, CALM_RPE) or 0.0)
+            elif top := _top(sets):
+                usual[key, places[w.title]] = top
+    return MappingProxyType(light), MappingProxyType(usual), MappingProxyType(shown)
 
 
 def adapt(a: Analysis, advice: Sequence[progresion.Advice]) -> tuple[progresion.Advice, ...]:
@@ -574,13 +615,7 @@ def adapt(a: Analysis, advice: Sequence[progresion.Advice]) -> tuple[progresion.
     step = x.walk(today)[0] if x else LAST
     rung = tendon.RUNGS[step] if x is not None and x.plan and step else None
     slowly = _slow_ones(x, step, [(_key(e.exercise), e.exercise, e.muscle, e.kind) for e in advice]) if rung else frozenset()
-    places, light, usual = _places(a.gym), {}, {}
-    for w in a.gym:
-        for key, sets in _by_exercise(w).items():
-            if sets[0].cared:
-                light[key, w.date] = places[w.title]
-            elif top := _top(sets):
-                usual[key, places[w.title]] = top
+    light, usual, shown = _past(a.gym)
     out, extra = [], x is not None and x.healthy and bool(x.other) and step < x.last
     for e in advice:
         how, down = x.how_is(e.exercise, e.muscle) if x else "", bool(ill) and e.muscle != "cardio"
@@ -599,23 +634,29 @@ def adapt(a: Analysis, advice: Sequence[progresion.Advice]) -> tuple[progresion.
             part = min(part, resfrio.STEPS[ill]) if down else part
         down = down and not (rung and how == CARE) and (spared or how == CARE and step > 0 and resfrio.STEPS[ill] < part)
         part = resfrio.STEPS[ill] if down else part
-        base = e.weight / e.scale if e.weight and e.scale else e.weight
+        base, grown = e.weight / e.scale if e.weight and e.scale else e.weight, None
         if base and (place := light.get((key, e.last_day.isoformat()))) is not None:  # en esta rutina solo lo has hecho cuidándote: tu peso es el de antes
             then = [p for p in (x.share(x.step_on(e.last_day), e.exercise) if x else 0, resfrio.STEPS[cold.on(e.last_day)] if cold and e.last_day >= cold.start else 0) if p]
-            base = usual.get((key, place)) or min(base / min(then, default=1.0), base * JUMP / part)
+            if mine := usual.get((key, place)):
+                base = mine
+            elif e.kind == "peso" and e.reps and shown.get((key, place)):  # ni en ese gimnasio lo has hecho sin cuidarte
+                goal = rung.reps if rung and key in slowly else (e.reps if down else _range(e.reps, part))[0]
+                grown = _grown(base, shown[key, place], min(then, default=1.0), part, goal, e.step)
+                base = max(min(base / min(then, default=1.0), progresion.weight_for(shown[key, place], e.reps[0] + 1)), grown)
         if down:
-            out.append(_tired(e, cold, ill, base, today))
+            out.append(_tired(e, cold, ill, base, today, grown))
             continue
         if rung and how == CARE:
-            weight = _less(base * part, base, e.step) if base and e.kind == "peso" else None
+            weight = grown or _less(base * part, base, e.step) if base and e.kind == "peso" else None
             if key in slowly:
                 out.append(tendon.slowly(_calm(e, x), replace(rung, part=part), weight, base, x.spots))
             else:
-                out.append(_lighter(e, x, part, f"Etapa 4 de 4: tu rutina de siempre, {'con tu peso' if part == 1 else f'al {part:.0%} de tu peso'}.", base, False))
+                how_much = UNTESTED if grown else f"tu rutina de siempre, {'con tu peso' if part == 1 else f'al {part:.0%} de tu peso'}."
+                out.append(_lighter(e, x, part, f"Etapa 4 de 4: {how_much}", base, False, grown))
             continue
         side = extra and how == CARE and _one_side(e)
         extra = extra and not side  # en uno basta
-        out.append(_paused(e, x, how, base if side else None) if how == OFF or step == 0 else _lighter(e, x, part, _step_said(e, step, part), base, bool(side)))
+        out.append(_paused(e, x, how, base if side else None) if how == OFF or step == 0 else _lighter(e, x, part, f"Paso {step} de {LAST}: {UNTESTED}" if grown else _step_said(e, step, part), base, bool(side), grown))
     if rung:
         return tuple(_added(a, x, rung, out, slowly))
     return tuple(_with_hip(a, x, out)) if x is not None and step and not ill and rodilla.hip(x.spots) else tuple(out)
@@ -677,6 +718,9 @@ def _side_sets(e: progresion.Advice, base: float, n: int) -> tuple[progresion.Se
     return tuple(progresion.SetPlan("normal", weight, e.reps) for _ in range(n))
 
 
+UNTESTED = "aquí solo lo has hecho cuidándote, así que el peso sale de lo que hiciste la última vez."
+
+
 def _paused(e: progresion.Advice, x: Ache, how: str, base: float | None, later: bool = False) -> progresion.Advice:
     """``later``: no es que descanse la zona, sino que ese ejercicio vuelve en otra etapa del plan de tendón."""
     calm = _calm(e, x)
@@ -689,8 +733,8 @@ def _paused(e: progresion.Advice, x: Ache, how: str, base: float | None, later: 
     return replace(calm, action="pausa", plan="En pausa", weight=None, sets=0, series=(), effort="Hoy no lo hagas", why=why, notes=(), rest=0)
 
 
-def _tired(e: progresion.Advice, x: resfrio.Cold, step: int, base: float | None, today: date) -> progresion.Advice:
-    """Un ejercicio con un resfrío: menos peso, tus mismas repeticiones y una serie menos."""
+def _tired(e: progresion.Advice, x: resfrio.Cold, step: int, base: float | None, today: date, grown: float | None = None) -> progresion.Advice:
+    """Un ejercicio con un resfrío: menos peso, tus mismas repeticiones y una serie menos. ``grown``: el peso, si solo lo has hecho cuidándote."""
     part, normal = resfrio.STEPS[step], [s for s in e.series if s.kind == "normal"]
     if len(normal) > 2:
         normal = normal[:-1]
@@ -699,8 +743,9 @@ def _tired(e: progresion.Advice, x: resfrio.Cold, step: int, base: float | None,
                    last=_said(e, "antes del resfrío"), skipped=False, stuck=False, status=None, free=False, effort="RPE 6–7 · lejos del fallo",
                    notes=("Si te mareas, te falta el aire o te sientes peor, para y descansa.",))
     if e.kind == "peso" and base and e.reps:
-        weight = _less(base * part, base, e.step)
+        weight = grown or _less(base * part, base, e.step)
         series = tuple(progresion.SetPlan("normal", weight, e.reps) for _ in range(n))
+        calm = replace(calm, why=f"{'Vuelves de un resfrío' if x.back(today) else 'Con un resfrío'}: {UNTESTED}") if grown else calm
         return replace(calm, weight=weight, scale=weight / base, series=series, sets=n, plan=progresion._plan_text("peso", weight, [e.reps] * n, (), False))
     if e.kind == "peso":
         return replace(calm, why="Primera vez: parte con un peso que casi no se sienta.", plan=e.plan)
@@ -717,15 +762,15 @@ def _shorter(calm: progresion.Advice, normal: Sequence[progresion.SetPlan], part
     return replace(calm, series=series, sets=len(series) or calm.sets, plan=progresion._plan_text(calm.kind, calm.weight, goals, (), False) if goals else calm.plan, scale=1.0)
 
 
-def _lighter(e: progresion.Advice, x: Ache, part: float, why: str, base: float | None, side: bool) -> progresion.Advice:
-    """``part``: de tu peso. ``why``: en qué paso vas."""
+def _lighter(e: progresion.Advice, x: Ache, part: float, why: str, base: float | None, side: bool, grown: float | None = None) -> progresion.Advice:
+    """``part``: de tu peso. ``why``: en qué paso vas. ``grown``: el peso, si solo lo has hecho cuidándote."""
     normal = [s for s in e.series if s.kind == "normal"]
     n = len(normal) or e.sets
     calm = replace(e, action="cuida", care=x.name, why=why, last=_said(e), skipped=False, stuck=False, status=None, free=False,
                    notes=(*rodilla.notes(x.spots, e.exercise, e.muscle, part), f"Si molesta más de {MOST} de 10, para ahí y sigue con el próximo."),
                    effort="RPE 6–7 · lejos del fallo" if part <= 0.7 else "RPE 7–8 · sin llegar al fallo")
     if e.kind == "peso" and base and e.reps:
-        weight, reps = _less(base * part, base, e.step), _range(e.reps, part)
+        weight, reps = grown or _less(base * part, base, e.step), _range(e.reps, part)
         series = tuple(progresion.SetPlan("normal", weight, reps) for _ in range(n))
         plan = progresion._plan_text("peso", weight, [reps] * n, (), False)
         if side:

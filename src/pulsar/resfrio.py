@@ -124,6 +124,12 @@ def every(value: Mapping[str, Any]) -> list[Cold]:
     return [x for v in (*(past if isinstance(past, list) else []), value.get(NOW)) if v and (x := read(v))]
 
 
+def between(value: Mapping[str, Any], start: date, end: date) -> bool:
+    """¿Estabas resfriado, o volviendo de un resfrío, alguno de esos días?"""
+    days = [start + timedelta(days=k) for k in range((end - start).days + 1)]
+    return any(x.start <= d and (x.end is None or d <= x.end) and x.step(d) < LAST for x in every(value) for d in days)
+
+
 def kept(value: Mapping[str, Any]) -> dict[str, Any]:
     """Lo del resfrío, para no perderlo al guardar la zona que cuidas."""
     return {k: value[k] for k in (NOW, PAST) if k in value}

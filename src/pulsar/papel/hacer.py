@@ -42,8 +42,8 @@ class Paper:
 
 
 PAPERS = {
-    "hipertrofia": Paper("1.4", 87, cuentas.everything, hipertrofia.numbers, hipertrofia.pieces),
-    "trote": Paper("1.3", 79, trote.everything, trote.numbers, trote.pieces),
+    "hipertrofia": Paper("1.5", 87, cuentas.everything, hipertrofia.numbers, hipertrofia.pieces),
+    "trote": Paper("1.4", 79, trote.everything, trote.numbers, trote.pieces),
     "lesiones": Paper("1.0", 0, lesiones.everything, lesiones.numbers, lesiones.pieces),
 }
 
