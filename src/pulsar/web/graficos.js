@@ -2079,10 +2079,81 @@ window.PulsarGraficos = (() => {
         open.open = true;
         place();
       };
+      // Con el dedo (o el ratón encima, o las flechas del teclado) sobre un dibujo chico, el número grande es el de ese día; al soltar vuelve el de hoy.
+      const day = n => (p => `${p.day} ${MONTHS[p.month]}`)(dateParts(new Date(ms(D.dates[LAST]) - n * DAY).toISOString().slice(0, 10)));
+      const reader = card => {
+        const line = card.querySelector(".gl-read"), rest = {rest: () => {}, held: () => false};
+        if (!line) return rest;
+        const plot = line.parentElement, number = card.querySelector(".gl-said b").firstChild, help = card.querySelector(".gl-help"), dot = plot.querySelector(".gl-dot");
+        const said = line.dataset.said.split("|"), at = (line.dataset.at || "").split(" ").filter(Boolean), step = Number(line.dataset.days), last = said.length - 1;
+        const columns = Array.from(plot.querySelectorAll(".gl-cols i")), was = {number: number.nodeValue, help: help.textContent, dot: dot && [dot.className, dot.style.cssText]};
+        const known = said.map((_, i) => i).filter(i => at[i] !== "-"), tail = was.number.match(/\s*$/)[0];
+        let shown = null, from = null, wait = 0, until = 0;
+        const place = i => {
+          number.nodeValue = said[i] + tail;
+          const n = (last - i) * step;
+          help.textContent = !n ? line.dataset.last : step > 1 ? `hace ${last - i} semana${last - i > 1 ? "s" : ""}` : `${day(n)} · ${n > 1 ? `hace ${n} días` : "ayer"}`;
+          columns.forEach((c, j) => c.classList.toggle("gl-last", j === i));
+          if (!dot) return;
+          const [, top, tone] = at[i].match(/^([-\d.]+)(\w?)$/);
+          dot.style.cssText = `left:${i / last * 100}%;top:${top}%`;
+          dot.className = `gl-dot${{g: " gl-good", b: " gl-bad", c: " gl-calm"}[tone] || ""}`;
+          line.style.left = dot.style.left;
+        };
+        const back = () => {
+          clearTimeout(wait);
+          from = null;
+          if (shown === null) return;
+          shown = null;
+          card.classList.remove("is-read");
+          help.style.minHeight = "";
+          place(last);
+          number.nodeValue = was.number;
+          help.textContent = was.help;
+          if (dot) [dot.className, dot.style.cssText] = was.dot;
+        };
+        const show = i => {
+          if (shown === null) { help.style.minHeight = `${help.offsetHeight}px`; card.classList.add("is-read"); }
+          if (i !== shown) place(shown = i);
+        };
+        const under = x => {
+          const box = plot.getBoundingClientRect(), share = clamp((x - box.left) / box.width, 0, 1);
+          return columns.length ? Math.min(Math.floor(share * said.length), last) : known.reduce((a, b) => Math.abs(b - share * last) < Math.abs(a - share * last) ? b : a);
+        };
+        const start = e => { from.on = true; clearTimeout(wait); try { plot.setPointerCapture(e.pointerId); } catch (err) { /* el dedo ya se levantó */ } show(under(from.now)); };
+        on(plot, "pointerdown", e => {
+          if (e.pointerType === "mouse" || !e.isPrimary) return;
+          from = {x: e.clientX, now: e.clientX, on: false};
+          clearTimeout(wait);
+          wait = setTimeout(() => { if (from) start(e); }, 350);  // el dedo quieto también lee; un toque corto abre la tarjeta
+        });
+        on(plot, "pointermove", e => {
+          if (e.pointerType === "mouse") { show(under(e.clientX)); return; }
+          if (!from || !e.isPrimary) return;
+          from.now = e.clientX;
+          if (from.on) show(under(e.clientX)); else if (Math.abs(e.clientX - from.x) > 7) start(e);
+        });
+        on(plot, "pointerup", e => { if (from && from.on) until = Date.now() + 400; if (e.pointerType !== "mouse") back(); });
+        on(plot, "pointercancel", back);  // el dedo iba a desplazar la página
+        on(plot, "pointerleave", e => { if (e.pointerType === "mouse") back(); });
+        on(plot, "contextmenu", e => { if (from) e.preventDefault(); });
+        const summary = card.querySelector("summary");
+        on(summary, "keydown", e => {
+          const move = {ArrowLeft: -1, ArrowRight: 1}[e.key];
+          if (!move || !plot.offsetWidth) return;
+          e.preventDefault();
+          show(known[clamp(known.indexOf(shown === null ? last : shown) + move, 0, known.length - 1)]);
+        });
+        on(summary, "blur", back);
+        return {rest: back, held: () => Date.now() < until};
+      };
       glances.classList.add("is-live");
       arrange(null);
+      const readers = new Map(cards.map(card => [card, reader(card)]));
       cards.forEach(card => on(card.querySelector("summary"), "click", event => {
         event.preventDefault();
+        if (readers.get(card).held()) return;  // estaba leyendo un día, no abriendo la tarjeta
+        readers.get(card).rest();
         const before = card.getBoundingClientRect().top;
         arrange(card.open ? null : card);
         catchUp();  // su gráfico pudo quedar con el período o el tema anterior

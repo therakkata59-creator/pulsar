@@ -1749,6 +1749,10 @@ def _advise(ex: str, routine: str, ctx: Context, *, skipped: bool = False, chang
                   if (e := estimate(s.weight_kg or 0.0, s.reps or 0.0, rir(s, usual)))]
         if ranked:
             best_value, top, where = max(ranked, key=lambda r: r[0])
+            # si otra serie tuvo ese peso o más con esas repeticiones o más, tu récord es esa, aunque te costara más
+            top, where = max(((s, i) for i, x in enumerate(hist) for s in straight(x.sets)
+                              if (s.weight_kg or 0.0) >= (top.weight_kg or 0.0) and (s.reps or 0.0) >= (top.reps or 0.0)),
+                             key=lambda r: (r[0].weight_kg or 0.0, r[0].reps or 0.0, -r[1]))
             best_text = f"{gym.kg(top.weight_kg or 0.0)} kg × {fmt(top.reps, 0)}"
             earlier = [e for e, _, i in ranked if i < len(hist) - 1]
             best_now = where == len(hist) - 1 and bool(earlier) and best_value > max(earlier) * 1.005

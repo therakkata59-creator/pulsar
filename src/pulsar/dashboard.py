@@ -61,7 +61,7 @@ from . import (
     futuro,
     gym,
     horarios,
-    hoy,
+    historia, hoy,
     huella,
     iguales,
     informe,
@@ -104,7 +104,7 @@ STYLESHEET = f"/* Escrito por Matías Hernán */\n{CSS}"  # la hoja de estilos q
 STYLE = hashlib.sha256(STYLESHEET.encode("utf-8")).hexdigest()[:10]  # con cuál se dibujó: si no calza, la app se renueva
 # Gráficos, día elegido, vista ampliada, guía y tu plan de carrera: el mismo archivo lo usan la app del PC, el HTML
 # exportado y el iPhone.
-CHARTS_JS = "\n".join((WEB / name).read_text(encoding="utf-8") for name in ("graficos.js", "carrera.js", "futuro.js", "entreno.js", "rodilla.js", "molestia.js", "fuerza.js", "papel.js"))
+CHARTS_JS = "\n".join((WEB / name).read_text(encoding="utf-8") for name in ("graficos.js", "carrera.js", "futuro.js", "entreno.js", "rodilla.js", "molestia.js", "fuerza.js", "historia.js", "papel.js"))
 
 THEME_BOOT = """try { const t = localStorage.getItem("pulsar-theme");
   if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
@@ -298,11 +298,15 @@ def _body_card(a: Analysis, x: coach.Answer, tabs: dict[str, str]) -> str:
 def _strength_card(a: Analysis, x: coach.Answer, tabs: dict[str, str]) -> str:
     if a.gym:
         trend = avance.strength(a)
-        drawing = vistazo.columns(vistazo.strength_steps(a), least=2) if trend else ""
-        return _card("columnas", "@strength", "Fuerza", "Igual" if trend.way == progresion.SAME else f"{fmt(trend.change, 1, signed=True)}%", drawing, inside=_told(x, tabs, gym.shown(a.gym)),
+        steps = vistazo.strength_steps(a) if trend else []
+        said = [f"{fmt(x, 1, signed=True)}%" for x in steps]
+        if trend and trend.way == progresion.SAME:
+            said[-1:] = ["Igual"]
+        drawing = vistazo.columns(steps, least=2, said=said)
+        return _card("columnas", "@strength", "Fuerza", said[-1], drawing, inside=_told(x, tabs, gym.shown(a.gym)),
                      help_text="en 6 semanas", sub=f"{trend.up} de {trend.known} suben" if trend.known else "") if trend and drawing else ""
     weeks = insights.strength_weeks(a, coach.SESSION_WEEKS + 1)
-    drawing = vistazo.columns(weeks, least=3, labels=[str(n) for n in weeks])
+    drawing = vistazo.columns(weeks, least=3, labels=[str(n) for n in weeks], said=[str(n) for n in weeks], last="esta semana")
     return _card("columnas", "@strength", "Fuerza", f"{fmt(mean(weeks[:-1]))}", drawing, inside=_told(x, tabs), help_text="sesiones por semana",
                  sub=f"{weeks[-1]} esta semana") if drawing else ""
 
@@ -370,31 +374,34 @@ def _number_cards(a: Analysis, found: dict[str, coach.Answer], tabs: dict[str, s
         return _periods(a) + mine if mine else ""
 
     d, week = a.today, a.day(a.today.date - timedelta(days=7))
+    recent = a.days[-vistazo.DAYS:]
     out = {}
     if body := _body_card(a, found["recuperacion"], tabs) if "recuperacion" in found else "":
         out["recuperacion"] = body
-    if drawing := vistazo.area(vistazo.recent(a, "ctl"), "@ctl", least=8):
+    if drawing := vistazo.area(vistazo.recent(a, "ctl"), "@ctl", least=8, said=[fmt(x.ctl) for x in recent]):
         stop = futuro.pause(a, [f.session.date for f in race.seen if not f.done and f.session.kind != "descanso"] if race and not race.over else ())
         out["fitness"] = _card(
             "area", "@ctl", "Fitness", fmt(d.ctl), drawing, help_text="tu base de 6 semanas", sub=_moved(d.ctl, week.ctl if week else None, good_when_up=True),
             note=FITNESS_ASKS if stop else "", charts_in=full("fitness"),
             inside=stop + "<p>Es tu forma física: lo que has entrenado en las últimas 6 semanas. Se construye de a poco y también se pierde de a poco. Hacia dónde va lo dice «Fase».</p>")
-    recent = a.days[-vistazo.DAYS:]
-    if drawing := vistazo.band([x.atl for x in recent], [franja.limits(x.ctl) for x in recent], name="franja"):
+    if drawing := vistazo.band([x.atl for x in recent], [franja.limits(x.ctl) for x in recent], name="franja", said=[fmt(x.atl) for x in recent]):
         now = franja.place(d.atl, d.ctl)
         out["fatiga"] = _card("franja", "@atl", "Fatiga", fmt(d.atl), drawing, help_text="tu carga de estos días", sub=f"<span class='chip'><i class='fr-dot fr-{now}' aria-hidden='true'></i>{BAND_WORDS[now]}</span>",
                               charts_in=full("fatiga"), inside=_band_story(a) + (f"<p class='figures'>{_moved(d.atl, week.atl)}</p>" if week else ""))
-    if drawing := vistazo.sides(vistazo.recent(a, "tsb"), "descansado", "cansado", least=8, name="frescura"):
+    if drawing := vistazo.sides(vistazo.recent(a, "tsb"), "descansado", "cansado", least=8, name="frescura",
+                                said=[fmt(x.tsb, signed=True) for x in recent]):
         out["hoy"] = _card("lados", "@pos", "Frescura", fmt(d.tsb, signed=True), drawing, inside=_freshness_story(a) + _told(found["hoy"], tabs), help_text="Fitness − Fatiga",
                            sub=_chip(d.fatigue, states.FATIGUE_STATES), charts_in=full("hoy"))
     if "fuerza" in found and (card := _strength_card(a, found["fuerza"], tabs)):
         out["fuerza"] = card
     if d.ramp is not None and d.phase is not None and (
-            drawing := vistazo.sides(vistazo.recent(a, "ramp"), "subiendo", "bajando", least=5, name="fase", unit="%")):
+            drawing := vistazo.sides(vistazo.recent(a, "ramp"), "subiendo", "bajando", least=5, name="fase", unit="%",
+                                    said=[fmt(x.ramp, 1, signed=True, suffix="%") for x in recent])):
         out["entrenamiento"] = _card("lados", "@ctl", "Fase", f"{fmt(d.ramp, 1, signed=True)}%", drawing, inside=_told(found["entrenamiento"], tabs),
                                      help_text="tu Fitness en 7 días", sub=_chip(d.phase, states.PHASES), charts_in=full("entrenamiento"))
     if "correr" in found and coach.stale_runs(a) is None and d.level is not None and d.trend is not None and (
-            drawing := vistazo.sides(vistazo.recent(a, "trend"), "mejor que antes", "peor que antes", least=0.25, name="correr", digits=1, calm=insights.running_margin(a, d.date))):
+            drawing := vistazo.sides(vistazo.recent(a, "trend"), "mejor que antes", "peor que antes", least=0.25, name="correr", digits=1, calm=insights.running_margin(a, d.date),
+                                    said=[fmt(x.level, 2) for x in recent])):
         before = a.day(d.date - timedelta(days=vistazo.DAYS))
         out["correr"] = _card("lados", "@aerobic", "Al correr", f"{fmt(d.level, 2)} <em>m</em>", drawing, inside=_told(found["correr"], tabs),
                               help_text="avance por latido",
@@ -819,8 +826,8 @@ renglones de Hoy cambian según lo que más entrenas.</li>{long_run}
 <li><b>Cada semana.</b> Lee «Tu semana»: qué mejoró, qué faltó, tus récords y un solo consejo. Con las flechas ves las
 anteriores. Y mira «{coach.LABELS['entrenamiento']}»: sube la carga de a poco y cada 3 o 4 semanas haz una semana más
 suave.</li>
-<li><b>Para revisar un día.</b> Toca o desliza el dedo sobre cualquier gráfico, o elige la fecha en la barra: verás todo
-lo de ese día. Con <span class="kbd">⤢</span> abres un gráfico en grande y haces zoom con dos dedos.</li>
+<li><b>Para revisar un día.</b> En las tarjetas de Hoy, desliza el dedo sobre el gráfico: el número pasa a ser el de ese día y al soltar vuelve al de hoy. En los demás
+gráficos, toca o desliza el dedo, o elige la fecha en la barra: verás todo lo de ese día. Con <span class="kbd">⤢</span> abres un gráfico en grande y haces zoom con dos dedos.</li>
 <li><b>Antes de una carrera.</b> {races} (sirve para fechas futuras): Pulsar te dice cuándo empezar a bajar la carga
 y con qué frescura llegarías.</li>{lifting}
 <li><b>Para que sea preciso.</b> Usa el reloj también para dormir y {update}.</li>
@@ -1457,9 +1464,12 @@ def _report(a: Analysis, *, in_app: bool) -> str:
         width, said = (4, "igual") if css == "flat" else (max(abs(x.change or 0) / top * 100, 4), f"{fmt(x.change or 0, 0, signed=True)}%")
         return f"<i class='rp-bar {css}'><em style='width:{width:.0f}%'></em></i><b class='{css}'>{said}</b>"
 
+    stories = historia.stories(a) if lifts else {}
     each = "".join(f"<h5>{title} ({len(found)})</h5><ul class='rp-lifts'>" + "".join(
-        f"<li>{_face(gym.safe_image(images.get(gym.plain(x.exercise) or x.exercise)))}<span>{_esc(x.exercise)}</span>{moved(x, css)}</li>" for x in found) + "</ul>"
+        historia.row(f"{_face(gym.safe_image(images.get(gym.plain(x.exercise) or x.exercise)))}<span>{_esc(x.exercise)}</span>{moved(x, css)}",
+                     stories.get(gym.plain(x.exercise) or x.exercise)) for x in found) + "</ul>"
         for title, found, css in (("Subiendo", up, "up"), ("Estables", flat, "flat"), ("Bajando", down, "down"), ("Faltan sesiones para saber", few, "few")) if found)
+    beaten, beaten_said = historia.records(a, _face, images)
     resting = avance.resting(a)
     rest = ""
     if in_app and resting:
@@ -1471,7 +1481,8 @@ def _report(a: Analysis, *, in_app: bool) -> str:
     strength = (f"<div class='rp-head'><h4>Tu fuerza en 6 semanas</h4><div class='rp-sums'>{summary}</div></div>"
                 f"<ul class='rp-grid'>{''.join(rows)}</ul><p class='fine'>Meta: tus series por semana de cada músculo. Toca uno para ver por qué cambió.</p>" if rows else "")
     return (f"<section class='card rp' id='informe'><h3>Tu progreso</h3><ul class='rp-facts'>{facts}</ul>{rest}{strength}"
-            f"{_gy_fold('Ejercicio por ejercicio', each, said=f'{len(up)} suben · {len(down)} bajan') if each else ''}</section>")
+            f"{_gy_fold('Ejercicio por ejercicio', f'<p class=\'rp-tip\'>Toca uno para ver su historia.</p>{each}', said=f'{len(up)} suben · {len(down)} bajan') if each else ''}"
+            f"{_gy_fold('Tus récords', beaten, said=beaten_said)}</section>")
 
 
 def _mine(a: Analysis) -> str:
@@ -3711,6 +3722,9 @@ fallo en una serie, hoy basta con repetir esas repeticiones sin llegar.</p>
 <p><b>¿Qué tan cerca llegas?</b> En Progreso, «Series y esfuerzo» cuenta con cuántas guardadas terminaron tus series de las últimas 4 semanas, según el RPE que anotas: al fallo es 9,5 o más.
 En verde va lo que te pido, también lo fácil a propósito: una descarga, una mañana mala, volver de una pausa, cuidar una zona o tu foco de fuerza. Solo te digo algo si al menos {fallo.SOME:.0%} llegó al fallo sin que
 te lo pida, o si en {fallo.SPARE:.0%} te sobraban 3 o más. Esos límites son míos.</p>
+<p><b>La historia y los récords.</b> En Progreso, al tocar un ejercicio ves tu mejor serie de cada sesión, o serie por serie, en cada gimnasio. «Tus récords» junta los de cada mes: una serie
+que supera todo lo que habías hecho antes de ese mes en ese gimnasio, si ya lo habías entrenado ahí {semana.MIN_SESSIONS} veces o más. Con más de {gym.E1RM_MAX_REPS} repeticiones la cuenta del máximo deja de ser confiable: esas
+series valen como {gym.E1RM_MAX_REPS}.</p>
 <p>Para crecer sirve casi cualquier peso, desde cerca del 30% de lo máximo que levantas, si llevas las series al fallo o muy cerca [[lopez21 sch21]]. Los pesos medianos son los más prácticos: los muy
 livianos toman más tiempo y molestan más, y con los muy pesados hacen falta más series [[sch21]]. Para la fuerza máxima sirve más el peso alto [[swinton24]], el que permite 8 repeticiones o
 menos [[lopez21]]. Por eso se respeta tu rango, salvo en los ejercicios de una articulación

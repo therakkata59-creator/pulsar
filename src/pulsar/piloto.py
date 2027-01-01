@@ -262,7 +262,7 @@ def _rows(x: Next, face: Face, pictures: Mapping[str, str]) -> str:
              for e, said, before in found]
     if not items:
         return ""
-    more = f"<details class='pl-more'><summary>Ver los {len(items)}</summary><ul>{''.join(items[SHOWN:])}</ul></details>" if len(items) > SHOWN + 1 else ""
+    more = f"<details class='pl-more'><summary>Ver todos</summary><ul>{''.join(items[SHOWN:])}</ul></details>" if len(items) > SHOWN + 1 else ""
     return (f"<div class='pl-list'><h4>{'Lo que cambia' if any(before != 'Igual' for _, _, before in found) else 'Tus pesos'}</h4>"
             f"<ul>{''.join(items[:SHOWN] if more else items)}</ul>{more}</div>")
 

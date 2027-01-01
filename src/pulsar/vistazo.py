@@ -10,7 +10,8 @@ Cada dato usa el dibujo que mejor lo explica, y ninguno necesita leer un eje de 
 * una línea sobre tu franja, para lo que tiene un tramo que te conviene (tu Fatiga): azul si baja de ella y rojo si la pasa, como en Frescura;
 * columnas, para lo que se va sumando semana a semana (tu fuerza).
 
-Los valores día a día están en los gráficos grandes.
+Al pasar el dedo por cualquiera de ellos (menos el arco), el número grande de su tarjeta cambia al de ese día: cada dibujo lleva escrito el de
+todos (``_reading``) y graficos.js lo muestra. Las explicaciones y los períodos están en los gráficos grandes.
 """
 
 from __future__ import annotations
@@ -75,13 +76,24 @@ def _dot(point: tuple[float, float], css: str = "") -> str:
     return f"<i class='gl-dot{css}' style='left:{point[0]:.1f}%;top:{point[1]:.1f}%'></i>"
 
 
+def _reading(said: Sequence[str], spots: Sequence[tuple[float, str] | None] = (), *, days: int = 1, last: str = "hoy") -> str:
+    """La línea que sigue al dedo, con lo que dice cada punto: el número como lo escribe la tarjeta y, si el dibujo es una línea, a qué alto
+    va el punto y de qué color (g, b o c: gl-good, gl-bad o gl-calm). ``days``: cuántos días hay entre un punto y el siguiente; ``last``: cómo se llama el último."""
+    if not said:
+        return ""
+    at = " ".join("-" if x is None else f"{x[0]:.1f}{x[1]}" for x in spots)
+    return f"<i class='gl-read' data-said='{'|'.join(said)}'{f" data-at='{at}'" if at else ''} data-days='{days}' data-last='{last}'></i>"
+
+
 def _svg(inside: str) -> str:
     return f"<svg viewBox='0 0 100 100' preserveAspectRatio='none' width='100%' height='90' fill='none' aria-hidden='true'>{inside}</svg>"
 
 
-def sides(values: Sequence[float | None], up: str, down: str, *, least: float, name: str, digits: int = 0, unit: str = "", calm: float = 0.0) -> str:
+def sides(values: Sequence[float | None], up: str, down: str, *, least: float, name: str, digits: int = 0, unit: str = "", calm: float = 0.0,
+          said: Sequence[str] = ()) -> str:
     """Arriba del cero, un color; abajo, otro. ``up`` y ``down``: qué quiere decir cada lado, en una palabra. ``least``: lo menos que
-    abarca cada lado, para que casi nada se vea como casi nada. ``calm``: hasta dónde se mueve solo; ahí va en gris, porque no es un cambio."""
+    abarca cada lado, para que casi nada se vea como casi nada. ``calm``: hasta dónde se mueve solo; ahí va en gris, porque no es un cambio.
+    ``said``: el número de cada día, para leerlo con el dedo."""
     points = [(i, v) for i, v in enumerate(values) if v is not None]
     if len(points) < 3:
         return ""
@@ -91,6 +103,9 @@ def sides(values: Sequence[float | None], up: str, down: str, *, least: float, n
 
     def xy(i: float, v: float) -> tuple[float, float]:
         return i / last * 100, 17 + (top - v) / (top - bottom) * 66
+
+    def tone(v: float) -> str:
+        return "calm" if calm and abs(v) <= calm else "good" if v >= 0 else "bad"
 
     line, zero, high, low = [xy(i, v) for i, v in points], xy(0, 0)[1], xy(0, calm)[1], xy(0, -calm)[1]
     path = _line(line)
@@ -105,15 +120,15 @@ def sides(values: Sequence[float | None], up: str, down: str, *, least: float, n
                   f"<rect class='gl-still' x='0' y='{high:.1f}' width='100' height='{low - high:.1f}' fill='#777' opacity='.2'/>"
                   f"<g clip-path='url(#gl-{name}-gl-calm)'><path class='gl-line gl-calm' stroke='#999' stroke-width='2.5' d='{path}'/></g>")
     return (_svg(parts + f"<line class='gl-zero' x1='0' x2='100' y1='{zero:.1f}' y2='{zero:.1f}' stroke='#777' stroke-width='1'/>")
-            + _dot(line[-1], " gl-calm" if abs(now) <= calm and calm else " gl-good" if now >= 0 else " gl-bad")
+            + _reading(said, [None if v is None else (xy(i, v)[1], tone(v)[0]) for i, v in enumerate(values)]) + _dot(line[-1], f" gl-{tone(now)}")
             + f"<u class='gl-word gl-top'>{up}</u><u class='gl-word gl-low'>{down}</u>"
             + "".join(f"<u class='gl-tick' style='top:{xy(0, v)[1]:.1f}%'>{fmt(v, digits, signed=True)}{unit}</u>"
                       for v in (max(v for _, v in points), min(v for _, v in points)) if abs(xy(0, v)[1] - zero) > 14)
             + f"<u class='gl-tick' style='top:{zero:.1f}%'>{'igual' if calm else '0'}</u>")
 
 
-def area(values: Sequence[float | None], token: str, *, least: float) -> str:
-    """Una línea con su área y, a la derecha, su máximo y su mínimo. ``least``: el cambio más chico que llena el alto."""
+def area(values: Sequence[float | None], token: str, *, least: float, said: Sequence[str] = ()) -> str:
+    """Una línea con su área y, a la derecha, su máximo y su mínimo. ``least``: el cambio más chico que llena el alto. ``said``: como en ``sides``."""
     points = [(i, v) for i, v in enumerate(values) if v is not None]
     if len(points) < 3:
         return ""
@@ -133,11 +148,12 @@ def area(values: Sequence[float | None], token: str, *, least: float) -> str:
     return (_svg(f"<defs><linearGradient id='{shade}' x1='0' y1='0' x2='0' y2='1'><stop class='gl-stop' offset='0' stop-color='{plain}' stop-opacity='.5'/>"
                  f"<stop class='gl-stop' offset='1' stop-color='{plain}' stop-opacity='.03'/></linearGradient></defs>{grid}"
                  f"<path fill='url(#{shade})' d='{path} L{line[-1][0]:.1f},100 L{line[0][0]:.1f},100 Z'/>"
-                 f"<path class='gl-line' stroke='{plain}' stroke-width='2.5' d='{path}'/>") + _dot(line[-1]) + "".join(words))
+                 f"<path class='gl-line' stroke='{plain}' stroke-width='2.5' d='{path}'/>")
+            + _reading(said, [None if v is None else (xy(i, v)[1], "") for i, v in enumerate(values)]) + _dot(line[-1]) + "".join(words))
 
 
-def band(values: Sequence[float], limits: Sequence[tuple[float, float]], *, name: str) -> str:
-    """Una línea sobre su franja, que se mueve contigo. A la derecha, dónde empieza y dónde termina hoy."""
+def band(values: Sequence[float], limits: Sequence[tuple[float, float]], *, name: str, said: Sequence[str] = ()) -> str:
+    """Una línea sobre su franja, que se mueve contigo. A la derecha, dónde empieza y dónde termina hoy. ``said``: como en ``sides``."""
     if len(values) < 3:
         return ""
     lows, highs = [x for x, _ in limits], [x for _, x in limits]
@@ -155,15 +171,17 @@ def band(values: Sequence[float], limits: Sequence[tuple[float, float]], *, name
         f"<clipPath id='gl-{name}-{side}'><path d='{edge} L100,{end} L0,{end} Z'/></clipPath><g clip-path='url(#gl-{name}-{side})'>"
         f"<path class='gl-fill {side}' fill='{colour}' opacity='.26' d='{edge} {back} Z'/><path class='gl-line {side}' stroke='{colour}' stroke-width='2.5' d='{path}'/></g>"
         for side, colour, edge, end in (("gl-good", good, floor, 100), ("gl-bad", bad, roof, 0)))
-    now = " gl-bad" if values[-1] > highs[-1] else " gl-good" if values[-1] < lows[-1] else ""
+    tones = ["bad" if v > high else "good" if v < low else "" for v, low, high in zip(values, lows, highs, strict=True)]
     ticks = [(over[-1][1], highs[-1]), (under[-1][1], lows[-1])]
     return (_svg(f"<path class='gl-band' fill='{blue}' opacity='.2' d='{roof} {' '.join(f'L{x:.1f},{y:.1f}' for x, y in reversed(under))} Z'/>"
-                 f"<path class='gl-line' stroke='{charts.resolve('@atl', 'dark')}' stroke-width='2.5' d='{path}'/>{outside}") + _dot(line[-1], now)
+                 f"<path class='gl-line' stroke='{charts.resolve('@atl', 'dark')}' stroke-width='2.5' d='{path}'/>{outside}")
+            + _reading(said, [(y, tone[:1]) for (_, y), tone in zip(line, tones, strict=True)]) + _dot(line[-1], f" gl-{tones[-1]}" if tones[-1] else "")
             + "".join(f"<u class='gl-tick' style='top:{y:.1f}%'>{fmt(v, 0)}</u>" for y, v in ticks))
 
 
-def columns(values: Sequence[float], *, least: float, labels: Sequence[str] = ()) -> str:
-    """Una columna por semana, desde cero; la última, más viva y con su valor. ``labels``: lo que va sobre cada una."""
+def columns(values: Sequence[float], *, least: float, labels: Sequence[str] = (), said: Sequence[str] = (), last: str = "hoy") -> str:
+    """Una columna por semana, desde cero; la última, más viva y con su valor. ``labels``: lo que va sobre cada una. ``said``: como en ``sides``;
+    ``last``: cómo se llama la última."""
     if len(values) < 3 or not any(values):
         return ""
     top, bottom = max(max(values), least if max(values) > 0 else 0.0, 0.0), min(min(values), 0.0)
@@ -176,7 +194,7 @@ def columns(values: Sequence[float], *, least: float, labels: Sequence[str] = ()
         place = f"bottom:{100 - zero:.1f}%" if v >= 0 else f"top:{zero:.1f}%"
         text = f"<u>{labels[i]}</u>" if i < len(labels) and labels[i] else ""
         items.append(f"<span><i class='{'gl-last ' if i == len(values) - 1 else ''}{'gl-under' if v < 0 else ''}' style='height:{height:.1f}%;{place}'>{text}</i></span>")
-    return f"<span class='gl-cols'>{''.join(items)}</span>"
+    return f"<span class='gl-cols'>{''.join(items)}</span>{_reading(said, days=7, last=last)}"
 
 
 # ------------------------------------------------------------------ datos
@@ -188,7 +206,8 @@ def recent(a: Analysis, attr: str) -> list[float | None]:
 
 
 def strength_steps(a: Analysis) -> list[float]:
-    """Cuánto has sumado de fuerza, en %, semana a semana: se acumula el mismo cambio que muestra «Fuerza», visto cada 7 días."""
+    """Cuánto has sumado de fuerza, en %, semana a semana: se acumula el mismo cambio que muestra «Fuerza», visto cada 7 días. La última termina
+    en el número de hoy, para que la tarjeta no diga dos cosas."""
     total, out = 0.0, []
     for back in range((WEEKS - 1) * 7, -1, -7):
         day = a.today.date - timedelta(days=back)
@@ -199,4 +218,5 @@ def strength_steps(a: Analysis) -> list[float]:
             continue
         total += found.rate / WEEKS  # el cambio es de 6 semanas
         out.append(total)
-    return out
+    now = avance.strength(a)
+    return [x - total + now.change for x in out] if now else []

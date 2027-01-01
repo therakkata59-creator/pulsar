@@ -158,15 +158,21 @@ def strength_records(h: progresion.History, start: date, end: date) -> list[Reco
                 continue
             if progresion._kind([s for x in sessions for s in x.sets], h.names[key]) != "peso":
                 continue
-            old = max(((v, s) for x in before for s in x.sets if (v := gym.e1rm(s))), key=lambda p: p[0], default=None)
+            old = max(((v, s) for x in before for s in x.sets if (v := _at_least(s))), key=lambda p: p[0], default=None)
             new = max(((v, s) for x in now for s in x.sets if (v := gym.e1rm(s))), key=lambda p: p[0], default=None)
-            if old is None or new is None or new[0] < old[0] * RECORD_GAIN:
-                continue
+            if old is None or new is None or new[0] < old[0] * RECORD_GAIN or not any(gym.e1rm(s) for x in before for s in x.sets):
+                continue  # si antes solo había series larguísimas y livianas, no hay con qué comparar
             gain = new[0] / old[0]
             if key not in found or gain > found[key].gain:
                 found[key] = Record(h.names[key], f"{_set(_most(now, new[1]))} (antes, {_set(_most(before, old[1]))})",
                                     place if place in known else "", gain)
     return sorted(found.values(), key=lambda r: -r.gain)
+
+
+def _at_least(s: gym.GymSet) -> float | None:
+    """La fuerza que esa serie ya demostró. Una de más de 12 repeticiones no estima el 1RM, pero al menos hiciste 12: sin contarla, 77 kg × 12 salía como récord
+    después de 77 kg × 15."""
+    return gym.e1rm(s if (s.reps or 0) <= gym.E1RM_MAX_REPS else replace(s, reps=gym.E1RM_MAX_REPS))
 
 
 def _most(sessions: Sequence[progresion.Session], best: gym.GymSet) -> gym.GymSet:
